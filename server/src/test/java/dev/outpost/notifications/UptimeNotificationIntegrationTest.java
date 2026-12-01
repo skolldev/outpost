@@ -31,6 +31,8 @@ class UptimeNotificationIntegrationTest {
 	private record Received(String path, String body) {
 	}
 
+	private static final Duration ASYNC_DEADLINE_UNDER_PARALLEL_FORKS = Duration.ofSeconds(30);
+
 	@Autowired
 	JdbcClient jdbc;
 
@@ -58,6 +60,12 @@ class UptimeNotificationIntegrationTest {
 			exchange.sendResponseHeaders(200, -1);
 			exchange.close();
 		});
+		stub.createContext("/control", exchange -> {
+			String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+			received.add(new Received(exchange.getRequestURI().getPath(), body));
+			exchange.sendResponseHeaders(200, -1);
+			exchange.close();
+		});
 		stub.start();
 	}
 
@@ -75,7 +83,6 @@ class UptimeNotificationIntegrationTest {
 
 		checkService.recordResult(monitorId, 3600, failure("HTTP 500"));
 		checkService.recordResult(monitorId, 3600, failure("HTTP 500"));
-		sleep(300);
 		assertThat(received).isEmpty();
 
 		checkService.recordResult(monitorId, 3600, failure("HTTP 503"));
@@ -90,7 +97,6 @@ class UptimeNotificationIntegrationTest {
 		assertThat(cast(startedPayload.get("incident")).get("failure_reason")).isEqualTo("HTTP 503");
 
 		checkService.recordResult(monitorId, 3600, failure("HTTP 504"));
-		sleep(300);
 		assertThat(deliveries("incident_started")).isEqualTo(1);
 
 		checkService.recordResult(monitorId, 3600, success());
@@ -101,12 +107,11 @@ class UptimeNotificationIntegrationTest {
 		assertThat((Integer) incident.get("downtime_seconds")).isNotNegative();
 		assertThat(incident.get("downtime_human")).asString().endsWith("s");
 
-		sleep(300);
-		assertThat(deliveries("incident_started")).isEqualTo(1);
-		assertThat(deliveries("incident_resolved")).isEqualTo(1);
-
 		awaitHistoryStatus(channelId, "incident_started", "sent");
 		awaitHistoryStatus(channelId, "incident_resolved", "sent");
+		assertThat(deliveries("incident_started")).isEqualTo(1);
+		assertThat(deliveries("incident_resolved")).isEqualTo(1);
+		assertThat(historyCount()).isEqualTo(2);
 	}
 
 	@Test
@@ -117,7 +122,7 @@ class UptimeNotificationIntegrationTest {
 		checkService.recordResult(monitorId, 3600, success());
 		checkService.recordResult(monitorId, 3600, success());
 
-		sleep(400);
+		assertThat(checkCount(monitorId)).isEqualTo(2);
 		assertThat(received).isEmpty();
 		assertThat(historyCount()).isZero();
 	}
@@ -125,11 +130,12 @@ class UptimeNotificationIntegrationTest {
 	@Test
 	void channelNotSubscribedToStartedDoesNotFire() {
 		createChannel(hookUrl("/hook"), true, "{incident_resolved}", "{}", "{}");
+		long controlId = createControlChannel("{incident_started}");
 		long monitorId = insertMonitor("https://shop.example/health", "prod");
 
 		openIncidentViaFailures(monitorId);
-		sleep(400);
-		assertThat(deliveries("incident_started")).isZero();
+		awaitHistoryStatus(controlId, "incident_started", "sent");
+		assertThat(deliveries("/hook", "incident_started")).isZero();
 
 		checkService.recordResult(monitorId, 3600, success());
 		awaitDelivery("incident_resolved");
@@ -137,15 +143,18 @@ class UptimeNotificationIntegrationTest {
 
 	@Test
 	void environmentFilterExcludesOtherEnvironments() {
-		createChannel(hookUrl("/hook"), true, "{incident_started,incident_resolved}", "{}", "{staging}");
+		long channelId = createChannel(hookUrl("/hook"), true, "{incident_started,incident_resolved}", "{}",
+				"{staging}");
+		long controlId = createControlChannel("{incident_started,incident_resolved}");
 		long monitorId = insertMonitor("https://shop.example/health", "prod");
 
 		openIncidentViaFailures(monitorId);
 		checkService.recordResult(monitorId, 3600, success());
 
-		sleep(400);
-		assertThat(received).isEmpty();
-		assertThat(historyCount()).isZero();
+		awaitHistoryStatus(controlId, "incident_started", "sent");
+		awaitHistoryStatus(controlId, "incident_resolved", "sent");
+		assertThat(received.stream().filter(r -> r.path().equals("/hook"))).isEmpty();
+		assertThat(historyCount(channelId)).isZero();
 	}
 
 	@Test
@@ -153,13 +162,15 @@ class UptimeNotificationIntegrationTest {
 		long otherProject = jdbc.sql("INSERT INTO project (slug, name) VALUES ('other', 'Other') RETURNING id")
 			.query(Long.class)
 			.single();
-		createChannel(hookUrl("/hook"), true, "{incident_started,incident_resolved}", "{" + otherProject + "}", "{}");
+		long channelId = createChannel(hookUrl("/hook"), true, "{incident_started,incident_resolved}",
+				"{" + otherProject + "}", "{}");
+		long controlId = createControlChannel("{incident_started,incident_resolved}");
 		long monitorId = insertMonitor("https://shop.example/health", "prod");
 
 		openIncidentViaFailures(monitorId);
-		sleep(400);
-		assertThat(received).isEmpty();
-		assertThat(historyCount()).isZero();
+		awaitHistoryStatus(controlId, "incident_started", "sent");
+		assertThat(received.stream().filter(r -> r.path().equals("/hook"))).isEmpty();
+		assertThat(historyCount(channelId)).isZero();
 	}
 
 	private void openIncidentViaFailures(long monitorId) {
@@ -200,12 +211,16 @@ class UptimeNotificationIntegrationTest {
 			.single();
 	}
 
+	private long createControlChannel(String triggers) {
+		return createChannel(hookUrl("/control"), true, triggers, "{}", "{}");
+	}
+
 	private String hookUrl(String path) {
 		return "http://localhost:" + stub.getAddress().getPort() + path;
 	}
 
 	private Received awaitDelivery(String type) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
 		while (Instant.now().isBefore(deadline)) {
 			for (Received r : received) {
 				if (type.equals(json(r.body()).get("type"))) {
@@ -221,8 +236,14 @@ class UptimeNotificationIntegrationTest {
 		return received.stream().filter(r -> type.equals(json(r.body()).get("type"))).count();
 	}
 
+	private long deliveries(String path, String type) {
+		return received.stream()
+			.filter(r -> r.path().equals(path) && type.equals(json(r.body()).get("type")))
+			.count();
+	}
+
 	private void awaitHistoryStatus(long channelId, String triggerType, String status) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
 		while (Instant.now().isBefore(deadline)) {
 			String actual = jdbc
 				.sql("SELECT status FROM notification_history WHERE channel_id = ? AND trigger_type = ? ORDER BY id DESC LIMIT 1")
@@ -241,6 +262,20 @@ class UptimeNotificationIntegrationTest {
 
 	private int historyCount() {
 		return jdbc.sql("SELECT count(*) FROM notification_history").query(Integer.class).single();
+	}
+
+	private int historyCount(long channelId) {
+		return jdbc.sql("SELECT count(*) FROM notification_history WHERE channel_id = ?")
+			.param(channelId)
+			.query(Integer.class)
+			.single();
+	}
+
+	private int checkCount(long monitorId) {
+		return jdbc.sql("SELECT count(*) FROM uptime_check WHERE monitor_id = ?")
+			.param(monitorId)
+			.query(Integer.class)
+			.single();
 	}
 
 	@SuppressWarnings("unchecked")
