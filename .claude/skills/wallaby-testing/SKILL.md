@@ -3,6 +3,7 @@ name: wallaby-testing
 description: Check test status and debug failing tests using Wallaby.js real-time test results. Use after making code changes to verify tests pass, when checking if tests are failing, debugging test errors, analyzing assertions, inspecting runtime values, checking coverage, updating snapshots, or when user mentions Wallaby, tests, coverage, or test status.
 compatibility: Requires Wallaby.js VS Code extension installed and running
 metadata:
+  internal: true
   author: wallaby.js
   version: "1.0"
 ---
