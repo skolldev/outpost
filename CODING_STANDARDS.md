@@ -12,10 +12,10 @@ A change no user will notice (refactor, dependency bump, tests, invisible perfor
 
 **What to say**
 - Announce the change, plus at most one thing the user must know or do about it. Everything else true about the feature stays out.
-- Lead with anything that alters existing data, settings or projects on upgrade, or that needs the user to act (reconfigure, update an SDK).
+- Lead with anything that alters existing data, settings or projects on upgrade, or that needs the user to act (reconfigure, update an SDK). A new default look or behaviour, such as following the system's dark mode, is the change itself, not an upgrade impact.
 
 **Shape**
-- One sentence that stands on its own; a second only for the rule the user must know or the thing they must do.
+- One short sentence that stands on its own: what is new and where to find it. A second only for the rule the user must know or the thing they must do; flag any other second sentence.
 - Present tense, with the thing that changed as the subject: "now" for new behaviour, "no longer" for behaviour that stopped.
 
 **Wording**
@@ -35,6 +35,10 @@ Upgrade impact buried:
 Explains the feature instead of announcing it:
 - ❌ Admins can now reset another user's password from Settings → Users. Reset password shows a link that works once, for 24 hours. Whoever opens it chooses a new password and is signed in. Anyone still signed in to that account sees a banner naming the admin who reset it.
 - ✅ Admins can now reset another user's password from Settings → Users, which creates a single-use link that expires after 24 hours.
+
+Wordy:
+- ❌ After you upgrade, Outpost may open dark: it now has a dark theme and follows your system's light or dark setting. Choose Light, Dark or System from the theme button next to your email in the header.
+- ✅ Outpost now has a dark mode, which you can switch on from the button next to your email.
 
 Vague:
 - ❌ Improved navigation between views.
