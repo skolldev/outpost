@@ -151,11 +151,15 @@ A Project- and Environment-scoped configuration that periodically probes one URL
 _Avoid_: Check, incident
 
 **Uptime Check**:
-The result of one probe performed by an Uptime Monitor, recording whether it succeeded, its latency, and any HTTP status or failure reason.
-_Avoid_: Probe, incident
+The result of one probe performed by an Uptime Monitor, recording whether it succeeded, its latency, and any HTTP status. A failed Uptime Check also records its Failure Kind and what the probed URL answered.
+_Avoid_: Probe, probe failure, incident
+
+**Failure Kind**:
+The category of reason an Uptime Check failed: DNS resolution, connection refused, TLS, timeout, an HTTP error status, or other.
+_Avoid_: Error type, failure reason
 
 **Incident**:
-A suspected service disruption associated with one Uptime Monitor, recognized after three consecutive failed Uptime Checks.
+A suspected service disruption associated with one Uptime Monitor, recognized after three consecutive failed Uptime Checks and ended by the next successful one. Its downtime is measured from recognition, though the failed Uptime Checks that led up to it belong to it.
 _Avoid_: Issue, outage
 
 ### Notifications
