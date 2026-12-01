@@ -25,11 +25,4 @@
 1	src/test/java/dev/outpost/db/PartitionManagerTest.java
 8	src/test/java/dev/outpost/db/UptimeFailureDetailsBackfillMigrationTest.java
 9	src/test/java/dev/outpost/db/UsersAffectedBackfillMigrationTest.java
-5	src/test/java/dev/outpost/pipeline/EventStoreTest.java
-6	src/test/java/dev/outpost/pipeline/LogStoreTest.java
-7	src/test/java/dev/outpost/pipeline/PoisonIsolationTest.java
-2	src/test/java/dev/outpost/pipeline/StreamedSpanPipelineTest.java
-5	src/test/java/dev/outpost/pipeline/TelemetryOriginsTest.java
-1	src/test/java/dev/outpost/pipeline/TransactionPipelineTest.java
-3	src/test/java/dev/outpost/pipeline/TransactionStoreTest.java
 6	src/test/java/dev/outpost/symbolication/SourceMapConsumerTest.java
