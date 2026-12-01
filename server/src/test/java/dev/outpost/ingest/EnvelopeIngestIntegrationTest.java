@@ -27,11 +27,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * End-to-end compat test: real SDK-shaped envelopes from both supported SDK
- * families go through ingest → pipeline → storage and come back out of the query
- * API grouped and env-filterable. This is the gate for SDK version bumps.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50", "outpost.public-url=https://errors.example.test/outpost/" })
@@ -52,7 +47,6 @@ class EnvelopeIngestIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		// JDK client factory: the default one cannot send PATCH requests.
 		rest.setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
 		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM event").update();
@@ -71,7 +65,6 @@ class EnvelopeIngestIntegrationTest {
 
 	@Test
 	void angularAndSpringEventsAreIngestedGroupedAndEnvFilterable() {
-		// Two identical prod errors, plus one with a different stacktrace that should form a separate issue.
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"), null, "?sentry_key=" + publicKey, false);
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"), null, "?sentry_key=" + publicKey, false);
 		postEnvelope(jsEventEnvelope("prod", "t.otherHandler"), null, "?sentry_key=" + publicKey, false);
@@ -88,7 +81,6 @@ class EnvelopeIngestIntegrationTest {
 			assertThat(issue.get("title")).asString().startsWith("IllegalStateException");
 			assertThat(this.<List<String>>cast(issue.get("environments"))).containsExactly("dev");
 		});
-		// Grouping: the two identical JS errors share one issue with count 2.
 		Map<String, Object> grouped = issues.stream()
 			.filter(i -> ((Number) i.get("event_count")).longValue() == 2)
 			.findFirst()
@@ -100,7 +92,6 @@ class EnvelopeIngestIntegrationTest {
 		assertThat(devIssues).hasSize(1);
 		assertThat(devIssues.get(0).get("title")).asString().startsWith("IllegalStateException");
 
-		// Release filter: both JavaScript Issues carry this Release; the Java one does not.
 		assertThat(getIssues("&release=demo-frontend@1.0.0")).hasSize(2);
 
 		long issueId = ((Number) grouped.get("id")).longValue();
@@ -117,7 +108,6 @@ class EnvelopeIngestIntegrationTest {
 		Map<String, Object> data = cast(event.get("data"));
 		assertThat(data.get("platform")).isEqualTo("javascript");
 
-		// Resolve → new event → regression back to unresolved.
 		patchIssue(issueId, "resolved");
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"), null, "?sentry_key=" + publicKey, false);
 		awaitEventCount(issueId, 3);

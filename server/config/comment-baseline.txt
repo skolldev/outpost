@@ -25,14 +25,6 @@
 1	src/test/java/dev/outpost/db/PartitionManagerTest.java
 8	src/test/java/dev/outpost/db/UptimeFailureDetailsBackfillMigrationTest.java
 9	src/test/java/dev/outpost/db/UsersAffectedBackfillMigrationTest.java
-10	src/test/java/dev/outpost/ingest/DuplicateEventIngestIntegrationTest.java
-10	src/test/java/dev/outpost/ingest/EnvelopeIngestIntegrationTest.java
-5	src/test/java/dev/outpost/ingest/EnvelopeRequestLimitsIntegrationTest.java
-11	src/test/java/dev/outpost/ingest/IngestAccountingIntegrationTest.java
-11	src/test/java/dev/outpost/ingest/IngestBackpressureIntegrationTest.java
-9	src/test/java/dev/outpost/ingest/IngestWorkersTest.java
-20	src/test/java/dev/outpost/ingest/LogIngestIntegrationTest.java
-12	src/test/java/dev/outpost/ingest/StreamedSpanIngestIntegrationTest.java
 5	src/test/java/dev/outpost/notifications/GenericJsonFormatterTest.java
 14	src/test/java/dev/outpost/notifications/NotificationChannelIntegrationTest.java
 14	src/test/java/dev/outpost/notifications/NotificationDeliveryIntegrationTest.java
