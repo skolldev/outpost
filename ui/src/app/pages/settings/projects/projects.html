@@ -1,54 +1,102 @@
-<form [formRoot]="projectForm" class="mb-6 flex flex-wrap items-end gap-3">
-  <div hlmField class="w-56">
-    <label hlmFieldLabel for="slug">Slug</label>
-    <input
-      hlmInput
-      id="slug"
-      [formField]="projectForm.slug"
-      placeholder="shop-frontend"
-      class="h-8"
-    />
-    @for (error of projectForm.slug().errors(); track error.kind) {
-      <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
-    }
-  </div>
-  <div hlmField class="w-44">
-    <label hlmFieldLabel for="platform">Platform</label>
-    <hlm-select [formField]="projectForm.platform" [itemToString]="platformLabel">
-      <hlm-select-trigger buttonId="platform" size="sm" class="w-full">
-        <hlm-select-value placeholder="Select a platform" />
-      </hlm-select-trigger>
-      <hlm-select-content *hlmSelectPortal>
-        @for (platform of platforms; track platform.value) {
-          <hlm-select-item [value]="platform.value">{{ platform.label }}</hlm-select-item>
-        }
-      </hlm-select-content>
-    </hlm-select>
-    @for (error of projectForm.platform().errors(); track error.kind) {
-      <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
-    }
-  </div>
-  <button
-    hlmBtn
-    size="sm"
-    type="submit"
-    class="mt-6"
-    [disabled]="projectForm().invalid() || projectForm().submitting()"
+<div class="mb-4 flex items-start justify-between gap-4">
+  <p class="text-sm text-muted-foreground">
+    Each project receives telemetry from one instrumented application through its DSN keys. The slug
+    identifies the project to sentry-cli and the Agent API and cannot be changed.
+  </p>
+  <button hlmBtn size="sm" class="shrink-0" (click)="newProject()">New project</button>
+</div>
+
+<hlm-dialog [state]="dialogOpen() ? 'open' : 'closed'" (closed)="closeDialog()">
+  <hlm-dialog-content
+    *hlmDialogPortal
+    class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
   >
-    Create project
-  </button>
-</form>
+    <hlm-dialog-header>
+      <h2 hlmDialogTitle>{{ editingProjectId() === null ? 'New project' : 'Edit project' }}</h2>
+      <p hlmDialogDescription>
+        {{
+          editingProjectId() === null
+            ? 'The project gets its first DSN key as soon as it is created.'
+            : 'The name is shown throughout Outpost. The slug cannot be changed.'
+        }}
+      </p>
+    </hlm-dialog-header>
+
+    <form [formRoot]="projectForm" class="grid gap-6">
+      <div class="grid gap-y-1">
+        <div hlmField>
+          <label hlmFieldLabel for="slug">Slug</label>
+          <input hlmInput id="slug" [formField]="projectForm.slug" placeholder="shop-frontend" />
+          <div class="min-h-5">
+            @if (projectForm.slug().errors()[0]; as error) {
+              <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
+            }
+          </div>
+        </div>
+        <div hlmField>
+          <label hlmFieldLabel for="name">Name</label>
+          <input
+            hlmInput
+            id="name"
+            [formField]="projectForm.name"
+            placeholder="Defaults to the slug"
+          />
+          <div class="min-h-5">
+            @if (projectForm.name().errors()[0]; as error) {
+              <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
+            }
+          </div>
+        </div>
+        @if (editingProjectId() === null) {
+          <div hlmField>
+            <label hlmFieldLabel for="platform">Platform</label>
+            <hlm-select [formField]="projectForm.platform" [itemToString]="platformLabel">
+              <hlm-select-trigger buttonId="platform" class="w-full">
+                <hlm-select-value placeholder="Select a platform" />
+              </hlm-select-trigger>
+              <hlm-select-content *hlmSelectPortal>
+                @for (platform of platforms; track platform.value) {
+                  <hlm-select-item [value]="platform.value">{{ platform.label }}</hlm-select-item>
+                }
+              </hlm-select-content>
+            </hlm-select>
+            <div class="min-h-5">
+              @if (projectForm.platform().errors()[0]; as error) {
+                <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      <hlm-dialog-footer>
+        <button hlmBtn variant="outline" type="button" (click)="closeDialog()">Cancel</button>
+        <button
+          hlmBtn
+          type="submit"
+          [disabled]="projectForm().invalid() || projectForm().submitting()"
+        >
+          {{ editingProjectId() === null ? 'Create project' : 'Save project' }}
+        </button>
+      </hlm-dialog-footer>
+    </form>
+  </hlm-dialog-content>
+</hlm-dialog>
 
 @for (project of projectsStore.projects(); track project.id) {
   <section hlmCard class="mb-4">
-    <button
-      (click)="toggleProject(project.id)"
-      class="flex w-full items-center gap-3 px-4 py-3 text-left"
-    >
-      <span class="font-medium text-foreground">{{ project.name }}</span>
-      <span class="text-xs text-muted-foreground">{{ project.platform || 'no platform' }}</span>
-      <span class="ml-auto text-xs text-muted-foreground">id {{ project.id }}</span>
-    </button>
+    <div class="flex items-center gap-3 px-4 py-3">
+      <button
+        (click)="toggleProject(project.id)"
+        class="flex min-w-0 flex-1 items-center gap-3 text-left"
+      >
+        <span class="font-medium text-foreground">{{ project.name }}</span>
+        <span class="font-mono text-xs text-muted-foreground">{{ project.slug }}</span>
+        <span class="text-xs text-muted-foreground">{{ project.platform || 'no platform' }}</span>
+        <span class="ml-auto text-xs text-muted-foreground">id {{ project.id }}</span>
+      </button>
+      <button hlmBtn variant="outline" size="xs" (click)="editProject(project)">Edit</button>
+    </div>
     @if (expandedProject() === project.id) {
       <div class="border-t border-border px-4 py-3">
         <div class="mb-3 flex items-center justify-between">
@@ -95,5 +143,5 @@
     }
   </section>
 } @empty {
-  <p class="py-8 text-center text-sm text-muted-foreground">No projects yet — create one above.</p>
+  <p class="py-8 text-center text-sm text-muted-foreground">No projects yet.</p>
 }

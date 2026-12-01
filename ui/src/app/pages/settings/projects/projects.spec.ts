@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -44,7 +44,20 @@ describe('ProjectsSettings', () => {
     );
     await renderProjects();
 
-    expect(await screen.findByText('shop-frontend')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /shop-frontend/ })).toBeInTheDocument();
+  });
+
+  it("shows each project's slug next to its name", async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () =>
+        HttpResponse.json([{ ...PROJECT, name: 'Shop Frontend' }]),
+      ),
+      http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([])),
+    );
+    await renderProjects();
+
+    const toggle = await screen.findByRole('button', { name: /Shop Frontend/ });
+    expect(within(toggle).getByText('shop-frontend')).toBeInTheDocument();
   });
 
   it('shows the empty state when there are no projects', async () => {
@@ -59,7 +72,47 @@ describe('ProjectsSettings', () => {
     await user.click(await screen.findByRole('option', { name }));
   }
 
-  it('creates a project with the chosen platform and reloads the list', async () => {
+  async function openNewProject(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'New project' }));
+    return screen.findByRole('dialog');
+  }
+
+  it('creates a project from the dialog, then closes it and expands the new project', async () => {
+    let created: unknown = null;
+    const projects = [PROJECT];
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json(projects)),
+      http.post(`${BASE}/projects`, async ({ request }) => {
+        created = await request.json();
+        const next: Project = { ...PROJECT, id: 2, slug: 'checkout-api', name: 'Checkout API' };
+        projects.push(next);
+        return HttpResponse.json(next);
+      }),
+      http.get(`${BASE}/projects/:id/keys`, ({ params }) =>
+        HttpResponse.json(params['id'] === '2' ? [{ ...KEY, id: 20, project_id: 2 }] : []),
+      ),
+    );
+    await renderProjects();
+    const user = userEvent.setup();
+    const dialog = await openNewProject(user);
+    expect(within(dialog).getByText('New project')).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText('Slug'), 'checkout-api');
+    await user.type(within(dialog).getByLabelText('Name'), 'Checkout API');
+    await selectPlatform(user, 'Spring Boot');
+    await user.click(within(dialog).getByRole('button', { name: 'Create project' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(created).toEqual({
+      slug: 'checkout-api',
+      name: 'Checkout API',
+      platform: 'java-spring-boot',
+    });
+    expect(feedback.success).toHaveBeenCalledWith('Project created.');
+    expect(await screen.findByText(KEY.dsn)).toBeInTheDocument();
+  });
+
+  it('defaults the name to the slug when it is left blank', async () => {
     let created: { slug: string; name: string; platform: string | null } | null = null;
     const projects = [PROJECT];
     server.use(
@@ -74,12 +127,13 @@ describe('ProjectsSettings', () => {
     );
     await renderProjects();
     const user = userEvent.setup();
+    await openNewProject(user);
 
     await user.type(screen.getByLabelText('Slug'), 'new-app');
     await selectPlatform(user, 'Spring Boot');
     await user.click(screen.getByRole('button', { name: /create project/i }));
 
-    await waitFor(() => expect(screen.getByText('new-app')).toBeInTheDocument());
+    await waitFor(() => expect(created).not.toBeNull());
     expect(created).toEqual({ slug: 'new-app', name: 'new-app', platform: 'java-spring-boot' });
     expect(feedback.success).toHaveBeenCalledWith('Project created.');
   });
@@ -96,6 +150,7 @@ describe('ProjectsSettings', () => {
     );
     await renderProjects();
     const user = userEvent.setup();
+    await openNewProject(user);
 
     await user.type(screen.getByLabelText('Slug'), 'plain');
     await selectPlatform(user, 'Other');
@@ -108,6 +163,7 @@ describe('ProjectsSettings', () => {
     server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])));
     await renderProjects();
     const user = userEvent.setup();
+    await openNewProject(user);
 
     const submit = screen.getByRole('button', { name: /create project/i });
     expect(submit).toBeDisabled();
@@ -123,6 +179,7 @@ describe('ProjectsSettings', () => {
     server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])));
     await renderProjects();
     const user = userEvent.setup();
+    await openNewProject(user);
 
     await user.click(screen.getByLabelText('Slug'));
     await user.tab();
@@ -134,6 +191,7 @@ describe('ProjectsSettings', () => {
     server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])));
     await renderProjects();
     const user = userEvent.setup();
+    await openNewProject(user);
 
     await user.type(screen.getByLabelText('Slug'), 'Bad Slug');
     await user.tab();
@@ -151,6 +209,7 @@ describe('ProjectsSettings', () => {
     );
     await renderProjects();
     const user = userEvent.setup();
+    await openNewProject(user);
 
     await user.type(screen.getByLabelText('Slug'), 'dup-slug');
     await selectPlatform(user, 'Angular');
@@ -159,6 +218,81 @@ describe('ProjectsSettings', () => {
     await waitFor(() =>
       expect(feedback.error).toHaveBeenCalledWith('Could not create project — check the slug.'),
     );
+  });
+
+  it.each([
+    { field: 'slug', label: 'Slug', detail: 'A project with this slug already exists.' },
+    { field: 'name', label: 'Name', detail: 'A project with this name already exists.' },
+  ])(
+    'shows a $field conflict inline and keeps the dialog open',
+    async ({ field, label, detail }) => {
+      server.use(
+        http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+        http.post(`${BASE}/projects`, () => HttpResponse.json({ detail, field }, { status: 409 })),
+        http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([])),
+      );
+      await renderProjects();
+      const user = userEvent.setup();
+      const dialog = await openNewProject(user);
+
+      await user.type(within(dialog).getByLabelText('Slug'), 'shop-frontend');
+      await user.type(within(dialog).getByLabelText('Name'), 'Shop');
+      await selectPlatform(user, 'Angular');
+      await user.click(within(dialog).getByRole('button', { name: 'Create project' }));
+
+      const error = await within(dialog).findByText(detail);
+      expect(within(dialog).getByLabelText(label).closest('[hlmField]')).toContainElement(error);
+      expect(feedback.error).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    },
+  );
+
+  it('renames a project in a dialog that shows its slug read-only', async () => {
+    let patched: unknown = null;
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([])),
+      http.patch(`${BASE}/projects/:id`, async ({ request }) => {
+        patched = await request.json();
+        return HttpResponse.json({ ...PROJECT, name: 'Shop Frontend' });
+      }),
+    );
+    await renderProjects();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Edit project')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Slug')).toHaveValue('shop-frontend');
+    expect(within(dialog).getByLabelText('Slug')).toBeDisabled();
+    expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
+    const name = within(dialog).getByLabelText('Name');
+    expect(name).toHaveValue('shop-frontend');
+
+    await user.clear(name);
+    await user.type(name, 'Shop Frontend');
+    await user.click(within(dialog).getByRole('button', { name: 'Save project' }));
+
+    await waitFor(() => expect(feedback.success).toHaveBeenCalledWith('Project updated.'));
+    expect(patched).toEqual({ name: 'Shop Frontend' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('requires a name when renaming', async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([])),
+    );
+    await renderProjects();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.clear(within(dialog).getByLabelText('Name'));
+    await user.tab();
+
+    expect(await within(dialog).findByText('Name is required.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Save project' })).toBeDisabled();
   });
 
   it('expands a project to reveal its DSN keys and SDK snippets', async () => {
