@@ -5,6 +5,7 @@ import {
   effect,
   ElementRef,
   inject,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -24,7 +25,6 @@ import {
   HlmEmptyTitle,
   HlmEmptyDescription,
 } from '@spartan-ng/helm/empty';
-import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
@@ -92,7 +92,6 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyHeader,
     HlmEmptyTitle,
     HlmEmptyDescription,
-    HlmSpinner,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' },
@@ -193,7 +192,21 @@ export class LogsPage {
       : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
 
-  readonly timelineData = computed(() => this.timeline.value());
+  /**
+   * The last chart that loaded, held while a filter change refetches. A new request
+   * puts the resource back to `loading` with no value, which would unmount the chart
+   * and redraw it a moment later. An error or going idle still clears it.
+   */
+  readonly timelineData = linkedSignal<
+    { loading: boolean; value: LogTimeline | undefined },
+    LogTimeline | undefined
+  >({
+    source: () => ({
+      loading: this.timeline.isLoading(),
+      value: this.timeline.hasValue() ? this.timeline.value() : undefined,
+    }),
+    computation: (next, previous) => (next.loading ? (previous?.value ?? next.value) : next.value),
+  });
 
   readonly logs = this.list.items;
   readonly loading = this.list.loading;

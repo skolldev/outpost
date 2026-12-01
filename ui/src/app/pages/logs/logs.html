@@ -19,9 +19,6 @@
     [ngModel]="search.text()"
     (ngModelChange)="search.type($event)"
   />
-  @if (loading()) {
-    <hlm-spinner class="size-4 text-muted-foreground" aria-label="Loading" />
-  }
   <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
   @if (builderOpen()) {
     <form

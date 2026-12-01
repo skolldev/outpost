@@ -263,6 +263,27 @@ describe('LogsPage', () => {
     expect(container.querySelector('svg')).toBe(svg);
   });
 
+  it('keeps the chart drawn while a filter change refetches it', async () => {
+    let release: () => void = () => undefined;
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))),
+      http.get(`${BASE}/logs/timeline`, async () => {
+        if (++requests > 1) await new Promise<void>((resolve) => (release = resolve));
+        return HttpResponse.json(timeline());
+      }),
+    );
+    const { container } = await renderLogs();
+    await screen.findByText('checkout failed for user');
+    const svg = await timelineSvg(container);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'error' }));
+
+    await waitFor(() => expect(requests).toBe(2));
+    expect(container.querySelector('svg')).toBe(svg);
+    release();
+  });
+
   it('drops the selection when live tail is switched on', async () => {
     server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
     const { container } = await renderLogs();

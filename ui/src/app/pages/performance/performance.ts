@@ -13,7 +13,6 @@ import {
   HlmEmptyTitle,
   HlmEmptyDescription,
 } from '@spartan-ng/helm/empty';
-import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
@@ -75,7 +74,6 @@ const DEFAULT_SORT: TransactionGroupSort = 'total_ms';
     HlmEmptyHeader,
     HlmEmptyTitle,
     HlmEmptyDescription,
-    HlmSpinner,
     ProjectLegend,
     RangeClampNotice,
   ],
