@@ -15,8 +15,8 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   sections (ADR 0032).
 - URL state: declare a page's query params once with `urlState({...})` and the
   `param.*` codecs (`core/url-state.ts`) — it gives typed, validated signals
-  and `set(patch)`; don't read `route.queryParams` or call `router.navigate`
-  for filters by hand. A search box is `urlSearch()` from the same file, and a
+  and `set(patch)`; ESLint rejects reading or writing the router's query params
+  outside `core/`. A search box is `urlSearch()` from the same file, and a
   "Load more" list is `keysetList()` (`core/keyset-list.ts`), which resets its
   cursor whenever the request changes. In specs, stand in for `GlobalFilters`
   with `fakeGlobalFilters()` / `provideGlobalFilters()` from
