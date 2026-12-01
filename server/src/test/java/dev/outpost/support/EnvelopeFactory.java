@@ -5,15 +5,8 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Builds SDK-shaped Sentry envelopes for tests and the load benchmark; thread-safe,
- * so one instance can be shared across benchmark workers. Every event gets a fresh
- * {@code event_id} — a repeat would silently no-op against {@code EventStore}'s
- * {@code ON CONFLICT DO NOTHING} and inflate throughput numbers.
- */
 public final class EnvelopeFactory {
 
-	/** Enough distinct issues that no single {@code issue} row is the bottleneck. */
 	public static final int DEFAULT_DISTINCT_FINGERPRINTS = 50;
 
 	private final int distinctFingerprints;
@@ -31,13 +24,6 @@ public final class EnvelopeFactory {
 		this.distinctFingerprints = distinctFingerprints;
 	}
 
-	/**
-	 * A Java-SDK-shaped error event. The in-app frame's function name cycles over
-	 * {@code distinctFingerprints}, which is what {@code Fingerprinter} groups on.
-	 * Every event carries a user keyed by an IP no other event shares — anonymous
-	 * traffic, the worst case for users-affected membership, where each event is
-	 * a new (issue, user) row and bumps the issue's counter.
-	 */
 	public String error(String environment) {
 		long n = sequence.getAndIncrement();
 		String event = """
@@ -53,16 +39,10 @@ public final class EnvelopeFactory {
 		return envelope("event", event);
 	}
 
-	/** A distinct IPv4 address per sequence number, from 10.0.0.0 up. */
 	private static String ipAddress(long n) {
 		return "10.%d.%d.%d".formatted((n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff);
 	}
 
-	/**
-	 * A log item carrying {@code records} log records — the shape the SDKs ship,
-	 * which batches up to 100 records per item. Throughput for logs is therefore
-	 * best reported per record, not per envelope.
-	 */
 	public String log(String environment, int records) {
 		double now = System.currentTimeMillis() / 1000.0;
 		StringBuilder payload = new StringBuilder("{\"items\":[");
@@ -86,7 +66,6 @@ public final class EnvelopeFactory {
 				+ body + "\n";
 	}
 
-	/** A server transaction with {@code spans} child spans, all on one trace. */
 	public String transaction(String environment, int spans) {
 		long n = sequence.getAndIncrement();
 		Instant start = Instant.now().minusMillis(400);
@@ -114,11 +93,6 @@ public final class EnvelopeFactory {
 		return envelope("transaction", txn);
 	}
 
-	/**
-	 * A v2 span item as the JS SDK (v11+) streams it: {@code spans} children of one
-	 * pageload segment, the segment last as it finishes last. Like the SDK, the item
-	 * header carries no {@code length}, so the payload is newline-delimited.
-	 */
 	public String streamedSpans(String environment, int spans) {
 		long n = sequence.getAndIncrement();
 		Instant start = Instant.now().minusMillis(400);
@@ -134,7 +108,6 @@ public final class EnvelopeFactory {
 		return streamedSpanEnvelope(traceId, spans + 1, items.toString());
 	}
 
-	/** One streamed span with the attributes the JS SDK puts on every span. */
 	public static String streamedSpan(String traceId, String spanId, String parentSpanId, String segmentId,
 			String name, String op, boolean segment, Instant start, Instant end, String environment) {
 		return """
@@ -151,7 +124,6 @@ public final class EnvelopeFactory {
 					name, epochSeconds(start), epochSeconds(end), segment, op, environment, segmentId);
 	}
 
-	/** Wraps comma-joined {@link #streamedSpan} JSON objects in a v2 span envelope. */
 	public static String streamedSpanEnvelope(String traceId, int itemCount, String items) {
 		return "{\"sent_at\":\"" + Instant.now() + "\",\"trace\":{\"trace_id\":\"" + traceId
 				+ "\"},\"sdk\":{\"name\":\"sentry.javascript.angular\",\"version\":\"11.8.0\"}}\n"

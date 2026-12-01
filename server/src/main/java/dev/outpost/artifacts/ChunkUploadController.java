@@ -18,12 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
-/**
- * sentry-cli chunk upload: capability discovery and chunk staging ({@code {org}}
- * accepted but ignored — single tenant). The CLI hashes each chunk with SHA-1 as
- * the part filename, optionally gzip-compressed under part name {@code file_gzip},
- * and re-uploads whatever assemble reports missing.
- */
 @RestController
 public class ChunkUploadController {
 
@@ -36,13 +30,6 @@ public class ChunkUploadController {
 		this.artifacts = artifacts;
 	}
 
-	/**
-	 * Capability discovery; the explicit camelCase map is the wire contract (the app
-	 * default is snake_case). {@code release_files} must stay in {@code accept} or
-	 * sentry-cli skips the chunked/artifact-bundle path and falls back to a failing
-	 * legacy upload, and {@code url} must stay a bare path so the CLI resolves it
-	 * against its own {@code --url} rather than a public URL a differently-networked client can't reach.
-	 */
 	@GetMapping("/api/0/organizations/{org}/chunk-upload/")
 	public Map<String, Object> capabilities(@PathVariable String org) {
 		Map<String, Object> response = new LinkedHashMap<>();

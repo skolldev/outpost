@@ -9,23 +9,10 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-/**
- * One {@code attr=} filter on the Log Record stream: {@code key=value} for equality, a bare
- * {@code key} for presence. The one place equality is defined — used both as SQL and in-process
- * for the live tail, which must agree on every record (ADR-0018) — and served by jsonb
- * containment rather than {@code attributes->>key}, which is what {@code idx_log_attributes}
- * indexes (#132).
- *
- * @param value null for a presence filter
- * @param candidates the scalar JSON values {@code value} could denote, derived once rather than
- * per record because the live tail tests every streamed record against them
- */
 record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> candidates) {
 
-	/** A JSON number, exactly as the JSON grammar spells one — {@code 03} and {@code +3} are strings. */
 	private static final Pattern JSON_NUMBER = Pattern.compile("-?(0|[1-9]\\d*)(\\.\\d+)?([eE][+-]?\\d+)?");
 
-	/** Postgres {@code numeric}'s limits on digits before and after the decimal point. */
 	private static final int NUMERIC_MAX_INTEGER_DIGITS = 131_072;
 
 	private static final int NUMERIC_MAX_FRACTION_DIGITS = 16_383;
@@ -66,7 +53,6 @@ record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> can
 		return attribute != null && candidates.stream().anyMatch(candidate -> sameScalar(attribute, candidate));
 	}
 
-	/** Every scalar JSON value the filter text could denote: always the string, plus a number or boolean it spells. */
 	private static List<JsonNode> candidates(String value) {
 		List<JsonNode> candidates = new ArrayList<>();
 		BigDecimal number = storableNumber(value);
@@ -80,11 +66,6 @@ record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> can
 		return List.copyOf(candidates);
 	}
 
-	/**
-	 * The number {@code value} spells, if a jsonb attribute could hold it. {@code 1e200000} parses
-	 * as a number but would overflow Postgres {@code numeric} if bound, so out-of-range values are
-	 * matched as text instead.
-	 */
 	private static @Nullable BigDecimal storableNumber(String value) {
 		if (!JSON_NUMBER.matcher(value).matches()) {
 			return null;
@@ -96,13 +77,11 @@ record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> can
 		catch (NumberFormatException e) {
 			return null;
 		}
-		// long arithmetic: precision and scale are each an int, their difference need not be.
 		long integerDigits = (long) number.precision() - number.scale();
 		return integerDigits <= NUMERIC_MAX_INTEGER_DIGITS && number.scale() <= NUMERIC_MAX_FRACTION_DIGITS ? number
 				: null;
 	}
 
-	/** Equality as jsonb containment decides it for a scalar: numbers by numeric value, the rest exactly. */
 	private static boolean sameScalar(JsonNode attribute, JsonNode candidate) {
 		if (attribute.isNumber() && candidate.isNumber()) {
 			return attribute.decimalValue().compareTo(candidate.decimalValue()) == 0;

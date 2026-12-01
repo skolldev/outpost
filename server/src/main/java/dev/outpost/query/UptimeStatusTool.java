@@ -9,22 +9,9 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
-/**
- * The MCP Surface's {@code uptime_status} Tool: every Uptime Monitor, its
- * state, any open Incident, and its daily Uptime Check rollup — read through
- * {@link UptimeStatusService}, shared with the status page. Field
- * {@code successful_checks_pct} deliberately differs in name from
- * {@code /api/internal/uptime/overview}'s {@code uptime_pct} (ADR-0014): it
- * measures probe success, not availability.
- */
 @Component
 public class UptimeStatusTool {
 
-	/**
-	 * @param window_days the span read over, ending today — a property of the
-	 * query, not of how much history a Monitor actually has (see each Monitor's
-	 * {@code days}).
-	 */
 	public record UptimeStatusResult(int window_days, List<MonitorPayload> monitors, List<String> caveats) {
 	}
 
@@ -85,7 +72,6 @@ public class UptimeStatusTool {
 			long failed = buckets.stream().mapToLong(DayPayload::checks_failed).sum();
 			monitors.add(new MonitorPayload(monitor.id(), monitor.projectSlug(), monitor.environment(),
 					monitor.url(), monitor.intervalSeconds(), monitor.status(), incident(monitor), received, failed,
-					// Null (not 0 or 100) when nothing was probed — an empty percentage isn't 0% failure.
 					received == 0 ? null : Math.round((received - failed) * 10_000.0 / received) / 100.0, buckets));
 		}
 
@@ -108,10 +94,6 @@ public class UptimeStatusTool {
 				: new OpenIncidentPayload(incident.id(), incident.openedAt().toString(), incident.lastError());
 	}
 
-	/**
-	 * Clamps rather than rejects, disclosing the clamp — a too-wide request returns
-	 * a superset, so only a silent narrowing would mislead.
-	 */
 	private static int days(Integer requested, List<String> caveats) {
 		if (requested == null) {
 			caveats.add("days was not supplied, so the default of " + DEFAULT_DAYS + " days of history was applied.");

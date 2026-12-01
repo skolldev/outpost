@@ -4,26 +4,17 @@ import tools.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Source Map v3 consumer (standard and index/"sections" maps, base64-VLQ
- * mappings, {@code sourcesContent}) — hand-rolled because {@code com.atlassian.sourcemap}
- * lacks index-map support. Lookup returns the greatest mapping at or before the
- * generated position (Chrome DevTools / Node {@code node:module} semantics); positions
- * are 0-based, though Sentry frames are 1-based and callers must convert.
- */
 public final class SourceMapConsumer {
 
-	/** A resolved original position; {@code line}/{@code column} 0-based. */
 	public record OriginalPosition(String source, int line, int column, String name, String sourceContent) {
 	}
 
-	// Segments flattened across sections, sorted by (generatedLine, generatedColumn).
 	private final int[] genLines;
 	private final int[] genCols;
-	private final int[] srcIndexes; // -1 = segment carries no source
+	private final int[] srcIndexes;
 	private final int[] srcLines;
 	private final int[] srcCols;
-	private final int[] nameIndexes; // -1 = segment carries no name
+	private final int[] nameIndexes;
 	private final List<String> sources;
 	private final List<String> sourcesContent;
 	private final List<String> names;
@@ -42,7 +33,6 @@ public final class SourceMapConsumer {
 		return builder.build();
 	}
 
-	/** Greatest mapping at or before the generated position, or null before the first mapping. */
 	public OriginalPosition find(int generatedLine, int generatedColumn) {
 		int low = 0;
 		int high = genLines.length - 1;
@@ -74,7 +64,6 @@ public final class SourceMapConsumer {
 		srcLines = new int[n];
 		srcCols = new int[n];
 		nameIndexes = new int[n];
-		// Sort by generated position — the spec doesn't guarantee segment order, and binary search needs it.
 		builder.segments.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[1], b[1]));
 		for (int i = 0; i < n; i++) {
 			int[] segment = builder.segments.get(i);
@@ -142,7 +131,6 @@ public final class SourceMapConsumer {
 					pos = decodeVlq(mappings, pos, values, count++);
 				}
 				genCol += values[0];
-				// Per the index-map spec, columnOffset applies only to the section's first generated line.
 				int outCol = genLine == 0 ? genCol + columnOffset : genCol;
 				if (count >= 4) {
 					src += values[1];
@@ -160,7 +148,6 @@ public final class SourceMapConsumer {
 			}
 		}
 
-		/** Decodes one base64 VLQ value starting at {@code pos} into {@code values[index]}; returns the next position. */
 		private static int decodeVlq(String mappings, int pos, int[] values, int index) {
 			int result = 0;
 			int shift = 0;

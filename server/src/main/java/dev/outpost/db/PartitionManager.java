@@ -20,12 +20,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Creates weekly range partitions of the partitioned telemetry tables on demand,
- * named {@code <table>_pYYYYMMDD} after their Monday (UTC) start. Creation runs
- * inside a transaction holding a Postgres advisory lock so concurrent ingest
- * workers (or a second replica) never race on DDL.
- */
 @Component
 public class PartitionManager {
 
@@ -34,10 +28,9 @@ public class PartitionManager {
 	public static final String TXN = "txn";
 	public static final String SPAN = "span";
 
-	/** Every partitioned table, in one place — a new one is registered by adding it here. */
 	public static final List<String> TABLES = List.of(EVENT, LOG_RECORD, TXN, SPAN);
 	private static final DateTimeFormatter NAME_FORMAT = DateTimeFormatter.BASIC_ISO_DATE;
-	private static final long ADVISORY_LOCK_KEY = 727_572_057L; // unique to partition DDL
+	private static final long ADVISORY_LOCK_KEY = 727_572_057L;
 
 	private final JdbcClient jdbc;
 	private final PlatformTransactionManager transactionManager;
@@ -60,33 +53,16 @@ public class PartitionManager {
 		}
 	}
 
-	/** Cheap when the partition is already known; creates it otherwise. */
 	public void ensurePartition(String table, Instant timestamp) {
 		ensureWeek(table, weekStart(timestamp));
 	}
 
-	/**
-	 * Ensures the partition of every week {@code timestamps} falls in. Partitions
-	 * are weekly, so a batch of 50,000 log records — whose timestamps are all
-	 * distinct — still names only one or two weeks; deduping on the raw instant
-	 * would collapse nothing (#107).
-	 */
 	public void ensurePartitions(String table, Collection<Instant> timestamps) {
 		for (LocalDate week : weeksOf(timestamps)) {
 			ensureWeek(table, week);
 		}
 	}
 
-	/**
-	 * Drops every weekly partition of {@code table} lying entirely before {@code cutoff},
-	 * reclaiming disk immediately instead of row-deleting; the boundary partition straddling
-	 * {@code cutoff} is left for the caller to prune. {@code lockTimeoutSeconds} bounds the
-	 * DROP TABLE's ACCESS EXCLUSIVE wait so a concurrent scan can't block it forever, and
-	 * {@code onlyIfEmpty} checks for rows under that same lock so a concurrent insert can
-	 * never lose a committed row to the drop.
-	 *
-	 * @return the number of partitions dropped
-	 */
 	public int dropExpiredPartitions(String table, Instant cutoff, int lockTimeoutSeconds) {
 		return dropExpiredPartitions(table, cutoff, lockTimeoutSeconds, false);
 	}
@@ -104,7 +80,6 @@ public class PartitionManager {
 			if (weekStart == null) {
 				continue;
 			}
-			// Compare the range's upper bound, not its start, so current and future partitions stay ineligible.
 			Instant upperBound = weekStart.plusWeeks(1).atStartOfDay(ZoneOffset.UTC).toInstant();
 			if (upperBound.isAfter(cutoff)) {
 				continue;
@@ -128,13 +103,6 @@ public class PartitionManager {
 		return dropped;
 	}
 
-	/**
-	 * The lower bound of the oldest surviving partition of {@code table} — a cheap
-	 * catalog read, unlike {@code min("timestamp")} which would scan every partition
-	 * — or empty when {@code table} has none. It is filter-blind (reflects when
-	 * retention for the whole table started, not per-project) and can precede the
-	 * earliest surviving row by up to a week, since it's the partition's bound rather than the row's timestamp.
-	 */
 	public Optional<Instant> earliestPartitionStart(String table) {
 		String prefix = table + "_p";
 		return childPartitions(table).stream()
@@ -144,7 +112,6 @@ public class PartitionManager {
 			.map(week -> week.atStartOfDay(ZoneOffset.UTC).toInstant());
 	}
 
-	/** Every partition currently attached to {@code table}, by relation name. */
 	private List<String> childPartitions(String table) {
 		return jdbc.sql("""
 				SELECT c.relname

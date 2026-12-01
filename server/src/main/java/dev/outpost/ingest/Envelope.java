@@ -1,7 +1,6 @@
 package dev.outpost.ingest;
 
 import tools.jackson.databind.JsonNode;
-/** Types shared by the streaming envelope parser and its consumers. */
 public final class Envelope {
 
 	private Envelope() {
@@ -11,7 +10,6 @@ public final class Envelope {
 		EVENT, LOG, TRANSACTION, SPAN, ATTACHMENT, CLIENT_REPORT, OTHER
 	}
 
-	/** One envelope item: JSON header line + payload bytes. */
 	public record Item(JsonNode header, byte[] payload) {
 
 		public ItemKind kind() {
@@ -27,10 +25,6 @@ public final class Envelope {
 			};
 		}
 
-		/**
-		 * The telemetry signal this item carries, or null when it carries none —
-		 * an attachment, a client report, or a type this version does not know.
-		 */
 		IngestMetrics.Signal signal() {
 			return switch (kind()) {
 				case EVENT -> IngestMetrics.Signal.ERROR;
@@ -42,10 +36,6 @@ public final class Envelope {
 		}
 	}
 
-	/**
-	 * A signal-bearing item whose payload parsed as a JSON object — the shape
-	 * both the endpoint and the workers act on.
-	 */
 	public record SignalItem(IngestMetrics.Signal signal, JsonNode payload) {
 	}
 }

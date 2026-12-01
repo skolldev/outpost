@@ -11,12 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * Unpacks a {@code log} envelope item into one {@link ProcessedLog} per
- * record, flattening typed attributes ({@code {"key": {"value": v}}}) to
- * plain {@code {"key": v}}. Environment, release and span id come from
- * well-known {@code sentry.*} attributes.
- */
 @Component
 public class LogPipeline {
 

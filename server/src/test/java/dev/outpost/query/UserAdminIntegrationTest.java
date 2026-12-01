@@ -21,11 +21,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Outpost User administration: an Admin can delete another account, but not
- * their own and not the last remaining Admin. See ADR-0012 for what deletion
- * leaves untouched (the deleted user's Session).
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -70,13 +65,6 @@ class UserAdminIntegrationTest {
 		assertThat(emails(list())).contains("admin@test.local");
 	}
 
-	/**
-	 * Two Admins can delete each other in turn; the second deletion is the one that
-	 * would leave the Installation with no Admin, and no endpoint can promote anyone
-	 * back. Deleting the second Admin's account leaves their Session working
-	 * (ADR-0012), so a request to delete the last Admin can arrive without being
-	 * self-deletion.
-	 */
 	@Test
 	void rejectsDeletingTheLastAdmin() {
 		long secondAdminId = createUser("second@test.local", "second-password", "admin");
@@ -96,8 +84,6 @@ class UserAdminIntegrationTest {
 	void returnsNotFoundForAnUnknownId() {
 		assertThat(delete(USERS + "/999999", adminCookie).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private long createUser(String email, String password, String role) {
 		ResponseEntity<Map> response = rest.exchange(url(USERS), HttpMethod.POST,

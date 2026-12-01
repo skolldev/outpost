@@ -22,13 +22,6 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/**
- * Security chain: ingest is open (self-authenticates via DSN key), the
- * internal API requires the session cookie, {@code /api/0/**} and
- * {@code /mcp} require a bearer token with the matching Scope, and admin
- * endpoints are guarded by {@code @PreAuthorize}. CSRF is covered by
- * {@code SameSite=Lax} on the session cookie plus a JSON-only API.
- */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -57,12 +50,6 @@ public class SecurityConfig {
 			.build();
 	}
 
-	/**
-	 * A credential missing the required Scope gets 403 everywhere except
-	 * {@code /mcp}, which answers 401 with an RFC 6750 {@code insufficient_scope}
-	 * challenge so an MCP client re-prompts for a token instead of treating the
-	 * failure as permanent.
-	 */
 	private static void denyAccess(HttpServletRequest request, HttpServletResponse response,
 			org.springframework.security.access.AccessDeniedException e) throws IOException {
 		if (ApiTokenFilter.mcpSurface(request.getRequestURI())) {
@@ -74,7 +61,6 @@ public class SecurityConfig {
 		response.sendError(HttpStatus.FORBIDDEN.value());
 	}
 
-	/** CORS for the ingest surface: browser SDKs post envelopes cross-origin. */
 	private CorsConfigurationSource ingestCorsSource() {
 		CorsConfiguration ingest = new CorsConfiguration();
 		ingest.setAllowedOrigins(List.of("*"));
@@ -88,20 +74,10 @@ public class SecurityConfig {
 		return source;
 	}
 
-	/**
-	 * Populates the security context from a bearer token on the two surfaces
-	 * that accept one: {@code /api/0/**} and {@code /mcp}. Scoped to those
-	 * paths so a token can't also authenticate {@code /api/internal/**}.
-	 */
 	static final class ApiTokenFilter extends OncePerRequestFilter {
 
 		private static final String MCP = "/mcp";
 
-		/**
-		 * Matched as "this path or a path below it," not a bare prefix — plain
-		 * {@code startsWith("/mcp")} would also match {@code /mcp-anything}, which
-		 * the SPA fallback serves.
-		 */
 		private static final List<String> BEARER_SURFACES = List.of("/api/0", MCP);
 
 		private final ApiTokenService apiTokens;
@@ -132,13 +108,6 @@ public class SecurityConfig {
 			}
 		}
 
-		/**
-		 * Re-authenticates on the async dispatch too, which
-		 * {@code OncePerRequestFilter} skips by default. Needed because
-		 * {@code /mcp}'s SSE transport goes async after committing headers, and an
-		 * empty security context on the re-dispatch fails as a torn stream rather
-		 * than a clean 401.
-		 */
 		@Override
 		protected boolean shouldNotFilterAsyncDispatch() {
 			return false;
@@ -162,7 +131,6 @@ public class SecurityConfig {
 		}
 	}
 
-	/** Populates the security context from the signed session cookie. */
 	static final class SessionCookieFilter extends OncePerRequestFilter {
 
 		private final SessionCookieService sessions;

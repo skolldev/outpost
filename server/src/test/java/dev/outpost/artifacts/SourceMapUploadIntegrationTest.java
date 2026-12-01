@@ -40,12 +40,6 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * CLI side simulated wire-exactly: bearer-token chunk upload → assemble → a
- * minified event ingests into an original-source stack trace. Uses the same real
- * Angular build fixtures as {@code SourceMapConsumerTest}, so the expected
- * positions come from Node's reference implementation, not our own decoder.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50" })
@@ -94,7 +88,6 @@ class SourceMapUploadIntegrationTest {
 
 	@Test
 	void uploadAssembleSymbolicateEndToEnd() {
-		// Capability discovery steers the CLI to the debug-ID artifact-bundle flow.
 		Map<String, Object> capabilities = getWithBearer("/api/0/organizations/outpost/chunk-upload/");
 		assertThat(this.<List<String>>cast(capabilities.get("accept"))).contains("artifact_bundles");
 		assertThat(capabilities.get("hashAlgorithm")).isEqualTo("sha1");
@@ -109,7 +102,6 @@ class SourceMapUploadIntegrationTest {
 		uploadChunk(bundle);
 		Map<String, Object> assembled = assemble(checksum, RELEASE);
 		assertThat(assembled.get("state")).isEqualTo("ok");
-		// Idempotent re-assemble (CLI retries, re-runs of the same CI job).
 		assertThat(assemble(checksum, RELEASE).get("state")).isEqualTo("ok");
 
 		JsonNode probe = namedProbe();
@@ -148,7 +140,6 @@ class SourceMapUploadIntegrationTest {
 		String debugId = "11111111-2222-3333-4444-555555555555";
 		JsonNode probe = namedProbe();
 
-		// Event arrives before its source map, so it comes back flagged with warning data.
 		postEnvelope(jsEventEnvelope(debugId, probe.get("generatedLine").asInt() + 1,
 				probe.get("generatedColumn").asInt() + 1));
 		Map<String, Object> flagged = awaitEvent("missing_sourcemap");
@@ -200,9 +191,6 @@ class SourceMapUploadIntegrationTest {
 		assertThat(releases).isEqualTo(2);
 	}
 
-	// ------------------------------------------------------------------ helpers
-
-	/** First probe of the real-Angular fixture that maps to issue-detail.ts with a name. */
 	private JsonNode namedProbe() {
 		JsonNode probes = readResource("/sourcemap/angular-chunk.expected.json");
 		for (JsonNode probe : probes) {
@@ -214,10 +202,6 @@ class SourceMapUploadIntegrationTest {
 		throw new IllegalStateException("fixture has no named probe for issue-detail.ts");
 	}
 
-	/**
-	 * Source bundle like sentry-cli builds: an 8-byte {@code SYSB} + version
-	 * prefix, then a zip with manifest.json + minified file + source map.
-	 */
 	private byte[] buildBundle(String debugId, String fileName) {
 		byte[] minified = rawResource("/sourcemap/angular-chunk.js");
 		byte[] map = rawResource("/sourcemap/angular-chunk.js.map");
@@ -245,7 +229,6 @@ class SourceMapUploadIntegrationTest {
 		}
 	}
 
-	/** Multipart part named file_gzip, filename = sha1 of the uncompressed chunk — the CLI wire format. */
 	private void uploadChunk(byte[] chunk) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(apiToken);
@@ -291,7 +274,6 @@ class SourceMapUploadIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 	}
 
-	/** Waits for exactly one stored event to reach the wanted symbolication status. */
 	private Map<String, Object> awaitEvent(String status) {
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
 		Map<String, Object> last = null;

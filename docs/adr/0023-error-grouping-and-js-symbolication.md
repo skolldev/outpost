@@ -1,0 +1,18 @@
+# Error grouping and JavaScript symbolication
+
+Error events are grouped into Issues by a fingerprint computed at ingest. JavaScript stack traces are symbolicated synchronously first, so grouping sees original frames.
+
+## Decisions
+
+- **Symbolicate before fingerprinting.** Symbolication runs synchronously in the ingest worker and mutates the event's stack traces in place, keeping the originals as `raw_stacktrace`. The gzipped pristine event is kept too, because re-symbolication reruns from it. Events with no sourcemap debug images (JVM events arrive already symbolic) come back `none`.
+- **Fingerprint priority order**:
+  1. The SDK's `fingerprint` array, with `{{ default }}` substituted.
+  2. Exception type plus in-app frames, excluding the message.
+  3. The message, with variable data (ids, numbers, hex) masked.
+- **With no in-app frames, use all frames**, so a fully vendored trace doesn't fingerprint as just its type.
+- **Frame identity is normalized across builds.** Before hashing, these are stripped: JVM lambda indices and synthetic `$$Lambda` classes, JDK/CGLIB proxy suffixes, and webpack/Angular content hashes in filenames.
+- **The culprit is the last in-app frame.** Frames are ordered oldest to newest, so the last one is the throw site.
+- **The source map consumer is hand-rolled**, because `com.atlassian.sourcemap` doesn't support index (`sections`) maps. Lookup returns the greatest mapping at or before the position (Chrome DevTools / Node semantics). Positions are 0-based, while Sentry frames are 1-based. Segments are sorted after decoding, because the spec doesn't guarantee their order. An index map's `columnOffset` applies only to the section's first line.
+- **Lookup is by debug ID, falling back to release plus `<minified file>.map`.** Parsed maps and misses are cached, because an error burst hits the same few maps. The cache is dropped after commit of a new bundle, so a concurrent worker can't re-cache a miss.
+- **The in-app heuristic is: no `node_modules`, and sources under `src/`.** Bundler prefixes (`webpack://<project>/`) and a leading `./` are stripped first.
+- **Re-symbolication doesn't regroup.** After a bundle lands, events of that release still flagged missing or partial are re-run and updated in place. Each event keeps its Issue. The job pages by keyset, so each flagged event is visited once per run.

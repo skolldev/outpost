@@ -12,12 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * Turns a {@code transaction} envelope item into one {@link ProcessedTransaction} (root
- * span + metadata, trace identity from {@code contexts.trace}) plus one
- * {@link ProcessedSpan} per entry in {@code spans[]}. No ingest-time trace linking —
- * correlation to errors and logs happens at query time via {@code trace_id}.
- */
 @Component
 public class TransactionPipeline {
 
@@ -84,15 +78,9 @@ public class TransactionPipeline {
 				durationMs(start, end), text(span, "status"), trimSpan(span));
 	}
 
-	// Promoted to columns; excluded from the stored payload to avoid duplicating them.
 	private static final Set<String> SPAN_PROMOTED = Set.of("span_id", "trace_id", "parent_span_id", "op",
 			"description", "status", "timestamp", "start_timestamp");
 
-	/**
-	 * Child spans are stored as their own rows, so {@code spans[]} is stripped from the
-	 * payload to avoid duplicating them. The rest of the payload (contexts,
-	 * measurements, request…) stays.
-	 */
 	private JsonNode trimTxn(JsonNode payload) {
 		if (!payload.isObject()) {
 			return payload;
@@ -102,10 +90,6 @@ public class TransactionPipeline {
 		return copy;
 	}
 
-	/**
-	 * Strips {@link #SPAN_PROMOTED}, leaving the part that has no column of its own:
-	 * the OTel attribute bag under {@code data}, plus {@code origin}.
-	 */
 	private JsonNode trimSpan(JsonNode span) {
 		if (!span.isObject()) {
 			return span;

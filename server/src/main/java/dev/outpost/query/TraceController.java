@@ -15,20 +15,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Trace query API. {@code GET /traces/{trace_id}} fans out across txn / span /
- * event / log_record by {@code trace_id} — a cross-project join done at query
- * time, because nothing is linked at ingest. The detail payload is
- * waterfall-ready: the UI nests spans by {@code parent_span_id} and orders by
- * {@code start_ts}.
- */
 @RestController
 @RequestMapping("/api/internal")
 public class TraceController {
 
 	private static final int PAGE_SIZE = 50;
 
-	/** Pages over the deduped trace rows, not raw transactions. */
 	private static final KeysetPage PAGE = KeysetPage.of(KeysetPage.KeyColumn.instant("start_ts"),
 			KeysetPage.KeyColumn.uuid("id"), PAGE_SIZE);
 
@@ -80,13 +72,6 @@ public class TraceController {
 		return body;
 	}
 
-	/**
-	 * Extracted so {@code TraceSearchPerformanceTest} can {@code EXPLAIN} the exact
-	 * query the controller runs. One row per trace_id, represented by its root
-	 * transaction — or by the best-matching transaction when a filter only matches
-	 * a continuation, so filtering by the backend project still surfaces the trace;
-	 * filters apply per-transaction, while span/error counts span the whole trace.
-	 */
 	static SearchQuery buildSearchQuery(List<Long> project, List<String> environment, String release, String query,
 			Double minDuration, Double maxDuration, Boolean hasErrors, Instant from, Instant to, String cursor) {
 
@@ -127,7 +112,6 @@ public class TraceController {
 			inner.append(" AND t.start_ts <= ?");
 			params.add(java.sql.Timestamp.from(to));
 		}
-		// DISTINCT ON requires trace_id first in ORDER BY; prefer the root, then earliest transaction.
 		inner.append(" ORDER BY t.trace_id, (t.parent_span_id IS NULL) DESC, t.start_ts");
 
 		StringBuilder page = new StringBuilder("SELECT * FROM (").append(inner).append(") traces WHERE 1=1");
@@ -135,7 +119,6 @@ public class TraceController {
 		page.append(tail.sql());
 		params.addAll(tail.params());
 
-		// Counts only the paginated rows — inside the DISTINCT ON scan these subqueries would run per candidate transaction, not per trace; order is re-asserted since the outer SELECT doesn't inherit it.
 		String sql = "SELECT p.*,\n"
 				+ "       (SELECT count(*) FROM span s WHERE s.trace_id = p.trace_id) AS span_count,\n"
 				+ "       (SELECT count(*) FROM event e WHERE e.trace_id = p.trace_id) AS error_count\n"
@@ -144,10 +127,6 @@ public class TraceController {
 		return new SearchQuery(sql, params);
 	}
 
-	/**
-	 * The four fan-out statements, named rather than inlined — see {@link SearchQuery}.
-	 * None carries a time predicate, so each probes every partition of its table.
-	 */
 	static final String TRANSACTIONS_BY_TRACE = """
 			SELECT id, project_id, environment, release, trace_id, span_id, parent_span_id, name, op,
 			       start_ts, end_ts, duration_ms, status, data
@@ -172,15 +151,10 @@ public class TraceController {
 			FROM log_record WHERE trace_id = ? ORDER BY "timestamp"
 			""";
 
-	/** Every statement {@link #trace} issues, in the order it issues them. */
 	static List<String> traceDetailQueries() {
 		return List.of(TRANSACTIONS_BY_TRACE, SPANS_BY_TRACE, EVENTS_BY_TRACE, LOGS_BY_TRACE);
 	}
 
-	/**
-	 * Everything sharing a trace_id across all projects, in one payload. Fanning out
-	 * per table beats one mega-join here — each already has a trace_id index.
-	 */
 	@GetMapping("/traces/{trace_id}")
 	public ResponseEntity<Map<String, Object>> trace(@PathVariable("trace_id") String traceId) {
 		List<Map<String, Object>> transactions = jdbc.query(TRANSACTIONS_BY_TRACE, (rs, i) -> {
@@ -203,7 +177,6 @@ public class TraceController {
 		}, traceId);
 
 		if (transactions.isEmpty()) {
-			// A trace exists only once a transaction has arrived; errors/logs referencing an unknown trace_id are treated as not found.
 			boolean referenced = !jdbc.queryForList("SELECT 1 FROM event WHERE trace_id = ? LIMIT 1", traceId).isEmpty()
 					|| !jdbc.queryForList("SELECT 1 FROM span WHERE trace_id = ? LIMIT 1", traceId).isEmpty();
 			if (!referenced) {

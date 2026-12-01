@@ -14,18 +14,9 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * The MCP Surface's {@code find_transactions} Tool: the Transactions received
- * for one Transaction Group, slowest first, each carrying its Trace ID for
- * {@code get_trace}. Unlike other Tools here, its query is written directly
- * rather than reused from a controller, since the UI's own drill-down
- * ({@code /transaction-groups/detail}) aggregates the group and never lists
- * its rows.
- */
 @Component
 public class TransactionSearchTool {
 
-	// op omitted (not null) when absent — MCP schema validation rejects null for a declared string.
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionSearchResult(String from, String to, boolean range_clamped, String project_slug,
 			String name, @Nullable String op, String sorted_by, List<TransactionPayload> transactions,
@@ -41,10 +32,6 @@ public class TransactionSearchTool {
 
 	static final int MAX_LIMIT = 50;
 
-	/**
-	 * The orderings offered, mapped to their ORDER BY clause; also the whitelist
-	 * that keeps an unrecognised value out of the statement.
-	 */
 	private static final Map<String, String> SORTS = sorts();
 
 	private static Map<String, String> sorts() {
@@ -56,7 +43,6 @@ public class TransactionSearchTool {
 
 	private static final String DEFAULT_SORT = "duration_ms";
 
-	/** Must match {@link #SORTS}'s keys exactly — the JSON Schema enum is generated from these names. */
 	public enum Sort {
 
 		duration_ms, start_ts
@@ -120,7 +106,6 @@ public class TransactionSearchTool {
 		int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
 		String groupOp = op == null || op.isBlank() ? null : op;
 
-		// Reuses performance_overview's window resolution (30-day clamp) so the two Tools agree on relative windows.
 		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
 		TransactionGroupController.Window window = TransactionGroupController.window(requested.fromInstant(),
 				requested.toInstant());
@@ -129,7 +114,6 @@ public class TransactionSearchTool {
 					+ ", the same cap performance_overview applies.");
 		}
 
-		// Fetches one row past the limit so "more matched" is answered without a second count.
 		SearchQuery search = buildTransactionSearchQuery(projectId, name, groupOp, environments, release, sortedBy,
 				window.from(), window.to(), size + 1);
 		List<TransactionPayload> rows = jdbc.query(search.sql(),
@@ -146,7 +130,6 @@ public class TransactionSearchTool {
 					+ ("duration_ms".equals(sortedBy) ? "slowest " : "most recent ") + size + " of them.");
 		}
 		if (transactions.isEmpty()) {
-			// Group key has no catalogue to validate against, so a near-miss returns empty rather than an error.
 			caveats.add("No Transaction matched between " + window.from() + " and " + window.to() + ". The group key "
 					+ "is matched exactly: name and op must be character-for-character what performance_overview "
 					+ "reported, and op must be supplied whenever the group reports one.");
@@ -158,11 +141,6 @@ public class TransactionSearchTool {
 				project_slug, name, groupOp, sortedBy, transactions, more, caveats);
 	}
 
-	/**
-	 * The group's members over a window. Predicate order matches
-	 * {@code idx_txn_performance} (project_id, name, op) so the query stays an
-	 * index scan.
-	 */
 	static SearchQuery buildTransactionSearchQuery(long project, String name, @Nullable String op,
 			@Nullable List<String> environment, @Nullable String release, String sort, Instant from, Instant to,
 			int limit) {

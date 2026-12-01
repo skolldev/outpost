@@ -10,14 +10,6 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Pure shape tests for the Teams Adaptive Card payload (issue #46): the Teams
- * Workflows envelope ({@code type: message} → attachments → an Adaptive Card),
- * that each trigger type presents the same summary facts as the Generic JSON
- * payload, and that every card carries a deep link into Outpost. Card layout is
- * presentation, not a versioned contract, so these assert facts and envelope
- * shape, not exact body ordering.
- */
 class TeamsAdaptiveCardFormatterTest {
 
 	private final ObjectMapper mapper = new ObjectMapper();
@@ -75,7 +67,6 @@ class TeamsAdaptiveCardFormatterTest {
 				new NotificationOccurrence.NewIssue(1, 2, "boom", null, null, Instant.parse("2026-07-20T10:00:00Z")),
 				new NotificationContext("P", "p", "https://o/issues/2")));
 
-		// A missing fact is simply omitted from the card rather than shown as "null".
 		assertThat(facts(card)).doesNotContainKey("Culprit").doesNotContainKey("Environment");
 		assertThat(facts(card)).containsEntry("Project", "P");
 	}
@@ -118,18 +109,14 @@ class TeamsAdaptiveCardFormatterTest {
 		assertThat(openUrl(card)).isEqualTo("https://outpost.example/settings");
 	}
 
-	// ------------------------------------------------------------------ helpers
-
 	private JsonNode format(NotificationOccurrence occurrence, NotificationContext context) {
 		return mapper.readTree(formatter.format(occurrence, context));
 	}
 
-	/** The Adaptive Card body ({@code attachments[0].content}). */
 	private JsonNode card(JsonNode root) {
 		return root.get("attachments").get(0).get("content");
 	}
 
-	/** Concatenated text of every TextBlock in the card body. */
 	private String cardText(JsonNode card) {
 		StringBuilder out = new StringBuilder();
 		for (JsonNode element : card.get("body")) {
@@ -140,7 +127,6 @@ class TeamsAdaptiveCardFormatterTest {
 		return out.toString();
 	}
 
-	/** Every FactSet fact in the card body, flattened to title → value. */
 	private Map<String, String> facts(JsonNode card) {
 		Map<String, String> facts = new HashMap<>();
 		for (JsonNode element : card.get("body")) {
@@ -153,7 +139,6 @@ class TeamsAdaptiveCardFormatterTest {
 		return facts;
 	}
 
-	/** The first {@code Action.OpenUrl} target in the card. */
 	private String openUrl(JsonNode card) {
 		for (JsonNode action : card.get("actions")) {
 			if ("Action.OpenUrl".equals(text(action.get("type")))) {

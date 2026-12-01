@@ -23,14 +23,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * Uptime incident notifications end to end (issue #45), driving
- * {@link UptimeCheckService} directly: three consecutive failures produce
- * exactly one {@code incident_started} delivery, and a recovery produces
- * exactly one {@code incident_resolved} delivery carrying the downtime.
- * Monitors are seeded with a future {@code next_check_at} so the live scheduler
- * never probes them — every check here is issued by the test.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 				"outpost.notifications.retry-backoff-millis=1", "outpost.notifications.max-attempts=3" })
@@ -82,7 +74,6 @@ class UptimeNotificationIntegrationTest {
 		long channelId = createChannel(hookUrl("/hook"), true, "{incident_started,incident_resolved}", "{}", "{}");
 		long monitorId = insertMonitor("https://shop.example/health", "prod");
 
-		// Two failures: below threshold, nothing published.
 		checkService.recordResult(monitorId, 3600, failure("HTTP 500"));
 		checkService.recordResult(monitorId, 3600, failure("HTTP 500"));
 		sleep(300);
@@ -99,7 +90,6 @@ class UptimeNotificationIntegrationTest {
 		assertThat(monitor.get("link")).asString().endsWith("/uptime");
 		assertThat(cast(startedPayload.get("incident")).get("failure_reason")).isEqualTo("HTTP 503");
 
-		// A fourth failure only refreshes last_error — no second started delivery.
 		checkService.recordResult(monitorId, 3600, failure("HTTP 504"));
 		sleep(300);
 		assertThat(deliveries("incident_started")).isEqualTo(1);
@@ -173,8 +163,6 @@ class UptimeNotificationIntegrationTest {
 		assertThat(historyCount()).isZero();
 	}
 
-	// ------------------------------------------------------------------ helpers
-
 	private void openIncidentViaFailures(long monitorId) {
 		checkService.recordResult(monitorId, 3600, failure("HTTP 500"));
 		checkService.recordResult(monitorId, 3600, failure("HTTP 500"));
@@ -189,7 +177,6 @@ class UptimeNotificationIntegrationTest {
 		return ProbeResult.succeeded(200, 5);
 	}
 
-	/** Seeded one hour out so the live scheduler never probes it; the test drives checks. */
 	private long insertMonitor(String url, String environment) {
 		return jdbc.sql("""
 				INSERT INTO uptime_monitor (project_id, environment, url, interval_seconds, next_check_at)
@@ -218,7 +205,6 @@ class UptimeNotificationIntegrationTest {
 		return "http://localhost:" + stub.getAddress().getPort() + path;
 	}
 
-	/** Awaits a delivery whose payload {@code type} matches, returning it. */
 	private Received awaitDelivery(String type) {
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
 		while (Instant.now().isBefore(deadline)) {

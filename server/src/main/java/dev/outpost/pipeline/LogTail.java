@@ -15,12 +15,6 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-/**
- * Live-tail fan-out: the query API subscribes SSE emitters with a
- * filter predicate; {@link LogStore} publishes every stored record. Slow or
- * gone clients are dropped on the first failed send; a periodic comment keeps
- * idle connections alive through proxies.
- */
 @Component
 public class LogTail implements SmartLifecycle {
 
@@ -44,11 +38,6 @@ public class LogTail implements SmartLifecycle {
 		running = true;
 	}
 
-	/**
-	 * Stops in the default (highest) lifecycle phase, i.e. before the web
-	 * server's graceful-shutdown wait — open SSE requests would otherwise
-	 * stall shutdown until its timeout.
-	 */
 	@Override
 	public void stop() {
 		running = false;
@@ -62,11 +51,10 @@ public class LogTail implements SmartLifecycle {
 	}
 
 	public SseEmitter subscribe(Predicate<ProcessedLog> filter) {
-		SseEmitter emitter = new SseEmitter(0L); // no server-side timeout; drop on send failure
+		SseEmitter emitter = new SseEmitter(0L);
 		emitter.onCompletion(() -> subscribers.remove(emitter));
 		emitter.onError(e -> subscribers.remove(emitter));
 		subscribers.put(emitter, filter);
-		// Commit headers right away so the client sees the stream open.
 		if (!send(emitter, event -> event.send(SseEmitter.event().comment("connected")))) {
 			drop(emitter);
 		}
@@ -97,8 +85,6 @@ public class LogTail implements SmartLifecycle {
 
 	private boolean send(SseEmitter emitter, EmitterAction action) {
 		try {
-			// SseEmitter.send isn't thread-safe; publishes come from multiple ingest
-			// workers plus the heartbeat thread.
 			synchronized (emitter) {
 				action.run(emitter);
 			}

@@ -13,11 +13,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Persists processed log records: environment/release auto-upsert, then
- * a JDBC batch insert — append-only, no grouping. Stored records are published
- * to the live tail.
- */
 @Component
 public class LogStore {
 
@@ -49,25 +44,15 @@ public class LogStore {
 		this.origins = origins;
 	}
 
-	/**
-	 * Stores a batch in one transaction. On failure, falls back to storing
-	 * records one by one so a poison record cannot sink its whole batch.
-	 */
 	public void store(List<ProcessedLog> batch) {
 		if (batch.isEmpty()) {
 			return;
 		}
-		// Partition DDL runs in its own transaction, before the insert transaction.
 		partitions.ensurePartitions(PartitionManager.LOG_RECORD,
 				batch.stream().map(ProcessedLog::timestamp).toList());
 		storeWithPreparedPartitions(batch);
 	}
 
-	/**
-	 * Requires every record's partition to exist already — which is why the retry
-	 * recurses here and not into {@link #store}: re-checking per record would cost
-	 * a round trip each on the one path that is already degraded.
-	 */
 	private void storeWithPreparedPartitions(List<ProcessedLog> batch) {
 		PoisonIsolation.run(log, batch, records -> {
 			transaction.executeWithoutResult(status -> storeAll(records));

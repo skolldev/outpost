@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Admin-only installation-wide data-retention settings. */
 @RestController
 @RequestMapping("/api/internal/settings/data-retention")
 @PreAuthorize("hasRole('ADMIN')")

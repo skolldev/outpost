@@ -17,14 +17,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * Performance guards for the log timeline (#141): unlike the list queries' O(page)
- * cost via an early-exiting walk, the timeline reads its whole window (O(matching
- * rows)), relying on partition pruning and the {@code V14} covering index.
- * {@link dev.outpost.TestcontainersConfiguration} pins {@code random_page_cost} to
- * the SSD-representative 1.1; at Postgres's default the covering index can lose to
- * a sequential scan non-deterministically.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -33,15 +25,8 @@ class LogTimelinePerformanceTest {
 
 	private static final int WINDOW_DAYS = 14;
 
-	/**
-	 * One ceiling for every shape: roughly 2x the widest measurement and half the
-	 * full-scan cost of {@code log_record}, so dropping the covering index still
-	 * fails it. Fixed rather than derived from the window's row count, since row
-	 * count is stable across reseeds and a derived ceiling would just track noise.
-	 */
 	private static final long MAX_TIMELINE_BLOCKS = 2_500;
 
-	/** The index {@code V14} adds, and the only one any timeline shape may walk. */
 	private static final List<String> TIMELINE_INDEX = List.of("idx_log_timeline");
 
 	@Autowired
@@ -57,18 +42,9 @@ class LogTimelinePerformanceTest {
 		seeded = new TelemetrySeeder(jdbc, partitions).seed(TelemetrySeeder.Scale.GUARD);
 	}
 
-	/**
-	 * One chart the UI can produce. {@code from} of {@code null} is the range
-	 * picker's "All time", resolved here the way the controller resolves it.
-	 */
 	private record Shape(String name, List<Long> project, List<String> environment, Instant from) {
 	}
 
-	/**
-	 * The charts the logs page can ask for. The level filter is deliberately absent:
-	 * the timeline draws every level as its own series, so narrowing to one is a
-	 * cheaper case of the same plan rather than a different shape.
-	 */
 	private List<Shape> uiShapes(Instant since) {
 		List<Long> oneProject = List.of(seeded.projectId());
 		List<String> oneEnvironment = List.of(seeded.environment());
@@ -80,14 +56,6 @@ class LogTimelinePerformanceTest {
 				new Shape("14d, one environment", null, oneEnvironment, since));
 	}
 
-	/**
-	 * Every chart is served index-only by {@code V14}'s index on every partition
-	 * holding data — named explicitly because a fallback plan walking
-	 * {@code idx_log_ts_id} and fetching {@code level} from the heap is also "some
-	 * index used", also ordered, also sort-free. The empty partition the manager
-	 * keeps ahead of the newest row is exempted from the no-sequential-scan check
-	 * because any planner reads an empty relation sequentially.
-	 */
 	@Test
 	void everyTimelineShapeIsIndexOnly() {
 		Instant since = windowStart();
@@ -99,7 +67,6 @@ class LogTimelinePerformanceTest {
 		}
 	}
 
-	/** And costs a bounded amount while doing it, including at the widest window the picker offers. */
 	@Test
 	void everyTimelineShapeStaysUnderItsCeiling() {
 		Instant since = windowStart();
@@ -111,12 +78,6 @@ class LogTimelinePerformanceTest {
 		QueryGuard.assertCeilingCanFail(jdbc, MAX_TIMELINE_BLOCKS, "log_record");
 	}
 
-	/**
-	 * A bounded chart must read only the partitions its window covers. Unlike
-	 * {@link LogQueryPerformanceTest#timeBoundedQueryPrunesToItsWindow} this needs
-	 * no unindexable predicate to be meaningful — an aggregate has no early exit
-	 * to defeat, so the window alone decides how many partitions it reads.
-	 */
 	@Test
 	void theTimelinePrunesToItsWindow() {
 		Instant since = windowStart();
@@ -127,11 +88,6 @@ class LogTimelinePerformanceTest {
 		QueryGuard.assertPrunesFrom(jdbc, facts, "log_record", since, "a 14-day log timeline");
 	}
 
-	/**
-	 * The grouping has to hash in memory. A timeline spilling to a temp file is
-	 * grouping far more than the ≤150 buckets × 6 levels it returns — the signature
-	 * of a bucket width that stopped being derived from the window.
-	 */
 	@Test
 	void theAggregateDoesNotSpill() {
 		Instant since = windowStart();
@@ -142,11 +98,6 @@ class LogTimelinePerformanceTest {
 		}
 	}
 
-	/**
-	 * The chart inherently costs more than the page beside it — it reads a window
-	 * where the list reads a page — but must stay within an order of magnitude,
-	 * which is what the covering index buys.
-	 */
 	@Test
 	void theChartStaysWithinAnOrderOfMagnitudeOfTheListBesideIt() {
 		Instant since = windowStart();

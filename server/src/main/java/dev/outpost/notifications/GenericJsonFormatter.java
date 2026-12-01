@@ -4,12 +4,6 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Formats the Generic JSON payload, a versioned wire contract for custom receivers: keys are
- * written explicitly rather than derived from Jackson's naming strategy, so the shape stays
- * stable across app config changes. {@code version} is {@code 1} and changes within a version
- * are additive only; see {@code docs/notifications/generic-json-payload.md}.
- */
 @Component
 public class GenericJsonFormatter implements NotificationFormatter {
 
@@ -74,7 +68,6 @@ public class GenericJsonFormatter implements NotificationFormatter {
 				occurrence.downtime() == null ? null : NotificationText.humanDuration(occurrence.downtime()));
 	}
 
-	/** Project block, shared by every occurrence type that names a Project. */
 	private void writeProject(ObjectNode root, long projectId, NotificationContext context) {
 		ObjectNode project = root.putObject("project");
 		project.put("id", projectId);
@@ -82,10 +75,6 @@ public class GenericJsonFormatter implements NotificationFormatter {
 		project.put("name", context.projectName());
 	}
 
-	/**
-	 * Returns the {@code incident} node so each caller can add its own
-	 * trigger-specific fields (failure reason vs. downtime).
-	 */
 	private ObjectNode writeMonitor(ObjectNode root, long monitorId, String monitorUrl, String environment,
 			NotificationContext context) {
 		ObjectNode monitor = root.putObject("monitor");

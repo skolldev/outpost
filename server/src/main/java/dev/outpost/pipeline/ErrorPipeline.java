@@ -15,12 +15,6 @@ import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
 import org.springframework.stereotype.Component;
 
-/**
- * Turns a raw event item into a {@link ProcessedEvent}: symbolicates JS
- * stacktraces, extracts the indexed columns, computes the grouping
- * fingerprint and issue title, clamps wildly skewed timestamps, and keeps the
- * gzipped original for later re-processing.
- */
 @Component
 public class ErrorPipeline {
 
@@ -35,10 +29,8 @@ public class ErrorPipeline {
 	}
 
 	public ProcessedEvent process(IngestItem.ErrorEvent item) {
-		// The pristine original is what re-symbolication reruns from.
 		byte[] rawGzip = gzip(item.event());
 		ObjectNode event = (ObjectNode) item.event().deepCopy();
-		// Symbolicate before fingerprinting so grouping sees original frames.
 		String symbolicationStatus = symbolicator.symbolicate(event, item.projectId());
 		JsonNode data = withAttachments(event, item);
 
@@ -87,7 +79,6 @@ public class ErrorPipeline {
 		if (primary != null) {
 			JsonNode frames = primary.path("stacktrace").path("frames");
 			if (frames.isArray()) {
-				// Last in-app frame (frames are ordered oldest → newest) is where it blew up.
 				for (int i = frames.size() - 1; i >= 0; i--) {
 					JsonNode frame = frames.get(i);
 					if (frame.path("in_app").asBoolean(false)) {

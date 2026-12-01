@@ -7,11 +7,6 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
-/**
- * First-run bootstrap: seeds the initial admin from
- * {@code OUTPOST_ADMIN_EMAIL}/{@code OUTPOST_ADMIN_PASSWORD} when no users
- * exist yet. Never touches an already-populated user table.
- */
 @Component
 public class AdminBootstrap implements ApplicationRunner {
 

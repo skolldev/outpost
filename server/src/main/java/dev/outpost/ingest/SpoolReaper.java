@@ -10,12 +10,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
-/**
- * Sweeps the ingest spool directory on a fixed delay, removing files no live
- * queue entry points at that have gone untouched for {@code spool-max-age}.
- * Requires {@code spool-max-age} to exceed the shutdown drain timeout, so the
- * sweep can't reap a file a worker is still draining.
- */
 @Component
 public class SpoolReaper implements SmartLifecycle {
 
@@ -25,7 +19,6 @@ public class SpoolReaper implements SmartLifecycle {
 	private final IngestMetrics metrics;
 	private final Duration maxAge;
 	private final Duration interval;
-	// Recreated each start(): stop() shuts the executor down for good.
 	private ScheduledExecutorService sweeper;
 	private volatile boolean running;
 
@@ -67,7 +60,6 @@ public class SpoolReaper implements SmartLifecycle {
 		try {
 			EnvelopeSpool.Sweep sweep = spool.reap(maxAge);
 			if (sweep.isEmpty()) {
-				// Debug only, but confirms the sweep runs even when it finds nothing.
 				log.debug("ingest spool sweep found nothing older than {}", maxAge);
 				return;
 			}
@@ -76,7 +68,6 @@ public class SpoolReaper implements SmartLifecycle {
 					sweep.files() == 1 ? "" : "s", sweep.bytes());
 		}
 		catch (RuntimeException e) {
-			// A single bad sweep must not kill the scheduled task.
 			log.warn("ingest spool sweep failed", e);
 		}
 	}
@@ -84,7 +75,6 @@ public class SpoolReaper implements SmartLifecycle {
 	@Override
 	public synchronized void stop() {
 		running = false;
-		// Null-checked: a manual/edge call could invoke stop() before start().
 		if (sweeper != null) {
 			sweeper.shutdownNow();
 		}

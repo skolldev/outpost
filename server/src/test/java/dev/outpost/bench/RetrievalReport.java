@@ -9,24 +9,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The <b>retrieval</b> benchmark's columns: latency percentiles beside the plan
- * facts of the same query. Latency alone can't distinguish an O(rows) plan from
- * a pruning failure from a sort spilling to disk from plain cold I/O — shared
- * hits, shared reads, partitions scanned and temp I/O, all machine-independent,
- * can. The latency columns carry no threshold; they're for a before/after on one
- * machine, and the written header says so.
- */
 public final class RetrievalReport {
 
-	/**
-	 * One scenario's outcome.
-	 *
-	 * @param rowsReturned rows in the last response, so an empty result cannot pass
-	 * for a fast one
-	 * @param plan facts for the same query, or {@link PlanFacts#NONE} when the
-	 * scenario has no single statement behind it
-	 */
 	public record Row(String scenario, String step, LoadDriver.Result load, long datasetRows, long rowsReturned,
 			PlanFacts plan) {
 	}
@@ -96,7 +80,6 @@ public final class RetrievalReport {
 			out.append(" | ").append(round(load.p99Millis()));
 			out.append(" | ").append(round(load.maxMillis()));
 			out.append(" | ").append(row.rowsReturned());
-			// An endpoint with no single statement behind it has no plan facts; "0 blocks" would read as fastest, not a gap.
 			boolean known = !plan.equals(PlanFacts.NONE);
 			out.append(" | ").append(known ? plan.sharedHits() : "—");
 			out.append(" | ").append(known ? plan.sharedReads() : "—");
@@ -138,12 +121,10 @@ public final class RetrievalReport {
 		return out.toString();
 	}
 
-	/** Every non-200 counts, including driver-side failures — both invalidate the row. */
 	private static long nonSuccess(LoadDriver.Result load) {
 		return load.offered() - load.status(200);
 	}
 
-	/** Weekly partitions read across all four telemetry tables — the pruning column. */
 	private static long partitionsScanned(PlanFacts plan) {
 		return plan.relationsScanned().stream().filter(relation -> relation.matches(".*_p\\d{8}$")).count();
 	}

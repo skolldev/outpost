@@ -19,11 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Self-service password change: a signed-in Outpost User re-states their current
- * password and picks a new one. Identity comes from the session, so a Member can
- * change their own password and nothing in the request body can retarget it.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -67,7 +62,6 @@ class PasswordChangeIntegrationTest {
 		assertThat(loginStatus(MEMBER_EMAIL, MEMBER_PASSWORD)).isEqualTo(HttpStatus.UNAUTHORIZED);
 	}
 
-	/** Per ADR-0012 the cookie is signed, not stored: changing the password does not revoke it. */
 	@Test
 	void leavesTheSessionThatMadeTheChangeUsable() {
 		changePassword(memberCookie, Map.of("current_password", MEMBER_PASSWORD, "new_password", NEW_PASSWORD));
@@ -95,7 +89,6 @@ class PasswordChangeIntegrationTest {
 		assertThat(loginStatus(MEMBER_EMAIL, MEMBER_PASSWORD)).isEqualTo(HttpStatus.OK);
 	}
 
-	/** Eight is eight characters as a person counts them, not as UTF-16 does. */
 	@Test
 	void rejectsANewPasswordOfFewerThanEightCodePoints() {
 		ResponseEntity<Map> response = changePassword(memberCookie,

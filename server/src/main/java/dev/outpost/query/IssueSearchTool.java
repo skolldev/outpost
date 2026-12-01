@@ -12,67 +12,37 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * The MCP Surface's {@code find_issues} Tool: the Issue list, filtered the way the Issues page
- * filters it and paged by the same keyset ({@link IssueController#buildIssueQuery}, ADR-0016).
- * {@code status} has no "either" value on purpose — dropping the predicate defeats the index
- * this Tool relies on — so querying both statuses means two calls.
- */
 @Component
 public class IssueSearchTool {
 
-	// next_cursor must be absent, not null, on the last page — schema validation rejects null where a string is declared.
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record IssueSearchResult(ToolSupport.Window window, String applied_status, String applied_sort,
 			List<IssuePayload> issues, @Nullable String next_cursor, List<String> caveats) {
 	}
 
-	/**
-	 * One Issue. No {@code status} — every row already has {@code applied_status} — but {@code id}
-	 * stays, since {@code get_issue_context} is called with it.
-	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record IssuePayload(long id, @Nullable String project_slug, String title, @Nullable String culprit,
 			String level, String first_seen, String last_seen, long events_received) {
 	}
 
-	/** What the Issues page sends when the user has picked nothing — and therefore the shape the indexes serve. */
 	static final String DEFAULT_STATUS = "unresolved";
 
-	/**
-	 * Issues returned when the caller names no limit — well below the page size the statement
-	 * fetches, since the limit trims the payload, not the query.
-	 */
 	static final int DEFAULT_LIMIT = 25;
 
-	/** The Issue page's own page size: the statement's {@code LIMIT}, and so the ceiling on this one. */
 	static final int MAX_LIMIT = IssueController.PAGE_SIZE;
 
 	static final List<String> STATUSES = List.of("unresolved", "resolved");
 
-	/**
-	 * The statuses this Tool accepts, named in payload spelling so the schema's {@code enum} and
-	 * {@link #STATUSES} agree. Never coerced to the default on an unrecognised value — that would
-	 * silently answer a different status than the one asked for.
-	 */
 	public enum Status {
 
 		unresolved, resolved
 
 	}
 
-	/**
-	 * Sort keys, named in payload spelling ({@code events_received}, not the controller's {@code
-	 * count} — ADR-0014).
-	 */
 	private static final Map<String, String> SORTS = Map.of("last_seen", "last_seen", "events_received", "count");
 
 	private static final String DEFAULT_SORT = "last_seen";
 
-	/**
-	 * The rankings this Tool accepts, named in payload spelling so the schema's {@code enum}
-	 * matches {@link #SORTS}'s keys.
-	 */
 	public enum Sort {
 
 		last_seen, events_received
@@ -123,7 +93,6 @@ public class IssueSearchTool {
 		List<String> caveats = new ArrayList<>();
 		ToolSupport.Projects projects = support.projects();
 		List<Long> projectIds = projects.resolve(project_slugs);
-		// Refused rather than silently bound — an unknown value would otherwise return an empty result read as "nothing matched".
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
 		ToolSupport.Window window = ToolSupport.window(from, to, caveats);
@@ -134,7 +103,6 @@ public class IssueSearchTool {
 		SearchQuery search = buildIssueSearchQuery(projectIds, environments, appliedStatus, release,
 				window.fromInstant(), window.toInstant(), query, SORTS.get(appliedSort), cursor);
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
-			// Keys must match KeysetPage.KeyColumn's names, not the payload's, since the keyset reads them to build next_cursor.
 			Map<String, Object> mapped = new LinkedHashMap<>();
 			mapped.put("id", rs.getLong("id"));
 			mapped.put("project_id", rs.getLong("project_id"));
@@ -167,21 +135,15 @@ public class IssueSearchTool {
 		return new IssueSearchResult(window, appliedStatus, appliedSort, issues, page.nextCursor(), caveats);
 	}
 
-	/**
-	 * The Issue list, via the controller's own factory — kept as a named wrapper so {@code
-	 * McpToolQueryReuseTest} can assert this isn't a copy of the SQL.
-	 */
 	static SearchQuery buildIssueSearchQuery(List<Long> project, List<String> environment, String status,
 			String release, Instant from, Instant to, String query, String sort, String cursor) {
 		return IssueController.buildIssueQuery(project, environment, status, release, from, to, query, sort, cursor);
 	}
 
-	/** Every ranking this Tool accepts, in payload names — read by the guards and the reuse test. */
 	static List<String> sortKeys() {
 		return List.copyOf(SORTS.keySet());
 	}
 
-	/** The controller key a payload-named ranking resolves to. */
 	static String controllerSort(String sort) {
 		return SORTS.get(sort);
 	}

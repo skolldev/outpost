@@ -6,6 +6,12 @@ Validation**; SQL is written inline with `JdbcClient`.
 ## Code style
 
 - Tabs for indentation. Records over classes.
+- **No comments, Javadoc included** (ADR-0031). Put a "why" in a name, a
+  test, or an ADR (`docs/adr/0019`–`0030` hold the backend's decisions), and
+  file an issue instead of excusing a shortcut. `./gradlew check` enforces this
+  with a per-file ratchet (`config/comment-baseline.txt`). After deleting
+  comments, run `./gradlew updateCommentBaseline`. `/delete-comment` sweeps
+  a package.
 - DTOs are `record`s declared inside the controller that uses them. Where a
   second production consumer appears — the MCP Surface's Tools read the same
   data as the UI — the records move to the service that owns the statements

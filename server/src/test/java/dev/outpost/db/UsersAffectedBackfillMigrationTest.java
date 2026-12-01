@@ -14,11 +14,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * V18's backfill against events that predate it: the application's own schema
- * is already at the latest version, so this replays the migrations into a
- * scratch schema, stops at V17, seeds, and only then applies V18.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -53,9 +48,7 @@ class UsersAffectedBackfillMigrationTest {
 		event(project, checkout, null, "2026-06-02T00:00:00Z");
 		event(project, login, "alice", "2026-06-03T00:00:00Z");
 		event(project, anonymous, null, "2026-06-03T00:00:00Z");
-		// Past the btree entry limit if it were the key itself; must not block startup.
 		event(project, login, incompressible(10_000), "2026-06-03T00:00:00Z");
-		// event carries no FK to issue, so an orphan can exist and must not fail the migration.
 		event(project, 999_999, "ghost", "2026-06-03T00:00:00Z");
 
 		migrateTo("18");
@@ -71,7 +64,6 @@ class UsersAffectedBackfillMigrationTest {
 		Flyway.configure()
 			.dataSource(dataSource)
 			.schemas(SCHEMA)
-			// pg_trgm's operator classes live in public, where the application's own migration installed it.
 			.initSql("SET search_path TO " + SCHEMA + ", public")
 			.target(version)
 			.load()
@@ -93,7 +85,6 @@ class UsersAffectedBackfillMigrationTest {
 			.param(userIdent).update();
 	}
 
-	/** Random hex, so neither TOAST nor index compression can shrink it under the btree entry limit. */
 	private static String incompressible(int length) {
 		StringBuilder text = new StringBuilder(length + 36);
 		while (text.length() < length) {

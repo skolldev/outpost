@@ -13,23 +13,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
-/**
- * Runs retention cleanup every day at 02:00 UTC. With the policy enabled it
- * purges all expired telemetry; disabled, it still caps uptime history at the
- * 90-day default, so check rows never accumulate unbounded on installations that
- * keep the opt-in policy off.
- */
 @Component
 public class DataRetentionScheduler implements SmartLifecycle {
 
 	private static final Logger log = LoggerFactory.getLogger(DataRetentionScheduler.class);
 	private static final LocalTime RUN_TIME = LocalTime.of(2, 0);
 
-	/**
-	 * Fixed window for notification-history pruning (#47), independent of the
-	 * Data Retention Policy — that policy is telemetry-only, so history
-	 * pruning always runs regardless of it.
-	 */
 	private static final Duration NOTIFICATION_HISTORY_RETENTION = Duration.ofDays(30);
 
 	private final DataRetentionSettings settings;
@@ -48,7 +37,6 @@ public class DataRetentionScheduler implements SmartLifecycle {
 			return;
 		}
 		running = true;
-		// Created per start so a lifecycle stop/start cycle gets a live executor.
 		executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
 			Thread thread = new Thread(runnable, "data-retention");
 			thread.setDaemon(true);
@@ -74,7 +62,6 @@ public class DataRetentionScheduler implements SmartLifecycle {
 	}
 
 	void runOnce(Instant runInstant) {
-		// Notification-history pruning (#47) runs unconditionally, before either branch.
 		pruneNotificationHistory(runInstant);
 		DataRetentionSettings.Policy policy = settings.get();
 		if (!policy.enabled()) {

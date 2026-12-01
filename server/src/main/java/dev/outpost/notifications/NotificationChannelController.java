@@ -20,12 +20,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Notification Channel management: admin-configured webhook destinations, plus the test-send
- * action. The whole surface is Admin-only because a channel's URL is a bearer credential
- * returned unmasked (ADR 0006); filters are persisted here but applied at delivery by
- * {@link NotificationService}.
- */
 @RestController
 @RequestMapping("/api/internal/notifications/channels")
 @PreAuthorize("hasRole('ADMIN')")
@@ -43,12 +37,10 @@ public class NotificationChannelController {
 			Instant lastDeliveryAt) {
 	}
 
-	/** One Notification history row for a channel's recent-delivery listing. */
 	public record HistoryEntry(long id, String triggerType, String status, String summary, String errorDetail,
 			Instant createdAt, Instant updatedAt) {
 	}
 
-	/** Test-send outcome reported inline to the Admin. */
 	public record TestSendResponse(String status, String errorDetail) {
 	}
 
@@ -104,7 +96,6 @@ public class NotificationChannelController {
 		if (problem != null) {
 			return ResponseEntity.badRequest().body(Map.of("detail", problem));
 		}
-		// Full replace despite PATCH: the UI always resends the whole channel, so there's no partial state.
 		int updated = jdbc.sql("""
 				UPDATE notification_channel SET
 					name = ?, type = ?, url = ?, enabled = ?, triggers = string_to_array(?, ','),
@@ -129,11 +120,6 @@ public class NotificationChannelController {
 		return deleted > 0 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
 	}
 
-	/**
-	 * Fires a test notification at one channel: runs the full delivery pipeline (matching
-	 * bypassed, per-type formatting, history row, async send) and reports the outcome inline. A
-	 * disabled channel is refused with 409 rather than silently skipped.
-	 */
 	@PostMapping("/{id}/test")
 	public ResponseEntity<?> test(@PathVariable long id) {
 		NotificationService.TestSendResult result = notificationService.testSend(id);
@@ -148,7 +134,6 @@ public class NotificationChannelController {
 		};
 	}
 
-	/** Recent Notifications delivered to one channel, newest first. */
 	@GetMapping("/{id}/history")
 	public ResponseEntity<List<HistoryEntry>> history(@PathVariable long id) {
 		Integer exists = jdbc.sql("SELECT 1 FROM notification_channel WHERE id = ?")
@@ -210,10 +195,6 @@ public class NotificationChannelController {
 		return null;
 	}
 
-	/**
-	 * Well-formedness only (ADR 0006): no egress/SSRF filtering, so localhost,
-	 * private ranges, and internal hostnames are all accepted.
-	 */
 	private String validateUrl(String url) {
 		if (url == null || url.isBlank()) {
 			return "url is required";

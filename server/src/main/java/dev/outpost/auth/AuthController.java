@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Session endpoints for the UI. */
 @RestController
 @RequestMapping("/api/internal/auth")
 public class AuthController {
@@ -20,7 +19,6 @@ public class AuthController {
 	public record Credentials(String email, String password) {
 	}
 
-	/** No email: the account changed is the one holding the session, never one named by the caller. */
 	public record PasswordChange(String currentPassword, String newPassword) {
 	}
 
@@ -51,12 +49,6 @@ public class AuthController {
 		return ResponseEntity.noContent().build();
 	}
 
-	/**
-	 * Self-service password change; kept off the admin-gated
-	 * {@code UserController} so this Member-reachable endpoint isn't inside an
-	 * admin-only class. Requires the current password (per ADR-0013, there is
-	 * no recovery besides an Admin recreating the account).
-	 */
 	@PostMapping("/password")
 	public ResponseEntity<Map<String, String>> changePassword(@RequestBody PasswordChange request,
 			Principal principal) {
