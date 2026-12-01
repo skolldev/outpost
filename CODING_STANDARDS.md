@@ -1,6 +1,8 @@
 # Coding standards
 
-These rules are judgement calls a reviewer applies to a diff. Mechanical rules live in tooling instead: comments (ADR-0031) are banned by `./gradlew check` and `pnpm lint`, and formatting is enforced by Prettier.
+Judgement calls for review. Mechanical rules live in the linters
+(`ui/eslint.config.js`, `./gradlew check`), and the per-area idioms in
+`server/CLAUDE.md`, `ui/CLAUDE.md` and `docs/adr/`.
 
 ## Changelog entries
 
@@ -20,3 +22,10 @@ Each `.changelog/` summary is a release note read by Outpost users (developers a
 ## UI
 
 - **Styling uses semantic Tailwind tokens only** (`bg-card`, `text-muted-foreground`, `--level-*` for status colours), never raw colours. A new token is added to **both** `:root` and `:root.dark` in `ui/src/styles.css`.
+
+## Tests
+
+- **An absence assertion needs a presence twin.** A test asserting something
+  is not there (`queryBy… not.toBeInTheDocument()`, an empty list, a missing
+  param) passes for a wrong locator too. Pair it with a test where the same
+  locator finds the thing, in the same `describe`.

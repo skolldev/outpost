@@ -515,6 +515,48 @@ class UptimeIntegrationTest {
 				Map.entry(neverProbed, "unknown"));
 	}
 
+	@Test
+	void overviewNarrowsToTheSelectedProjectsAndEnvironments() {
+		long otherProject = jdbc.sql("INSERT INTO project (slug, name) VALUES ('blog', 'Blog') RETURNING id")
+			.query(Long.class)
+			.single();
+		long thirdProject = jdbc.sql("INSERT INTO project (slug, name) VALUES ('docs', 'Docs') RETURNING id")
+			.query(Long.class)
+			.single();
+		long shopProd = insertMonitor(stubUrl("/health?shop-prod"), 3600);
+		long shopStaging = insertMonitor(projectId, "staging", stubUrl("/health?shop-staging"));
+		long blogProd = insertMonitor(otherProject, "prod", stubUrl("/health?blog-prod"));
+		long docsProd = insertMonitor(thirdProject, "prod", stubUrl("/health?docs-prod"));
+		jdbc.sql("INSERT INTO uptime_incident (monitor_id, last_error) VALUES (?, 'HTTP 503')").param(docsProd).update();
+
+		assertThat(overviewMonitorIds("")).containsExactlyInAnyOrder(shopProd, shopStaging, blogProd, docsProd);
+		assertThat(overviewMonitorIds("?project=" + projectId + "&project=" + otherProject))
+			.containsExactlyInAnyOrder(shopProd, shopStaging, blogProd);
+		assertThat(overviewMonitorIds("?environment=staging")).containsExactly(shopStaging);
+		assertThat(overviewMonitorIds("?project=" + projectId + "&environment=prod&environment=qa"))
+			.containsExactly(shopProd);
+	}
+
+	private List<Long> overviewMonitorIds(String query) {
+		List<Map<String, Object>> monitors = (List<Map<String, Object>>) exchange(HttpMethod.GET,
+				"/api/internal/uptime/overview" + query, null, adminCookie)
+			.getBody()
+			.get("monitors");
+		return monitors.stream().map(m -> ((Number) m.get("id")).longValue()).toList();
+	}
+
+	private long insertMonitor(long project, String environment, String url) {
+		return jdbc.sql("""
+				INSERT INTO uptime_monitor (project_id, environment, url, interval_seconds, next_check_at)
+				VALUES (?, ?, ?, 3600, now() + interval '1 hour') RETURNING id
+				""")
+			.param(project)
+			.param(environment)
+			.param(url)
+			.query(Long.class)
+			.single();
+	}
+
 	private List<Map<String, Object>> overviewMonitors() {
 		return (List<Map<String, Object>>) exchange(HttpMethod.GET, "/api/internal/uptime/overview", null,
 				adminCookie)

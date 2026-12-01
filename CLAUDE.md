@@ -21,6 +21,8 @@ logs, traces, releases, uptime monitoring.
 - Frontend tests: Wallaby is the working loop (details in `ui/CLAUDE.md`).
   `cd ui && npx ng test --watch=false` runs the whole suite once — use it
   where Wallaby isn't connected, and before opening a PR.
+- Diff and review against `origin/main` (fetched at session start); local
+  `main` is often behind.
 
 ## Wire contract
 

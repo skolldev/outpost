@@ -18,6 +18,7 @@ These decisions cover how Uptime Monitors are probed, how Incidents open and clo
 
 ## UI
 
-- **Uptime views use a fixed 90-day UTC window**, independent of the global range filter. A stripe links to its Monitor's page narrowed to that day (`day=YYYY-MM-DD`), which narrows both the Incident timeline and the failed Checks.
+- **The overview obeys the global Project and environment filters**, applied server-side through repeated `project=` and `environment=` params on `/uptime/overview`. An environment matches the monitor's Environment name exactly, so a monitor given a free-text environment (its Project had no telemetry yet) is hidden whenever any environment is selected. The Down banners follow the same filter. The monitor detail page ignores the filters, as an Issue's detail page does, but keeps the bar visible so the link back to the overview keeps them.
+- **Uptime views use a fixed 90-day UTC window**, independent of the global range filter, so the range selector is hidden on the Uptime pages. A stripe links to its Monitor's page narrowed to that day (`day=YYYY-MM-DD`), which narrows both the Incident timeline and the failed Checks.
 - **Downtime runs from `opened_at`**, when the Incident was recognised, matching the Notifications already sent. `first_failed_at`, the earliest retained failed Check, is shown as how long failures preceded recognition.
 - **Failure details are text.** The response excerpt is interpolated, never rendered as HTML. The raw error is shown only when the headline doesn't already say it. Checks recorded before failure details were captured have them null.

@@ -121,21 +121,23 @@
         </div>
       }
 
-      <hlm-select
-        class="ml-auto"
-        [value]="filters.range()"
-        [itemToString]="rangeLabel"
-        (valueChange)="onRangeChange($event)"
-      >
-        <hlm-select-trigger size="sm" class="w-40">
-          <hlm-select-value />
-        </hlm-select-trigger>
-        <hlm-select-content *hlmSelectPortal>
-          @for (range of ranges; track range.value) {
-            <hlm-select-item [value]="range.value">{{ range.label }}</hlm-select-item>
-          }
-        </hlm-select-content>
-      </hlm-select>
+      @if (rangeApplies()) {
+        <hlm-select
+          class="ml-auto"
+          [value]="filters.range()"
+          [itemToString]="rangeLabel"
+          (valueChange)="onRangeChange($event)"
+        >
+          <hlm-select-trigger size="sm" class="w-40">
+            <hlm-select-value />
+          </hlm-select-trigger>
+          <hlm-select-content *hlmSelectPortal>
+            @for (range of ranges; track range.value) {
+              <hlm-select-item [value]="range.value">{{ range.label }}</hlm-select-item>
+            }
+          </hlm-select-content>
+        </hlm-select>
+      }
     </div>
   </header>
   <main class="mx-auto flex w-full max-w-[96rem] min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6">

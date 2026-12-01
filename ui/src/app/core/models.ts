@@ -454,6 +454,11 @@ export interface UptimeMonitorOverview {
   days: UptimeDay[];
 }
 
+export interface UptimeOverviewFilters {
+  project?: number[];
+  environment?: string[];
+}
+
 export interface UptimeOverview {
   monitors: UptimeMonitorOverview[];
 }

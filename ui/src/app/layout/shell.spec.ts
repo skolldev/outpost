@@ -83,24 +83,28 @@ describe('Shell project multi-select', () => {
   });
 });
 
-describe('Shell navigation', () => {
-  async function renderShellAt(initialRoute: string) {
-    server.use(
-      http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
-      http.get('*/CHANGELOG.md', () => HttpResponse.text(CHANGELOG)),
-      http.get(`${BASE}/projects/environments`, () => HttpResponse.json(['production'])),
-    );
-    return render(Shell, {
-      providers: [
-        provideHttpClient(),
-        provideRouter([]),
-        { provide: Session, useValue: fakeSession() },
-      ],
-      routes: [{ path: 'issues', children: [] }],
-      initialRoute,
-    });
-  }
+async function renderShellAt(initialRoute: string) {
+  server.use(
+    http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
+    http.get('*/CHANGELOG.md', () => HttpResponse.text(CHANGELOG)),
+    http.get(`${BASE}/projects/environments`, () => HttpResponse.json(['production'])),
+  );
+  return render(Shell, {
+    providers: [
+      provideHttpClient(),
+      provideRouter([]),
+      { provide: Session, useValue: fakeSession() },
+    ],
+    routes: [
+      { path: 'issues', children: [] },
+      { path: 'uptime', children: [] },
+      { path: 'uptime/:id', children: [] },
+    ],
+    initialRoute,
+  });
+}
 
+describe('Shell navigation', () => {
   it('carries the global filters to another section', async () => {
     await renderShellAt('/issues?project=1&project=2&environment=production&range=7d');
 
@@ -130,6 +134,21 @@ describe('Shell navigation', () => {
       'href',
       '/changelog',
     );
+  });
+});
+
+describe('Shell range selector', () => {
+  it('is offered on Issues', async () => {
+    await renderShellAt('/issues');
+
+    expect(await screen.findByText('Last 14 days')).toBeInTheDocument();
+  });
+
+  it.each(['/uptime', '/uptime/5'])('is hidden on %s, which always covers 90 days', async (url) => {
+    await renderShellAt(url);
+
+    expect(await screen.findByPlaceholderText('All projects')).toBeInTheDocument();
+    expect(screen.queryByText('Last 14 days')).not.toBeInTheDocument();
   });
 });
 
