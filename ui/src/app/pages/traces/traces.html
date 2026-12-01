@@ -7,9 +7,6 @@
     [ngModel]="search.text()"
     (ngModelChange)="search.type($event)"
   />
-  @if (loading()) {
-    <hlm-spinner class="size-4 text-muted-foreground" aria-label="Loading" />
-  }
   <span class="flex items-center gap-2 text-sm text-muted-foreground">
     <hlm-switch
       [checked]="hasErrors()"

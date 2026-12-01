@@ -13,7 +13,6 @@ import {
   HlmEmptyTitle,
   HlmEmptyDescription,
 } from '@spartan-ng/helm/empty';
-import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
@@ -44,7 +43,6 @@ const BASE = API_BASE;
     HlmEmptyHeader,
     HlmEmptyTitle,
     HlmEmptyDescription,
-    HlmSpinner,
     FilterChips,
     ProjectLegend,
   ],

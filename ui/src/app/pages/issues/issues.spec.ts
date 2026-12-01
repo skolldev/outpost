@@ -189,7 +189,7 @@ describe('IssuesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Resolved' }));
 
     // No flicker: the previous rows remain on screen during the reload.
-    await waitFor(() => expect(screen.getByLabelText('Loading')).toBeInTheDocument());
+    await waitFor(() => expect(call).toBe(2));
     expect(screen.getByText('TypeError: cannot read x')).toBeInTheDocument();
 
     resolveSecond?.();

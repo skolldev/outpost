@@ -25,7 +25,6 @@ import {
   HlmEmptyTitle,
   HlmEmptyDescription,
 } from '@spartan-ng/helm/empty';
-import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
@@ -93,7 +92,6 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyHeader,
     HlmEmptyTitle,
     HlmEmptyDescription,
-    HlmSpinner,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' },

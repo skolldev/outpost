@@ -10,7 +10,6 @@ import {
   HlmEmptyTitle,
   HlmEmptyDescription,
 } from '@spartan-ng/helm/empty';
-import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
@@ -56,7 +55,6 @@ interface Statistic {
     HlmEmptyHeader,
     HlmEmptyTitle,
     HlmEmptyDescription,
-    HlmSpinner,
     RangeClampNotice,
     DurationTrendChart,
   ],

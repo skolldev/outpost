@@ -19,9 +19,6 @@
     [ngModel]="search.text()"
     (ngModelChange)="search.type($event)"
   />
-  @if (loading()) {
-    <hlm-spinner class="size-4 text-muted-foreground" aria-label="Loading" />
-  }
   <hlm-native-select size="sm" class="ml-auto" [value]="sort()" (change)="onSortChange($event)">
     <option hlmNativeSelectOption value="last_seen">Sort: last seen</option>
     <option hlmNativeSelectOption value="count">Sort: event count</option>
