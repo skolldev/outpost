@@ -18,6 +18,7 @@
     />
     With errors only
   </span>
+  <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
   @if (projectIds().length > 0) {
     <app-project-legend class="ml-auto" [projectIds]="projectIds()" />
   }

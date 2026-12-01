@@ -33,6 +33,7 @@ import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { logParams } from '../../core/query-params';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
+import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { LevelBadge } from '../../shared/level-badge';
 import { LogTimelineChart, TimelineWindow } from '../../shared/log-timeline';
 import {
@@ -78,6 +79,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
   imports: [
     DatePipe,
     FormsModule,
+    FilterChips,
     LevelBadge,
     LogTimelineChart,
     HlmButton,
@@ -120,11 +122,13 @@ export class LogsPage {
   readonly search = urlSearch();
 
   /** Every active field filter as one chip each — columns and Attributes alike. */
-  readonly filterChips = computed<FieldFilter[]>(() => [
-    ...(this.traceId() ? [{ key: 'trace_id', value: this.traceId() }] : []),
-    ...(this.release() ? [{ key: 'release', value: this.release() }] : []),
-    ...this.attributeFilters(),
-  ]);
+  readonly filterChips = computed<FilterChip[]>(() =>
+    [
+      ...(this.traceId() ? [{ key: 'trace_id', value: this.traceId() }] : []),
+      ...(this.release() ? [{ key: 'release', value: this.release() }] : []),
+      ...this.attributeFilters(),
+    ].map(({ key, value }) => ({ key, label: key, value })),
+  );
 
   readonly live = signal(false);
   // True once live streaming has started, so a filter change while live clears the buffer but entering live does not.

@@ -22,6 +22,7 @@ import { TracePage, TraceSummary } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { traceParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
+import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { ProjectLegend } from '../../shared/project-legend';
 import { formatDuration, projectColor } from '../../shared/ui';
 
@@ -44,6 +45,7 @@ const BASE = API_BASE;
     HlmEmptyTitle,
     HlmEmptyDescription,
     HlmSpinner,
+    FilterChips,
     ProjectLegend,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,14 +61,16 @@ export class TracesPage {
 
   private readonly url = urlState({
     has_errors: param.flag(),
-    // Duration band, both edges optional; neither has a control on this page — they arrive via a link from the Performance view (#162).
+    // The duration band and release arrive via a link from the Performance view (#162); they have no input here, only a chip that clears them.
     min_duration: param.number(),
     max_duration: param.number(),
+    release: param.string(),
   });
 
   readonly hasErrors = this.url.select('has_errors');
   readonly minDuration = this.url.select('min_duration');
   readonly maxDuration = this.url.select('max_duration');
+  readonly release = this.url.select('release');
   readonly search = urlSearch();
 
   private readonly list = keysetList<TracePage, TraceSummary>({
@@ -75,6 +79,7 @@ export class TracesPage {
       params: traceParams({
         project: this.filters.project(),
         environment: this.filters.environments(),
+        release: this.release() || undefined,
         from: this.filters.from(),
         hasErrors: this.hasErrors() || undefined,
         minDuration: this.minDuration(),
@@ -89,11 +94,35 @@ export class TracesPage {
   readonly loading = this.list.loading;
   readonly nextCursor = this.list.nextCursor;
 
+  /** The link-carried filters, each shown so it can be seen and cleared. */
+  readonly filterChips = computed<FilterChip[]>(() => {
+    const min = this.minDuration();
+    const max = this.maxDuration();
+    const release = this.release();
+    return [
+      ...(min != null
+        ? [{ key: 'min_duration', label: 'duration', op: '≥', value: formatDuration(min) }]
+        : []),
+      ...(max != null
+        ? [{ key: 'max_duration', label: 'duration', op: '≤', value: formatDuration(max) }]
+        : []),
+      ...(release ? [{ key: 'release', label: 'release', value: release }] : []),
+    ];
+  });
+
   /** Distinct project ids in the loaded traces, for the color legend. */
   readonly projectIds = computed(() => [...new Set(this.traces().map((t) => t.project_id))]);
 
   loadMore(): void {
     this.list.loadMore();
+  }
+
+  removeFilter(key: string): void {
+    if (key === 'min_duration' || key === 'max_duration') {
+      this.url.set({ [key]: undefined });
+    } else if (key === 'release') {
+      this.url.set({ release: '' });
+    }
   }
 
   toggleErrorsOnly(): void {
