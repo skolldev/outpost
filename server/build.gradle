@@ -6,12 +6,34 @@ plugins {
 }
 
 group = 'dev.outpost'
-version = '0.0.1-SNAPSHOT'
+version = '0.1.0'
+
+def outpostVersion = providers.gradleProperty('outpostVersion')
+	.map { String full ->
+		if (full != version && !full.startsWith("${version}+")) {
+			throw new GradleException("outpostVersion ${full} does not match version ${version} in build.gradle")
+		}
+		full
+	}
+	.orElse("${version}+dev")
 
 java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(25)
 	}
+}
+
+springBoot {
+	buildInfo {
+		excludes = ['time']
+		properties {
+			version = outpostVersion
+		}
+	}
+}
+
+tasks.named('bootJar') {
+	archiveFileName = 'outpost.jar'
 }
 
 repositories {
@@ -55,6 +77,9 @@ tasks.named('test') {
 	}
 	inputs.file('../docker-compose.yml')
 		.withPropertyName('dockerComposeReadByTestcontainersConfigurationTest')
+		.withPathSensitivity(PathSensitivity.NONE)
+	inputs.file('scripts/outpost-version.sh')
+		.withPropertyName('scriptRunByOutpostVersionScriptTest')
 		.withPathSensitivity(PathSensitivity.NONE)
 	inputs.dir('src/main/java')
 		.withPropertyName('mainSourcesReadByMcpToolQueryReuseTest')

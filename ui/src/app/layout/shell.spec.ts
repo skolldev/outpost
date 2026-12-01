@@ -12,13 +12,15 @@ import {
 } from '../../mocks/global-filters';
 import { server } from '../../mocks/node';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
-import { Project, SessionUser } from '../core/models';
+import { OutpostVersion, Project, SessionUser } from '../core/models';
 import { Session } from '../core/session';
 import { Shell } from './shell';
 
 const BASE = '*/api/internal';
 
 const CHANGELOG = '# Changelog\n\n## 2026-10-28\n\n### Fixed\n\n- Change.\n';
+
+const OUTPOST_VERSION: OutpostVersion = { outpost_version: '0.1.0+abc1234' };
 
 const PROJECTS: Project[] = [
   {
@@ -50,6 +52,7 @@ async function renderShell(
   server.use(
     http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
     http.get('*/CHANGELOG.md', () => HttpResponse.text(CHANGELOG)),
+    http.get(`${BASE}/outpost-version`, () => HttpResponse.json(OUTPOST_VERSION)),
     http.get(`${BASE}/projects/environments`, async ({ request }) => {
       const ids = new URL(request.url).searchParams.getAll('project');
       const result = await intersectionFor(ids);
@@ -87,6 +90,7 @@ async function renderShellAt(initialRoute: string) {
   server.use(
     http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
     http.get('*/CHANGELOG.md', () => HttpResponse.text(CHANGELOG)),
+    http.get(`${BASE}/outpost-version`, () => HttpResponse.json(OUTPOST_VERSION)),
     http.get(`${BASE}/projects/environments`, () => HttpResponse.json(['production'])),
   );
   return render(Shell, {
@@ -174,6 +178,15 @@ describe('Shell account menu', () => {
     expect(await screen.findByRole('menuitem', { name: 'Account' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'What’s new' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
+  });
+
+  it('shows the Outpost Version the server runs', async () => {
+    await renderShell(fakeGlobalFilters(), () => []);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'me@example.com' }));
+
+    expect(await screen.findByText('Outpost 0.1.0+abc1234')).toBeInTheDocument();
   });
 
   it('navigates to /account from the menu', async () => {

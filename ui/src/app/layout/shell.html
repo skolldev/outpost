@@ -102,6 +102,10 @@
             </a>
             <hlm-dropdown-menu-separator />
             <button hlmDropdownMenuItem (click)="session.logout()">Log out</button>
+            @if (outpostVersion(); as version) {
+              <hlm-dropdown-menu-separator />
+              <hlm-dropdown-menu-label>Outpost {{ version }}</hlm-dropdown-menu-label>
+            }
           </hlm-dropdown-menu>
         </ng-template>
       </div>

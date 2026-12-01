@@ -3,6 +3,10 @@ export interface SessionUser {
   role: 'admin' | 'member';
 }
 
+export interface OutpostVersion {
+  outpost_version: string;
+}
+
 export interface Project {
   id: number;
   slug: string;

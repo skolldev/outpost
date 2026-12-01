@@ -4,7 +4,9 @@
 # DTOs field for field, so a version skew between them is a broken app rather
 # than a degraded one. One artifact makes that coupling structural.
 #
-# Build context is the repo root: `docker build -t outpost .`
+# Build context is the repo root. The Outpost Version comes from
+# server/scripts/outpost-version.sh; without it the image reports X.Y.Z+dev:
+#   docker build --build-arg OUTPOST_VERSION="$(server/scripts/outpost-version.sh)" -t outpost .
 #
 # The app is served at the host root only. Sub-path deployments are not
 # supported — put the reverse proxy at a subdomain instead.
@@ -32,11 +34,12 @@ COPY server/ ./
 # Staged before bootJar so the bundle lands in BOOT-INF/classes/static, where
 # WebConfig's classpath:/static/ handlers find it.
 COPY --from=ui /ui/dist/outpost-ui/browser/ src/main/resources/static/
-RUN ./gradlew bootJar --no-daemon
+ARG OUTPOST_VERSION
+RUN ./gradlew bootJar --no-daemon ${OUTPOST_VERSION:+-PoutpostVersion=$OUTPOST_VERSION}
 
 # ── Stage 3: runtime ────────────────────────────────────────────────
 FROM gcr.io/distroless/java25-debian13:nonroot
 WORKDIR /app
-COPY --from=server /workspace/build/libs/outpost-*-SNAPSHOT.jar app.jar
+COPY --from=server /workspace/build/libs/outpost.jar app.jar
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
