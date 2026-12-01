@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Opening a transaction group from Performance no longer narrows your project filter to that group's project.
+Opening a transaction group from Performance no longer changes your project filter.

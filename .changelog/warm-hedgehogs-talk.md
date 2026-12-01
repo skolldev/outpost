@@ -2,4 +2,4 @@
 type: added
 ---
 
-Works with the Sentry JavaScript SDK v11, including the streamed spans it sends by default.
+Outpost now accepts events from the Sentry JavaScript SDK v11, including the streamed spans it sends by default.

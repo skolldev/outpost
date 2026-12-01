@@ -2,4 +2,4 @@
 type: changed
 ---
 
-The selected time range, such as Last hour, now ends at the current time whenever you open another page, instead of staying fixed until you change the range.
+Relative time ranges such as Last hour now move up to the current time when you switch pages, instead of staying frozen at the moment you picked them.

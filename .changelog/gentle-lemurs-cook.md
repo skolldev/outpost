@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-A search, sort or other filter set on one page no longer carries over when you follow a link into another section, such as from Issues to Logs.
+Searches, sort orders and filters no longer carry over when you follow a link from one section to another, such as from Issues to Logs.
