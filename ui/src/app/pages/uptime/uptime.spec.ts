@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
 import { UptimeMonitorOverview } from '../../core/models';
 import { UptimePage } from './uptime';
@@ -39,8 +40,10 @@ function seedOverview(monitors: UptimeMonitorOverview[]) {
   server.use(http.get(`${BASE}/uptime/overview`, () => HttpResponse.json({ monitors })));
 }
 
-async function renderUptime() {
-  return render(UptimePage, { providers: [provideHttpClient(), provideRouter([])] });
+async function renderUptime(filters = fakeGlobalFilters()) {
+  return render(UptimePage, {
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
+  });
 }
 
 describe('UptimePage', () => {
@@ -49,6 +52,36 @@ describe('UptimePage', () => {
     await renderUptime();
 
     expect(await screen.findByText(/No uptime monitors configured yet/)).toBeInTheDocument();
+  });
+
+  it('asks only for the monitors in the selected projects and environments', async () => {
+    const requested: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE}/uptime/overview`, ({ request }) => {
+        requested.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ monitors: [monitor()] });
+      }),
+    );
+    const filters = fakeGlobalFilters({ project: [1, 2], environments: ['prod'] });
+    await renderUptime(filters);
+
+    expect(await screen.findByText('https://shop.example.com/health')).toBeInTheDocument();
+    expect(requested.at(-1)?.getAll('project')).toEqual(['1', '2']);
+    expect(requested.at(-1)?.getAll('environment')).toEqual(['prod']);
+
+    filters.setEnvironments(['staging']);
+
+    await vi.waitFor(() => expect(requested.at(-1)?.getAll('environment')).toEqual(['staging']));
+  });
+
+  it('says no monitors match when the filter leaves none', async () => {
+    seedOverview([]);
+    await renderUptime(fakeGlobalFilters({ project: [1] }));
+
+    expect(
+      await screen.findByText(/No uptime monitors in the selected projects or environments/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No uptime monitors configured yet/)).not.toBeInTheDocument();
   });
 
   it('shows a load error and retries the request', async () => {

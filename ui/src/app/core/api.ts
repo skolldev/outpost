@@ -25,7 +25,6 @@ import {
   UptimeIncidentHistory,
   UptimeMonitor,
   UptimeMonitorOverview,
-  UptimeOverview,
   UptimeTestResult,
 } from './models';
 import { QueryParams, toQueryParams } from './query-params';
@@ -166,10 +165,6 @@ export class Api {
       url,
       timeout_seconds: timeoutSeconds,
     });
-  }
-
-  uptimeOverview(): Observable<UptimeOverview> {
-    return this.http.get<UptimeOverview>(`${this.base}/uptime/overview`);
   }
 
   uptimeMonitorOverview(id: number): Observable<UptimeMonitorOverview> {

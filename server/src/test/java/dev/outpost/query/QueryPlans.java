@@ -213,21 +213,21 @@ public final class QueryPlans {
 
 	public static List<Built> uptimeStatus(List<Long> project, int days) {
 		return Stream
-			.of(UptimeStatusService.buildMonitorQuery(project, null),
-					UptimeStatusService.buildOpenIncidentQuery(project, null),
-					UptimeStatusService.buildDailyRollupQuery(project, days, null),
-					UptimeStatusService.buildLastCheckQuery(project, null))
+			.of(UptimeStatusService.buildMonitorQuery(project, List.of(), null),
+					UptimeStatusService.buildOpenIncidentQuery(project, List.of(), null),
+					UptimeStatusService.buildDailyRollupQuery(project, List.of(), days, null),
+					UptimeStatusService.buildLastCheckQuery(project, List.of(), null))
 			.map(query -> new Built(query.sql(), query.params()))
 			.toList();
 	}
 
 	public static Built uptimeDailyRollup(List<Long> project, int days) {
-		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildDailyRollupQuery(project, days, null);
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildDailyRollupQuery(project, List.of(), days, null);
 		return new Built(query.sql(), query.params());
 	}
 
 	public static Built uptimeLastCheck(List<Long> project) {
-		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildLastCheckQuery(project, null);
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildLastCheckQuery(project, List.of(), null);
 		return new Built(query.sql(), query.params());
 	}
 

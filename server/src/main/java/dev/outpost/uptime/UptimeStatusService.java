@@ -79,16 +79,16 @@ public class UptimeStatusService {
 	}
 
 	public Optional<Monitor> monitor(long id) {
-		UptimeQuery query = buildMonitorQuery(List.of(), id);
+		UptimeQuery query = buildMonitorQuery(List.of(), List.of(), id);
 		return jdbc.sql(query.sql()).params(query.params()).query(UptimeStatusService::mapMonitor).optional();
 	}
 
-	public Overview overview() {
-		return overview(jdbc, List.of(), WINDOW_DAYS);
+	public Overview overview(List<Long> projectIds, List<String> environments) {
+		return overview(jdbc, projectIds, environments, WINDOW_DAYS, null);
 	}
 
 	public Optional<MonitorOverview> monitorOverview(long id) {
-		return overview(jdbc, List.of(), WINDOW_DAYS, id).monitors().stream().findFirst();
+		return overview(jdbc, List.of(), List.of(), WINDOW_DAYS, id).monitors().stream().findFirst();
 	}
 
 	public FailedCheckPage failedChecks(long monitorId, LocalDate day, Long incidentId, String cursor) {
@@ -187,18 +187,19 @@ public class UptimeStatusService {
 	}
 
 	public Overview overview(JdbcClient jdbc, List<Long> projectIds, int days) {
-		return overview(jdbc, projectIds, days, null);
+		return overview(jdbc, projectIds, List.of(), days, null);
 	}
 
-	private Overview overview(JdbcClient jdbc, List<Long> projectIds, int days, Long monitorId) {
-		UptimeQuery monitorQuery = buildMonitorQuery(projectIds, monitorId);
+	private Overview overview(JdbcClient jdbc, List<Long> projectIds, List<String> environments, int days,
+			Long monitorId) {
+		UptimeQuery monitorQuery = buildMonitorQuery(projectIds, environments, monitorId);
 		List<Monitor> monitors = jdbc.sql(monitorQuery.sql())
 			.params(monitorQuery.params())
 			.query(UptimeStatusService::mapMonitor)
 			.list();
 
 		Map<Long, OpenIncident> incidents = new HashMap<>();
-		UptimeQuery open = buildOpenIncidentQuery(projectIds, monitorId);
+		UptimeQuery open = buildOpenIncidentQuery(projectIds, environments, monitorId);
 		jdbc.sql(open.sql())
 			.params(open.params())
 			.query((rs, i) -> new OpenIncident(rs.getLong("id"), rs.getLong("monitor_id"),
@@ -207,7 +208,7 @@ public class UptimeStatusService {
 			.forEach(incident -> incidents.put(incident.monitorId(), incident));
 
 		Map<Long, List<DayBucket>> days_ = new HashMap<>();
-		UptimeQuery rollup = buildDailyRollupQuery(projectIds, days, monitorId);
+		UptimeQuery rollup = buildDailyRollupQuery(projectIds, environments, days, monitorId);
 		jdbc.sql(rollup.sql()).params(rollup.params()).query((rs, i) -> {
 			long total = rs.getLong("total");
 			long failures = rs.getLong("failures");
@@ -217,7 +218,7 @@ public class UptimeStatusService {
 		}).list().forEach(entry -> days_.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).add(entry.getValue()));
 
 		Map<Long, Boolean> lastCheck = new HashMap<>();
-		UptimeQuery last = buildLastCheckQuery(projectIds, monitorId);
+		UptimeQuery last = buildLastCheckQuery(projectIds, environments, monitorId);
 		jdbc.sql(last.sql())
 			.params(last.params())
 			.query((rs, i) -> Map.entry(rs.getLong("monitor_id"), rs.getBoolean("success")))
@@ -235,18 +236,19 @@ public class UptimeStatusService {
 	}
 
 	private static List<Monitor> monitors(JdbcClient jdbc, List<Long> projectIds) {
-		UptimeQuery query = buildMonitorQuery(projectIds, null);
+		UptimeQuery query = buildMonitorQuery(projectIds, List.of(), null);
 		return jdbc.sql(query.sql()).params(query.params()).query(UptimeStatusService::mapMonitor).list();
 	}
 
-	public static UptimeQuery buildMonitorQuery(List<Long> project, Long id) {
+	public static UptimeQuery buildMonitorQuery(List<Long> project, List<String> environment, Long id) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT m.id, m.project_id, p.slug, m.environment, m.url, m.interval_seconds, m.timeout_seconds,
 					m.consecutive_failures, m.created_at
 				FROM uptime_monitor m JOIN project p ON p.id = m.project_id WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
-		appendProjects(sql, "m.project_id", project, params);
+		appendIn(sql, "m.project_id", project, params);
+		appendIn(sql, "m.environment", environment, params);
 		if (id != null) {
 			sql.append(" AND m.id = ?");
 			params.add(id);
@@ -255,19 +257,20 @@ public class UptimeStatusService {
 		return new UptimeQuery(sql.toString(), params);
 	}
 
-	public static UptimeQuery buildOpenIncidentQuery(List<Long> project, Long monitor) {
+	public static UptimeQuery buildOpenIncidentQuery(List<Long> project, List<String> environment, Long monitor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT i.id, i.monitor_id, i.opened_at, i.last_error
 				FROM uptime_incident i JOIN uptime_monitor m ON m.id = i.monitor_id
 				WHERE i.closed_at IS NULL
 				""");
 		List<Object> params = new ArrayList<>();
-		appendProjects(sql, "m.project_id", project, params);
+		appendIn(sql, "m.project_id", project, params);
+		appendIn(sql, "m.environment", environment, params);
 		appendMonitor(sql, monitor, params);
 		return new UptimeQuery(sql.toString(), params);
 	}
 
-	public static UptimeQuery buildDailyRollupQuery(List<Long> project, int days, Long monitor) {
+	public static UptimeQuery buildDailyRollupQuery(List<Long> project, List<String> environment, int days, Long monitor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT d.monitor_id, d.day, d.total, d.failures,
 					round(d.latency_sum_ms::numeric / d.total)::int AS avg_latency_ms
@@ -276,13 +279,14 @@ public class UptimeStatusService {
 				""");
 		List<Object> params = new ArrayList<>();
 		params.add(days - 1);
-		appendProjects(sql, "m.project_id", project, params);
+		appendIn(sql, "m.project_id", project, params);
+		appendIn(sql, "m.environment", environment, params);
 		appendMonitor(sql, monitor, params);
 		sql.append(" ORDER BY d.day");
 		return new UptimeQuery(sql.toString(), params);
 	}
 
-	public static UptimeQuery buildLastCheckQuery(List<Long> project, Long monitor) {
+	public static UptimeQuery buildLastCheckQuery(List<Long> project, List<String> environment, Long monitor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT m.id AS monitor_id, c.success
 				FROM uptime_monitor m
@@ -293,7 +297,8 @@ public class UptimeStatusService {
 				WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
-		appendProjects(sql, "m.project_id", project, params);
+		appendIn(sql, "m.project_id", project, params);
+		appendIn(sql, "m.environment", environment, params);
 		appendMonitor(sql, monitor, params);
 		return new UptimeQuery(sql.toString(), params);
 	}
@@ -305,16 +310,16 @@ public class UptimeStatusService {
 		}
 	}
 
-	private static void appendProjects(StringBuilder sql, String column, List<Long> project, List<Object> params) {
-		if (project == null || project.isEmpty()) {
+	private static void appendIn(StringBuilder sql, String column, List<?> values, List<Object> params) {
+		if (values == null || values.isEmpty()) {
 			return;
 		}
 		sql.append(" AND ").append(column).append(" IN (");
-		for (int i = 0; i < project.size(); i++) {
+		for (int i = 0; i < values.size(); i++) {
 			sql.append(i == 0 ? "?" : ",?");
 		}
 		sql.append(")");
-		params.addAll(project);
+		params.addAll(values);
 	}
 
 	private static Monitor mapMonitor(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {

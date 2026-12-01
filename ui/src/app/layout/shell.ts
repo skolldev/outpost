@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, effect, inject, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  untracked,
+} from '@angular/core';
 import { httpResource } from '@angular/common/http';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -12,6 +19,7 @@ import { ChangelogSeen } from '../core/changelog-seen';
 import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
 import { ProjectsStore } from '../core/projects';
 import { Session } from '../core/session';
+import { urlPath } from '../core/url-state';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideTowerControl } from '@ng-icons/lucide';
 
@@ -37,6 +45,9 @@ export class Shell {
   readonly filters = inject(GlobalFilters);
   readonly projectsStore = inject(ProjectsStore);
   readonly changelogSeen = inject(ChangelogSeen);
+  private readonly path = urlPath();
+
+  readonly rangeApplies = computed(() => !/^\/uptime(\/|$)/.test(this.path()));
 
   private readonly environmentsResource = httpResource<string[]>(
     () => ({

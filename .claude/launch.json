@@ -12,6 +12,12 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4201"],
       "port": 4201
+    },
+    {
+      "name": "outpost-ui-api-8081",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && OUTPOST_API_PORT=8081 npx ng serve --port 4202"],
+      "port": 4202
     }
   ]
 }
