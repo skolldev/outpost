@@ -113,6 +113,10 @@ export class Api {
     return this.http.post<Project>(`${this.base}/projects`, { slug, name, platform });
   }
 
+  renameProject(projectId: number, name: string): Observable<Project> {
+    return this.http.patch<Project>(`${this.base}/projects/${projectId}`, { name });
+  }
+
   projectKeys(projectId: number): Observable<ProjectKey[]> {
     return this.http.get<ProjectKey[]>(`${this.base}/projects/${projectId}/keys`);
   }

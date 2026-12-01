@@ -21,11 +21,24 @@ another checkout) stays running and is the **primary**: run this checkout as a
 `outpost-ui-alt` (:4201). Use the chosen ports for the rest of this skill, and
 leave `.claude/launch.json` as it is.
 
-1. **Database.** `docker compose up -d db`. Done when
+1. **Database.** In a checkout of `main`, use the developer's database:
+   `docker compose up -d db`. Done when
    `docker inspect -f '{{.State.Health.Status}}' outpost-db-1` prints `healthy`.
-
    The volume is the developer's own data. `demo/seed/seed.py` wipes every
    Project — run it only when the user asks for fresh data.
+
+   In a `.claude/worktrees/*` checkout, start a **throwaway database** instead.
+   The shared volume holds migrations from other unmerged branches, and Flyway
+   refuses to start on one this branch lacks (`Migration checksum mismatch`,
+   `not resolved locally`); this branch's own migrations would also land in
+   the developer's data. Pick a free port from 5434 upwards:
+
+   ```sh
+   docker run -d --rm --name outpost-<worktree-name> -e POSTGRES_USER=outpost \
+     -e POSTGRES_PASSWORD=outpost -e POSTGRES_DB=outpost -p 5434:5432 postgres:17-alpine
+   ```
+
+   Done when `docker exec outpost-<worktree-name> pg_isready -U outpost` succeeds.
 
 2. **Backend.** `cd server && TZ=UTC ./gradlew bootRun` as a background shell
    command, with output to a log file. Done when
@@ -36,8 +49,17 @@ leave `.claude/launch.json` as it is.
      start here.
    - A browser-preview launcher cannot execute `./gradlew`, which is why this is
      a shell command and not a `.claude/launch.json` entry.
-   - Startup applies pending Flyway migrations to the developer's database. Say
-     so in your report.
+   - Throwaway database: prefix
+     `OUTPOST_DB_URL=jdbc:postgresql://localhost:<port>/outpost
+     OUTPOST_ADMIN_EMAIL=admin@local OUTPOST_ADMIN_PASSWORD=change-me
+     OUTPOST_PUBLIC_URL=http://localhost:<ui-port>`. The admin is seeded into
+     the empty database, and links the app generates (DSNs, invitations) point
+     at the UI port.
+   - Developer's database: startup applies pending Flyway migrations to it.
+     Say so in your report.
+   - The backend serves no UI bundle, so app routes such as `/issues` return
+     404 on the backend port. Open pages on the UI port; use the backend port
+     for the API and response headers only.
    - Second instance: add
      `--args='--server.port=8081 --outpost.uptime.enabled=false'` and poll
      :8081. Outpost assumes one instance per database (ADR-0001), so the
@@ -49,7 +71,8 @@ leave `.claude/launch.json` as it is.
    `OUTPOST_API_PORT=8081` and add `--port 4202`). Done when the UI port
    serves the login page.
 
-4. **Sign in** on the UI port. A natively started backend creates no
+4. **Sign in** on the UI port. On a throwaway database, use the admin from
+   the env vars in step 2. Otherwise a natively started backend creates no
    admin, so the accounts are whatever the database holds. One created by
    `docker compose up` has the admin from `OUTPOST_ADMIN_EMAIL` /
    `OUTPOST_ADMIN_PASSWORD` in `docker-compose.yml`; if that is rejected, ask the
@@ -60,5 +83,6 @@ leave `.claude/launch.json` as it is.
    is empty.
 
 6. **Stop** what you started: the UI server, the backend you started (on :8080
-   or :8081), and `docker compose stop db` if the database was not already
-   running.
+   or :8081), `docker stop outpost-<worktree-name>` for a throwaway database
+   (`--rm` deletes it), and `docker compose stop db` if the developer's
+   database was not already running.

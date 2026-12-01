@@ -53,8 +53,9 @@ Validation**; SQL is written inline with `JdbcClient`.
 
 - Exemplar: `query/TraceQueryIntegrationTest.java`. Pattern: `@SpringBootTest`
   RANDOM_PORT + `@Import(TestcontainersConfiguration.class)`, admin
-  credentials via `outpost.admin.email/password` test properties, a `login()`
-  helper capturing the session cookie, delete-all seeding in `@BeforeEach`.
+  credentials via `outpost.admin.email/password` test properties, delete-all
+  seeding in `@BeforeEach`. Sign in with `support/TestSessions.login` (returns
+  the session cookie); seed other Outpost Users with `UserService.create`.
 - Every distinct `@SpringBootTest` annotation starts its own application and
   its own Postgres. Copy the exemplar's annotation exactly, properties in the
   same order, so the class joins the context most classes share; add a

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -274,14 +275,11 @@ class PasswordResetIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return cookieOf(response);
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	private static String cookieOf(ResponseEntity<?> response) {
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.cookieOf(response);
 	}
 
 	private static HttpHeaders headers(String cookie) {

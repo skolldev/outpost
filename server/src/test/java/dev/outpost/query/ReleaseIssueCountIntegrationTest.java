@@ -9,6 +9,7 @@ import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.ProcessedEvent;
 import dev.outpost.retention.DataRetentionService;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -185,12 +186,7 @@ class ReleaseIssueCountIntegrationTest {
 	}
 
 	private String login() {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", "admin@test.local", "password", "test-password"), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
-		assertThat(setCookie).isNotNull();
-		return setCookie.split(";")[0];
+		return TestSessions.login(rest, port, "admin@test.local", "test-password");
 	}
 
 	@SuppressWarnings("unchecked")

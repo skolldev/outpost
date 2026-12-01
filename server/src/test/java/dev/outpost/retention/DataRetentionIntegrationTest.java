@@ -9,6 +9,7 @@ import dev.outpost.pipeline.EventIssueLock;
 import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.ProcessedEvent;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import dev.outpost.support.UptimeDailyRollup;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -777,10 +778,7 @@ class DataRetentionIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	private ResponseEntity<Map> exchange(HttpMethod method, Map<String, ?> body, String cookie) {
