@@ -1,12 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Params, Router, provideRouter } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../../../mocks/node';
-import { GlobalFilters } from '../../core/filters';
+import { GlobalFilters, globalLinkParams } from '../../core/filters';
 import { EventDetail, EventPage, IssueDetail } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
 
@@ -72,6 +73,9 @@ function fakeFilters(): GlobalFilters {
     project: signal<number[]>([]),
     environments: signal<string[]>([]),
     from: signal<string | undefined>(undefined),
+    // The real rule over the test router's URL, so link assertions exercise it.
+    linkParams: (extra?: Params) =>
+      globalLinkParams(TestBed.inject(Router).routerState.snapshot.root.queryParams, extra),
   } as unknown as GlobalFilters;
 }
 
@@ -84,13 +88,15 @@ function seedHandlers(issue: IssueDetail = ISSUE, event: EventDetail = EVENT) {
   );
 }
 
-async function renderDetail() {
+async function renderDetail(initialRoute = '') {
   return render(IssueDetailPage, {
     providers: [
       provideHttpClient(),
       provideRouter([]),
       { provide: GlobalFilters, useValue: fakeFilters() },
     ],
+    routes: [{ path: '', children: [] }],
+    initialRoute,
     inputs: { id: '1' },
   });
 }
@@ -104,6 +110,18 @@ describe('IssueDetailPage', () => {
     expect(await screen.findByText('checkout')).toBeInTheDocument();
     // culprit + stack frame both render the filename; the function name is unique to the frame.
     expect(screen.getAllByText('cart.service.ts').length).toBeGreaterThan(0);
+  });
+
+  /**
+   * A trace belongs to another section: the global filters go with the link, the
+   * Issues list's own status, sort and search do not (ADR 0019).
+   */
+  it('links to the event’s trace with the global filters only', async () => {
+    seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
+    await renderDetail('/?project=1&range=7d&status=resolved&sort=count&query=boom');
+
+    const link = await screen.findByRole('link', { name: /View trace/ });
+    expect(link).toHaveAttribute('href', '/traces/trace-abc?project=1&range=7d');
   });
 
   it('shows a symbolication warning when source maps are missing', async () => {

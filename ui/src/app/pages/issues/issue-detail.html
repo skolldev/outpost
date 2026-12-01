@@ -79,7 +79,7 @@
           variant="outline"
           size="sm"
           [routerLink]="['/traces', event.trace_id]"
-          queryParamsHandling="merge"
+          [queryParams]="filters.linkParams()"
         >
           View trace →
         </a>
@@ -120,7 +120,9 @@
               >sentry-cli sourcemaps inject && sentry-cli sourcemaps upload</code
             >
             — see uploaded bundles on the
-            <a routerLink="/releases" queryParamsHandling="merge" class="underline">Releases</a>
+            <a routerLink="/releases" [queryParams]="filters.linkParams()" class="underline"
+              >Releases</a
+            >
             page.
           </p>
         </div>
@@ -289,8 +291,7 @@
         @if (event.trace_id) {
           <a
             [routerLink]="['/logs']"
-            [queryParams]="{ trace_id: event.trace_id }"
-            queryParamsHandling="merge"
+            [queryParams]="filters.linkParams({ trace_id: event.trace_id })"
             class="text-xs underline"
             [style.color]="'var(--level-info)'"
             >Open in Logs →</a

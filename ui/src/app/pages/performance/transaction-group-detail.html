@@ -91,13 +91,7 @@
       Trace against a typical one to find what differs.
     </p>
     <div class="flex flex-wrap items-center gap-3">
-      <a
-        hlmBtn
-        size="sm"
-        routerLink="/traces"
-        [queryParams]="slowTracesParams()"
-        queryParamsHandling="merge"
-      >
+      <a hlmBtn size="sm" routerLink="/traces" [queryParams]="slowTracesParams()">
         Slow Traces (≥ {{ formatDuration(group.p95_ms) }})
       </a>
       <a
@@ -106,7 +100,6 @@
         size="sm"
         routerLink="/traces"
         [queryParams]="typicalTracesParams()"
-        queryParamsHandling="merge"
       >
         Typical Traces ({{ formatDuration(group.p50_ms) }}–{{ formatDuration(group.p95_ms) }})
       </a>

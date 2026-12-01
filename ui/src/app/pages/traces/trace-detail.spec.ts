@@ -128,7 +128,7 @@ const TRACE: TraceDetail = {
   ],
 };
 
-async function renderTrace(trace: TraceDetail | 'notfound' = TRACE) {
+async function renderTrace(trace: TraceDetail | 'notfound' = TRACE, initialRoute = '') {
   server.use(
     http.get(`${BASE}/traces/:id`, () =>
       trace === 'notfound' ? new HttpResponse(null, { status: 404 }) : HttpResponse.json(trace),
@@ -137,6 +137,8 @@ async function renderTrace(trace: TraceDetail | 'notfound' = TRACE) {
   );
   return render(TraceDetailPage, {
     providers: [provideHttpClient(), provideRouter([])],
+    routes: [{ path: '', children: [] }],
+    initialRoute,
     inputs: { traceId: 'trace-abc' },
   });
 }
@@ -183,6 +185,22 @@ describe('TraceDetailPage', () => {
     // The panel shows the project name, not the raw id.
     const aside = screen.getByRole('complementary');
     expect(within(aside).getByText('shop-backend')).toBeInTheDocument();
+  });
+
+  /** An Issue belongs to another section, so the Traces list's own filters stay behind (ADR 0019). */
+  it('links to the pinned error issue with the global filters only', async () => {
+    await renderTrace(TRACE, '/?project=2&environment=prod&has_errors=true&min_duration=310');
+    const user = userEvent.setup();
+
+    await screen.findByText('SELECT * FROM orders');
+    const txnRow = screen
+      .getAllByText('GET /api/checkout')
+      .map((el) => el.closest<HTMLElement>('[role="button"]')!)
+      .find((row) => within(row).queryByText('txn'));
+    await user.click(txnRow!);
+
+    const issueLink = await screen.findByRole('link', { name: /IllegalStateException/ });
+    expect(issueLink).toHaveAttribute('href', '/issues/7?project=2&environment=prod');
   });
 
   it('hides resource.* spans by default and reveals them via the toggle', async () => {

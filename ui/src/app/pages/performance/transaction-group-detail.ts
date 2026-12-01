@@ -39,7 +39,8 @@ interface Statistic {
 /**
  * Transaction Group detail: the clicked row's statistics, plus links to its slow and
  * typical Traces for investigating why. Identity travels in query params, not a path
- * segment, since transaction names can contain slashes.
+ * segment, since transaction names can contain slashes — as `group_project`, `name`
+ * and `op`.
  */
 @Component({
   selector: 'app-transaction-group-detail',
@@ -79,12 +80,14 @@ export class TransactionGroupDetailPage {
   readonly op = computed<string | null>(() => this.first(this.queryParams()['op']) || null);
 
   /**
-   * The Project the group belongs to, read from the URL rather than
-   * `GlobalFilters.project()` — that's a multi-select list, and this is an identity,
-   * not a guess at one.
+   * The Project the group belongs to. It has its own param rather than borrowing the
+   * global filter's `project`: that one is a multi-select list the user keeps
+   * editing, and this is an identity. Links made before the param existed carry the
+   * identity in `project`, so that is read when `group_project` is absent.
    */
   readonly project = computed<number | undefined>(() => {
-    const raw = this.first(this.queryParams()['project']);
+    const params = this.queryParams();
+    const raw = this.first(params['group_project']) ?? this.first(params['project']);
     const id = raw == null || raw === '' ? NaN : Number(raw);
     return Number.isNaN(id) ? undefined : id;
   });
@@ -164,44 +167,47 @@ export class TransactionGroupDetailPage {
   });
 
   /**
-   * Traces page filtered to this group's slow Traces (at or above its p95); `name`/`op`
-   * are cleared and the rest of the params merge in. Known imprecision (#162): the
-   * Traces page matches names by case-insensitive substring and can't pin an op, so
-   * this also surfaces e.g. `GET /orders/{id}` for a `GET /orders` group.
+   * Traces page filtered to this group's slow Traces (at or above its p95). Known
+   * imprecision (#162): the Traces page matches names by case-insensitive substring
+   * and can't pin an op, so this also surfaces e.g. `GET /orders/{id}` for a
+   * `GET /orders` group.
    */
-  readonly slowTracesParams = computed<Params>(() => ({
-    ...this.tracesLink(),
-    min_duration: this.group()?.p95_ms ?? 0,
-    max_duration: null,
-  }));
+  readonly slowTracesParams = computed<Params>(() =>
+    this.tracesLink({ min_duration: this.group()?.p95_ms ?? 0 }),
+  );
 
   /**
    * Traces page filtered to this group's typical Traces: the band from p50 to p95,
    * excluding both the slow tail and fast outliers (a cache hit diffs no more usefully
    * than another slow request).
    */
-  readonly typicalTracesParams = computed<Params>(() => ({
-    ...this.tracesLink(),
-    min_duration: this.group()?.p50_ms ?? 0,
-    max_duration: this.group()?.p95_ms ?? 0,
-  }));
+  readonly typicalTracesParams = computed<Params>(() =>
+    this.tracesLink({
+      min_duration: this.group()?.p50_ms ?? 0,
+      max_duration: this.group()?.p95_ms ?? 0,
+    }),
+  );
 
   readonly formatDuration = formatDuration;
 
   /**
-   * Back to the list this was opened from; `name`/`op` identify this one group and
-   * mean nothing there, so they're cleared while everything else merges.
+   * Back to the list this was opened from; the group's identity means nothing there,
+   * so it's cleared while everything else merges.
    */
-  readonly backToListParams: Params = { name: null, op: null };
+  readonly backToListParams: Params = { group_project: null, name: null, op: null };
 
-  private tracesLink(): Params {
-    return {
+  /**
+   * A link into the Traces page, which is another section: the global filters plus
+   * what narrows Traces to this group (ADR 0019) — nothing else of this page's URL.
+   */
+  private tracesLink(band: Params): Params {
+    return this.filters.linkParams({
       query: this.name(),
-      name: null,
-      op: null,
-      // Override the merged range to 30d so Traces searches the same window the percentiles were computed from.
+      ...(this.release() ? { release: this.release() } : {}),
+      ...band,
+      // Override the range to 30d so Traces searches the same window the percentiles were computed from.
       ...(this.rangeClamped() ? { range: '30d' } : {}),
-    };
+    });
   }
 
   private status(): number | undefined {

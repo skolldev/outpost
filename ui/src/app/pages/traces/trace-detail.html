@@ -234,7 +234,7 @@
             @for (error of row.errors; track error.id) {
               <a
                 [routerLink]="['/issues', error.issue_id]"
-                queryParamsHandling="merge"
+                [queryParams]="filters.linkParams()"
                 class="mb-1 block rounded border border-border px-2 py-1 text-xs hover:bg-muted/50"
               >
                 <span [style.color]="'var(--level-error)'">{{
