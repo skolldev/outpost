@@ -142,10 +142,14 @@ public class PartitionManager {
 		transaction.executeWithoutResult(status -> {
 			jdbc.sql("SELECT pg_advisory_xact_lock(" + ADVISORY_LOCK_KEY + ")").query(rs -> {});
 			jdbc.sql("CREATE TABLE IF NOT EXISTS %s PARTITION OF %s FOR VALUES FROM ('%s') TO ('%s')"
-					.formatted(partition, table, weekStart, weekStart.plusWeeks(1)))
+					.formatted(partition, table, utcMidnight(weekStart), utcMidnight(weekStart.plusWeeks(1))))
 				.update();
 		});
 		knownPartitions.add(partition);
+	}
+
+	private static Instant utcMidnight(LocalDate day) {
+		return day.atStartOfDay(ZoneOffset.UTC).toInstant();
 	}
 
 	static LocalDate weekStart(Instant timestamp) {

@@ -69,8 +69,10 @@ restart clears it.
 
 ## Testing
 
-Drive tests through Wallaby, not the CLI (`npx vitest` / `ng test` fail here
-with "JIT compilation failed for BrowserXhr").
+Drive tests through Wallaby while iterating. `npx ng test --watch=false` runs
+the whole suite once in a few seconds: use it where Wallaby isn't connected,
+and for a whole-suite result before a PR. Bare `npx vitest` fails every file —
+the Angular builder behind `ng test` is the only CLI entry.
 
 Specs are `*.spec.ts` colocated in `pages/`, using `@testing-library/angular`
 

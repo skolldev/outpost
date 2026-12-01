@@ -18,8 +18,9 @@ logs, traces, releases, uptime monitoring.
   running). `./gradlew compileJava` for a quick compile check.
 - Frontend typecheck/build: `cd ui && npx tsc --noEmit -p tsconfig.app.json`
   (+ `-p tsconfig.spec.json`) and `npx ng build --configuration development`.
-- Frontend tests run **only through Wallaby** — CLI runners fail in this repo
-  (details in `ui/CLAUDE.md`).
+- Frontend tests: Wallaby is the working loop (details in `ui/CLAUDE.md`).
+  `cd ui && npx ng test --watch=false` runs the whole suite once — use it
+  where Wallaby isn't connected, and before opening a PR.
 
 ## Wire contract
 
