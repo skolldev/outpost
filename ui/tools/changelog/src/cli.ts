@@ -7,7 +7,6 @@ import { CHANGE_TYPES, CHANGELOG_PATH } from './config.ts';
 import { CliError } from './errors.ts';
 import { generate, today } from './generate.ts';
 
-// The repo root: entries in .changelog/ cover server changes as well as UI ones.
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
 const HELP = `Usage: pnpm changelog [command] [options]   (run from ui/)

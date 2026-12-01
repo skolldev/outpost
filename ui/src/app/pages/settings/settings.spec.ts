@@ -29,7 +29,6 @@ describe('SettingsPage shell', () => {
     }
   });
 
-  /** A Member manages no installation resources — only their own API tokens. */
   it('shows a member only the API tokens tab', async () => {
     await renderSettings('member');
 

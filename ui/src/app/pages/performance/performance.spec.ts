@@ -79,7 +79,6 @@ const NO_OP: TransactionGroup = {
   p99_ms: 59,
 };
 
-/** The cardinality threshold the page warns above, restated so a change to it fails here. */
 const HIGH_CARDINALITY_GROUPS = 5_000;
 
 function page(
@@ -100,21 +99,15 @@ function page(
 async function renderPerformance(
   filters: FakeGlobalFilters = fakeGlobalFilters(),
   projects: Project[] = PROJECTS,
-  // Sort and Release are read from the URL, so a shared link is set up by arriving at one.
   queryParams: Record<string, string> = {},
 ) {
-  // The constructor also loads projects and the Releases of the resolved Project;
-  // without handlers those fetches reject and fail unrelated assertions.
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(projects)));
   server.use(http.get(`${BASE}/releases`, () => HttpResponse.json(RELEASES)));
-  // Joined by hand, not URLSearchParams: encoding would turn `shop@2.0.0` into a
-  // literal `%40` the page can't read back.
   const query = Object.entries(queryParams)
     .map(([key, value]) => `${key}=${value}`)
     .join('&');
   return render(PerformancePage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
-    // The detail route is real here so a row click actually routes, proving the link works.
     routes: [
       { path: '', children: [] },
       { path: 'performance/group', children: [] },
@@ -123,14 +116,12 @@ async function renderPerformance(
   });
 }
 
-/** The query params the router landed on, once it reached `path`. */
 async function navigatedTo(path: string): Promise<Record<string, string>> {
   const router = TestBed.inject(Router);
   await waitFor(() => expect(router.url).toContain(path));
   return Object.fromEntries(new URL(router.url, 'http://localhost').searchParams);
 }
 
-/** Records the value of one query param on every leaderboard request the page issues. */
 function recordParam(param: string, body: TransactionGroupPage): (string | null)[] {
   const seen: (string | null)[] = [];
   server.use(
@@ -148,12 +139,10 @@ describe('PerformancePage', () => {
     await renderPerformance();
 
     await screen.findByText('GET /api/checkout/{id}');
-    // Scoped to the table: short cells like "42ms" collide with prose elsewhere.
     const table = within(screen.getByRole('table'));
     expect(table.getByText('shop-backend')).toBeInTheDocument();
     expect(table.getByText('http.server')).toBeInTheDocument();
     expect(table.getByText('12,401')).toBeInTheDocument();
-    // p50 42ms, p95 310ms, p99 1.20s, avg 42.1ms, max 4.10s.
     expect(table.getByText('310ms')).toBeInTheDocument();
     expect(table.getByText('1.20s')).toBeInTheDocument();
     expect(table.getByText('4.10s')).toBeInTheDocument();
@@ -209,7 +198,6 @@ describe('PerformancePage', () => {
     );
     await renderPerformance();
 
-    // By text, not by role: the loading spinner is also a `status` region.
     expect(await screen.findByText(/Showing the last 30 days/i)).toBeInTheDocument();
   });
 
@@ -230,7 +218,6 @@ describe('PerformancePage', () => {
     await renderPerformance();
 
     expect(await screen.findByText(/5,001 distinct Transaction Groups/)).toBeInTheDocument();
-    // The count alone is not actionable; the cause and where to fix it are the point.
     expect(screen.getByText(/unparameterized URLs/)).toBeInTheDocument();
     expect(screen.getByText(/routing integration/)).toBeInTheDocument();
   });
@@ -247,11 +234,6 @@ describe('PerformancePage', () => {
     expect(screen.queryByText(/distinct Transaction Groups/)).not.toBeInTheDocument();
   });
 
-  /**
-   * The warning outlives the table: a Project emitting one Group per URL has groups
-   * below the sample floor, so the list comes back empty exactly when the explanation
-   * is needed.
-   */
   it('still warns about cardinality when every group fell below the sample floor', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups`, () =>
@@ -264,10 +246,6 @@ describe('PerformancePage', () => {
     expect(screen.getByText(/No Transactions match the current filters/)).toBeInTheDocument();
   });
 
-  /**
-   * The notice counts the rows it's next to, not the server's cap (which isn't on the
-   * wire and could drift silently). Two groups here, so it says two.
-   */
   it('says the list was cut, and how much of it is on screen', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups`, () =>
@@ -321,10 +299,6 @@ describe('PerformancePage', () => {
     await waitFor(() => expect(seen).toContain('p95'));
   });
 
-  /**
-   * Every ranking the control offers must be one the server accepts — it rejects
-   * anything else with a 400 rather than falling back to a default.
-   */
   it('asks for every ranking it offers', async () => {
     const seen = recordParam('sort', page([CHECKOUT]));
     await renderPerformance();
@@ -347,7 +321,6 @@ describe('PerformancePage', () => {
     await user.type(screen.getByPlaceholderText(/search by transaction name/i), 'cart');
 
     await waitFor(() => expect(seen).toContain('cart'));
-    // Debounced: the intermediate keystrokes must not each fire a request.
     expect(seen.filter((q) => q && q !== 'cart' && 'cart'.startsWith(q))).toHaveLength(0);
   });
 
@@ -358,17 +331,12 @@ describe('PerformancePage', () => {
     await screen.findByText('GET /api/checkout/{id}');
     expect(seen).toEqual([null]);
 
-    // The options come from the Project's own Releases, a second request behind the list.
     await screen.findByRole('option', { name: 'shop@2.0.0' });
     await user.selectOptions(screen.getByLabelText('Filter by Release'), 'shop@2.0.0');
 
     await waitFor(() => expect(seen).toContain('shop@2.0.0'));
   });
 
-  /**
-   * A version belongs to one Project, so there's no honest list to offer across
-   * several — the control stays on screen and says why, rather than disappearing.
-   */
   it('cannot list Releases while the view spans more than one Project', async () => {
     server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([CHECKOUT]))));
     await renderPerformance(fakeGlobalFilters({ project: [1, 2] }), [...PROJECTS, SECOND_PROJECT]);
@@ -378,11 +346,6 @@ describe('PerformancePage', () => {
     expect(screen.getByText(/Select a single Project to filter by Release/)).toBeInTheDocument();
   });
 
-  /**
-   * A link from another Project's view can carry a Release this Project doesn't have;
-   * the server still applies it, so the control must show it rather than hide a filter
-   * the user can't see or switch off.
-   */
   it('shows a Release it cannot list, so a shared link can still be cleared', async () => {
     const seen = recordParam('release', page([CHECKOUT]));
     await renderPerformance(fakeGlobalFilters({ project: [1, 2] }), [...PROJECTS, SECOND_PROJECT], {
@@ -416,7 +379,6 @@ describe('PerformancePage', () => {
     });
   });
 
-  /** The row names its group in `group_project`; `project` stays the user's own selection. */
   it('leaves the global Project filter as it was when a group is opened', async () => {
     server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([CHECKOUT]))));
     await renderPerformance(fakeGlobalFilters(), PROJECTS, { project: '2' });
@@ -429,7 +391,6 @@ describe('PerformancePage', () => {
     expect(params['group_project']).toBe('1');
   });
 
-  /** An absent `op` is how the null-op group is named — "any op" is not a detail target. */
   it('omits the op for a group that has none', async () => {
     server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([NO_OP]))));
     await renderPerformance();

@@ -17,7 +17,6 @@ import { DataRetentionSetting, RetentionDays } from '../../../core/models';
 
 type RetentionDaysValue = '30' | '60' | '90' | '180';
 
-/** Data retention tab: how long telemetry is kept before the daily cleanup removes it. */
 @Component({
   selector: 'app-data-retention-settings',
   imports: [
@@ -40,7 +39,6 @@ export class DataRetentionSettings {
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
 
-  // String values, coerced to a number at the DTO boundary; fixed options need only `required`.
   readonly retentionOptions: { value: RetentionDaysValue; label: string }[] = [
     { value: '30', label: '30 days' },
     { value: '60', label: '60 days' },
@@ -50,16 +48,13 @@ export class DataRetentionSettings {
   readonly retentionDaysLabel = (value: string): string =>
     this.retentionOptions.find((option) => option.value === value)?.label ?? value;
 
-  // Fetched here; a seeding effect below copies the value into the form once it arrives.
   private readonly retentionResource = httpResource<DataRetentionSetting>(
     () => `${API_BASE}/settings/data-retention`,
   );
   readonly retentionLoading = this.retentionResource.isLoading;
 
-  // Load-failure state only; save outcomes go through the Feedback seam instead.
   readonly retentionError = signal<string | null>(null);
 
-  // retentionDays starts empty and required, so submit stays disabled until the saved setting hydrates it (or the user picks one).
   private readonly model = signal<{ enabled: boolean; retentionDays: RetentionDaysValue | '' }>({
     enabled: false,
     retentionDays: '',
@@ -94,7 +89,6 @@ export class DataRetentionSettings {
 
   constructor() {
     effect(() => {
-      // value() throws while loading or errored; only read it once hasValue() is true.
       if (this.retentionResource.hasValue()) {
         this.seedForm(this.retentionResource.value());
       }
@@ -106,7 +100,6 @@ export class DataRetentionSettings {
     });
   }
 
-  /** Copies a saved setting into the form, restoring the DTO number as a select-value string. */
   private seedForm(setting: DataRetentionSetting): void {
     this.retentionForm().reset({
       enabled: setting.enabled,

@@ -21,3 +21,9 @@ The column is nullable rather than mandatory because ownership and infrastructur
 - **Scope selection becomes part of the creation form.** `TokenController.create` currently hardcodes `List.of(SCOPE_ARTIFACTS_WRITE)`. It must accept scopes and reject any that the requesting role may not grant, which is the first place authority over scopes is enforced rather than assumed.
 - **The settings page copy stops being about CI.** It currently describes tokens as being for uploads from CI. That framing is now half the story.
 - **Delete-and-recreate does not launder a token the way it launders a Session.** ADR-0012 notes that recreating a deleted address hands the old cookie to the new account, because identity in the cookie is the email string. Tokens reference `app_user.id`, so a recreated account is a different owner and the old tokens are already gone.
+
+## UI
+
+- **The create form defaults to `telemetry:read`, Personal**: the agent-onboarding path. An Admin switches both to mint a CI credential.
+- **`artifacts:write` is offered only to Admins**, and the server rejects a Member who requests it anyway. The token list is already scoped server-side: an Admin gets every token, a Member only their own.
+- **The MCP URL comes from the creation response** (ADR-0034), and the CLI snippet appears only for `artifacts:write`.

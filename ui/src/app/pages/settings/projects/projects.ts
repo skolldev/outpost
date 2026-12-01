@@ -13,7 +13,6 @@ import { Feedback } from '../../../core/feedback';
 import { ProjectKey } from '../../../core/models';
 import { ProjectsStore } from '../../../core/projects';
 
-/** Projects tab: the Project list, DSN keys, and SDK setup snippets. */
 @Component({
   selector: 'app-project-settings',
   imports: [
@@ -36,7 +35,6 @@ export class ProjectsSettings {
   readonly expandedProject = signal<number | null>(null);
   readonly copied = signal<string | null>(null);
 
-  // Fetches every project's DSN keys up front (not lazily per expand); re-runs when the project list changes.
   private readonly keysResource = rxResource({
     params: () => this.projectsStore.projects().map((project) => project.id),
     stream: ({ params: ids }) => {
@@ -55,7 +53,6 @@ export class ProjectsSettings {
     return this.keysByProject()[id]?.find((key) => key.is_active)?.dsn ?? null;
   });
 
-  // slug doubles as the project name; platform 'other' maps to null on the DTO.
   private readonly model = signal({ slug: '', platform: '' });
 
   readonly projectForm = form(

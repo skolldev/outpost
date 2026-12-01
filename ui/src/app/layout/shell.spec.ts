@@ -42,10 +42,6 @@ function fakeSession(logout = () => Promise.resolve()): Session {
   return { user, isAdmin: () => true, logout } as unknown as Session;
 }
 
-/**
- * Renders the shell against a fake GlobalFilters and an environment-intersection
- * endpoint keyed on the in-scope `project` params, so `onProjectsChange` triggers a realistic refetch.
- */
 async function renderShell(
   filters: FakeGlobalFilters,
   intersectionFor: (projectIds: string[]) => string[] | 'error' | Promise<string[] | 'error'>,
@@ -65,7 +61,6 @@ async function renderShell(
   return render(Shell, {
     providers: [
       provideHttpClient(),
-      // Stub /account so the account menu's link resolves and navigates.
       provideRouter([{ path: 'account', children: [] }]),
       { provide: Session, useValue: session },
       provideGlobalFilters(filters),
@@ -88,10 +83,6 @@ describe('Shell project multi-select', () => {
   });
 });
 
-/**
- * Against the real GlobalFilters, since the rule under test is which of the URL's
- * params a nav link takes along (ADR 0032).
- */
 describe('Shell navigation', () => {
   async function renderShellAt(initialRoute: string) {
     server.use(
@@ -195,7 +186,6 @@ describe('Shell account menu', () => {
 
 describe('Shell environment-intersection bar', () => {
   it('shows the intersection of Environment Names for the in-scope Projects', async () => {
-    // frontend {local,dev,qa} ∩ backend {dev,qa} = dev, qa (computed server-side).
     await renderShell(fakeGlobalFilters({ project: [1, 2] }), () => ['dev', 'qa']);
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'dev' })).toBeInTheDocument());
@@ -206,24 +196,20 @@ describe('Shell environment-intersection bar', () => {
 
 describe('Shell environment pruning', () => {
   it('prunes the active environment filter to the names still in the new intersection', async () => {
-    // Project 1 alone intersects to {local,dev,qa}; adding project 2 narrows to {dev,qa}, so {local,dev} should prune to {dev}.
     const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
     const { fixture } = await renderShell(filters, (ids) =>
       ids.includes('2') ? ['dev', 'qa'] : ['local', 'dev', 'qa'],
     );
 
-    // Initial intersection keeps both names — no prune while the filter stays valid.
     await waitFor(() => expect(screen.getByRole('button', { name: 'dev' })).toBeInTheDocument());
     expect(filters.setEnvironments).not.toHaveBeenCalled();
 
-    // Widen the selection; the bar refetches and 'local' drops out of the intersection.
     fixture.componentInstance.onProjectsChange([1, 2]);
 
     await waitFor(() => expect(filters.setEnvironments).toHaveBeenCalledWith(['dev']));
   });
 
   it('prunes a selection change made before the first intersection lands', async () => {
-    // The initial request never resolves; the second response settles first but still reflects a selection change, so it must prune.
     const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
     let releaseInitial!: () => void;
     const initialInFlight = new Promise<void>((resolve) => (releaseInitial = resolve));
@@ -241,7 +227,6 @@ describe('Shell environment pruning', () => {
   });
 
   it('prunes a selection change after the initial intersection request failed', async () => {
-    // A failed first load never reaches 'resolved', so the next selection change brings the first settled intersection, which must still prune.
     const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
     const { fixture } = await renderShell(filters, (ids) =>
       ids.includes('2') ? ['dev', 'qa'] : 'error',
@@ -264,13 +249,11 @@ describe('Shell environment pruning', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'dev' })).toBeInTheDocument());
     fixture.componentInstance.onProjectsChange([1, 2]);
 
-    // 'dev' is still in {dev,qa}; give the refetch room to land, then assert no prune.
     await waitFor(() => expect(screen.getByRole('button', { name: 'qa' })).toBeInTheDocument());
     expect(filters.setEnvironments).not.toHaveBeenCalled();
   });
 
   it('preserves a shared-URL environment filter on the first load, even outside the intersection', async () => {
-    // A reloaded/shared URL carries its own environment filter, not a selection change, so 'prod' survives even though it isn't in {dev,qa}.
     const filters = fakeGlobalFilters({ project: [1], environments: ['prod'] });
     await renderShell(filters, () => ['dev', 'qa']);
 
@@ -279,7 +262,6 @@ describe('Shell environment pruning', () => {
   });
 
   it('does not prune when the intersection refetch fails', async () => {
-    // On error the resource value falls back to its empty default; a failed refetch must not be treated as an intersection and clear a valid filter.
     const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
     const { fixture } = await renderShell(filters, (ids) =>
       ids.includes('2') ? 'error' : ['local', 'dev', 'qa'],
@@ -288,7 +270,6 @@ describe('Shell environment pruning', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'dev' })).toBeInTheDocument());
     fixture.componentInstance.onProjectsChange([1, 2]);
 
-    // The errored refetch clears the bar (empty default) but must not prune.
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'dev' })).not.toBeInTheDocument(),
     );

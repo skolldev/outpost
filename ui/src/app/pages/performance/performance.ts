@@ -33,17 +33,8 @@ import { formatDuration, formatTotalDuration, projectColor } from '../../shared/
 
 const BASE = API_BASE;
 
-/**
- * Distinct Transaction Groups past which the page stops assuming the instrumentation
- * is fine. A well-instrumented Project has low hundreds of groups; one with
- * unparameterized URLs reaches hundreds of thousands — 5 000 sits safely between.
- */
 const HIGH_CARDINALITY_GROUPS = 5_000;
 
-/**
- * Sort options the server whitelists. Values are its own sort keys, so a label added
- * here without a matching one server-side is rejected rather than coerced.
- */
 const SORTS: { value: TransactionGroupSort; label: string }[] = [
   { value: 'total_ms', label: 'Sort: total time' },
   { value: 'p95', label: 'Sort: p95' },
@@ -53,11 +44,6 @@ const SORTS: { value: TransactionGroupSort; label: string }[] = [
 
 const DEFAULT_SORT: TransactionGroupSort = 'total_ms';
 
-/**
- * Performance page: Transaction Groups ranked by total time, so fixing the top of
- * the list pays off most. There is no "load more" — the list is a top-N over an
- * aggregate with no key to page on (ADR-0015).
- */
 @Component({
   selector: 'app-performance',
   imports: [
@@ -102,11 +88,6 @@ export class PerformancePage {
   readonly release = this.url.select('release');
   readonly search = urlSearch();
 
-  /**
-   * The Project whose Releases the filter can offer — a version string is only
-   * meaningful within one Project. Available when the view is narrowed to one
-   * Project, or when the Installation has only one.
-   */
   readonly releaseProject = computed<number | undefined>(() => {
     const selected = this.filters.project();
     if (selected.length === 1) return selected[0];
@@ -123,19 +104,12 @@ export class PerformancePage {
     { defaultValue: [] },
   );
 
-  /**
-   * Versions to choose from, plus the currently-filtering one if it's not among them
-   * (a link shared from another Project, or the list still in flight). Kept visible
-   * rather than dropped, since an empty list is ambiguous between "no such release"
-   * and "not fetched yet".
-   */
   readonly releases = computed<string[]>(() => {
     const versions = this.releaseList.value().map((release) => release.version);
     const chosen = this.release();
     return chosen && !versions.includes(chosen) ? [chosen, ...versions] : versions;
   });
 
-  /** Nothing to choose and nothing to clear — see `releaseProject` for when that happens. */
   readonly releaseFilterUnavailable = computed(
     () => this.releases().length === 0 && this.releaseProject() === undefined,
   );
@@ -152,7 +126,6 @@ export class PerformancePage {
     }),
   }));
 
-  /** The last page that loaded, held while a filter change refetches so the table doesn't empty. */
   private readonly latest = latestValue(this.page);
 
   readonly loading = this.page.isLoading;
@@ -161,19 +134,15 @@ export class PerformancePage {
   readonly rangeClamped = computed(() => this.latest()?.range_clamped ?? false);
   readonly truncated = computed(() => this.latest()?.truncated ?? false);
 
-  /** Every Transaction Group in the window, including the ones the list does not show. */
   readonly distinctGroups = computed(() => this.latest()?.distinct_groups ?? 0);
 
   readonly highCardinality = computed(() => this.distinctGroups() > HIGH_CARDINALITY_GROUPS);
 
-  /** Distinct project ids in the loaded groups, for the color legend. */
   readonly projectIds = computed(() => [...new Set(this.groups().map((g) => g.project_id))]);
 
-  /** The Transaction Group key — (Project, name, op) — which is what identifies a row. */
   readonly groupKey = (group: TransactionGroup): string =>
     JSON.stringify([group.project_id, group.name, group.op]);
 
-  /** Whole counts read better than "12.4k" when they are the denominator of a percentile. */
   readonly formatCount = (count: number): string => count.toLocaleString();
 
   readonly formatTotal = formatTotalDuration;

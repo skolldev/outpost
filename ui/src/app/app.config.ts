@@ -12,7 +12,6 @@ import { catchError, throwError } from 'rxjs';
 import { routes } from './app.routes';
 import { provideSpartanHlm } from '@spartan-ng/helm/utils';
 
-/** Redirect to /login when the session expires mid-use. */
 const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
   return next(req).pipe(

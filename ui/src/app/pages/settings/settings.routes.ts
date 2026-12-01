@@ -4,11 +4,6 @@ import { Routes } from '@angular/router';
 import { adminGuard } from '../../core/admin.guard';
 import { Session } from '../../core/session';
 
-/**
- * Every tab is Admin-only except API tokens (Member territory, ADR-0017), so
- * the guard sits on each tab rather than the parent. `authGuard` upstream has
- * already resolved the Session by the time the redirectTo below runs.
- */
 export const SETTINGS_ROUTES: Routes = [
   {
     path: '',

@@ -74,8 +74,8 @@ the Angular builder behind `ng test` is the only CLI entry.
 In a `.claude/worktrees/*` session Wallaby is attached to the main checkout, so
 run specs with `cd ui && npx ng test --watch=false --include <spec>`.
 
-`Denied ID …?raw` in Wallaby: see `vitest.wallaby.config.ts` (wired via
-`runnerConfig: true` in `angular.json`); a Wallaby restart clears it.
+`Denied ID …?raw` in Wallaby: see ADR 0036 and `vitest.wallaby.config.ts`
+(wired via `runnerConfig: true` in `angular.json`); a Wallaby restart clears it.
 
 Specs are `*.spec.ts` colocated in `pages/`, using `@testing-library/angular`
 
@@ -94,3 +94,11 @@ Gotchas:
   scope table assertions with `within(screen.getByRole('table'))`.
 - Run `npx prettier --check` on touched files; ESLint (angular-eslint) is
   enforced.
+
+## No comments
+
+Code comments are banned (ADR 0031): `pnpm lint` runs `outpost/no-comments`,
+ratcheted by `eslint-suppressions.json`. Put a decision in an ADR, a debt in
+an issue, an invariant in a test, and a local "why" in a name. After deleting
+comments run `pnpm comments:baseline` and commit the lowered counts. The
+`/delete-comment` skill sweeps a directory.

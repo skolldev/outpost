@@ -50,18 +50,11 @@ import {
 const BASE = API_BASE;
 const LIVE_BUFFER = 500;
 
-/** Field filters as repeated `attr=key=value` params, one chip per key. */
 const ATTR: ParamCodec<FieldFilter[]> = {
   parse: (raw) => parseAttr(raw),
   format: (filters) => (filters.length ? formatAttr(filters) : null),
 };
 
-/**
- * The brush selection as `window=<fromISO>..<toISO>`, kept as one opaque URL param
- * rather than split into `GlobalFilters` (ADR 0011). Anything else reads as no
- * selection, since the list request, the chart and the clear chip's `DatePipe` all
- * handle malformed input badly.
- */
 const WINDOW: ParamCodec<TimelineWindow | null> = {
   parse: (raw) => {
     const [from, to] = (raw[0] ?? '').split('..');
@@ -73,7 +66,6 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
   format: (selection) => (selection ? `${selection.from}..${selection.to}` : null),
 };
 
-/** Logs page: Kibana-lite filterable stream with SSE live tail. */
 @Component({
   selector: 'app-logs',
   imports: [
@@ -104,7 +96,6 @@ export class LogsPage {
   readonly allLevels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
   readonly liveBuffer = LIVE_BUFFER;
 
-  // Page-local filter state lives in the URL (shareable), like everywhere else.
   private readonly url = urlState({
     level: param.strings(),
     trace_id: param.string(),
@@ -120,7 +111,6 @@ export class LogsPage {
   readonly window = this.url.select('window');
   readonly search = urlSearch();
 
-  /** Every active field filter as one chip each — columns and Attributes alike. */
   readonly filterChips = computed<FilterChip[]>(() =>
     [
       ...(this.traceId() ? [{ key: 'trace_id', value: this.traceId() }] : []),
@@ -130,12 +120,10 @@ export class LogsPage {
   );
 
   readonly live = signal(false);
-  // True once live streaming has started, so a filter change while live clears the buffer but entering live does not.
   private wasLive = false;
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly copiedId = signal<string | null>(null);
 
-  // Add-filter builder; suggestions come from already-loaded records, so they're free but incomplete.
   readonly builderOpen = signal(false);
   readonly draftKey = signal('');
   readonly draftValue = signal('');
@@ -144,11 +132,6 @@ export class LogsPage {
   readonly canSubmitDraft = computed(() => isFilterableKey(this.draftKey().trim()));
   private readonly keyInput = viewChild<ElementRef<HTMLInputElement>>('keyInput');
 
-  /**
-   * Filters shared by the list, timeline and SSE tail requests, minus time bounds.
-   * Every input changes only when its own value does, so a brush drag — which only
-   * moves `window` — leaves this, and with it the chart request, alone (ADR 0011).
-   */
   private readonly baseFilters = computed<LogFilters>(() => ({
     project: this.filters.project(),
     environment: this.filters.environments(),
@@ -159,24 +142,18 @@ export class LogsPage {
     attr: formatAttr(this.attributeFilters()),
   }));
 
-  /**
-   * The chart's filters: the global range, deliberately not the brush — feeding the
-   * selection back in would collapse the chart onto it on every drag (ADR 0011).
-   */
   private readonly timelineFilters = computed<LogFilters>(() => ({
     ...this.baseFilters(),
     from: this.filters.from(),
   }));
 
-  /** Everything the stream is filtered by; a live tail reconnects when it changes. */
-  private readonly filterKey = computed(() =>
+  private readonly liveTailReconnectKey = computed(() =>
     JSON.stringify({
       ...this.timelineFilters(),
       window: this.window(),
     }),
   );
 
-  // Live mode owns `logs` via SSE; returning undefined here keeps the list idle (no fetch, no spinner) until live ends.
   private readonly list = keysetList<LogPage, LogRecord>({
     request: () =>
       this.live()
@@ -185,14 +162,12 @@ export class LogsPage {
     items: (page) => page.logs,
   });
 
-  // Separate resource from the list's — refetches on cursor/brush, neither of which the chart needs; idle while live.
   private readonly timeline = httpResource<LogTimeline>(() =>
     this.live()
       ? undefined
       : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
 
-  /** The last chart that loaded, held while a filter change refetches so the chart doesn't unmount and redraw. */
   readonly timelineData = latestValue(this.timeline);
 
   readonly logs = this.list.items;
@@ -202,14 +177,11 @@ export class LogsPage {
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
 
-    // SSE live tail: prepends new records while live.
     effect((onCleanup) => {
       if (!this.live()) return;
-      this.filterKey(); // reconnect when filters change
-      // Reconnect (filter change while live) clears stale buffered records; entering live keeps what the resource already fetched.
+      this.liveTailReconnectKey();
       if (this.wasLive) this.logs.set([]);
       this.wasLive = true;
-      // Base filters only: a tail has no window, and `currentFilters` would race the brush-clearing navigation and bind to a stale window.
       const source = new EventSource(this.api.logTailUrl(untracked(() => this.baseFilters())));
       source.onmessage = (message: MessageEvent<string>) => {
         let record: LogRecord;
@@ -223,7 +195,6 @@ export class LogsPage {
       onCleanup(() => source.close());
     });
 
-    // Scope change makes the brush meaningless (selection outside new range empties the stream); skip the first run so a shared URL's selection survives.
     let lastScope: string | null = null;
     effect(() => {
       const scope = JSON.stringify([
@@ -239,10 +210,6 @@ export class LogsPage {
     });
   }
 
-  /**
-   * The list's filters. A brush selection replaces the range-derived `from` and
-   * supplies `to` outright — it's the window, not an added bound.
-   */
   private currentFilters(): LogFilters {
     const selection = this.window();
     return {
@@ -261,12 +228,10 @@ export class LogsPage {
   }
 
   toggleLive(): void {
-    // Leaving live: drop the buffer; the list's request comes back, so it starts again from page one on its own.
     if (this.live()) {
       this.logs.set([]);
       this.wasLive = false;
     } else if (this.window()) {
-      // Entering live: a closed past window contradicts a live tail, and the SSE endpoint ignores time bounds anyway, so clear the selection.
       this.url.set({ window: null });
     }
     this.live.set(!this.live());
@@ -289,17 +254,11 @@ export class LogsPage {
     this.draftValue.set('');
   }
 
-  /** Typed text is trimmed here, not in `addFilter`: a clicked value is already exactly what a record holds. */
   submitDraft(): void {
     if (!this.canSubmitDraft()) return;
     this.addFilter(this.draftKey().trim(), this.draftValue().trim());
   }
 
-  /**
-   * Narrows the stream to records whose field equals `value` exactly (ADR-0018 —
-   * textual equality). One chip per key: a second value replaces the first rather
-   * than ANDing.
-   */
   addFilter(key: string, value: string): void {
     if (!isFilterableKey(key)) return;
     this.closeBuilder();

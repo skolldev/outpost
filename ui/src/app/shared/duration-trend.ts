@@ -4,16 +4,12 @@ import { TransactionGroupTrend, TransactionGroupTrendPoint } from '../core/model
 import { bucketCount, bucketIndex } from './bucket-grid';
 import { formatDuration } from './ui';
 
-/** Viewbox height. The plot is drawn in these units and stretched to the real width. */
 const HEIGHT = 100;
 
-/** Fractions of the axis maximum where gridlines and their labels sit. */
 const GRID = [1, 0.5, 0];
 
-/** At most this many labelled boundaries on the time axis, including both edges. */
 const MAX_TICKS = 4;
 
-/** Hoisted: constructing an Intl formatter is the expensive part, and this runs on every recompute. */
 const DAY_TIME = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -23,7 +19,6 @@ const DAY_TIME = new Intl.DateTimeFormat(undefined, {
 
 const DAY = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
-/** One bucket, placed on the grid the response reports. */
 interface Plotted {
   index: number;
   p50: number;
@@ -31,7 +26,6 @@ interface Plotted {
   label: string;
 }
 
-/** A labelled boundary on the time axis, and how it hangs off its own position. */
 interface Tick {
   left: number;
   text: string;
@@ -44,11 +38,6 @@ interface GridLine {
   text: string;
 }
 
-/**
- * p50 and p95 duration trend for one Transaction Group. Both series are drawn
- * together so a reader can tell a broad slowdown from a tail-only one; gaps
- * in the data break the line, and the edge buckets are partial windows.
- */
 @Component({
   selector: 'app-duration-trend',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,7 +46,6 @@ interface GridLine {
 export class DurationTrendChart {
   readonly trend = input<TransactionGroupTrend | undefined>();
 
-  /** The window's upper edge, from the response the trend came in — it sets the axis width. */
   readonly to = input<string | undefined>();
 
   readonly height = HEIGHT;
@@ -92,30 +80,19 @@ export class DurationTrendChart {
 
   readonly empty = computed(() => this.plotted().length === 0);
 
-  /** Axis top: the worst p95 in the window, rounded up to a round number. */
   readonly axisMax = computed(() => {
     const peak = Math.max(0, ...this.plotted().map((point) => point.p95));
     return niceCeiling(peak);
   });
 
-  /**
-   * Gridline positions and labels. The axis is scaled in raw milliseconds but
-   * labelled through `formatDuration`, matching how duration reads elsewhere.
-   */
   readonly gridLines = computed<GridLine[]>(() =>
     GRID.map((fraction) => ({
       top: (1 - fraction) * 100,
       y: (1 - fraction) * HEIGHT,
-      // Bare '0' at baseline — formatDuration would print "0µs" here.
       text: fraction === 0 ? '0' : formatDuration(fraction * this.axisMax()),
     })),
   );
 
-  /**
-   * Up to four labelled tick boundaries (not buckets), so the last label is
-   * the plot's right edge rather than the start of the final interval. The
-   * outer two hang inward from the edges instead of centering on them.
-   */
   readonly ticks = computed<Tick[]>(() => {
     const trend = this.trend();
     const count = this.bucketCount();
@@ -139,7 +116,6 @@ export class DurationTrendChart {
 
   readonly p95Path = computed(() => this.line((point) => point.p95));
 
-  /** Accessible name for the chart: series and the peak value. */
   readonly summary = computed(() => {
     const trend = this.trend();
     if (!trend || this.empty()) return 'Duration trend';
@@ -150,11 +126,6 @@ export class DurationTrendChart {
     );
   });
 
-  /**
-   * One path per series, broken into runs so a gap in the data isn't drawn
-   * as a straight line. A run of one point is a short dash — a single-point
-   * path renders nothing.
-   */
   private line(pick: (point: Plotted) => number): string {
     const max = this.axisMax();
     const y = (value: number) => (HEIGHT - (Math.min(value, max) / max) * HEIGHT).toFixed(2);
@@ -189,7 +160,6 @@ export class DurationTrendChart {
   }
 }
 
-/** The next round number at or above `value`: 1, 1.5, 2, 3, 5 or 7.5 times a power of ten. */
 function niceCeiling(value: number): number {
   if (!(value > 0)) return 1;
   const magnitude = 10 ** Math.floor(Math.log10(value));
@@ -199,7 +169,6 @@ function niceCeiling(value: number): number {
   );
 }
 
-/** The bucket width in words, for the chart's accessible name. */
 function formatBucket(seconds: number): string {
   const units: [number, string][] = [
     [86_400 * 7, 'week'],

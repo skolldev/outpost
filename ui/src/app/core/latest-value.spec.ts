@@ -9,7 +9,6 @@ import { latestValue } from './latest-value';
 
 const URL = '*/api/internal/things';
 
-/** A resource over `?q=` whose answers for `held` wait until released. */
 function setup(held: string) {
   let release: (() => void) | undefined;
   server.use(
@@ -29,7 +28,6 @@ function setup(held: string) {
     }),
   );
   const latest = TestBed.runInInjectionContext(() => latestValue(resource));
-  // The held request reaches the handler a moment after the resource starts loading.
   const releaseHeld = () => waitFor(() => expect(release).toBeDefined()).then(() => release?.());
   return { query, resource, latest, release: releaseHeld };
 }

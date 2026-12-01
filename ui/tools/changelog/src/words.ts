@@ -20,7 +20,6 @@ const VERBS = words(`
 const pick = (list: readonly string[], random: () => number): string =>
   list[Math.floor(random() * list.length)] ?? list[0] ?? '';
 
-/** A memorable, low-collision file name such as `brave-otters-dance`. */
 export function randomName(random: () => number = Math.random): string {
   return `${pick(ADJECTIVES, random)}-${pick(NOUNS, random)}-${pick(VERBS, random)}`;
 }

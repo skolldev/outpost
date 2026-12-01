@@ -31,7 +31,6 @@ function page(issues: Issue[], next: string | null = null): IssuePage {
   return { issues, next_cursor: next };
 }
 
-/** Renders the page at `initialRoute`, since status, sort and search are read from the URL. */
 async function renderIssues(initialRoute = '/') {
   return render(IssuesPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
@@ -40,7 +39,6 @@ async function renderIssues(initialRoute = '/') {
   });
 }
 
-/** Records the query params of every list request the page issues. */
 function recordRequests(body: IssuePage = page([ISSUE])): URLSearchParams[] {
   const seen: URLSearchParams[] = [];
   server.use(
@@ -119,11 +117,9 @@ describe('IssuesPage', () => {
     await user.type(screen.getByPlaceholderText(/search title/i), 'boom');
 
     await waitFor(() => expect(seen).toContain('boom'));
-    // Debounced: the intermediate keystrokes must not each fire a request.
     expect(seen.filter((q) => q && q !== 'boom' && 'boom'.startsWith(q))).toHaveLength(0);
   });
 
-  /** A cursor belongs to the filters it was issued under, so a new filter starts from page one. */
   it('starts again from page one when a filter changes after Load more', async () => {
     const seen = recordRequests(page([ISSUE], 'cursor-2'));
     await renderIssues();
@@ -137,7 +133,6 @@ describe('IssuesPage', () => {
     expect(seen.at(-1)?.get('cursor')).toBeNull();
   });
 
-  /** `sort` is another page's key too; a value this page does not offer must not reach the server. */
   it('ignores a sort the page does not offer', async () => {
     const seen = recordRequests();
     await renderIssues('/?sort=p95&status=bogus');
@@ -156,7 +151,6 @@ describe('IssuesPage', () => {
     expect(seen.at(-1)?.get('query')).toBe('boom');
   });
 
-  /** Back changes the URL without the box being typed in; both must follow it. */
   it('follows a search that arrives through the URL', async () => {
     const seen = recordRequests();
     await renderIssues('/?query=boom');
@@ -185,10 +179,8 @@ describe('IssuesPage', () => {
     const user = userEvent.setup();
     await screen.findByText('TypeError: cannot read x');
 
-    // Trigger a reload; its response is held open.
     await user.click(screen.getByRole('button', { name: 'Resolved' }));
 
-    // No flicker: the previous rows remain on screen during the reload.
     await waitFor(() => expect(call).toBe(2));
     expect(screen.getByText('TypeError: cannot read x')).toBeInTheDocument();
 

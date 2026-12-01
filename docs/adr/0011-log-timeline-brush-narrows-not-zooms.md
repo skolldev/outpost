@@ -20,3 +20,10 @@ Note the name. `shared/sparkline.ts` is the 84×24 non-interactive 14-day issue-
 - **`to` becomes exclusive.** A half-open selection (`from <= t < to`) is required or a record on a bucket boundary is returned by both adjacent selections. `buildLogQuery` currently applies `"timestamp" <= ?`; no caller sends `to` today, so it changes outright.
 - **The chart is pointer-only.** No keyboard path to the brush in v1, so its specs assert on the resulting request rather than on chart DOM via `getByRole` as the rest of the suite does.
 - **`range=all` gets its left edge from partition metadata** — the lower bound of the oldest surviving `log_record` partition, read from `pg_inherits`. It is filter-blind, so a Project onboarded yesterday shows a long empty runway on All time, and it can precede the first real record by up to a week.
+
+## UI mechanics
+
+- **A malformed `window` reads as no selection.** The list request, the chart and the clear chip's `DatePipe` all handle malformed input badly, so the codec rejects it up front.
+- **The chart reads a filter set without the brush.** The list, timeline and live tail share a base filter set whose inputs each change only when their own value does (ADR-0033), so a brush drag, which moves only `window`, never refetches the chart. The chart is its own resource, idle while live, and is read through `latestValue` so a filter change doesn't unmount it.
+- **Changing scope clears the brush, except on first load**, so a shared URL's selection survives arriving at it.
+- **Live tail binds to the base filters, not the list's.** A tail has no window, and the list's filters would race the navigation that clears the brush. Entering live clears the selection; leaving live drops the buffer, and the list's request starts again from page one on its own. A filter change while live clears buffered records; entering live keeps what the list already fetched.

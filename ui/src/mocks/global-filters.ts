@@ -5,12 +5,6 @@ import { vi } from 'vitest';
 import { GLOBAL_FILTERS, GlobalFilters, RangeKey } from '../app/core/filters';
 import { formatParams } from '../app/core/url-state';
 
-/**
- * GlobalFilters stand-in for specs: the same signals, set directly rather than read
- * from a URL, so a spec pins the filter context — above all `from`, which the real
- * one derives from the clock. The setters write back to the signals like the real
- * URL round-trip, and `linkParams` formats them the way the real one does.
- */
 export function fakeGlobalFilters(
   initial: { project?: number[]; environments?: string[]; range?: RangeKey; from?: string } = {},
 ) {
@@ -38,7 +32,6 @@ export function fakeGlobalFilters(
 
 export type FakeGlobalFilters = ReturnType<typeof fakeGlobalFilters>;
 
-/** Provides `fake` wherever a component injects GlobalFilters. */
 export function provideGlobalFilters(fake: FakeGlobalFilters = fakeGlobalFilters()) {
   return { provide: GlobalFilters, useValue: fake as unknown as GlobalFilters };
 }

@@ -1,4 +1,3 @@
-// Keep a Changelog categories, in the order they are rendered.
 export const CHANGE_TYPES = [
   'added',
   'changed',
@@ -18,7 +17,6 @@ export const CHANGE_TYPE_LABELS: Record<ChangeType, string> = {
   security: 'Security',
 };
 
-// Paths are relative to the repo root. The changelog sits in ui/public so it ships in the bundle.
 export const ENTRY_DIR = '.changelog';
 export const ENTRY_DIR_README = 'README.md';
 export const CHANGELOG_PATH = 'ui/public/CHANGELOG.md';

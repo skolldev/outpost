@@ -66,7 +66,6 @@ function eventPage(): EventPage {
   return { events: [{ ...EVENT }], next_cursor: null };
 }
 
-/** Default happy-path handlers; individual tests override with `server.use`. */
 function seedHandlers(issue: IssueDetail = ISSUE, event: EventDetail = EVENT) {
   server.use(
     http.get(`${BASE}/issues/:id`, () => HttpResponse.json(issue)),
@@ -91,14 +90,9 @@ describe('IssueDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: /cannot read x/ })).toBeInTheDocument();
     expect(await screen.findByText('checkout')).toBeInTheDocument();
-    // culprit + stack frame both render the filename; the function name is unique to the frame.
     expect(screen.getAllByText('cart.service.ts').length).toBeGreaterThan(0);
   });
 
-  /**
-   * A trace belongs to another section: the global filters go with the link, the
-   * Issues list's own status, sort and search do not (ADR 0032).
-   */
   it('links to the event’s trace with the global filters only', async () => {
     seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
     await renderDetail(

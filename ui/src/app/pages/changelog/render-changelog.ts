@@ -11,11 +11,6 @@ const DATE_FORMAT = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
 });
 
-/**
- * Renders the CHANGELOG.md written by `pnpm changelog generate` to HTML. The `# Changelog` title is
- * dropped because the page has its own, and ISO release dates are spelled out. Returns '' when there
- * are no releases yet.
- */
 export function renderChangelog(source: string): string {
   if (!/^## /m.test(source)) return '';
 

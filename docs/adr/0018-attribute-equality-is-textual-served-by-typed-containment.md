@@ -14,3 +14,10 @@ An [[Attribute]] filter on [[Log Record]]s — `attr=user.id=42` on `GET /logs`,
 - **Only scalar values can match.** An attribute holding an object, an array or JSON `null` matches no equality filter, where text extraction would have matched an object's serialized JSON. The Logs page offers no click-to-filter on such values.
 - **The expansion is an interface, not an implementation detail.** MCP callers and saved links depend on it. Adding a candidate form (say, a date) changes what existing filters match.
 - **A common value is not made cheaper.** Containment helps the selective filter; one matching half the window can still cost a read of the window. That shape is measured and recorded in `docs/performance/measuring-retrieval.md` rather than guarded.
+
+## Logs page
+
+- **`trace_id` and `release` are columns, not Attributes.** They travel as their own query params; every other key travels as `attr=key=value`, one chip per key. A second value for a key replaces the first rather than ANDing.
+- **Keys containing `=` can't be filtered.** `attr=key=value` splits on the first `=`, so such a key would read back as a different filter. In a hand-typed URL, the last value for a repeated key wins and a bare key is dropped, since there is no presence filter.
+- **Suggestions come from the records already loaded**, so they are free but incomplete: first-class fields, then the Project's own Attributes by frequency, then the SDK's `sentry.*` bookkeeping. SDK Attributes that restate a first-class field are not suggested, because filtering on one is a second, subtly different spelling of a filter the page already has; typing one still works.
+- **Typed values are trimmed; clicked values are not.** A clicked value is already exactly what a record holds, and equality is exact.

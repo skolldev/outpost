@@ -30,7 +30,6 @@ const MONITOR: UptimeMonitor = {
   created_at: '2026-01-01T00:00:00Z',
 };
 
-/** hlm-select renders an ARIA combobox; open it by its label, then pick an option. */
 async function pickOption(
   user: ReturnType<typeof userEvent.setup>,
   comboboxName: string,
@@ -40,7 +39,6 @@ async function pickOption(
   await user.click(await screen.findByRole('option', { name: optionName }));
 }
 
-/** The monitor form lives in a dialog opened from the page header. */
 async function openNewMonitor(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'New monitor' }));
   await screen.findByRole('dialog');
@@ -78,7 +76,6 @@ describe('UptimeMonitorsSettings', () => {
 
     await pickOption(user, 'Project', 'shop-frontend');
 
-    // Environment turns into a select once the project's environments load.
     await user.click(await screen.findByRole('combobox', { name: 'Environment' }));
     expect(await screen.findByRole('option', { name: 'prod' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'dev' })).toBeInTheDocument();

@@ -69,7 +69,6 @@
       That is far more recurring activities than an application normally has, and the usual cause is
       unparameterized URLs: an SDK routing integration that reports
       <code class="rounded bg-muted px-1">GET /api/orders/12345</code> rather than
-      <!-- Escaped: a bare "{" opens an Angular control-flow block. -->
       <code class="rounded bg-muted px-1">GET /api/orders/&#123;id&#125;</code> produces one
       Transaction Group per request. Outpost stores transaction names exactly as your SDK sends them
       and never rewrites them, so the fix belongs in the SDK's routing integration.

@@ -15,11 +15,6 @@ import { Session } from '../core/session';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideTowerControl } from '@ng-icons/lucide';
 
-/**
- * App shell: global header with a multi-select project filter, a cross-project
- * environment-intersection bar and a time-range picker. Filter state lives in the
- * URL so every view is shareable.
- */
 @Component({
   selector: 'app-shell',
   imports: [
@@ -43,12 +38,6 @@ export class Shell {
   readonly projectsStore = inject(ProjectsStore);
   readonly changelogSeen = inject(ChangelogSeen);
 
-  /**
-   * The environment bar shows the intersection of Environment Names across the
-   * in-scope Projects (ADR 0009) — selected Projects, or all Projects when the
-   * selection is empty. It's normal for this to come back empty on the default
-   * all-Projects view.
-   */
   private readonly environmentsResource = httpResource<string[]>(
     () => ({
       url: `${API_BASE}/projects/environments`,
@@ -59,26 +48,16 @@ export class Shell {
 
   readonly environments = this.environmentsResource.value;
 
-  /**
-   * Whether the user has changed the in-scope Projects. Until then the active
-   * environment filter reflects the URL, not a selection, and must not prune.
-   */
   private selectionChanged = false;
 
-  /** Resolves a project id to its chip/option label (falls back while loading). */
   readonly projectLabel = (id: number): string => this.projectsStore.name(id);
 
-  /** Time-range options; the single source for both the menu and trigger label. */
   readonly ranges = RANGES;
 
   readonly rangeLabel = (value: string): string =>
     this.ranges.find((r) => r.value === value)?.label ?? value;
 
   constructor() {
-    // Prune only once resolved: loading/reloading is stale and errored falls back
-    // to [], either of which would wrongly blank a valid filter.
-    // Gated on a selection change, not the first response, so a shared URL's
-    // filter survives while an in-flight change still prunes.
     effect(() => {
       if (this.environmentsResource.status() !== 'resolved') return;
       const intersection = this.environmentsResource.value();

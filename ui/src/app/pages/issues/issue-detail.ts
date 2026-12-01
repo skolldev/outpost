@@ -30,7 +30,6 @@ import {
 import { LevelBadge } from '../../shared/level-badge';
 import { timeAgo } from '../../shared/ui';
 
-/** Issue detail: stacktrace, breadcrumbs, tags, contexts, event navigator. */
 @Component({
   selector: 'app-issue-detail',
   imports: [
@@ -73,13 +72,11 @@ export class IssueDetailPage {
     });
   }
 
-  /** Primary (last) exception first, like Sentry. */
   readonly exceptions = computed<SentryException[]>(() => {
     const values = this.event()?.data.exception?.values ?? [];
     return [...values].reverse();
   });
 
-  /** Missing-source-map banner data, or null when fully symbolicated. */
   readonly symbolicationWarning = computed(() => {
     const event = this.event();
     if (!event) return null;
@@ -126,7 +123,6 @@ export class IssueDetailPage {
   });
 
   visibleFrames(exception: SentryException): StackFrame[] {
-    // Frames arrive oldest → newest; show newest first.
     const frames = [...(exception.stacktrace?.frames ?? [])].reverse();
     return this.showVendor() ? frames : frames.filter((f) => f.in_app);
   }
@@ -144,7 +140,6 @@ export class IssueDetailPage {
     this.expandedFrames.set(expanded);
   }
 
-  /** pre/context/post lines with their original line numbers, current line marked. */
   contextLines(frame: StackFrame): { no: number; text: string; current: boolean }[] {
     const pre = frame.pre_context ?? [];
     const post = frame.post_context ?? [];
@@ -197,7 +192,6 @@ export class IssueDetailPage {
 
   async loadEvent(eventId: string): Promise<void> {
     const event = await firstValueFrom(this.api.event(eventId));
-    // Auto-expand the newest in-app frame with source context, like Sentry.
     const frames = [...(event.data.exception?.values?.at(-1)?.stacktrace?.frames ?? [])].reverse();
     const first =
       frames.find((f) => f.in_app && this.hasContext(f)) ?? frames.find((f) => this.hasContext(f));
@@ -212,7 +206,6 @@ export class IssueDetailPage {
     if (this.logsOpen() && this.eventLogs() === null) void this.loadEventLogs();
   }
 
-  /** Correlated logs: by trace_id, else a ±60 s window in the same project. */
   private async loadEventLogs(): Promise<void> {
     const event = this.event();
     if (!event) return;

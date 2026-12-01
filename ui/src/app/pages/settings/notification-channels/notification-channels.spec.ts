@@ -10,7 +10,6 @@ import { NotificationChannelsSettings } from './notification-channels';
 
 const BASE = '*/api/internal';
 
-/** hlm-select renders an ARIA combobox; open it by its label, then pick an option. */
 async function pickOption(
   user: ReturnType<typeof userEvent.setup>,
   comboboxName: string,
@@ -44,7 +43,6 @@ const HISTORY: NotificationHistoryEntry = {
   updated_at: '2026-01-02T00:00:00Z',
 };
 
-/** The channel form lives in a dialog opened from the page header. */
 async function openNewChannel(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(screen.getByRole('button', { name: 'New channel' }));
   await screen.findByRole('dialog');
@@ -224,7 +222,6 @@ describe('NotificationChannelsSettings', () => {
     await user.click(await screen.findByRole('button', { name: 'History' }));
 
     expect(await screen.findByText('Recent deliveries')).toBeInTheDocument();
-    // History rows show the delivery status (channel last_status is "Never").
     expect(screen.getByText('sent')).toBeInTheDocument();
   });
 

@@ -1,8 +1,14 @@
 import { CHANGE_TYPES, type ChangeType, isChangeType } from './config.ts';
 import { CliError } from './errors.ts';
 
-export type ChangeEntry = { kind: 'change'; type: ChangeType; summary: string };
-type EmptyEntry = { kind: 'empty' };
+export interface ChangeEntry {
+  kind: 'change';
+  type: ChangeType;
+  summary: string;
+}
+interface EmptyEntry {
+  kind: 'empty';
+}
 export type Entry = ChangeEntry | EmptyEntry;
 
 export class EntryError extends CliError {}

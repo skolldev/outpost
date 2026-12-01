@@ -27,9 +27,6 @@ const PROJECTS: Project[] = [
   },
 ];
 
-// A cross-service trace: browser pageload (project 1) → fetch span → backend
-// transaction (project 2) with a JDBC span; an error is pinned to the backend
-// txn, with one log riding along.
 const TRACE: TraceDetail = {
   trace_id: 'trace-abc',
   transactions: [
@@ -149,9 +146,7 @@ describe('TraceDetailPage', () => {
 
     expect(await screen.findByText('SELECT * FROM orders')).toBeInTheDocument();
     expect(screen.getAllByText('/checkout').length).toBeGreaterThan(0);
-    // 'GET /api/checkout' names both the fetch span and the downstream backend txn.
     expect(screen.getAllByText('GET /api/checkout')).toHaveLength(2);
-    // The 'txn' badge marks transaction rows — two services.
     expect(screen.getAllByText('txn')).toHaveLength(2);
   });
 
@@ -172,7 +167,6 @@ describe('TraceDetailPage', () => {
     await renderTrace();
     const user = userEvent.setup();
 
-    // The pinned error rides on the backend txn row, marked by its 'txn' badge.
     await screen.findByText('SELECT * FROM orders');
     const txnRow = screen
       .getAllByText('GET /api/checkout')
@@ -182,12 +176,10 @@ describe('TraceDetailPage', () => {
 
     const issueLink = await screen.findByRole('link', { name: /IllegalStateException/ });
     expect(issueLink).toHaveAttribute('href', expect.stringContaining('/issues/7'));
-    // The panel shows the project name, not the raw id.
     const aside = screen.getByRole('complementary');
     expect(within(aside).getByText('shop-backend')).toBeInTheDocument();
   });
 
-  /** An Issue belongs to another section, so the Traces list's own filters stay behind (ADR 0032). */
   it('links to the pinned error issue with the global filters only', async () => {
     await renderTrace(TRACE, '/?project=2&environment=prod&has_errors=true&min_duration=310');
     const user = userEvent.setup();
@@ -240,8 +232,6 @@ describe('TraceDetailPage', () => {
   });
 
   it('places log markers on the timeline for a trace with no transactions or spans', async () => {
-    // No transaction here, so the timeline window must still span the error/logs, or
-    // markers collapse to the 1970 fallback and render off-edge.
     const trace: TraceDetail = {
       trace_id: 'trace-abc',
       transactions: [],
@@ -257,7 +247,6 @@ describe('TraceDetailPage', () => {
     await screen.findByText('Logs (2)');
     const markers = view.fixture.componentInstance.logMarkers();
     expect(markers).toHaveLength(2);
-    // Spread across the window rather than all clamped to the far edge.
     expect(markers[0].leftPct).toBeCloseTo(0, 1);
     expect(markers[1].leftPct).toBeCloseTo(100, 1);
   });

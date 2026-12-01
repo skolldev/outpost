@@ -1,10 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 
-/**
- * Notice shown when the server narrowed the global range to the 30-day cap
- * (ADR-0015). Shared component rather than duplicated markup, so the leaderboard and
- * detail view never disagree about the cap's wording.
- */
 @Component({
   selector: 'app-range-clamp-notice',
   changeDetection: ChangeDetectionStrategy.OnPush,

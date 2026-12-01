@@ -36,7 +36,6 @@ class Host {
   });
 }
 
-/** Two pages per filter — `a1 a2`, then `a3` behind cursor `2` — and a log of what was asked. */
 function serveThings(): string[] {
   const seen: string[] = [];
   server.use(
@@ -86,7 +85,6 @@ describe('keysetList', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
 
-  /** A cursor belongs to the request it came from, so a new request cannot reuse it. */
   it('starts again from page one when the request changes', async () => {
     const seen = serveThings();
     const host = await renderHost();
@@ -100,7 +98,6 @@ describe('keysetList', () => {
     expect(seen).toEqual(['a', 'a@2', 'b']);
   });
 
-  /** The Logs live tail: the request idles and another source owns the rows meanwhile. */
   it('keeps its rows and fetches nothing while the request is idle', async () => {
     const seen = serveThings();
     const host = await renderHost();

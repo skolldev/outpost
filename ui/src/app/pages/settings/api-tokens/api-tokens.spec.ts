@@ -42,13 +42,11 @@ function renderTokens(role: 'admin' | 'member' = 'admin') {
   });
 }
 
-/** The token form lives in a dialog opened from the page header. */
 async function openNewToken(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(await screen.findByRole('button', { name: 'New token' }));
   await screen.findByRole('dialog');
 }
 
-/** hlm-select renders an ARIA combobox; open it by its label, then pick an option. */
 async function pickOption(
   user: ReturnType<typeof userEvent.setup>,
   comboboxName: string,
@@ -58,10 +56,6 @@ async function pickOption(
   await user.click(await screen.findByRole('option', { name: optionName }));
 }
 
-/**
- * Captures the create request body. `onCreated` feeds the new token back into the
- * list handler so a test can observe the reload after a successful create.
- */
 function captureCreate(
   created: Partial<ApiToken> & { onCreated?: (token: ApiToken) => void } = {},
 ): { body?: Record<string, unknown> } {
@@ -122,7 +116,6 @@ describe('ApiTokensSettings', () => {
       scopes: ['telemetry:read'],
       personal: true,
     });
-    // The list reloads, so the new token joins the table.
     await waitFor(() =>
       expect(within(screen.getByRole('table')).getByText('ci-new')).toBeInTheDocument(),
     );
@@ -163,7 +156,6 @@ describe('ApiTokensSettings', () => {
         personal: false,
       }),
     );
-    // The CLI snippet belongs to artifacts:write; the MCP config does not appear.
     expect(await screen.findByText(/sentry-cli/, { selector: 'pre' })).toBeInTheDocument();
     expect(screen.queryByText(/mcpServers/, { selector: 'pre' })).not.toBeInTheDocument();
   });

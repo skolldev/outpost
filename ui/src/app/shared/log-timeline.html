@@ -13,7 +13,6 @@
     @for (bar of bars(); track bar.start) {
       <g [attr.opacity]="bar.selected ? 1 : 0.25">
         <title>{{ bar.label }}</title>
-        <!-- Full-height hit target, so pointing at an empty bucket still selects it. -->
         <rect
           [attr.x]="bar.index"
           y="0"

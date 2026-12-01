@@ -15,9 +15,12 @@ import { CliError } from './errors.ts';
 import { formatMarkdown } from './format.ts';
 import { randomName } from './words.ts';
 
-export type AddOptions = { type?: string; message?: string; empty: boolean };
+export interface AddOptions {
+  type?: string;
+  message?: string;
+  empty: boolean;
+}
 
-/** Builds an entry from flags alone. Returns `undefined` when flags are missing and prompting is needed. */
 export function entryFromFlags(options: AddOptions): Entry | undefined {
   if (options.empty) return { kind: 'empty' };
 
@@ -55,7 +58,6 @@ async function promptForEntry(options: AddOptions): Promise<ChangeEntry | undefi
   return { kind: 'change', type, summary: summary.trim() };
 }
 
-/** Writes the entry under a fresh random name and returns its repo-relative path. */
 export async function writeEntry(
   root: string,
   entry: Entry,

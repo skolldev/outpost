@@ -11,34 +11,18 @@ import {
 
 import { QueryParams } from './query-params';
 
-/** One page request of a keyset-paginated endpoint, without the cursor. */
 export interface KeysetRequest {
   url: string;
   params: QueryParams;
 }
 
 export interface KeysetList<T> {
-  /**
-   * Every row loaded so far: page one after a request change, later pages appended.
-   * Writable because a page may have another source of rows — the Logs live tail
-   * prepends to it while the request is idle.
-   */
   readonly items: WritableSignal<T[]>;
   readonly loading: Signal<boolean>;
-  /** The cursor of the next page, or `null` on the last one. */
   readonly nextCursor: Signal<string | null>;
   loadMore(): void;
 }
 
-/**
- * A "Load more" list over a keyset-paginated endpoint (`next_cursor` in, `cursor`
- * out). The cursor belongs to one exact request, so any change to `request` — a
- * filter, a sort, the time range — starts again from page one; nothing has to list
- * which fields those are. Returning `undefined` from `request` idles the list and
- * keeps the rows it has.
- *
- * Call it in an injection context.
- */
 export function keysetList<P extends { next_cursor: string | null }, T>(options: {
   request: () => KeysetRequest | undefined;
   items: (page: P) => T[];
@@ -65,7 +49,6 @@ export function keysetList<P extends { next_cursor: string | null }, T>(options:
   effect(() => {
     const latest = loaded();
     if (!latest) return;
-    // The cursor is read untracked so this runs when a response lands, not when the cursor is set.
     untracked(() => {
       const rows = options.items(latest);
       items.set(cursor() ? [...items(), ...rows] : rows);

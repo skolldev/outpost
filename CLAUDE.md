@@ -59,7 +59,7 @@ reading issues, logs, traces and uptime) on the "What's new" page:
 
 `pnpm changelog generate` writes `ui/public/CHANGELOG.md` and is a manual
 release step; leave it out of feature PRs. The tool lives in
-`ui/tools/changelog` (`pnpm test:changelog`).
+`ui/tools/changelog` (`pnpm test:tools`).
 
 ## Agent skills
 

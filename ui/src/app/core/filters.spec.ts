@@ -6,7 +6,6 @@ import { GlobalFilters } from './filters';
 const DAY = 24 * 3600_000;
 const T0 = new Date('2026-11-01T12:00:00Z');
 
-/** A router at `url` (every path routable) and the GlobalFilters reading it. */
 async function at(url: string): Promise<{ router: Router; filters: GlobalFilters }> {
   TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }])] });
   const router = TestBed.inject(Router);
@@ -47,7 +46,6 @@ describe('GlobalFilters.from', () => {
     expect(filters.from()).toBe(isoAgo(later, 14 * DAY));
   });
 
-  /** A Logs brush drag only changes the query; moving `from` would refetch the chart (ADR 0011). */
   it('stays put when only the query changes', async () => {
     const { router, filters } = await at('/logs');
     const before = filters.from();

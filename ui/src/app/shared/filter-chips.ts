@@ -1,22 +1,13 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 
-/**
- * One active page filter. `key` names the filter (the URL param, or a Logs attribute
- * key) and is what `remove` emits; `label`, `op` and `value` are only displayed.
- */
 export interface FilterChip {
   key: string;
   label: string;
-  /** Relation shown between label and value; equality unless a bound says otherwise. */
   op?: string;
   value: string;
 }
 
-/**
- * The active page filters as removable chips, one per filter. Lays its chips out
- * inline (`display: contents`), so they wrap with the page's other filter controls.
- */
 @Component({
   selector: 'app-filter-chips',
   imports: [HlmBadge],

@@ -59,7 +59,6 @@ describe('TracesPage', () => {
     await renderTraces();
 
     expect(await screen.findByText('/checkout')).toBeInTheDocument();
-    // Error count badge is shown.
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
@@ -95,10 +94,6 @@ describe('TracesPage', () => {
     await waitFor(() => expect(seen).toContain('true'));
   });
 
-  /**
-   * The duration band arrives via URL from the Performance view (#162); its only control
-   * here is the chip that clears it. `max_duration` bounds "typical" so it excludes cache hits.
-   */
   it('filters by a duration band carried in the URL', async () => {
     const seen: Record<string, string | null>[] = [];
     server.use(
@@ -114,7 +109,6 @@ describe('TracesPage', () => {
     await waitFor(() => expect(seen).toContainEqual({ min: '42', max: '310' }));
   });
 
-  /** A hand-edited URL is input; a bound that is not a number must not reach the server. */
   it('ignores a duration bound that is not a number', async () => {
     const seen: (string | null)[] = [];
     server.use(
@@ -130,7 +124,6 @@ describe('TracesPage', () => {
     expect(seen).toEqual([null]);
   });
 
-  /** The Performance view's Traces links pass the group's release; the list must honour it. */
   it('filters by a release carried in the URL', async () => {
     const seen: (string | null)[] = [];
     server.use(

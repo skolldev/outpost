@@ -4,10 +4,8 @@ import { computed, effect, Injectable, signal } from '@angular/core';
 const RELEASE_DATE = /^## (\d{4}-\d{2}-\d{2})[ \t]*$/m;
 
 export const CHANGELOG_LAST_SEEN_KEY = 'changelog.lastSeen';
-// Written by `pnpm changelog generate` into public/, so it is served from the bundle root.
 export const CHANGELOG_URL = '/CHANGELOG.md';
 
-/** Loads the changelog and tracks, per browser, whether its latest release has been seen. */
 @Injectable({ providedIn: 'root' })
 export class ChangelogSeen {
   readonly source = httpResource.text(() => CHANGELOG_URL);
@@ -28,14 +26,13 @@ export class ChangelogSeen {
   constructor() {
     effect(() => {
       const latest = this.latestReleaseDate();
-      // First visit is seeded so new users are not told about the whole history.
       if (
         latest !== null &&
         (this.viewing() || this.lastSeen() === null) &&
         this.lastSeen() !== latest
       ) {
         this.lastSeen.set(latest);
-        writeLastSeen(latest);
+        writeLastSeenIfStorageAllows(latest);
       }
     });
   }
@@ -53,10 +50,10 @@ function readLastSeen(): string | null {
   }
 }
 
-function writeLastSeen(value: string): void {
+function writeLastSeenIfStorageAllows(value: string): void {
   try {
     localStorage.setItem(CHANGELOG_LAST_SEEN_KEY, value);
   } catch {
-    // Storage unavailable: the dot simply shows again next visit.
+    return;
   }
 }

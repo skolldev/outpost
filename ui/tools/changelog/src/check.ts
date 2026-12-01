@@ -5,10 +5,6 @@ import { CliError } from './errors.ts';
 import { changesSince, type FileChange } from './git.ts';
 import { isEntryFile, readPending } from './pending.ts';
 
-/**
- * Fails unless the branch adds at least one entry, and every pending entry is valid.
- * A release branch (one that runs `generate`) adds none, so consuming entries or updating the changelog also counts.
- */
 export function check(root: string, base: string): string[] {
   let changes: FileChange[];
   try {

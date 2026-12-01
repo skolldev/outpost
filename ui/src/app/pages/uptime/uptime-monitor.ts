@@ -49,7 +49,6 @@ import {
   uptimeStatusLabel,
 } from './uptime-stripes';
 
-/** A failed-Check list that grows a page at a time. */
 interface CheckList {
   checks: UptimeFailedCheck[];
   nextCursor: string | null;
@@ -66,7 +65,6 @@ type Loaded =
   | { kind: 'not-found' }
   | { kind: 'error' };
 
-/** "10m", "1h 30m", "2d 3h" — the coarse span a reader takes in at a glance. */
 export function formatSpan(ms: number): string {
   const minutes = Math.max(0, Math.round(ms / 60_000));
   if (minutes < 1) return '<1m';
@@ -77,12 +75,6 @@ export function formatSpan(ms: number): string {
   return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`;
 }
 
-/**
- * One Uptime Monitor: its stripes, its Incident timeline, and its failed Uptime
- * Checks with what the URL answered. Fixed 90-day window like the Uptime page,
- * independent of the global range filter; `day` (a UTC date, from a stripe)
- * narrows both lists to that day.
- */
 @Component({
   selector: 'app-uptime-monitor',
   imports: [
@@ -111,9 +103,7 @@ export class UptimeMonitorPage {
   private readonly feedback = inject(Feedback);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** Route path param. */
   readonly id = input.required<string>();
-  /** Route query param: a UTC date (`YYYY-MM-DD`), or absent for the whole window. */
   readonly day = input<string | undefined>(undefined);
 
   readonly monitorId = computed(() => Number(this.id()));
@@ -129,7 +119,6 @@ export class UptimeMonitorPage {
   readonly monitor = signal<UptimeMonitorOverview | null>(null);
   readonly incidents = signal<UptimeIncidentEntry[]>([]);
   readonly failed = signal<CheckList>({ checks: [], nextCursor: null, loadingMore: false });
-  /** Failed Checks of each expanded Incident, by Incident id. */
   readonly expanded = signal<Record<number, CheckList>>({});
 
   readonly failureHeadline = failureHeadline;
@@ -169,13 +158,11 @@ export class UptimeMonitorPage {
   readonly statusColor = uptimeStatusColor;
   readonly intervalLabel = intervalLabel;
 
-  /** Downtime runs from recognition, matching the Notifications already sent. */
   downtime(incident: UptimeIncidentEntry): string {
     const end = incident.closed_at ? Date.parse(incident.closed_at) : Date.now();
     return formatSpan(end - Date.parse(incident.opened_at));
   }
 
-  /** How long the run of failures preceded recognition, or null when it didn't. */
   leadUp(incident: UptimeIncidentEntry): string | null {
     if (incident.first_failed_at === null) return null;
     const lead = Date.parse(incident.opened_at) - Date.parse(incident.first_failed_at);
@@ -225,7 +212,6 @@ export class UptimeMonitorPage {
     }
   }
 
-  /** Appends a page; a failed fetch keeps what's shown and leaves the cursor to retry. */
   private grow(list: CheckList, page: UptimeFailedCheckPage | null): CheckList {
     if (page === null) return { ...list, loadingMore: false };
     return {

@@ -31,7 +31,7 @@ jobs:
       - run: pnpm run prettier:check
       - run: pnpm run build
       - run: pnpm run test
-      - run: pnpm run test:changelog
+      - run: pnpm run test:tools
 
   # Every PR adds a .changelog/ entry (or an --empty one); see .changelog/README.md.
   changelog:

@@ -15,3 +15,9 @@ These decisions cover how Uptime Monitors are probed, how Incidents open and clo
 - **The MCP field is `successful_checks_pct`, not `uptime_pct`** (ADR-0014): it measures probe success, not availability. It is null, not 0, when nothing was probed.
 - **`uptime_status` counts history in UTC days, bound into the statement.** `days=1` means "since UTC midnight", not "the last 24 hours", because the history comes from the daily rollup, whose rows are UTC days.
 - **Test probes are synchronous** and never recorded or counted toward Incidents.
+
+## UI
+
+- **Uptime views use a fixed 90-day UTC window**, independent of the global range filter. A stripe links to its Monitor's page narrowed to that day (`day=YYYY-MM-DD`), which narrows both the Incident timeline and the failed Checks.
+- **Downtime runs from `opened_at`**, when the Incident was recognised, matching the Notifications already sent. `first_failed_at`, the earliest retained failed Check, is shown as how long failures preceded recognition.
+- **Failure details are text.** The response excerpt is interpolated, never rendered as HTML. The raw error is shown only when the headline doesn't already say it. Checks recorded before failure details were captured have them null.

@@ -22,7 +22,6 @@ import { ProjectsStore } from '../../core/projects';
 import { ProjectLegend } from '../../shared/project-legend';
 import { formatDuration, projectColor } from '../../shared/ui';
 
-/** A node in the waterfall — a transaction (service root) or one of its spans. */
 export interface WaterfallRow {
   key: string;
   kind: 'transaction' | 'span';
@@ -32,32 +31,26 @@ export interface WaterfallRow {
   op: string | null;
   status: string | null;
   depth: number;
-  startMs: number; // offset from trace start
+  startMs: number;
   durationMs: number;
   leftPct: number;
   widthPct: number;
-  endPct: number; // leftPct + widthPct, clamped to 100
+  endPct: number;
   color: string;
   errors: TraceError[];
   transaction?: TraceTransaction;
   span?: TraceSpan;
 }
 
-/** A log positioned on the trace timeline for the collapsible log lane. */
 interface LogMarker {
   id: string;
   leftPct: number;
-  offsetMs: number; // offset from trace start
+  offsetMs: number;
   level: string;
   body: string;
   timestamp: string;
 }
 
-/**
- * Trace waterfall: spans color-coded by project, ordered by start_ts and nested
- * by parent_span_id, with error events pinned on their spans, a collapsible log
- * lane, and a span detail side panel.
- */
 @Component({
   selector: 'app-trace-detail',
   imports: [
@@ -88,7 +81,6 @@ export class TraceDetailPage {
   readonly notFound = signal(false);
   readonly selected = signal<WaterfallRow | null>(null);
   readonly showLogs = signal(true);
-  // Browser SDKs attach a span per resource load (resource.script, …) that drowns the waterfall, so these are hidden by default.
   readonly showResources = signal(false);
 
   readonly resourceSpanCount = computed(
@@ -116,11 +108,6 @@ export class TraceDetailPage {
     }
   }
 
-  /**
-   * Trace window [start, end] in epoch ms. Includes errors and logs, not just
-   * transactions and spans, since a trace can arrive with only those — otherwise
-   * the window collapses to the 1970 fallback and log markers pile up at the edge.
-   */
   private readonly window = computed(() => {
     const t = this.trace();
     if (!t) return { start: 0, end: 1 };
@@ -152,14 +139,12 @@ export class TraceDetailPage {
     return w.end - w.start;
   });
 
-  /** Flattened, depth-ordered waterfall rows with bar geometry and pinned errors. */
   readonly rows = computed<WaterfallRow[]>(() => {
     const t = this.trace();
     if (!t) return [];
     const { start } = this.window();
     const total = this.totalMs();
 
-    // Nodes are keyed by span_id: a transaction is its service's root span, and a downstream transaction hangs off an upstream span via parent_span_id.
     interface Node {
       kind: 'transaction' | 'span';
       spanId: string;
@@ -196,7 +181,6 @@ export class TraceDetailPage {
     }
     for (const span of t.spans) {
       if (!this.showResources() && isResourceOp(span.op)) continue;
-      // If a span's span_id collides with a transaction's root span (shouldn't happen), keep the transaction as canonical.
       if (byId.has(span.span_id)) continue;
       const node: Node = {
         kind: 'span',
@@ -215,7 +199,6 @@ export class TraceDetailPage {
       nodes.push(node);
     }
 
-    // Link children to parents; anything without a known parent is a root.
     const roots: Node[] = [];
     for (const node of nodes) {
       const parent = node.parentSpanId ? byId.get(node.parentSpanId) : undefined;
@@ -223,7 +206,6 @@ export class TraceDetailPage {
       else roots.push(node);
     }
 
-    // Pin each error to the node matching its span_id (falls back to nearest root).
     const errorsBySpan = new Map<string, TraceError[]>();
     for (const error of t.errors) {
       const key = error.span_id && byId.has(error.span_id) ? error.span_id : roots[0]?.spanId;
@@ -266,7 +248,6 @@ export class TraceDetailPage {
     return rows;
   });
 
-  /** Distinct project ids in this trace, for the color legend. */
   readonly projectIds = computed(() => {
     const ids = new Set<number>();
     for (const row of this.rows()) ids.add(row.projectId);
@@ -304,7 +285,6 @@ export class TraceDetailPage {
 
   toggleResources(): void {
     this.showResources.set(!this.showResources());
-    // Don't leave the side panel showing a row that just left the waterfall.
     const selected = this.selected();
     if (!this.showResources() && selected && isResourceOp(selected.op)) {
       this.selected.set(null);
@@ -328,23 +308,18 @@ export class TraceDetailPage {
 
   dataEntries(row: WaterfallRow): [string, string][] {
     const raw = (row.span?.data ?? row.transaction?.data ?? {}) as Record<string, unknown>;
-    // Spans nest their useful facts in an OTel attribute bag (`data`); flatten it so the panel shows keys like `http.method` directly instead of raw JSON.
     const flat: Record<string, unknown> = { ...raw };
     if (raw['data'] && typeof raw['data'] === 'object' && !Array.isArray(raw['data'])) {
       delete flat['data'];
       Object.assign(flat, raw['data'] as Record<string, unknown>);
     }
-    return (
-      Object.entries(flat)
-        .filter(([key]) => !HIDDEN_DATA_KEYS.has(key) && key !== 'spans')
-        // Scalars only — nested objects/arrays would just be walls of JSON here.
-        .filter(([, value]) => value !== null && typeof value !== 'object')
-        .map(([key, value]) => [key, String(value)])
-    );
+    return Object.entries(flat)
+      .filter(([key]) => !HIDDEN_DATA_KEYS.has(key) && key !== 'spans')
+      .filter(([, value]) => value !== null && typeof value !== 'object')
+      .map(([key, value]) => [key, String(value)]);
   }
 }
 
-// Keys redundant with columns already shown, or absolute-epoch resource-timing fields that read as meaningless numbers.
 const HIDDEN_DATA_KEYS = new Set<string>([
   'sentry.op',
   'sentry.origin',

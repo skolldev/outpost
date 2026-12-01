@@ -30,7 +30,6 @@ import {
 } from './models';
 import { QueryParams, toQueryParams } from './query-params';
 
-/** Turn a plain params record (arrays → repeated params) into HttpParams. */
 function httpParams(params: QueryParams): HttpParams {
   return new HttpParams({ fromObject: params });
 }
@@ -52,11 +51,6 @@ export class Api {
     return this.http.get<SessionUser>(`${this.base}/auth/me`);
   }
 
-  /**
-   * Changes the signed-in user's own password. The account is the one holding
-   * the session — the server takes the identity from the principal, never from
-   * this body, so there is no email to send.
-   */
   changePassword(currentPassword: string, newPassword: string): Observable<void> {
     return this.http.post<void>(`${this.base}/auth/password`, {
       current_password: currentPassword,
@@ -89,7 +83,6 @@ export class Api {
     });
   }
 
-  /** URL for the SSE live tail — same filters, consumed via EventSource. */
   logTailUrl(filters: LogFilters): string {
     const params = httpParams(toQueryParams<LogFilters>(filters)).set('live', 'true');
     return `${this.base}/logs?${params.toString()}`;
@@ -206,7 +199,6 @@ export class Api {
     );
   }
 
-  // Notification channels (admin-only)
   notificationChannels(): Observable<NotificationChannel[]> {
     return this.http.get<NotificationChannel[]>(`${this.base}/notifications/channels`);
   }

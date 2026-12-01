@@ -30,19 +30,12 @@ import { RangeClampNotice } from './range-clamp-notice';
 
 const BASE = API_BASE;
 
-/** One statistic on the header, so the template loops rather than repeating a cell nine times. */
 interface Statistic {
   label: string;
   value: string;
   hint?: string;
 }
 
-/**
- * Transaction Group detail: the clicked row's statistics, plus links to its slow and
- * typical Traces for investigating why. Identity travels in query params, not a path
- * segment, since transaction names can contain slashes — as `group_project`, `name`
- * and `op`.
- */
 @Component({
   selector: 'app-transaction-group-detail',
   imports: [
@@ -71,7 +64,6 @@ export class TransactionGroupDetailPage {
 
   private readonly url = urlState({
     group_project: param.number(),
-    // Not the global filter here: links made before `group_project` existed name the group's Project in it.
     project: param.numbers(),
     name: param.string(),
     op: param.string(),
@@ -80,15 +72,8 @@ export class TransactionGroupDetailPage {
 
   readonly name = this.url.select('name');
 
-  /** Absent, blank and missing all mean the same group: the one whose op is null. */
   readonly op = computed<string | null>(() => this.url.select('op')() || null);
 
-  /**
-   * The Project the group belongs to. It has its own param rather than borrowing the
-   * global filter's `project`: that one is a multi-select list the user keeps
-   * editing, and this is an identity. Links made before the param existed carry the
-   * identity in `project`, so that is read when `group_project` is absent.
-   */
   readonly project = computed<number | undefined>(
     () => this.url.select('group_project')() ?? this.url.select('project')()[0],
   );
@@ -111,7 +96,6 @@ export class TransactionGroupDetailPage {
     };
   });
 
-  /** The last detail that loaded, held while a filter change refetches so the header and chart stay put. */
   private readonly latest = latestValue(this.detail);
 
   readonly loading = this.detail.isLoading;
@@ -120,17 +104,8 @@ export class TransactionGroupDetailPage {
 
   readonly trend = computed<TransactionGroupTrend | undefined>(() => this.latest()?.trend);
 
-  /**
-   * Upper edge of the window the server answered over — the chart's axis span. Read
-   * from the response, not `GlobalFilters` (no upper bound), so the axis matches the
-   * moment the server resolved "now".
-   */
   readonly windowTo = computed<string | undefined>(() => this.latest()?.to);
 
-  /**
-   * A 404 here is expected — a shared link to an endpoint that's gone quiet — not a
-   * failure; only other statuses are shown as an error.
-   */
   readonly notFound = computed(() => this.status() === 404);
 
   readonly error = computed(() => {
@@ -139,7 +114,6 @@ export class TransactionGroupDetailPage {
     return 'Could not load this Transaction Group.';
   });
 
-  /** Missing from the URL entirely — a hand-edited or truncated link. */
   readonly incompleteLink = computed(() => this.project() == null || !this.name());
 
   readonly rangeClamped = computed(() => {
@@ -148,7 +122,6 @@ export class TransactionGroupDetailPage {
     return this.notFoundBody()?.range_clamped ?? false;
   });
 
-  /** The header, in the leaderboard's own column order so the eye lands in the same places. */
   readonly statistics = computed<Statistic[]>(() => {
     const group = this.group();
     if (!group) return [];
@@ -163,21 +136,10 @@ export class TransactionGroupDetailPage {
     ];
   });
 
-  /**
-   * Traces page filtered to this group's slow Traces (at or above its p95). Known
-   * imprecision (#162): the Traces page matches names by case-insensitive substring
-   * and can't pin an op, so this also surfaces e.g. `GET /orders/{id}` for a
-   * `GET /orders` group.
-   */
   readonly slowTracesParams = computed<Params>(() =>
     this.tracesLink({ min_duration: this.group()?.p95_ms ?? 0 }),
   );
 
-  /**
-   * Traces page filtered to this group's typical Traces: the band from p50 to p95,
-   * excluding both the slow tail and fast outliers (a cache hit diffs no more usefully
-   * than another slow request).
-   */
   readonly typicalTracesParams = computed<Params>(() =>
     this.tracesLink({
       min_duration: this.group()?.p50_ms ?? 0,
@@ -187,22 +149,13 @@ export class TransactionGroupDetailPage {
 
   readonly formatDuration = formatDuration;
 
-  /**
-   * Back to the list this was opened from; the group's identity means nothing there,
-   * so it's cleared while everything else merges.
-   */
   readonly backToListParams: Params = { group_project: null, name: null, op: null };
 
-  /**
-   * A link into the Traces page, which is another section: the global filters plus
-   * what narrows Traces to this group (ADR 0032) — nothing else of this page's URL.
-   */
   private tracesLink(band: Params): Params {
     return this.filters.linkParams({
       query: this.name(),
       ...(this.release() ? { release: this.release() } : {}),
       ...band,
-      // Override the range to 30d so Traces searches the same window the percentiles were computed from.
       ...(this.rangeClamped() ? { range: '30d' } : {}),
     });
   }

@@ -14,7 +14,6 @@ const BASE = '*/api/internal';
 
 const USER: SessionUser = { email: 'me@example.com', role: 'admin' };
 
-/** Stub landing route so the post-login navigation resolves. */
 @Component({ template: 'issues' })
 class IssuesStub {}
 

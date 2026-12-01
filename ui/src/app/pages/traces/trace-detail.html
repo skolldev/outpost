@@ -110,7 +110,6 @@
                 [style.background-color]="row.color"
                 [style.opacity]="row.kind === 'transaction' ? 0.9 : 0.6"
               ></div>
-              <!-- Duration label flips inside the bar when it ends near the right edge -->
               @if (row.endPct > 88) {
                 <span
                   class="pointer-events-none absolute top-0.5 whitespace-nowrap pr-1 text-[10px] leading-4 text-muted-foreground"

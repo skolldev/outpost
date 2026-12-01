@@ -18,3 +18,7 @@ The same collision existed one level down: the Performance leaderboard named a T
 - **Page-local keys may collide across sections** and need no prefix, because no link carries one section's keys into another.
 - **`group_project` falls back to `project`** when absent, so links to a Transaction Group shared before this change still open. A legacy link also still sets the global Project filter, as it always did.
 - **Within a section the URL still accumulates** — a Traces detail URL carries the list's `has_errors`. That is what makes "back" restore the list, and it ends at the next nav click.
+
+## Back links
+
+- **A detail page's link back to its list merges**, clearing only the detail's identity params (a Transaction Group's `group_project`, `name` and `op`), so the list returns as it was left.

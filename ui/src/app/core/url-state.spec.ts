@@ -14,7 +14,6 @@ const SCHEMA = {
   project: param.numbers(),
 };
 
-/** A router sitting at `url`, with every path routable so only the query string matters. */
 async function at(url: string): Promise<Router> {
   TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }])] });
   const router = TestBed.inject(Router);
@@ -55,7 +54,6 @@ describe('urlState', () => {
     });
   });
 
-  /** A hand-edited URL is input: what a codec cannot read must not reach a request. */
   it('reads a value it cannot use as the default', async () => {
     await at('/x?sort=p95&errors=yes&min=fast&level=&project=abc&project=3&project=');
 
@@ -67,7 +65,6 @@ describe('urlState', () => {
     expect(value.project).toEqual([3]);
   });
 
-  /** `status=` is the Issues page's "All": present and empty, which is not the same as absent. */
   it('tells an empty choice from an absent one', async () => {
     await at('/x?status=');
 
@@ -100,7 +97,6 @@ describe('urlState', () => {
     await vi.waitFor(() => expect(router.url).toBe('/x?status='));
   });
 
-  /** A request built from one param must not refetch because another one changed. */
   it('keeps a param’s value identical while only other params change', async () => {
     const router = await at('/x?level=info&level=error');
     const level = state().select('level');
@@ -120,7 +116,6 @@ describe('urlState', () => {
     expect(status()).toBe('unresolved');
   });
 
-  /** What a link carries: the schema's own params, without defaults or anyone else's params. */
   it('offers the current values as query params, defaults left out', async () => {
     await at('/x?status=resolved&sort=last_seen&project=1&project=2&unrelated=1');
 
@@ -141,7 +136,6 @@ describe('urlState', () => {
 });
 
 describe('urlSearch', () => {
-  // Short enough to wait out for real, long enough to observe the pause.
   const PAUSE = 20;
   const search = () => TestBed.runInInjectionContext(() => urlSearch('query', PAUSE));
 
@@ -166,7 +160,6 @@ describe('urlSearch', () => {
     await vi.waitFor(() => expect(router.url).toBe('/x?status=resolved&query=bo'));
   });
 
-  /** One search is one step back, however many pauses it took to type. */
   it('replaces the history entry rather than adding one per pause', async () => {
     const router = await at('/x');
     const navigate = vi.spyOn(router, 'navigate');
@@ -188,7 +181,6 @@ describe('urlSearch', () => {
     expect(box.query()).toBe('');
   });
 
-  /** Back, or a link to this page, changes the URL without the box being typed in. */
   it('follows a search that arrives through the URL', async () => {
     const router = await at('/x?query=boom');
     const box = search();
@@ -216,7 +208,6 @@ describe('urlSearch', () => {
     expect(router.url).toBe('/x?query=other');
   });
 
-  /** Another filter changing mid-word is not a new search, so it must not wipe the box. */
   it('keeps half-typed text when some other param changes', async () => {
     const router = await at('/x');
     const box = search();
@@ -247,7 +238,6 @@ describe('urlPath', () => {
     expect(current()).toBe('/logs');
   });
 
-  /** A dependent must not recompute on a query change, or a Logs brush drag would refetch the chart. */
   it('notifies no dependent when only the query changes', async () => {
     const router = await at('/logs');
     const current = path();

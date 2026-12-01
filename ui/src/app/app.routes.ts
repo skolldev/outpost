@@ -39,7 +39,6 @@ export const routes: Routes = [
           import('./pages/performance/performance').then((m) => m.PerformancePage),
       },
       {
-        // Query params, not a path segment: transaction names contain slashes; an absent op means the null-op group.
         path: 'performance/group',
         loadComponent: () =>
           import('./pages/performance/transaction-group-detail').then(
@@ -60,7 +59,6 @@ export const routes: Routes = [
           import('./pages/uptime/uptime-monitor').then((m) => m.UptimeMonitorPage),
       },
       {
-        // Deliberately not Admin-guarded or under Settings: this is the user's own account, not an Installation setting.
         path: 'account',
         loadComponent: () => import('./pages/account/account').then((m) => m.AccountPage),
       },
