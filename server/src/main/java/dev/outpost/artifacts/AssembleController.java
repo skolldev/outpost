@@ -10,11 +10,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * sentry-cli artifact-bundle assembly. Synchronous, so the response —
- * {@code ok}, {@code not_found} with the missing chunks, or {@code error} —
- * is immediately final; keys are camelCase per sentry-cli's wire format, not this app's usual snake_case.
- */
 @RestController
 public class AssembleController {
 
@@ -32,7 +27,6 @@ public class AssembleController {
 		return respond(request, request.projects() != null ? request.projects() : List.of());
 	}
 
-	/** Legacy per-project path used by some CLI versions; {@code {org}} ignored as everywhere. */
 	@PostMapping("/api/0/projects/{org}/{project}/artifactbundle/assemble/")
 	public ResponseEntity<?> assembleForProject(@PathVariable String org, @PathVariable String project,
 			@RequestBody AssembleRequest request) {

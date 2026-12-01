@@ -22,16 +22,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Chunk staging and synchronous artifact-bundle assembly: concatenates staged
- * chunks, verifies the SHA-1, unpacks the zip, and stores one artifact row per
- * manifest entry keyed by (debug_id, type). Bundles are deduped by checksum;
- * publishes {@link BundleAssembledEvent} so re-symbolication can pick up flagged events.
- */
 @Service
 public class ArtifactBundleService {
 
-	/** A file entry can be a whole app's vendored bundle map; be generous but bounded. */
 	private static final long MAX_FILE_SIZE = 256L * 1024 * 1024;
 
 	private static final Logger log = LoggerFactory.getLogger(ArtifactBundleService.class);
@@ -65,7 +58,6 @@ public class ArtifactBundleService {
 	@Transactional
 	public AssembleResult assemble(String checksum, List<String> chunks, List<String> projectSlugs, String release) {
 		checksum = checksum.toLowerCase(Locale.ROOT);
-		// Known bundle: return early — staged chunks are gone after assembly, and the CLI probes to skip re-uploads.
 		Optional<Long> existing = jdbc.sql("SELECT id FROM artifact_bundle WHERE checksum = ?")
 			.param(checksum)
 			.query(Long.class)
@@ -126,7 +118,6 @@ public class ArtifactBundleService {
 		return new AssembleResult.Ok();
 	}
 
-	/** Inserts source_map / minified_source entries that carry a debug ID; other types are skipped. */
 	private int insertArtifacts(long bundleId, JsonNode manifest, Map<String, byte[]> files) {
 		int inserted = 0;
 		JsonNode manifestFiles = manifest.path("files");
@@ -186,7 +177,6 @@ public class ArtifactBundleService {
 		}
 	}
 
-	/** Case-insensitive manifest header lookup — sentry-cli versions differ in casing. */
 	private static String header(JsonNode headers, String name) {
 		for (Map.Entry<String, JsonNode> property : headers.properties()) {
 			if (property.getKey().equalsIgnoreCase(name)) {
@@ -197,7 +187,6 @@ public class ArtifactBundleService {
 	}
 
 	private static Map<String, byte[]> unzip(byte[] bundle) throws IOException {
-		// sentry-cli source bundles prefix the zip with an 8-byte SYSB header; skip it before unzipping.
 		int offset = bundle.length >= 8 && bundle[0] == 'S' && bundle[1] == 'Y' && bundle[2] == 'S'
 				&& bundle[3] == 'B' ? 8 : 0;
 		Map<String, byte[]> files = new LinkedHashMap<>();

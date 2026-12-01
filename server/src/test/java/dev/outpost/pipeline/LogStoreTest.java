@@ -25,11 +25,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The environment/release upsert and the partition check must cost one round
- * trip per distinct value, not one per record — a drain is up to 50,000 records
- * sharing a handful of environments and one week (#107).
- */
 class LogStoreTest {
 
 	private static final Instant TIMESTAMP = Instant.parse("2026-07-27T12:00:00Z");
@@ -71,7 +66,6 @@ class LogStoreTest {
 
 		store.store(batch(3));
 
-		// One check covering the whole batch, none for the three retries under it.
 		verify(partitions, times(1)).ensurePartitions(eq(PartitionManager.LOG_RECORD), any(Collection.class));
 		verify(jdbc, times(4)).batchUpdate(contains("INTO log_record"), any(List.class));
 	}

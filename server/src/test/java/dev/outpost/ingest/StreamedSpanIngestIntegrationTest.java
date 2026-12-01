@@ -24,12 +24,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Span streaming (JS SDK v11's default): v2 {@code span} items arrive in several
- * envelopes, children before their segment, and come back out of the trace API as
- * one transaction with its spans — the same shape a {@code transaction} item gives.
- */
-// One worker, so envelopes are digested in the order they were posted.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50", "outpost.ingest.workers=1" })
@@ -76,14 +70,12 @@ class StreamedSpanIngestIntegrationTest {
 	@Test
 	void childrenArrivingBeforeTheirSegmentJoinItInTheTrace() {
 		Instant start = Instant.now().minusSeconds(5);
-		// Batch 1: two finished children, segment still open.
 		postEnvelope(EnvelopeFactory.streamedSpanEnvelope(TRACE_ID, 2,
 				child(FETCH, "GET api.example.com", "http.client", start.plusMillis(20), start.plusMillis(90)) + ","
 						+ child(RENDER, "ProductDetail", "ui.mount", start.plusMillis(100), start.plusMillis(110))));
 		await(() -> count("span") == 2);
 		assertThat(count("txn")).isZero();
 
-		// Batch 2: the pageload segment, plus an INP span sent as its own segment after it.
 		postEnvelope(EnvelopeFactory.streamedSpanEnvelope(TRACE_ID, 2, EnvelopeFactory.streamedSpan(TRACE_ID,
 				PAGELOAD, null, PAGELOAD, "/products/:id", "pageload", true, start, start.plusMillis(120), "prod")
 				+ "," + EnvelopeFactory.streamedSpan(TRACE_ID, INP, null, INP, "Click", "ui.interaction.click", true,
@@ -116,7 +108,6 @@ class StreamedSpanIngestIntegrationTest {
 		Map<String, Object> fetchData = cast(fetchRaw.get("data"));
 		assertThat(fetchData.get("sentry.sdk.version")).isEqualTo("11.8.0");
 
-		// Only the pageload is a trace; the INP span stays out of the list.
 		List<Map<String, Object>> traces = cast(getJson("/api/internal/traces?project=" + projectId).get("traces"));
 		assertThat(traces).hasSize(1);
 		assertThat(traces.getFirst().get("op")).isEqualTo("pageload");
@@ -133,7 +124,6 @@ class StreamedSpanIngestIntegrationTest {
 		postEnvelope(envelope);
 		await(() -> count("txn") == 1 && count("span") == 3);
 		postEnvelope(envelope);
-		// A third envelope proves the redelivery has been drained before counting.
 		postEnvelope(new EnvelopeFactory().streamedSpans("prod", 0));
 		await(() -> count("txn") == 2);
 
@@ -148,14 +138,11 @@ class StreamedSpanIngestIntegrationTest {
 				"start_timestamp":%s,"timestamp":%s,"is_segment":true,"data":{}}"""
 			.formatted(TRACE_ID, INP, Instant.now().getEpochSecond(), Instant.now().getEpochSecond());
 		postEnvelope("{\"sent_at\":\"" + Instant.now() + "\"}\n{\"type\":\"span\"}\n" + span + "\n");
-		// Follow with a v2 envelope so the v1 one has certainly been processed.
 		postEnvelope(new EnvelopeFactory().streamedSpans("prod", 0));
 		await(() -> count("txn") == 1);
 
 		assertThat(count("span")).isZero();
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private static String child(String spanId, String name, String op, Instant start, Instant end) {
 		return EnvelopeFactory.streamedSpan(TRACE_ID, spanId, PAGELOAD, PAGELOAD, name, op, false, start, end,

@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** User administration: list, create, delete — admin-only. */
 @RestController
 @RequestMapping("/api/internal/users")
 @PreAuthorize("hasRole('ADMIN')")
@@ -54,25 +53,17 @@ public class UserController {
 		}
 	}
 
-	/**
-	 * Hard-deletes an account. Deleting yourself is refused — the Session outlives
-	 * the account (ADR-0012), so it would leave an Admin driving a UI whose
-	 * account is gone. Deleting the last Admin is refused by
-	 * {@link UserService#delete}.
-	 */
 	@DeleteMapping("/{id}")
 	public ResponseEntity<?> delete(@PathVariable long id, Authentication authentication) {
 		UserService.User user = users.find(id).orElse(null);
 		if (user == null) {
 			return ResponseEntity.notFound().build();
 		}
-		// Shown to the Admin verbatim by the settings page, so written as sentences.
 		if (user.email().equalsIgnoreCase(authentication.getName())) {
 			return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(Map.of("detail", "You cannot delete your own account."));
 		}
 		if (!users.delete(id)) {
-			// delete() also returns false when the row vanished between the two statements — that's a 404, not the last-admin refusal.
 			if (users.find(id).isEmpty()) {
 				return ResponseEntity.notFound().build();
 			}

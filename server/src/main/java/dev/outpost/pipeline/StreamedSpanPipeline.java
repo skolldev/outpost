@@ -14,29 +14,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * Maps a v2 {@code span} item (span streaming, the SDK v11 default) onto the same
- * txn/span model as a {@code transaction} item: a segment span is a
- * {@link ProcessedTransaction}, every other span a {@link ProcessedSpan}.
- * <p>
- * Spans are flushed as they finish, so children usually arrive before their
- * segment. Both row ids are derived from (project, trace, span id) rather than
- * random: a child names its txn by {@code sentry.segment.id} without waiting for
- * it, and an SDK retry dedupes on the primary key instead of storing twice.
- */
 @Component
 public class StreamedSpanPipeline {
 
 	private static final Logger log = LoggerFactory.getLogger(StreamedSpanPipeline.class);
 
-	/**
-	 * Browser web-vital spans are sent as their own segment once the pageload or
-	 * navigation has ended. They are measurements, not activities, so they are stored as
-	 * spans to stay out of Traces and Performance.
-	 */
 	private static final List<String> MEASUREMENT_OP_PREFIXES = List.of("ui.interaction.", "ui.webvital.");
 
-	// Promoted to columns (attributes are re-added flattened under "data"); excluded to avoid duplicating them.
 	private static final Set<String> PROMOTED = Set.of("trace_id", "span_id", "parent_span_id", "name",
 			"start_timestamp", "end_timestamp", "status", "is_segment", "attributes");
 
@@ -94,7 +78,6 @@ public class StreamedSpanPipeline {
 				data(item, attributes)));
 	}
 
-	/** Same shape as a v1 span's stored data — attributes under {@code data} — so the UI reads both alike. */
 	private static JsonNode data(JsonNode item, ObjectNode attributes) {
 		ObjectNode copy = ((ObjectNode) item).deepCopy();
 		PROMOTED.forEach(copy::remove);

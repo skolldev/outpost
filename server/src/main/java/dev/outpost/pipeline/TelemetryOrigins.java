@@ -8,11 +8,6 @@ import java.util.function.Function;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * Auto-creates the environments and releases a batch of telemetry came from, one round
- * trip per distinct value rather than per record. Callers upsert inside their own
- * storing transaction, so an environment is never created for rows that roll back.
- */
 @Component
 public class TelemetryOrigins {
 
@@ -26,7 +21,6 @@ public class TelemetryOrigins {
 			ON CONFLICT (project_id, version) DO NOTHING
 			""";
 
-	/** A project-scoped name — an environment's or a release's. */
 	private record Ref(long projectId, String name) {
 	}
 
@@ -38,11 +32,6 @@ public class TelemetryOrigins {
 		this.jdbc = jdbc;
 	}
 
-	/**
-	 * Creates any environment or release in {@code batch} that does not exist yet. A
-	 * blank release is skipped (see {@link Releases#isNamed}); environments have no
-	 * such rule since callers may legitimately store a blank one.
-	 */
 	public void ensure(Collection<? extends ProcessedTelemetry> batch) {
 		for (Ref environment : distinct(batch, ProcessedTelemetry::environment)) {
 			jdbc.update(ENVIRONMENT_UPSERT, environment.projectId(), environment.name());
@@ -54,11 +43,6 @@ public class TelemetryOrigins {
 		}
 	}
 
-	/**
-	 * The distinct project-scoped values of one field, in a stable order so concurrent
-	 * batches can't deadlock inserting the same environments in different orders. Only
-	 * a release is ever null — an absent environment is already defaulted to {@code production}.
-	 */
 	private static Set<Ref> distinct(Collection<? extends ProcessedTelemetry> batch,
 			Function<ProcessedTelemetry, String> field) {
 		Set<Ref> refs = new TreeSet<>(ORDER);

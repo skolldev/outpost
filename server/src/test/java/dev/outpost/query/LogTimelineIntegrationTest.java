@@ -23,18 +23,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * {@code GET /logs/timeline} end to end (#141): the server resolves the window
- * when the client omits it, and the window is half-open. Records are seeded on
- * exact bucket boundaries, since off-by-one bugs there are invisible to
- * fixtures with mid-bucket timestamps.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
 class LogTimelineIntegrationTest {
 
-	/** Inside a 1-hour window the ladder picks 1-minute buckets, so these land one per bucket. */
 	private static final Instant ANCHOR = Instant.parse("2026-07-01T12:00:00Z");
 
 	@LocalServerPort
@@ -62,7 +55,6 @@ class LogTimelineIntegrationTest {
 			.single();
 		partitions.ensurePartition(PartitionManager.LOG_RECORD, ANCHOR);
 
-		// 12:00 → two info; 12:01 → one error. 12:02 is left empty on purpose.
 		seed(ANCHOR, "info");
 		seed(ANCHOR.plusSeconds(30), "info");
 		seed(ANCHOR.plus(1, ChronoUnit.MINUTES), "error");
@@ -82,10 +74,6 @@ class LogTimelineIntegrationTest {
 		assertThat(counts(buckets, ANCHOR.plus(1, ChronoUnit.MINUTES))).isEqualTo(Map.of("error", 1));
 	}
 
-	/**
-	 * The upper bound excludes its own instant. A record at exactly {@code to} showing
-	 * up in the window means two adjacent brush selections both claim it.
-	 */
 	@Test
 	void theWindowIsHalfOpen() {
 		Instant secondBucket = ANCHOR.plus(1, ChronoUnit.MINUTES);
@@ -96,28 +84,16 @@ class LogTimelineIntegrationTest {
 		assertThat(counts(buckets, ANCHOR)).isEqualTo(Map.of("info", 2));
 	}
 
-	/**
-	 * A window that does not start on a bucket boundary is snapped down to one, and
-	 * the snapped instant is returned. An unaligned {@code from} would otherwise put
-	 * every client-computed bucket index one low, silently dropping the first bucket.
-	 */
 	@Test
 	void anUnalignedWindowIsSnappedOntoTheBucketGrid() {
-		// 30 seconds into the minute, with 1-minute buckets.
 		Map<String, Object> body = timeline(ANCHOR.plusSeconds(30), ANCHOR.plus(1, ChronoUnit.HOURS));
 
 		assertThat(body.get("from")).isEqualTo(ANCHOR.toString());
 		List<Map<String, Object>> buckets = cast(body.get("buckets"));
-		// The first bucket lands at index 0 off the reported `from`, not at -1.
 		assertThat(counts(buckets, ANCHOR)).isEqualTo(Map.of("info", 2));
 		assertThat(counts(buckets, ANCHOR.plus(1, ChronoUnit.MINUTES))).isEqualTo(Map.of("error", 1));
 	}
 
-	/**
-	 * With no {@code from} — the range picker's "All time" — the server supplies the
-	 * left edge and says which one it used, because the client has no way to know how
-	 * far back this installation retains logs.
-	 */
 	@Test
 	void anAbsentWindowIsResolvedAndEchoedBack() {
 		Map<String, Object> body = timeline(null, null);
@@ -130,29 +106,21 @@ class LogTimelineIntegrationTest {
 		assertThat((List<?>) body.get("buckets")).isNotEmpty();
 	}
 
-	/**
-	 * A backwards window is clamped to an empty one rather than rejected or inverted
-	 * — a request the range picker cannot produce, but a hand-edited URL can.
-	 */
 	@Test
 	void aReversedWindowCollapsesToAnEmptyOne() {
 		Map<String, Object> body = timeline(ANCHOR.plus(1, ChronoUnit.HOURS), ANCHOR);
 
-		// `from` is the clamp aligned down onto the bucket grid, so at or before `to`.
 		assertThat(Instant.parse((String) body.get("from"))).isBeforeOrEqualTo(ANCHOR);
 		assertThat(body.get("to")).isEqualTo(ANCHOR.toString());
 		assertThat((List<?>) body.get("buckets")).isEmpty();
 	}
 
-	/** The chart carries the list's filters, so a filter that excludes everything empties it. */
 	@Test
 	void filtersApplyToTheChartAsTheyDoToTheList() {
 		Map<String, Object> body = timeline(ANCHOR, ANCHOR.plus(1, ChronoUnit.HOURS), "&level=fatal");
 
 		assertThat((List<?>) body.get("buckets")).isEmpty();
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private void seed(Instant timestamp, String level) {
 		jdbc.sql("""

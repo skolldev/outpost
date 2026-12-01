@@ -29,12 +29,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Guards ingest's only load-shedding mechanism: when the bounded queue fills,
- * the endpoint must 429 with the headers Sentry SDKs read, with the queue
- * observable throughout. {@code outpost.ingest.workers=0} keeps the queue from
- * draining, so this needs no wall-clock timing.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 				"outpost.ingest.workers=0", "outpost.ingest.queue-capacity=" + IngestBackpressureIntegrationTest.CAPACITY,
@@ -105,7 +99,6 @@ class IngestBackpressureIntegrationTest {
 		ResponseEntity<String> rejected = post(envelopes.error("prod"));
 		assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
 		assertThat(rejected.getBody()).contains("ingest buffer full");
-		// Retry-After is the generic fallback; X-Sentry-Rate-Limits is what Sentry SDKs actually parse.
 		assertThat(rejected.getHeaders().getFirst("Retry-After")).isEqualTo("30");
 		assertThat(rejected.getHeaders().getFirst("X-Sentry-Rate-Limits")).isEqualTo("30:all:organization");
 	}
@@ -124,7 +117,6 @@ class IngestBackpressureIntegrationTest {
 
 	@Test
 	void everyEnvelopeOutcomeIsCounted() {
-		// Counters are cumulative and shared across tests in this class, so assert deltas.
 		double acceptedBefore = envelopeCount("accepted");
 		double rejectedBefore = envelopeCount("rejected");
 		double forbiddenBefore = envelopeCount("forbidden");
@@ -142,7 +134,6 @@ class IngestBackpressureIntegrationTest {
 		assertThat(envelopeCount("rejected") - rejectedBefore).isEqualTo(1);
 		assertThat(envelopeCount("forbidden") - forbiddenBefore).isEqualTo(1);
 		assertThat(envelopeCount("malformed") - malformedBefore).isEqualTo(1);
-		// Items carry the signal tag the envelope counter lacks.
 		assertThat(itemCount("error", "rejected") - itemsRejectedBefore).isEqualTo(1);
 	}
 
@@ -208,8 +199,6 @@ class IngestBackpressureIntegrationTest {
 		assertThat(queue.size()).isZero();
 	}
 
-	// ------------------------------------------------------------------ helpers
-
 	private ResponseEntity<String> post(String envelope) {
 		return postRaw(envelope.getBytes(StandardCharsets.UTF_8), publicKey);
 	}
@@ -233,7 +222,6 @@ class IngestBackpressureIntegrationTest {
 		return meters.get("outpost.ingest.items").tag("signal", signal).tag("outcome", outcome).counter().count();
 	}
 
-	/** No workers run, so the queue survives between tests in the shared context. */
 	private void drainQueue() {
 		try {
 			List<QueuedEnvelope> batch;

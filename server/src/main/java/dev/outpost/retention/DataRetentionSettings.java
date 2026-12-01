@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Persists the installation-wide, opt-in telemetry retention policy. */
 @Service
 public class DataRetentionSettings {
 

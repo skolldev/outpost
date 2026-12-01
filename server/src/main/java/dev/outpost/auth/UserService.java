@@ -9,26 +9,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Local accounts: argon2id-hashed passwords, roles admin | member. */
 @Service
 public class UserService {
 
-	/**
-	 * Minimum password length, per NIST SP 800-63B's floor of 8 rather than its
-	 * recommended 15 (Installations are small, operator-network accounts).
-	 * Raising this doesn't invalidate existing hashes since it's checked only
-	 * at password-set time.
-	 */
 	public static final int MIN_PASSWORD_LENGTH = 8;
 
 	public record User(long id, String email, String role, Instant createdAt) {
 	}
 
-	/**
-	 * The password-length policy; callers phrase their own message around it.
-	 * Length is counted in code points, not {@code String.length()}, so
-	 * surrogate pairs (e.g. emoji) aren't double-counted.
-	 */
 	public static boolean isAcceptablePassword(String password) {
 		return password != null && password.codePointCount(0, password.length()) >= MIN_PASSWORD_LENGTH;
 	}
@@ -73,13 +61,6 @@ public class UserService {
 			.single();
 	}
 
-	/**
-	 * Re-verifies {@code currentPassword} and replaces the hash; returns false,
-	 * touching nothing, if it doesn't match or the account is gone.
-	 * Verify-and-write happen in one locked transaction so concurrent changes
-	 * can't both verify against the same hash; per ADR-0012 existing Sessions
-	 * survive the change.
-	 */
 	@Transactional
 	public boolean changePassword(String email, String currentPassword, String newPassword) {
 		Optional<String> currentHash = jdbc
@@ -97,11 +78,6 @@ public class UserService {
 		return true;
 	}
 
-	/**
-	 * Resolves an account by email, the Session principal. Used by callers
-	 * holding an {@code Authentication} that need the row's id, e.g. for token
-	 * ownership.
-	 */
 	public Optional<User> findByEmail(String email) {
 		return jdbc.sql("SELECT id, email, role, created_at FROM app_user WHERE lower(email) = lower(?)")
 			.param(email)
@@ -116,13 +92,6 @@ public class UserService {
 			.optional();
 	}
 
-	/**
-	 * Hard-deletes an account, refusing to remove the last Admin; returns false
-	 * if the guard blocked it or the row was already gone. Guard and delete are
-	 * one {@code FOR UPDATE}-locked statement so two Admins deleting each other
-	 * concurrently can't both pass the check and leave the Installation with
-	 * none.
-	 */
 	public boolean delete(long id) {
 		return jdbc.sql("""
 				DELETE FROM app_user

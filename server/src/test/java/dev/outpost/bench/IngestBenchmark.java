@@ -33,13 +33,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * Answers "how many Sentry envelopes can we ingest before things go wrong", and
- * which thing goes wrong first. Opt-in ({@code ./gradlew ingestBenchmark},
- * excluded from {@code test}): it reports throughput rather than asserting a
- * threshold, only asserting that the driver delivered the offered load and the
- * server survived.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import({ TestcontainersConfiguration.class, StoreLatencyProbe.Registries.class })
@@ -48,26 +41,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Tag("ingest")
 class IngestBenchmark {
 
-	/**
-	 * Offered envelope rates per plateau; the knee should land mid-ladder. Rates
-	 * differ per signal because an envelope isn't a unit of work — a log envelope
-	 * carries {@link #LOG_RECORDS_PER_ITEM} records and a transaction fans into
-	 * {@link #SPANS_PER_TRANSACTION} spans — so one shared ladder would saturate
-	 * the heavier signals immediately.
-	 */
 	private static final int[] ERROR_RATES = { 200, 400, 800, 1600, 3200 };
 
 	private static final int[] LOG_RATES = { 40, 80, 160, 320, 640 };
 
 	private static final int[] TRANSACTION_RATES = { 100, 200, 400, 800, 1600 };
 
-	/** Long enough for the buffer to visibly fill at an unsustainable rate. */
 	private static final Duration STEP_DURATION = Duration.ofSeconds(15);
 
-	/**
-	 * Highest rate already demonstrated to reach the application without exhausting
-	 * the local HTTP driver or ephemeral-port range.
-	 */
 	private static final int BURST_RATE = 3200;
 
 	private static final int BURST_QUEUE_MULTIPLE = 3;
@@ -107,7 +88,6 @@ class IngestBenchmark {
 	@BeforeEach
 	void seedProjects() throws InterruptedException {
 		storeLatency = new StoreLatencyProbe(meters);
-		// Drain before dropping projects: queued items still reference them, and deleting first just logs FK failures.
 		awaitDrain(Duration.ofMinutes(2));
 		clearTelemetry();
 		jdbc.sql("DELETE FROM project").update();
@@ -137,7 +117,6 @@ class IngestBenchmark {
 	@Test
 	void logEnvelopeStepLoad() throws Exception {
 		warmUp(() -> envelopes.log("prod", LOG_RECORDS_PER_ITEM), 0);
-		// One envelope carries 100 records, so stored/s here counts records, while offered/s stays envelopes/s.
 		stepLoad("log x" + LOG_RECORDS_PER_ITEM, "log_record", LOG_RATES,
 				() -> envelopes.log("prod", LOG_RECORDS_PER_ITEM), 0);
 	}
@@ -148,12 +127,6 @@ class IngestBenchmark {
 		stepLoad("transaction", "txn", TRANSACTION_RATES, () -> envelopes.transaction("prod", SPANS_PER_TRANSACTION), 0);
 	}
 
-	/**
-	 * Same offered rate and worker pool; only the project count differs.
-	 * {@code EventStore.storeAll} holds {@code pg_advisory_xact_lock} per project
-	 * across the batch, so flat single-project throughput that scales with more
-	 * projects points at that lock, not the workers, as the ceiling.
-	 */
 	@Test
 	void singleVersusMultiProjectThroughput() throws Exception {
 		int rate = contendedRate();
@@ -166,11 +139,6 @@ class IngestBenchmark {
 		REPORT.add(measure(PROJECTS + " projects", "event", rate, roundRobinRequest(() -> envelopes.error("prod"))));
 	}
 
-	/**
-	 * The log counterpart, at the top of {@link #LOG_RATES}. {@code LogStore} takes
-	 * no advisory lock, so unlike errors this should not scale with projects; a
-	 * gain here would mean per-project work (origin upserts) is the bottleneck.
-	 */
 	@Test
 	void singleVersusMultiProjectLogThroughput() throws Exception {
 		int rate = LOG_RATES[LOG_RATES.length - 1];
@@ -185,13 +153,6 @@ class IngestBenchmark {
 				roundRobinRequest(envelope)));
 	}
 
-	/**
-	 * Deliberate overload: offers {@link #BURST_QUEUE_MULTIPLE} buffers' worth of
-	 * envelopes at a fixed rate and checks the server sheds rather than falls over
-	 * (ADR 0002). Rate stays fixed as capacity grows — duration carries the extra
-	 * volume — since scaling rate with capacity can exhaust the driver's in-flight
-	 * limit or ephemeral ports before requests reach ingest.
-	 */
 	@Test
 	void burstBeyondQueueCapacity() throws Exception {
 		warmUp(() -> envelopes.error("prod"), 0);
@@ -204,7 +165,6 @@ class IngestBenchmark {
 		LoadDriver.Result result = driver.run(step, request(0, () -> envelopes.error("prod")));
 		allocation.finishAcceptPhase();
 
-		// Sampled while the backlog is still there — after the drain below, readiness would just read green idle.
 		int readiness = readyz();
 		long depth = queue.size();
 		System.out.printf("burst of %d envelopes at %d/s: %d accepted, %d rejected, %d failed, %d shed%n",
@@ -212,7 +172,6 @@ class IngestBenchmark {
 				result.shed());
 		result.failureCounts().forEach((cause, count) -> System.out.printf("  %6d × %s%n", count, cause));
 
-		// Drain inside the allocation window, as in measure(): a burst stores most of its rows after load stops.
 		awaitDrain(Duration.ofMinutes(2));
 		double waitAverage = queueWaitAverageMillis("error", waitBefore);
 		REPORT.add(new BenchReport.Row("burst", step.ratePerSecond() + "/s for " + step.duration().toSeconds() + "s",
@@ -229,7 +188,6 @@ class IngestBenchmark {
 		assertThat(result.status(429)).as("429s: the buffer must shed once full").isPositive();
 		assertThat(readiness).as("readiness under a full buffer").isEqualTo(200);
 
-		// Reported, not asserted: a shortfall means acknowledged telemetry we failed to store — a defect, not a gate.
 		System.out.printf("burst durability: %d stored vs %d acknowledged%n", rowCount("event"), result.status(200));
 	}
 
@@ -239,18 +197,14 @@ class IngestBenchmark {
 		REPORT.write();
 	}
 
-	// ------------------------------------------------------------------ scenario
-
 	private void stepLoad(String scenario, String table, int[] rates, Supplier<String> envelope, int projectIndex)
 			throws Exception {
 		for (int rate : rates) {
-			// Each plateau starts from an empty buffer, so it doesn't inherit the previous step's backlog.
 			drainAndClear();
 			REPORT.add(measure(scenario, table, rate, request(projectIndex, envelope)));
 		}
 	}
 
-	/** Runs one plateau and pairs the client-side result with what the server saw. */
 	private BenchReport.Row measure(String scenario, String table, int rate, Supplier<HttpRequest> requests)
 			throws InterruptedException {
 		long rowsBefore = rowCount(table);
@@ -262,10 +216,8 @@ class IngestBenchmark {
 		LoadDriver.Result result = driver.run(new LoadDriver.Step(rate, STEP_DURATION), requests);
 		allocation.finishAcceptPhase();
 		double elapsedSeconds = Duration.between(startedAt, Instant.now()).toMillis() / 1000.0;
-		// Read before draining: queue depth is the leading indicator and stored/s is a rate over the offered window.
 		long depth = queue.size();
 		double stored = (rowCount(table) - rowsBefore) / elapsedSeconds;
-		// Allocation spans the drain too, since past the knee most store work happens after load stops.
 		awaitDrain(Duration.ofMinutes(2));
 		double waitAverage = queueWaitAverageMillis(signalOf(table), waitBefore);
 		long allocated = allocation.stop();
@@ -276,16 +228,11 @@ class IngestBenchmark {
 				scenario, rate, result.status(200), result.status(429), depth, stored, allocated / (1024.0 * 1024.0),
 				store.calls(), store.p99Millis());
 		assertDriverHealthy(result, scenario + " @ " + rate + "/s");
-		// The store columns time successful calls only, so a step that dropped rows would understate them.
 		assertThat(storeDrops() - storeDropsBefore).as("rows dropped by failed store calls during " + scenario)
 			.isZero();
 		return new BenchReport.Row(scenario, rate + "/s", result, stored, depth, waitAverage, allocated, store);
 	}
 
-	/**
-	 * Above the expected single-project knee, so both arms are supply-limited and
-	 * the comparison measures lock contention, not driver throughput.
-	 */
 	private int contendedRate() {
 		return ERROR_RATES[ERROR_RATES.length - 1];
 	}
@@ -296,14 +243,11 @@ class IngestBenchmark {
 		return new LoadDriver.Step(BURST_RATE, Duration.ofSeconds(seconds));
 	}
 
-	// ------------------------------------------------------------------ helpers
-
 	private Supplier<HttpRequest> request(int projectIndex, Supplier<String> envelope) {
 		URI uri = envelopeUri(projectIndex);
 		return () -> post(uri, envelope.get());
 	}
 
-	/** Spreads envelopes across every seeded project, one per request, round-robin. */
 	private Supplier<HttpRequest> roundRobinRequest(Supplier<String> envelope) {
 		List<URI> uris = new ArrayList<>();
 		for (int i = 0; i < PROJECTS; i++) {
@@ -326,7 +270,6 @@ class IngestBenchmark {
 			.build();
 	}
 
-	/** Warms JIT, the connection pool, and partition DDL, which is a one-off cost. */
 	private void warmUp(Supplier<String> envelope, int projectIndex) throws InterruptedException {
 		LoadDriver.Result result = driver.run(new LoadDriver.Step(50, Duration.ofSeconds(5)),
 				request(projectIndex, envelope));
@@ -364,7 +307,6 @@ class IngestBenchmark {
 		jdbc.sql("DELETE FROM txn").update();
 		jdbc.sql("DELETE FROM log_record").update();
 		jdbc.sql("DELETE FROM event").update();
-		// Both issue rollups are FK-cascaded from `issue`, so deleting it clears them.
 		jdbc.sql("DELETE FROM issue").update();
 	}
 

@@ -2,7 +2,6 @@ spring:
   application:
     name: outpost
   lifecycle:
-    # Gives each shutdown phase enough room for the ingest queue's bounded drain.
     timeout-per-shutdown-phase: ${OUTPOST_SHUTDOWN_PHASE_TIMEOUT:30s}
   jackson:
     property-naming-strategy: SNAKE_CASE
@@ -13,20 +12,9 @@ spring:
   ai:
     mcp:
       server:
-        # The MCP Surface (ADR-0016), served in-process at /mcp on this port.
-        # SecurityConfig gates it on an API Token carrying `telemetry:read`.
         name: outpost
-        # Pinned rather than defaulted: the starter's own default has been SSE as
-        # well as streamable across versions, and the two mount different paths
-        # (/sse + /mcp/message vs /mcp) — which SecurityConfig has to match exactly.
         protocol: streamable
-        # Structurally the server's own version: the Tools ship in the jar that
-        # serves the API they read, so there is no skew to manage. Falls back to a
-        # dev marker when run from the classpath rather than the jar.
         version: ${spring.application.version:0.0.0-dev}
-        # ADR-0014, restated where the model will actually read it — plus the two
-        # facts an agent cannot learn from any single Tool's schema: where the
-        # workflow starts, and how to state a time window without a clock.
         instructions: >-
           Outpost is a self-hosted error tracking and observability installation.
           These Tools report the telemetry it received; they never summarize, infer a
@@ -38,45 +26,24 @@ spring:
           and `from` parameters also accept an ISO-8601 duration such as PT1H meaning
           that far back from `to`.
         capabilities:
-          # Tools only in v1: no resources, no prompts, no completion.
           resource: false
           prompt: false
           completion: false
   servlet:
     multipart:
-      # sentry-cli chunk upload (§4.4): 8 MiB chunks, 64/request, 32 MiB request cap.
       max-file-size: 9MB
       max-request-size: 34MB
 
 outpost:
-  # Public base URL of this instance; used to render DSNs in the UI.
   public-url: ${OUTPOST_PUBLIC_URL:http://localhost:8080}
   ingest:
-    # Gzipped envelopes use the wire cap before decoding and the decompressed cap
-    # afterward. Uncompressed envelopes use the smaller of the two caps.
     max-envelope-wire-bytes: ${OUTPOST_INGEST_MAX_ENVELOPE_WIRE_BYTES:4194304}
     max-envelope-decompressed-bytes: ${OUTPOST_INGEST_MAX_ENVELOPE_DECOMPRESSED_BYTES:20971520}
-    # Queue entries point at raw wire bodies in this ephemeral directory.
     spool-directory: ${OUTPOST_INGEST_SPOOL_DIRECTORY:${java.io.tmpdir}/outpost-ingest}
     queue-capacity: ${OUTPOST_INGEST_QUEUE_CAPACITY:50000}
-    # Envelope references a worker takes off the queue per drain.
     max-batch: ${OUTPOST_INGEST_MAX_BATCH:500}
-    # Rows (an event, a log record, a txn, a span) per store call and transaction,
-    # and the most processed telemetry a worker holds, except one transaction with
-    # more spans than this: it is processed whole (the envelope size limits bound
-    # it) and stored in budget-sized pieces. This is the bound on work:
-    # one log envelope carries up to 100 records, so max-batch alone would allow
-    # 50 000 log rows in one transaction. A drain larger than this is stored in
-    # several calls, and its envelopes are released as their rows are stored.
     max-batch-rows: ${OUTPOST_INGEST_MAX_BATCH_ROWS:5000}
-    # Kept below the shutdown-phase timeout so residual work can be reported.
     shutdown-timeout: ${OUTPOST_INGEST_SHUTDOWN_TIMEOUT:25s}
-    # Crashes and drain timeouts leave spool files with no queue entry behind.
-    # The sweep reclaims them once untouched for spool-max-age. Files this
-    # process still holds are tracked in memory and skipped whatever their age,
-    # so this threshold protects the creation-to-registration window rather than
-    # imposing a queue-residency budget.
-    # Startup rejects a value at or below shutdown-timeout.
     spool-max-age: ${OUTPOST_INGEST_SPOOL_MAX_AGE:1h}
     spool-sweep-interval: ${OUTPOST_INGEST_SPOOL_SWEEP_INTERVAL:5m}
   retention:
@@ -86,19 +53,10 @@ outpost:
     email: ${OUTPOST_ADMIN_EMAIL:}
     password: ${OUTPOST_ADMIN_PASSWORD:}
   mcp:
-    # A backstop on the MCP query path, not the plan for the expected case: these
-    # queries share the single Postgres the ingest pipeline writes to (ADR-0001,
-    # ADR-0003), so one runaway agent query is a growing ingest queue.
     query-timeout-seconds: ${OUTPOST_MCP_QUERY_TIMEOUT_SECONDS:15}
 
 management:
   server:
-    # Actuator moves off the public port: SecurityConfig ends in permitAll, so
-    # /actuator/** on 8080 would be world-readable. docker-compose does not
-    # publish this port. The liveness/readiness groups below pin themselves back
-    # to the main port via `additional-path: server:`, so probes are unaffected.
-    # 9090 rather than the conventional 8081, which docker-compose already binds
-    # to demo-backend — bootRun with the demo profile up would fail to start.
     port: ${OUTPOST_MANAGEMENT_PORT:9090}
   endpoints:
     web:
@@ -118,10 +76,6 @@ management:
 server:
   shutdown: graceful
   compression:
-    # Was nginx's job until the UI moved into this process. text/event-stream is
-    # absent by design: compressing the log tail would buffer it.
     enabled: true
-    # text/javascript, not application/javascript: that is what the bundle is
-    # actually served as, and it is the largest asset by an order of magnitude.
     mime-types: text/html,text/css,text/javascript,application/javascript,application/json,image/svg+xml
     min-response-size: 1KB

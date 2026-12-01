@@ -28,14 +28,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Correctness of the Releases page's {@code issue_count}, which #130 moved from
- * counting {@code event} rows onto the {@code issue_release_stats} rollup — the
- * cases where "distinct Issues on this Release" and "rows somebody incremented"
- * could diverge (duplicate hits, an untouched Release, a redelivered Event,
- * shared version strings across Projects, and expired Events). Events are stored
- * through {@link EventStore} rather than posted as envelopes.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -98,12 +90,6 @@ class ReleaseIssueCountIntegrationTest {
 		assertThat(issueCounts(projectId)).containsOnly(Map.entry(RELEASE, 2L), Map.entry(OTHER_RELEASE, 1L));
 	}
 
-	/**
-	 * A Release created ahead of its deploy — {@code sentry-cli releases new}, or an
-	 * artifact upload — has no Events yet, and must read as zero rather than being
-	 * dropped from the page. The {@code LEFT JOIN} is what makes that so, and an
-	 * inner join would silently hide the Release instead.
-	 */
 	@Test
 	void aReleaseNothingHasHitCountsZero() {
 		store(projectId, "boom", RELEASE);
@@ -115,12 +101,6 @@ class ReleaseIssueCountIntegrationTest {
 		assertThat(issueCounts(projectId)).containsOnly(Map.entry(RELEASE, 1L), Map.entry("shop@2.0.0", 0L));
 	}
 
-	/**
-	 * An SDK retrying a failed request resends the same {@code event_id}; the second
-	 * copy stores no Event and must not add a rollup row either. The count is
-	 * {@code count(*)} over rollup rows, not {@code count(DISTINCT issue_id)} over
-	 * Events, so a duplicate rollup row per redelivery would be counted.
-	 */
 	@Test
 	void aRedeliveredEventDoesNotInflateTheCount() {
 		ProcessedEvent event = process(projectId, "boom", RELEASE, Instant.now().minusSeconds(60));
@@ -132,11 +112,6 @@ class ReleaseIssueCountIntegrationTest {
 		assertThat(issueCounts(projectId)).containsExactly(Map.entry(RELEASE, 1L));
 	}
 
-	/**
-	 * Release versions are not unique across Projects — two services deployed from
-	 * the same tag carry the same string — so a count that matched on version alone
-	 * would report each Project the other's Issues.
-	 */
 	@Test
 	void countsAreScopedToTheProjectThatAsked() {
 		store(projectId, "boom", RELEASE);
@@ -147,11 +122,6 @@ class ReleaseIssueCountIntegrationTest {
 		assertThat(issueCounts(otherProjectId)).containsExactly(Map.entry(RELEASE, 1L));
 	}
 
-	/**
-	 * Retention deletes Events, and the rollup count must follow. The Issue survives
-	 * the sweep here — it still has a recent Event on {@link #OTHER_RELEASE} — so
-	 * its rollup rows are rebuilt rather than cascade-deleted with it.
-	 */
 	@Test
 	void aReleaseWhoseEventsExpiredCountsZeroAgain() {
 		Instant old = Instant.now().minus(20, ChronoUnit.DAYS);
@@ -167,11 +137,6 @@ class ReleaseIssueCountIntegrationTest {
 		assertThat(issueCounts(projectId)).containsOnly(Map.entry(RELEASE, 0L), Map.entry(OTHER_RELEASE, 1L));
 	}
 
-	/**
-	 * {@code "release":""} is not a Release. Nothing else in the product treats it as
-	 * one — the rollup skips it, the issue-list filter rejects it — so listing it
-	 * would put a nameless row on the page that could only ever show zero Issues.
-	 */
 	@Test
 	void aBlankReleaseIsNotListed() {
 		store(projectId, "boom", "");
@@ -181,9 +146,6 @@ class ReleaseIssueCountIntegrationTest {
 		assertThat(issueCounts(projectId)).containsExactly(Map.entry(RELEASE, 1L));
 	}
 
-	// ------------------------------------------------------------------ helpers
-
-	/** The page as the UI reads it: version to {@code issue_count}, newest first. */
 	private List<Map.Entry<String, Long>> issueCounts(long project) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set(HttpHeaders.COOKIE, sessionCookie);
@@ -200,11 +162,6 @@ class ReleaseIssueCountIntegrationTest {
 		store.store(List.of(process(project, exceptionType, release, Instant.now().minusSeconds(60))));
 	}
 
-	/**
-	 * One Event with a fresh {@code event_id}, so repeats of the same fingerprint are
-	 * distinct deliveries rather than the redelivery {@link #aRedeliveredEventDoesNotInflateTheCount}
-	 * is about.
-	 */
 	private ProcessedEvent process(long project, String exceptionType, String release, Instant timestamp) {
 		String json = """
 				{"event_id":"%s","timestamp":"%s","platform":"javascript","level":"error",\

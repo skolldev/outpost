@@ -15,23 +15,10 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/**
- * Enforces ADR-0016: Tools must call the query controllers' {@code build…Query}
- * factories instead of carrying copies of their SQL, so a factory change can't
- * silently diverge from what its guard checked. The equality tests below also pin
- * argument order, since several factories take consecutive same-typed parameters
- * that would compile and run silently wrong if transposed.
- */
 class McpToolQueryReuseTest {
 
-	/** Where the Tools live. Resolved from the Gradle project directory, which is {@code server/}. */
 	private static final Path TOOLS = Path.of("src/main/java/dev/outpost/query");
 
-	/**
-	 * The Tools allowed to declare SQL, because each asks a question no controller
-	 * asks, so the statement is written in the Tool and guarded on its own instead.
-	 * Anything added to this set needs the same treatment.
-	 */
 	private static final Set<String> TOOLS_WITH_THEIR_OWN_SQL = Set.of("IssueContextTool.java",
 			"TransactionSearchTool.java");
 
@@ -46,7 +33,6 @@ class McpToolQueryReuseTest {
 				if (TOOLS_WITH_THEIR_OWN_SQL.contains(name)) {
 					continue;
 				}
-				// Matches "SELECT … FROM" rather than bare "SELECT" to avoid flagging prose.
 				String text = Files.readString(source, StandardCharsets.UTF_8);
 				if (text.contains("SELECT ") && text.contains(" FROM ")) {
 					offenders.add(name);
@@ -60,7 +46,6 @@ class McpToolQueryReuseTest {
 			.isEmpty();
 	}
 
-	/** Distinct values per parameter: identical placeholders would make a transposition invisible. */
 	@Test
 	void findIssuesRunsTheIssueListsOwnStatement() {
 		Instant to = Instant.now();
@@ -115,13 +100,6 @@ class McpToolQueryReuseTest {
 					"checkout", from, to));
 	}
 
-	/**
-	 * The uptime read has one definition. {@code uptime_status} reuses it through
-	 * {@link dev.outpost.uptime.UptimeStatusService} rather than a
-	 * {@code build…Query} factory in this package, so
-	 * {@link #noToolDeclaresSqlOfItsOwn()} — which scans only {@code dev.outpost.query}
-	 * — would not catch a regression here.
-	 */
 	@Test
 	void theUptimeReadIsNotDeclaredTwice() throws IOException {
 		Path controller = Path.of("src/main/java/dev/outpost/uptime/UptimeController.java");
@@ -135,10 +113,6 @@ class McpToolQueryReuseTest {
 			.doesNotContain("FROM uptime_incident");
 	}
 
-	/**
-	 * {@code get_event_raw} runs the event detail page's row lookup and <em>not</em>
-	 * the two neighbour probes beside it, which is where that page's cost actually is.
-	 */
 	@Test
 	void getEventRawRunsTheEventLookupAloneAndNotThePagesNeighbourProbes() {
 		UUID id = UUID.fromString("0f4c2f4e-9b3a-4a1e-8f2b-6d5c1a2b3c4d");
@@ -152,11 +126,6 @@ class McpToolQueryReuseTest {
 			.containsExactly(IssueController.NEWER_EVENT_IN_ISSUE, IssueController.OLDER_EVENT_IN_ISSUE);
 	}
 
-	/**
-	 * Every ranking the Tool offers resolves to one the leaderboard whitelists. The
-	 * Tool renames them — {@code p95_ms} rather than {@code p95}, per ADR-0014's
-	 * rule that a duration always carries its unit.
-	 */
 	@Test
 	void everyRankingTheToolOffersIsOneTheLeaderboardWhitelists() {
 		assertThat(PerformanceOverviewTool.sortKeys()).isNotEmpty()
@@ -165,12 +134,6 @@ class McpToolQueryReuseTest {
 				.contains(PerformanceOverviewTool.controllerSort(sort)));
 	}
 
-	/**
-	 * The enumerated parameters are declared twice over: once as the {@code enum}
-	 * whose constants the JSON Schema advertises, and once as the whitelist the
-	 * statement resolves a value through. The two must be the same strings, or the
-	 * schema advertises a ranking the statement cannot bind, or hides one it can.
-	 */
 	@Test
 	void everyEnumeratedParameterAdvertisesExactlyTheValuesItsWhitelistAccepts() {
 		assertThat(names(IssueSearchTool.Sort.values())).containsExactlyInAnyOrderElementsOf(IssueSearchTool.sortKeys());

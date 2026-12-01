@@ -11,17 +11,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * Delivers one notification payload over HTTP POST with a few in-process retries and linear
- * backoff (ADR 0005: best-effort, no durable queue); any non-2xx, timeout, or connection error is
- * retried and returns as a {@link Result} rather than an exception. No egress/SSRF filtering
- * (ADR 0006): the URL is admin-configured on a single-tenant install, so private and internal
- * destinations are intended.
- */
 @Component
 public class WebhookSender {
 
-	/** {@code errorDetail} is {@code null} exactly when {@code success}. */
 	public record Result(boolean success, String errorDetail) {
 	}
 
@@ -49,7 +41,6 @@ public class WebhookSender {
 		this.backoffMillis = backoffMillis;
 	}
 
-	/** POSTs {@code jsonBody} to {@code url}, retrying transient failures with backoff. */
 	public Result send(String url, String jsonBody) {
 		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
 			.timeout(requestTimeout)
@@ -82,7 +73,6 @@ public class WebhookSender {
 		return new Result(false, lastError);
 	}
 
-	/** Linear backoff between attempts; returns false if interrupted so the loop stops. */
 	private boolean backoff(int attempt) {
 		if (backoffMillis <= 0) {
 			return true;

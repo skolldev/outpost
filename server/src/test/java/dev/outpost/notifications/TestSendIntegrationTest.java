@@ -25,12 +25,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Admin test-send and delivery visibility end to end (issue #44): {@code POST
- * /{id}/test} runs the full pipeline and reports the outcome inline, {@code GET
- * /{id}/history} lists recent notifications, and the channel list carries each
- * channel's last outcome and time.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 				"outpost.notifications.retry-backoff-millis=1", "outpost.notifications.max-attempts=3" })
@@ -195,8 +189,6 @@ class TestSendIntegrationTest {
 			.isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(received).isEmpty();
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private long createChannel(String url, boolean enabled) {
 		return jdbc.sql("""

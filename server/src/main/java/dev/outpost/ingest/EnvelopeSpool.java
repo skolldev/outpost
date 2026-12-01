@@ -22,11 +22,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-/**
- * Writes request wire bodies to disk before they enter the ingest queue. Gzip
- * bodies stay compressed in the spool and are decoded through a bounded stream
- * when inspected or digested.
- */
 @Component
 public class EnvelopeSpool {
 
@@ -37,11 +32,6 @@ public class EnvelopeSpool {
 			PosixFilePermissions.fromString("rw-------");
 	private static final String FILE_GLOB = "envelope-*.spool";
 
-	/**
-	 * Files this process has written and not yet deleted — queued, in flight, or
-	 * mid-write. A crash or a digest that never completes leaves the file on disk
-	 * with no entry here, which is what {@link #reap(Duration)} sweeps.
-	 */
 	private final Set<Path> live = ConcurrentHashMap.newKeySet();
 
 	private final Path directory;
@@ -108,8 +98,7 @@ public class EnvelopeSpool {
 			try {
 				Files.setPosixFilePermissions(directory, DIRECTORY_PERMISSIONS);
 			}
-			catch (UnsupportedOperationException e) {
-				// Non-POSIX filesystems use their native temp-directory ACLs.
+			catch (UnsupportedOperationException nonPosixFilesystemKeepsPlatformAcls) {
 			}
 			directoryReady = true;
 		}
@@ -166,11 +155,6 @@ public class EnvelopeSpool {
 		}
 	}
 
-	/**
-	 * Removes spool files that no live queue entry points at and that have gone
-	 * untouched for {@code maxAge}. Both conditions must hold — liveness alone
-	 * misses a file created but not yet registered.
-	 */
 	public Sweep reap(Duration maxAge) {
 		Instant cutoff = Instant.now().minus(maxAge);
 		int files = 0;
@@ -192,8 +176,7 @@ public class EnvelopeSpool {
 				}
 			}
 		}
-		catch (NoSuchFileException e) {
-			// Nothing has been spooled yet, so the directory does not exist.
+		catch (NoSuchFileException nothingSpooledYet) {
 		}
 		catch (IOException e) {
 			log.warn("failed to sweep ingest spool directory {}: {}", directory, e.toString());
@@ -201,7 +184,6 @@ public class EnvelopeSpool {
 		return new Sweep(files, bytes);
 	}
 
-	/** The file's size when it should be reaped, empty when it should be kept. */
 	private OptionalLong reapableSize(Path path, Instant cutoff) {
 		if (live.contains(path)) {
 			return OptionalLong.empty();
@@ -213,7 +195,7 @@ public class EnvelopeSpool {
 			return OptionalLong.of(Files.size(path));
 		}
 		catch (NoSuchFileException e) {
-			return OptionalLong.empty(); // A worker finished with it between the listing and now.
+			return OptionalLong.empty();
 		}
 		catch (IOException e) {
 			log.warn("failed to inspect ingest spool file {}: {}", path, e.toString());
@@ -221,7 +203,6 @@ public class EnvelopeSpool {
 		}
 	}
 
-	/** What one sweep removed. */
 	public record Sweep(int files, long bytes) {
 
 		public boolean isEmpty() {

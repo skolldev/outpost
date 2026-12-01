@@ -17,12 +17,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Pins the boundary between client-side routes, which get the app shell, and
- * server-owned paths, which keep their own status. The bundle under test is the
- * stand-in in {@code src/test/resources/static/}; the real one only exists after
- * an image build.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -74,7 +68,6 @@ class SpaRoutingIntegrationTest {
 
 	@Test
 	void theBundleIsCompressed() {
-		// Served as text/javascript, not application/javascript — a config listing only the latter would silently skip it.
 		HttpHeaders request = new HttpHeaders();
 		request.set(HttpHeaders.ACCEPT_ENCODING, "gzip");
 
@@ -86,7 +79,6 @@ class SpaRoutingIntegrationTest {
 
 	@Test
 	void aMissingBundleIs404RatherThanHtml() {
-		// Returning the shell here would surface as an opaque MIME-type error in the browser instead of a missing file.
 		ResponseEntity<String> response = get("/main-GONE.js");
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -94,7 +86,6 @@ class SpaRoutingIntegrationTest {
 
 	@Test
 	void unmappedApiPathsStay404() {
-		// Ingest paths are permitAll; without the resolver's prefix guard this would 200 with the shell instead of 404.
 		ResponseEntity<String> response = get("/api/99999/does-not-exist");
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -103,7 +94,6 @@ class SpaRoutingIntegrationTest {
 
 	@Test
 	void theInternalApiStillRequiresASession() {
-		// The catch-all must not shadow the security chain.
 		ResponseEntity<String> response = get("/api/internal/projects");
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);

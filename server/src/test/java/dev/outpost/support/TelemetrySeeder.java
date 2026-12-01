@@ -10,23 +10,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * Builds a production-shaped telemetry dataset directly in Postgres for the
- * retrieval guards and benchmark. Seeds via bulk {@code INSERT ... SELECT}
- * rather than the ingest path, which tops out around 700 events/s and would
- * measure the write path instead of preparing the read one.
- */
 public final class TelemetrySeeder {
 
-	/**
-	 * How much to seed. {@link #DEFAULT} is the benchmark's target; {@link #GUARD}
-	 * is the CI guards', which is far smaller but still spans several weeks — a
-	 * pruning assertion against a dataset that fits in one partition would pass for
-	 * the wrong reason forever.
-	 *
-	 * @param windowDays how far back timestamps reach, i.e. how many weekly
-	 * partitions each telemetry table ends up with
-	 */
 	public record Scale(int projects, int issues, long events, long logs, long txns, int spansPerTxn, int users,
 			int releases, int windowDays) {
 
@@ -34,10 +19,6 @@ public final class TelemetrySeeder {
 
 		public static final Scale GUARD = new Scale(2, 200, 40_000, 40_000, 8_000, 3, 500, 8, 42);
 
-		/**
-		 * Scales the row counts by {@code factor} and nothing else — cardinalities and
-		 * the time window stay fixed, since those are what make the data production-shaped.
-		 */
 		public Scale times(double factor) {
 			return new Scale(projects, issues, Math.max(1, (long) (events * factor)),
 					Math.max(1, (long) (logs * factor)), Math.max(1, (long) (txns * factor)), spansPerTxn, users,
@@ -49,11 +30,6 @@ public final class TelemetrySeeder {
 		}
 	}
 
-	/**
-	 * What was seeded, so scenarios do not have to re-query for their own inputs —
-	 * a benchmark that spends a round trip finding an id before every timed request
-	 * is measuring that round trip too.
-	 */
 	public record Seeded(List<Long> projectIds, int issues, long issueIdBase, long events, long logs, long txns,
 			long spans, String traceId, long issueId, UUID eventId, Instant eventTimestamp, String release,
 			String environment, String bodyNeedle, String attributeKey, String attributeValue, Instant windowStart,
@@ -64,55 +40,28 @@ public final class TelemetrySeeder {
 		}
 	}
 
-	/** The environments every seeded signal is spread across. */
 	public static final List<String> ENVIRONMENTS = List.of("production", "staging", "development");
 
-	/**
-	 * The attribute an equality filter searches on. High-cardinality on purpose: a
-	 * filter matching half the table tells you nothing about whether the predicate
-	 * can use an index, because no plan would bother.
-	 */
 	public static final String ATTRIBUTE_KEY = "order.id";
 
-	/** Distinct values of {@link #ATTRIBUTE_KEY} — the denominator of its selectivity. */
 	private static final int ATTRIBUTE_VALUES = 1_000;
 
-	/**
-	 * The substring a body search looks for. Deliberately selective (~1 in
-	 * {@link #BODY_ORDERS} rows): a needle matching every body makes the planner
-	 * choose a sequential scan on its own instead of exercising the trigram index.
-	 */
 	public static final String BODY_NEEDLE = "for order 137";
 
-	/** Distinct order numbers in a log body — the denominator of {@link #BODY_NEEDLE}'s selectivity. */
 	private static final int BODY_ORDERS = 1_000;
 
-	/** The trace guaranteed to fan out across all four tables. */
 	private static final String KNOWN_TRACE_ID = "0".repeat(24) + "cafebabe";
 
-	/** The Transaction Group the known trace's Transactions belong to, for scenarios that drill into one group. */
 	public static final String KNOWN_TRANSACTION_NAME = "GET /api/checkout/{id}";
 
 	public static final String KNOWN_TRANSACTION_OP = "http.server";
 
-	/** Rows per {@code INSERT … SELECT}: big enough to amortize, small enough to bound WAL and memory. */
 	private static final long CHUNK = 250_000;
 
 	private static final int UPTIME_MONITORS = 8;
 
-	/**
-	 * Sparser than a busy monitor, since the overview reads the daily rollup and one
-	 * newest Check per Monitor, but dense enough that reading every Check costs
-	 * visibly more than that — the gap {@code McpToolPerformanceTest}'s last-check
-	 * ceiling has to fit inside.
-	 */
 	private static final int UPTIME_CHECK_INTERVAL_MINUTES = 5;
 
-	/**
-	 * Postgres settings that decide whether a run is measuring cache or disk;
-	 * recorded, never assumed. {@code random_page_cost} matters most (#185): it can
-	 * decide which plan is chosen, not just how fast it runs.
-	 */
 	private static final List<String> REPORTED_SETTINGS = List.of("shared_buffers", "work_mem", "maintenance_work_mem",
 			"effective_cache_size", "random_page_cost", "seq_page_cost", "synchronous_commit",
 			"max_parallel_workers_per_gather", "server_version");
@@ -126,7 +75,6 @@ public final class TelemetrySeeder {
 		this.partitions = partitions;
 	}
 
-	/** Wipes telemetry and seeds {@code scale} from scratch. */
 	public Seeded seed(Scale scale) {
 		clear();
 		Instant now = Instant.now();
@@ -147,7 +95,6 @@ public final class TelemetrySeeder {
 		rollUpIssueCounters();
 		analyze();
 
-		// Paired with its timestamp: detail-endpoint neighbour lookups key on (issue_id, timestamp, id), not id alone.
 		Map.Entry<UUID, Instant> event = jdbc.sql("SELECT id, \"timestamp\" FROM event WHERE issue_id = ? LIMIT 1")
 			.param(issueIdBase)
 			.query((rs, i) -> Map.entry(rs.getObject("id", UUID.class), rs.getTimestamp("timestamp").toInstant()))
@@ -157,7 +104,6 @@ public final class TelemetrySeeder {
 				ENVIRONMENTS.get(0), BODY_NEEDLE, ATTRIBUTE_KEY, "137", windowStart, settings());
 	}
 
-	/** The Postgres settings a report has to state, read back rather than assumed. */
 	public Map<String, String> settings() {
 		Map<String, String> settings = new LinkedHashMap<>();
 		for (String name : REPORTED_SETTINGS) {
@@ -166,12 +112,6 @@ public final class TelemetrySeeder {
 		return settings;
 	}
 
-	/**
-	 * Empties every table this seeder writes and reclaims their pages. {@code
-	 * TRUNCATE}, not {@code DELETE}: deleted rows leave their pages allocated until
-	 * a {@code VACUUM}, so a sequential scan of an "emptied" table would still read
-	 * every block it used to occupy.
-	 */
 	public void clear() {
 		jdbc.sql("""
 				TRUNCATE event, log_record, txn, span, issue_env_stats, issue_release_stats, issue_user_stats, issue,
@@ -180,12 +120,6 @@ public final class TelemetrySeeder {
 				""").update();
 	}
 
-	/**
-	 * One timestamp per week of the window, handed to the production partition
-	 * manager. A week either side absorbs the drift between this JVM's clock and
-	 * the database's, which decides whether the newest rows have a partition to
-	 * land in.
-	 */
 	private void ensurePartitions(Instant from, Instant to) {
 		List<Instant> weeks = new ArrayList<>();
 		for (Instant week = from.minus(7, ChronoUnit.DAYS); !week.isAfter(to.plus(7, ChronoUnit.DAYS)); week = week
@@ -232,10 +166,6 @@ public final class TelemetrySeeder {
 		}
 	}
 
-	/**
-	 * Issues are round-robined over the projects, so the id of the {@code k}-th
-	 * issue is {@code base + k} and its project is {@code projectIds[k % n]}.
-	 */
 	private long seedIssues(Scale scale, List<Long> projectIds) {
 		return jdbc.sql("""
 				INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen)
@@ -249,7 +179,6 @@ public final class TelemetrySeeder {
 				FROM generate_series(1, ?) g
 				RETURNING id
 				""".formatted(projectArray(projectIds), projectIds.size()))
-			// Issues the skew leaves event-less keep these placeholders, sorting to the bottom instead of crowding page 1.
 			.param(scale.windowDays())
 			.param(scale.windowDays())
 			.param(scale.issues())
@@ -325,22 +254,12 @@ public final class TelemetrySeeder {
 			.update());
 	}
 
-	/** Distinct transaction names: 3 methods x 8 resources x 3 API versions. */
 	private static final int TRANSACTION_NAMES = 3 * 8 * 3;
 
-	/** Ops a Transaction is given, one of them {@code NULL}. */
 	private static final int TRANSACTION_OPS = 3;
 
-	/** Distinct Transaction Groups per Project: every name under every op. */
 	public static final int TRANSACTION_GROUPS_PER_PROJECT = TRANSACTION_NAMES * TRANSACTION_OPS;
 
-	/**
-	 * Names, cycling with a period of {@link #TRANSACTION_NAMES}, modular rather
-	 * than random so the group count is a fixture property, not a seed's. Every
-	 * divisor must stay a multiple of {@code projects} — rows are round-robined by
-	 * {@code g % projects}, so a divisor that doesn't share that factor would show
-	 * each Project only part of the cycle.
-	 */
 	private static String transactionName(int projects) {
 		return """
 				(ARRAY['GET','POST','PUT'])[1 + ((g / %1$d) %% 3)::int] || ' /api/v'
@@ -349,22 +268,11 @@ public final class TelemetrySeeder {
 				           || '/{id}'""".formatted(projects, projects * 3, projects * 24);
 	}
 
-	/**
-	 * Ops, cycling one rung slower than the names so every name appears under every
-	 * op — the leaderboard keys on (project, name, op). {@code NULL} is one of the
-	 * three deliberately: {@code txn.op} is nullable, and "no op" is a legitimate
-	 * Transaction Group.
-	 */
 	private static String transactionOp(int projects) {
 		return "(ARRAY['http.server','navigation',NULL])[1 + ((g / %d) %% 3)::int]"
 			.formatted(projects * TRANSACTION_NAMES);
 	}
 
-	/**
-	 * Spans are inserted from the transactions' own {@code RETURNING} in the same
-	 * statement, so each span shares its transaction's trace and week. Generating
-	 * them independently would quietly break the trace-detail fan-out.
-	 */
 	private void seedTransactionsAndSpans(Scale scale, List<Long> projectIds, long traces) {
 		inChunks(scale.txns(), (lo, hi) -> jdbc.sql("""
 				WITH inserted AS (
@@ -408,12 +316,6 @@ public final class TelemetrySeeder {
 			.update());
 	}
 
-	/**
-	 * One trace with guaranteed fan-out across all four tables. The random pool
-	 * already shares trace ids, but nothing in it is guaranteed to appear
-	 * everywhere, and a trace-detail scenario that happens to hit a trace with no
-	 * logs measures three queries returning nothing.
-	 */
 	private void seedKnownTrace(long project, long issueIdBase) {
 		jdbc.sql("""
 				INSERT INTO txn (id, project_id, environment, release, trace_id, span_id, parent_span_id,
@@ -456,10 +358,6 @@ public final class TelemetrySeeder {
 				""".formatted(BODY_NEEDLE, ATTRIBUTE_KEY)).param(project).param(KNOWN_TRACE_ID).update();
 	}
 
-	/**
-	 * {@code next_check_at} is pushed into the future because {@code UptimeScheduler}
-	 * runs during tests: a monitor that reads as due would be probed for real.
-	 */
 	private void seedUptime(long project, Scale scale) {
 		List<Long> monitors = jdbc.sql("""
 				INSERT INTO uptime_monitor (project_id, environment, url, interval_seconds, next_check_at)
@@ -481,12 +379,6 @@ public final class TelemetrySeeder {
 		UptimeDailyRollup.rebuild(jdbc);
 	}
 
-	/**
-	 * Issue counters and per-environment/release/user stats, derived from the
-	 * Events in three passes. {@code last_seen} and {@code event_count} are the
-	 * Issue list's sort keys, so inventing them would page over an order the
-	 * data doesn't have.
-	 */
 	private void rollUpIssueCounters() {
 		jdbc.sql("""
 				WITH agg AS (
@@ -534,14 +426,6 @@ public final class TelemetrySeeder {
 
 	}
 
-	/**
-	 * The per-row random draws, as a derived table rather than a {@code CROSS JOIN
-	 * LATERAL} — a lateral referencing nothing from the outer query is evaluated
-	 * once, and every row would share one timestamp. {@code OFFSET 0} is a real
-	 * optimization fence: without it the planner may inline the volatile
-	 * expressions and draw a fresh value per reference, decoupling an event's
-	 * project from its issue.
-	 */
 	private static String rowVariables(String columns) {
 		return """
 				SELECT g, %s
@@ -563,7 +447,6 @@ public final class TelemetrySeeder {
 		return "app@1.0." + index;
 	}
 
-	/** Ids are longs read straight out of {@code project}, so there is nothing to bind. */
 	private static String projectArray(List<Long> projectIds) {
 		return "ARRAY[" + String.join(",", projectIds.stream().map(String::valueOf).toList()) + "]::bigint[]";
 	}
@@ -572,11 +455,6 @@ public final class TelemetrySeeder {
 		return "ARRAY['" + String.join("','", ENVIRONMENTS) + "']";
 	}
 
-	/**
-	 * ~250 B of jsonb per span. Deliberately smaller than {@link #syntheticPayload}:
-	 * the shape borrows from an OpenTelemetry database span, which carries a
-	 * statement and a handful of attributes rather than a stack trace.
-	 */
 	private static String syntheticSpanPayload() {
 		return """
 				{"db.system":"postgresql","db.name":"outpost","db.user":"app",\
@@ -585,10 +463,6 @@ public final class TelemetrySeeder {
 				"thread.name":"http-nio-8080-exec-7"}""";
 	}
 
-	/**
-	 * ~1 KB of jsonb per row, so heap fetches and TOAST behave as they do against
-	 * real payloads; the shape borrows from a Sentry event but the contents are filler.
-	 */
 	private static String syntheticPayload() {
 		StringBuilder frames = new StringBuilder();
 		for (int i = 0; i < 6; i++) {

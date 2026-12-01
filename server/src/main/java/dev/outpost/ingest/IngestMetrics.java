@@ -13,14 +13,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.ToDoubleFunction;
 import org.springframework.stereotype.Component;
 
-/**
- * Every meter on the ingest path, named in one place. Meters are resolved once
- * in the constructor, so recording costs only a field read and an increment.
- */
 @Component
 public class IngestMetrics {
 
-	/** The signal a queued item carries. Tag value on the per-signal meters. */
 	public enum Signal {
 
 		ERROR("error"), LOG("log"), TRANSACTION("transaction"), SPAN("span");
@@ -33,18 +28,12 @@ public class IngestMetrics {
 
 	}
 
-	/** Terminal outcome of an envelope, mirroring the controller's response codes. */
 	public enum Outcome {
 
-		/** Queued for the workers — 200. */
 		ACCEPTED("accepted"),
-		/** Buffer full — 429, and the SDK backs off. */
 		REJECTED("rejected"),
-		/** Unknown or inactive DSN key — 403. */
 		FORBIDDEN("forbidden"),
-		/** Unparseable envelope — 400. */
 		MALFORMED("malformed"),
-		/** Over the size cap — 413. */
 		OVERSIZE("oversize");
 
 		private final String tag;
@@ -55,7 +44,6 @@ public class IngestMetrics {
 
 	}
 
-	/** Where an item was lost. */
 	public enum DropStage {
 
 		PIPELINE("pipeline"), STORE("store");
@@ -115,11 +103,9 @@ public class IngestMetrics {
 				.tag("stage", stage.tag)
 				.register(registry));
 		}
-		// Not a `dropped` stage: a redelivery is a healthy retry, not a loss.
 		this.duplicates = Counter.builder("outpost.ingest.duplicates")
 			.description("Events already stored under their event id, so not stored again")
 			.register(registry);
-		// A steady non-zero reap rate signals abandoned envelopes, not just disk reclaim.
 		this.reapedFiles = Counter.builder("outpost.ingest.spool.reaped.files")
 			.description("Orphaned spool files removed by the sweep")
 			.register(registry);
@@ -149,7 +135,6 @@ public class IngestMetrics {
 		return Timer.builder(name)
 			.description(description)
 			.tag("signal", signal.tag)
-			// Percentiles computed in-process; accurate because deployment is single-instance (ADR 0001).
 			.publishPercentiles(0.5, 0.95, 0.99)
 			.register(registry);
 	}
@@ -166,11 +151,6 @@ public class IngestMetrics {
 		itemsRejected.get(signal).increment();
 	}
 
-	/**
-	 * Registers a gauge over a live value. Micrometer holds {@code source} weakly,
-	 * so the caller must keep it referenced; the components gauged here are
-	 * singletons, so that holds for the application's lifetime.
-	 */
 	public <T> void gauge(String name, String description, T source, ToDoubleFunction<T> value) {
 		Gauge.builder(name, source, value).description(description).register(registry);
 	}

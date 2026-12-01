@@ -10,11 +10,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/**
- * The plumbing {@link BenchReport} and {@link RetrievalReport} share. The header
- * layout is a contract other tooling depends on, and locale-dependent number
- * formatting would silently emit JSON nothing can parse.
- */
 class ReportWriterTest {
 
 	@Test
@@ -43,10 +38,6 @@ class ReportWriterTest {
 		assertThat(json).endsWith("\n  },\n  \"rows\": [");
 	}
 
-	/**
-	 * On a German or French machine the default locale renders {@code 1,5},
-	 * making every number in the JSON a syntax error.
-	 */
 	@Test
 	void formatsNumbersLocaleIndependently() {
 		Locale original = Locale.getDefault();
@@ -61,7 +52,6 @@ class ReportWriterTest {
 		}
 	}
 
-	/** A missing figure has to read as missing, not as zero. */
 	@Test
 	void distinguishesAnAbsentFigureFromZero() {
 		assertThat(ReportWriter.round(Double.NaN)).isEqualTo("—");
@@ -80,7 +70,6 @@ class ReportWriterTest {
 		assertThat(ReportWriter.quote("a" + (char) 1 + "b")).isEqualTo("\"a\\u0001b\"");
 	}
 
-	/** The two reports must not write over each other's files. */
 	@Test
 	void keepsEachBenchmarksReportsInItsOwnDirectory() {
 		assertThat(new ReportWriter("i", "ingest-benchmark").directory().getFileName())
@@ -89,10 +78,6 @@ class ReportWriterTest {
 			.hasToString("retrieval-benchmark");
 	}
 
-	/**
-	 * The ingest table's columns are quoted in `measuring-ingest.md`; new ones are
-	 * appended so the quoted ones never move.
-	 */
 	@Test
 	void keepsTheIngestTableColumnsInPlace() {
 		BenchReport report = new BenchReport("Outpost ingest benchmark");
@@ -106,7 +91,6 @@ class ReportWriterTest {
 				+ "| accepted/s | stored/s | p50 ms | p95 ms | p99 ms | max ms | queue depth | queue wait avg ms "
 				+ "| alloc MB | alloc KB/env | store calls | store p99 ms | store max ms |";
 		assertThat(markdown).contains(header);
-		// The data row has to line up with that header, or the table renders shifted.
 		assertThat(markdown).contains("| error | 200/s | 200 | 199.4 |");
 		assertThat(markdown).contains("| 12 | 85.5 | 120.3 |");
 		assertThat(columnsOf(markdown, "| error |")).isEqualTo(columnsOf(header, "| scenario |"));

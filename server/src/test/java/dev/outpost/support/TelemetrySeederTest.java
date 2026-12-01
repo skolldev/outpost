@@ -14,12 +14,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * The seeder is the load-bearing piece of both retrieval tiers, and its failure
- * mode is silent: a dataset that lands entirely in one partition, or with every
- * event on one issue, produces fast numbers that mean nothing. This asserts the
- * properties the guards and the benchmark depend on but cannot themselves see.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -45,7 +39,6 @@ class TelemetrySeederTest {
 	void seedsTheRowCountsItWasAskedFor() {
 		TelemetrySeeder.Seeded result = seeded;
 
-		// The known-trace fixture adds a few rows on top, so this is a floor rather than an equality.
 		assertThat(result.events()).isGreaterThanOrEqualTo(SCALE.events());
 		assertThat(result.logs()).isGreaterThanOrEqualTo(SCALE.logs());
 		assertThat(result.txns()).isGreaterThanOrEqualTo(SCALE.txns());
@@ -53,16 +46,11 @@ class TelemetrySeederTest {
 		assertThat(result.projectIds()).hasSize(SCALE.projects());
 	}
 
-	/**
-	 * A dataset that fits in one partition would make every pruning assertion in
-	 * {@code dev.outpost.query} pass for the wrong reason, forever.
-	 */
 	@Test
 	void spreadsEveryTelemetryTableOverManyWeeklyPartitions() {
 		int expectedWeeks = SCALE.windowDays() / 7;
 
 		for (String table : List.of("event", "log_record", "txn", "span")) {
-			// Both halves matter: partitions existing but empty would let a pruning assertion pass on a one-week dataset.
 			assertThat(partitionCount(table)).as("weekly partitions of " + table)
 				.isGreaterThanOrEqualTo(expectedWeeks);
 			assertThat(populatedWeeks(table)).as("weeks of " + table + " that actually hold rows")
@@ -70,7 +58,6 @@ class TelemetrySeederTest {
 		}
 	}
 
-	/** Uniform events-per-issue makes every issue equally cheap; production is nothing like that. */
 	@Test
 	void skewsEventsSoAFewIssuesOwnMostOfThem() {
 		TelemetrySeeder.Seeded result = seeded;
@@ -82,10 +69,6 @@ class TelemetrySeederTest {
 			.isGreaterThan(uniform * 5);
 	}
 
-	/**
-	 * {@code count(DISTINCT user_ident)} is only as expensive as its cardinality:
-	 * one distinct user makes it free, one per row makes it degenerate.
-	 */
 	@Test
 	void seedsRealisticUserAndReleaseCardinality() {
 		TelemetrySeeder.Seeded result = seeded;
@@ -97,10 +80,6 @@ class TelemetrySeederTest {
 		assertThat(releases).isBetween(2L, (long) SCALE.releases() + 1);
 	}
 
-	/**
-	 * The Performance leaderboard returns the top 100 Transaction Groups; a fixture
-	 * with fewer would never exercise that limit or the sort it requires.
-	 */
 	@Test
 	void seedsMoreTransactionGroupsThanTheLeaderboardReturns() {
 		long groups = jdbc.sql("SELECT count(*) FROM (SELECT 1 FROM txn GROUP BY project_id, name, op) g")
@@ -110,11 +89,9 @@ class TelemetrySeederTest {
 
 		assertThat(groups).as("distinct Transaction Groups across the seeded Projects")
 			.isGreaterThanOrEqualTo((long) SCALE.projects() * TelemetrySeeder.TRANSACTION_GROUPS_PER_PROJECT);
-		// A GROUP BY that quietly dropped null keys would pass every other assertion.
 		assertThat(nullOp).as("Transactions with no op — 'no op' is a legitimate group").isPositive();
 	}
 
-	/** Trace detail fans out across four tables; a trace present in only one measures nothing. */
 	@Test
 	void sharesTheKnownTraceAcrossAllFourTables() {
 		TelemetrySeeder.Seeded result = seeded;
@@ -128,7 +105,6 @@ class TelemetrySeederTest {
 		}
 	}
 
-	/** Without statistics the planner is blind, and every plan the guards assert on is the wrong one. */
 	@Test
 	void analyzesSoThePlannerHasStatistics() {
 
@@ -142,7 +118,6 @@ class TelemetrySeederTest {
 		}
 	}
 
-	/** Conditions a report has to state — read back from the server, never assumed. */
 	@Test
 	void reportsThePostgresSettingsThatDecideWhetherARunIsMeasuringCacheOrDisk() {
 		Map<String, String> settings = new TelemetrySeeder(jdbc, partitions).settings();

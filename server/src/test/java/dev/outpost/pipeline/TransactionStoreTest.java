@@ -25,7 +25,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import tools.jackson.databind.ObjectMapper;
 
-/** See {@link LogStoreTest} — the same round-trip budget applies here (#107). */
 class TransactionStoreTest {
 
 	private static final Instant START = Instant.parse("2026-07-27T12:00:00Z");
@@ -56,7 +55,6 @@ class TransactionStoreTest {
 		@SuppressWarnings("unchecked")
 		ArgumentCaptor<Collection<Instant>> spanStarts = ArgumentCaptor.forClass(Collection.class);
 		verify(partitions, times(1)).ensurePartitions(eq(PartitionManager.SPAN), spanStarts.capture());
-		// Spans can straddle the root's week boundary, so their own starts count too.
 		assertThat(spanStarts.getValue()).hasSize(400);
 	}
 
@@ -67,7 +65,6 @@ class TransactionStoreTest {
 
 		store.store(batch(3));
 
-		// One check each covering the whole batch, none for the three retries under it.
 		verify(partitions, times(1)).ensurePartitions(eq(PartitionManager.TXN), any(Collection.class));
 		verify(partitions, times(1)).ensurePartitions(eq(PartitionManager.SPAN), any(Collection.class));
 		verify(jdbc, times(4)).batchUpdate(contains("INTO txn"), any(List.class));

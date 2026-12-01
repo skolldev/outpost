@@ -23,12 +23,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Keyset pagination for the log list, end to end through {@link KeysetPage}. Logs
- * sort by {@code (timestamp, id)} with a UUID id; {@code log_record} is weekly
- * range-partitioned, so partitions are ensured before seeding, as the ingest
- * store does.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -62,10 +56,10 @@ class LogPaginationIntegrationTest {
 
 		Instant base = Instant.parse("2026-07-01T00:00:00Z");
 		partitions.ensurePartition(PartitionManager.LOG_RECORD, base);
-		List<Object[]> seeded = new ArrayList<>(); // [id, timestampSeconds]
+		List<Object[]> seeded = new ArrayList<>();
 		for (int i = 0; i < LOG_COUNT; i++) {
 			UUID id = UUID.randomUUID();
-			Instant ts = base.plusSeconds(i); // higher i → more recent
+			Instant ts = base.plusSeconds(i);
 			jdbc.sql("""
 					INSERT INTO log_record (id, project_id, environment, "timestamp", level, body)
 					VALUES (?, ?, 'prod', ?, 'info', ?)
@@ -77,7 +71,6 @@ class LogPaginationIntegrationTest {
 				.update();
 			seeded.add(new Object[] { id, (long) i });
 		}
-		// Expected order: timestamp DESC then id DESC.
 		idsByTimestampDesc = seeded.stream()
 			.sorted((a, b) -> {
 				long ta = (long) a[1];
@@ -129,8 +122,6 @@ class LogPaginationIntegrationTest {
 		assertThat((List<?>) page2.get("logs")).hasSize(LOG_COUNT - PAGE_SIZE);
 		assertThat(page2.get("next_cursor")).isNull();
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private String login() {
 		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),

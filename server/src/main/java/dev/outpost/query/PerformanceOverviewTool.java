@@ -13,13 +13,6 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * The MCP Surface's {@code performance_overview} Tool: the Transaction Group leaderboard with
- * duration statistics, via {@link TransactionGroupController}'s own leaderboard and cardinality
- * statements (ADR-0016). Reports nothing derived from {@code txn.status} — "is it broken" is
- * answered by {@code find_issues} from error Events, and a second, weaker answer here would
- * risk disagreeing with it.
- */
 @Component
 public class PerformanceOverviewTool {
 
@@ -34,11 +27,6 @@ public class PerformanceOverviewTool {
 			double p99_ms) {
 	}
 
-	/**
-	 * The rankings this Tool offers, mapped to the key {@link
-	 * TransactionGroupController#buildLeaderboardQuery} whitelists. Also the whitelist itself — an
-	 * unrecognised key is rejected here and never reaches the statement.
-	 */
 	private static final Map<String, String> SORTS = sorts();
 
 	private static Map<String, String> sorts() {
@@ -50,23 +38,14 @@ public class PerformanceOverviewTool {
 		return Map.copyOf(sorts);
 	}
 
-	/** "Where fixing something pays off most", which is what the Performance view defaults to. */
 	private static final String DEFAULT_SORT = "total_ms";
 
-	/**
-	 * The rankings this Tool accepts, named in payload spelling so the schema's {@code enum}
-	 * matches {@link #SORTS}'s keys.
-	 */
 	public enum Sort {
 
 		total_ms, p95_ms, p50_ms, transactions_received
 
 	}
 
-	/**
-	 * Transaction Groups returned when the caller names no limit — far below what the Performance
-	 * view renders, since a context window can't scroll.
-	 */
 	static final int DEFAULT_LIMIT = 20;
 
 	private final JdbcTemplate jdbc;
@@ -113,14 +92,12 @@ public class PerformanceOverviewTool {
 		List<String> caveats = new ArrayList<>();
 		ToolSupport.Projects projects = support.projects();
 		List<Long> projectIds = projects.resolve(project_slugs);
-		// Refused rather than silently bound — an unknown value would otherwise return an empty result read as "nothing matched".
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
 		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
 		String sortedBy = sort(sort);
 		int size = limit(limit);
 
-		// Controller's own resolution, so the disclosed 30-day cap matches what the statement is actually bound by.
 		TransactionGroupController.Window window = TransactionGroupController.window(requested.fromInstant(),
 				requested.toInstant());
 		if (window.clamped()) {
@@ -133,7 +110,6 @@ public class PerformanceOverviewTool {
 		SearchQuery search = buildPerformanceOverviewQuery(projectIds, environments, release, query,
 				SORTS.get(sortedBy), window.from(), window.to());
 		List<TransactionGroupPayload> groups = jdbc.query(search.sql(), (rs, row) -> {
-			// percentile_cont(ARRAY[...]) returns values in probe order: p50, p95, p99.
 			Array percentiles = rs.getArray("percentiles");
 			Double[] p = (Double[]) percentiles.getArray();
 			return new TransactionGroupPayload(projects.slug(rs.getLong("project_id")), rs.getString("name"),
@@ -141,7 +117,6 @@ public class PerformanceOverviewTool {
 					rs.getDouble("max_ms"), p[0], p[1], p[2]);
 		}, search.params().toArray());
 
-		// Statement fetches one more group than returned, so "more" is answered from the rows in hand without a second query.
 		boolean more = groups.size() > TransactionGroupController.maxGroups() || groups.size() > size;
 		groups = groups.subList(0, Math.min(groups.size(), size));
 
@@ -176,22 +151,16 @@ public class PerformanceOverviewTool {
 				sortedBy, distinct, more, groups, caveats);
 	}
 
-	/**
-	 * The leaderboard, via the controller's own factory — kept as a named wrapper so {@code
-	 * McpToolQueryReuseTest} can assert this isn't a copy of the SQL.
-	 */
 	static SearchQuery buildPerformanceOverviewQuery(List<Long> project, List<String> environment, String release,
 			String query, String sort, Instant from, Instant to) {
 		return TransactionGroupController.buildLeaderboardQuery(project, environment, release, query, sort, from, to);
 	}
 
-	/** The cardinality count that annotates it, likewise the controller's own. */
 	static SearchQuery buildPerformanceCardinalityQuery(List<Long> project, List<String> environment, String release,
 			String query, Instant from, Instant to) {
 		return TransactionGroupController.buildDistinctGroupQuery(project, environment, release, query, from, to);
 	}
 
-	/** Every sort this Tool accepts, in payload names — read by the guards and the reuse test. */
 	static List<String> sortKeys() {
 		return List.copyOf(SORTS.keySet());
 	}
