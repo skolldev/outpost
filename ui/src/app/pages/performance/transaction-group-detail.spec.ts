@@ -375,7 +375,7 @@ describe('TransactionGroupDetailPage', () => {
   /**
    * The Traces page must open on the slice the user was reading — the global Project,
    * environment and range filters carry over, while the group's identity and the
-   * leaderboard's own sort mean nothing there (ADR 0019).
+   * leaderboard's own sort mean nothing there (ADR 0032).
    */
   it('carries only the global filters through to the Traces page', async () => {
     server.use(
