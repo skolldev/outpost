@@ -21,6 +21,13 @@ RUN pnpm exec ng build
 # ── Stage 2: Spring Boot jar, bundle included ───────────────────────
 FROM eclipse-temurin:25-jdk AS server
 WORKDIR /workspace
+# The build definition goes in first, without the sources: Gradle itself and
+# every dependency then download into a layer that a source change leaves
+# cached.
+COPY server/gradlew server/settings.gradle server/build.gradle ./
+COPY server/gradle/ gradle/
+COPY server/buildSrc/ buildSrc/
+RUN ./gradlew resolveDependencies --no-daemon
 COPY server/ ./
 # Staged before bootJar so the bundle lands in BOOT-INF/classes/static, where
 # WebConfig's classpath:/static/ handlers find it.

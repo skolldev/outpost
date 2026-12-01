@@ -13,6 +13,8 @@ ui/dist
 ui/.angular
 server/build
 server/.gradle
+server/buildSrc/build
+server/buildSrc/.gradle
 # The image build supplies this directory exclusively from the UI stage. Local
 # ignored leftovers must not leak into the jar alongside the current bundle.
 server/src/main/resources/static

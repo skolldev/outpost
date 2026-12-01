@@ -76,3 +76,12 @@ benchmarkTask('ingestBenchmark', 'benchmark & ingest',
 benchmarkTask('retrievalBenchmark', 'benchmark & retrieval',
 		'Opt-in retrieval latency benchmark. Not run by `build`. Requires Docker.',
 		['scale'])
+
+tasks.register('resolveDependencies') {
+	description = 'Downloads every dependency of the jar. The image build runs it in a layer of its own.'
+	group = 'build setup'
+	def jarClasspaths = files(configurations.compileClasspath, configurations.productionRuntimeClasspath)
+	doLast {
+		jarClasspaths.files
+	}
+}
