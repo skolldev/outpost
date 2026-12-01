@@ -39,7 +39,7 @@ class AgentApiController {
 	private final Map<String, McpServerFeatures.SyncToolSpecification> tools;
 
 	AgentApiController(@Value("${spring.ai.mcp.server.instructions}") String instructions,
-			@Qualifier("toolSpecs") List<McpServerFeatures.SyncToolSpecification> tools) {
+			@Qualifier(ToolErrorLines.ANNOTATED_TOOL_SPECIFICATIONS) List<McpServerFeatures.SyncToolSpecification> tools) {
 		this.instructions = instructions;
 		this.tools = tools.stream()
 			.collect(Collectors.toMap(spec -> spec.tool().name(), Function.identity(), (a, b) -> a,
@@ -81,8 +81,7 @@ class AgentApiController {
 		return result.content()
 			.stream()
 			.filter(McpSchema.TextContent.class::isInstance)
-			.flatMap(content -> ((McpSchema.TextContent) content).text().lines())
-			.distinct()
+			.map(content -> ((McpSchema.TextContent) content).text())
 			.collect(Collectors.joining("\n"));
 	}
 

@@ -81,7 +81,9 @@ public final class McpTestClient {
 	public String callToolExpectingError(String token, String name, Map<String, Object> arguments) {
 		JsonNode result = rpc(token, "tools/call", Map.of("name", name, "arguments", arguments));
 		assertThat(result.path("isError").asBoolean()).as("%s was expected to fail: %s", name, result).isTrue();
-		return result.path("content").get(0).path("text").asString();
+		String text = result.path("content").get(0).path("text").asString();
+		assertThat(text.lines()).as("%s repeated a line of its error: %s", name, text).doesNotHaveDuplicates();
+		return text;
 	}
 
 	public ResponseEntity<String> post(Map<String, Object> body, String token) {

@@ -97,11 +97,8 @@ class AgentApiIntegrationTest {
 			ResponseEntity<String> response = call("find_issues", arguments, readToken);
 
 			assertThat(response.getStatusCode()).as("%s", arguments).isEqualTo(HttpStatus.BAD_REQUEST);
-			String error = mapper.readTree(response.getBody()).path("error").asString();
-			assertThat(error).as("%s", arguments).isNotBlank().doesNotContain("\n");
-			assertThat(mcp.callToolExpectingError(readToken, "find_issues", arguments).lines())
-				.as("%s", arguments)
-				.contains(error);
+			assertThat(mapper.readTree(response.getBody()).path("error").asString()).as("%s", arguments)
+				.isEqualTo(mcp.callToolExpectingError(readToken, "find_issues", arguments));
 		}
 	}
 
