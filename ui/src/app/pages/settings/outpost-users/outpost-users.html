@@ -28,6 +28,28 @@
   </div>
 }
 
+@if (createdReset(); as reset) {
+  <div
+    hlmAlert
+    class="mb-4"
+    [style.background-color]="'var(--level-success-bg)'"
+    [style.border-color]="'color-mix(in oklch, var(--level-success) 40%, transparent)'"
+  >
+    <p hlmAlertTitle [style.color]="'var(--level-success)'">
+      Password reset for {{ reset.email }} created. Copy the link now: it is shown only once and
+      works for 24 hours.
+    </p>
+    <div hlmAlertDescription>
+      <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+        <span class="rounded bg-muted px-2 py-1 break-all text-foreground">{{ reset.url }}</span>
+        <button hlmBtn variant="outline" size="xs" class="font-sans" (click)="copy(reset.url)">
+          {{ copied() === reset.url ? 'Copied!' : 'Copy' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
 <hlm-dialog [state]="dialogOpen() ? 'open' : 'closed'" (closed)="closeDialog()">
   <hlm-dialog-content
     *hlmDialogPortal
@@ -126,6 +148,7 @@
       <tr>
         <th class="px-4 py-2 font-medium">Email</th>
         <th class="px-4 py-2 font-medium">Role</th>
+        <th class="px-4 py-2 font-medium">Password</th>
         <th class="px-4 py-2"></th>
       </tr>
     </thead>
@@ -134,7 +157,30 @@
         <tr class="border-b border-border/60 last:border-0">
           <td class="px-4 py-2">{{ user.email }}</td>
           <td class="px-4 py-2 text-muted-foreground">{{ user.role }}</td>
+          <td class="px-4 py-2 text-xs text-muted-foreground">
+            @if (user.password_reset_expires_at) {
+              <div class="flex items-center gap-2">
+                <span
+                  >Reset link expires {{ user.password_reset_expires_at | date: 'medium' }}</span
+                >
+                <button hlmBtn variant="outline" size="xs" (click)="revokePasswordReset(user.id)">
+                  Revoke reset
+                </button>
+              </div>
+            }
+            @if (user.password_reset_at) {
+              <div>
+                Password reset by {{ user.password_reset_by }} on
+                {{ user.password_reset_at | date: 'medium' }}
+              </div>
+            }
+          </td>
           <td class="px-4 py-2 text-right whitespace-nowrap">
+            @if (!isSelf(user)) {
+              <button hlmBtn variant="outline" size="xs" class="mr-2" (click)="resetPassword(user)">
+                Reset password
+              </button>
+            }
             @if (confirmDeleteUserId() === user.id) {
               <span class="mr-2 text-xs text-muted-foreground">Delete this user?</span>
               <button hlmBtn variant="destructive" size="xs" (click)="deleteUser(user.id)">

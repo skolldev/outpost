@@ -39,7 +39,7 @@ public class SessionCookieService {
 		return HexFormat.of().parseHex(stored);
 	}
 
-	public record Session(String email, String role) {
+	public record Session(String email, String role, Instant issuedAt) {
 	}
 
 	public void issue(HttpServletResponse response, String email, String role) {
@@ -83,7 +83,8 @@ public class SessionCookieService {
 				return null;
 			}
 			return new Session(new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8),
-					new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8));
+					new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8),
+					Instant.ofEpochSecond(Long.parseLong(parts[2])).minus(SESSION_TTL));
 		}
 		catch (IllegalArgumentException e) {
 			return null;

@@ -14,6 +14,7 @@ import { Api } from '../../../core/api';
 import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
 import { AppUser, CreatedInvitation, Invitation } from '../../../core/models';
+import { Session } from '../../../core/session';
 
 const MAX_NOTE_LENGTH = 200;
 
@@ -38,6 +39,7 @@ const MAX_NOTE_LENGTH = 200;
 export class OutpostUsersSettings {
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
+  private readonly session = inject(Session);
 
   private readonly usersResource = httpResource<AppUser[]>(() => `${API_BASE}/users`, {
     defaultValue: [],
@@ -111,6 +113,36 @@ export class OutpostUsersSettings {
       this.copied.set(text);
       setTimeout(() => this.copied.set(null), 1500);
     });
+  }
+
+  readonly createdReset = signal<{ userId: number; email: string; url: string } | null>(null);
+
+  isSelf(user: AppUser): boolean {
+    return user.email.toLowerCase() === this.session.user()?.email.toLowerCase();
+  }
+
+  async resetPassword(target: AppUser): Promise<void> {
+    try {
+      const created = await firstValueFrom(this.api.createPasswordReset(target.id));
+      this.createdReset.set({ userId: target.id, email: target.email, url: created.url });
+      this.usersResource.reload();
+    } catch (error) {
+      const detail = (error as HttpErrorResponse | undefined)?.error?.detail;
+      this.feedback.error(typeof detail === 'string' ? detail : 'Could not create password reset.');
+    }
+  }
+
+  async revokePasswordReset(userId: number): Promise<void> {
+    try {
+      await firstValueFrom(this.api.revokePasswordReset(userId));
+      if (this.createdReset()?.userId === userId) {
+        this.createdReset.set(null);
+      }
+      this.usersResource.reload();
+      this.feedback.success('Password reset revoked.');
+    } catch {
+      this.feedback.error('Could not revoke password reset.');
+    }
   }
 
   readonly confirmDeleteUserId = signal<number | null>(null);

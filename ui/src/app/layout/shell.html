@@ -140,6 +140,19 @@
       }
     </div>
   </header>
+  @if (resetNotice(); as notice) {
+    <div
+      role="status"
+      class="flex items-center justify-center gap-4 border-b border-border px-4 py-2 text-sm"
+      [style.background-color]="'var(--level-warn-bg)'"
+    >
+      <span>
+        Your password was reset by {{ notice.reset_by }} on {{ notice.reset_at | date: 'medium' }}.
+        If you didn't ask for this, tell an admin.
+      </span>
+      <button hlmBtn variant="ghost" size="xs" (click)="dismissResetNotice()">Dismiss</button>
+    </div>
+  }
   <main class="mx-auto flex w-full max-w-[96rem] min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6">
     <router-outlet></router-outlet>
   </main>
