@@ -40,7 +40,8 @@ public class SecurityConfig {
 				.requestMatchers("/api/internal/auth/login").permitAll()
 				.requestMatchers("/api/internal/**").authenticated()
 				.requestMatchers("/api/0/**").hasAuthority("SCOPE_" + ApiTokenService.SCOPE_ARTIFACTS_WRITE)
-				.requestMatchers("/mcp", "/mcp/**").hasAuthority("SCOPE_" + ApiTokenService.SCOPE_TELEMETRY_READ)
+				.requestMatchers("/mcp", "/mcp/**", ApiTokenFilter.AGENT_API, ApiTokenFilter.AGENT_API + "/**")
+				.hasAuthority("SCOPE_" + ApiTokenService.SCOPE_TELEMETRY_READ)
 				.anyRequest().permitAll())
 			.exceptionHandling(handling -> handling
 				.authenticationEntryPoint((request, response, e) -> response.sendError(HttpStatus.UNAUTHORIZED.value()))
@@ -78,7 +79,9 @@ public class SecurityConfig {
 
 		private static final String MCP = "/mcp";
 
-		private static final List<String> BEARER_SURFACES = List.of("/api/0", MCP);
+		static final String AGENT_API = "/api/agent";
+
+		private static final List<String> BEARER_SURFACES = List.of("/api/0", MCP, AGENT_API);
 
 		private final ApiTokenService apiTokens;
 

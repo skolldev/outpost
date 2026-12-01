@@ -158,6 +158,16 @@ sentry-cli sourcemaps upload --release "<app>@$VERSION" ./dist/<app>/browser`;
     );
   });
 
+  readonly agentApiSnippet = computed(() => {
+    const created = this.createdToken();
+    if (!created?.mcp_url) {
+      return '';
+    }
+    return `npx skills add skolldev/outpost --skill outpost-agent-api
+export OUTPOST_URL=${created.mcp_url.replace(/\/mcp$/, '')}
+export OUTPOST_TOKEN=${created.token}`;
+  });
+
   copy(text: string): void {
     void navigator.clipboard.writeText(text).then(() => {
       this.copied.set(text);

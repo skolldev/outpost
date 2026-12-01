@@ -2,6 +2,7 @@ package dev.outpost.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpEntity;
@@ -93,8 +94,10 @@ public final class McpTestClient {
 		if (sessionId != null) {
 			headers.set("Mcp-Session-Id", sessionId);
 		}
-		return rest.exchange(url("/mcp"), HttpMethod.POST,
-				new HttpEntity<>(mapper.writeValueAsString(body), headers), String.class);
+		ResponseEntity<byte[]> response = rest.exchange(url("/mcp"), HttpMethod.POST,
+				new HttpEntity<>(mapper.writeValueAsString(body), headers), byte[].class);
+		String text = response.getBody() == null ? null : new String(response.getBody(), StandardCharsets.UTF_8);
+		return new ResponseEntity<>(text, response.getHeaders(), response.getStatusCode());
 	}
 
 	public JsonNode unwrap(String body) {
