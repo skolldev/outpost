@@ -36,6 +36,27 @@ module.exports = defineConfig([
     },
   },
   {
+    // URL state has one owner, core/url-state.ts: outside core/, a page declares its
+    // query params with urlState()/urlSearch() and never touches the router's.
+    files: ['src/app/**/*.ts'],
+    ignores: ['src/app/core/**', '**/*.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[property.name='queryParams']",
+          message:
+            'Read query params through urlState() / urlSearch() from core/url-state.ts, not from the route.',
+        },
+        {
+          selector: "Property[key.name='queryParamsHandling']",
+          message:
+            'Write query params through urlState().set() from core/url-state.ts, not router.navigate().',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
     rules: {},
