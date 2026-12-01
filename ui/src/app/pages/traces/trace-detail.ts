@@ -16,6 +16,7 @@ import { HlmSwitch } from '@spartan-ng/helm/switch';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 
 import { Api } from '../../core/api';
+import { GlobalFilters } from '../../core/filters';
 import { TraceDetail, TraceError, TraceSpan, TraceTransaction } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { ProjectLegend } from '../../shared/project-legend';
@@ -74,6 +75,7 @@ interface LogMarker {
 })
 export class TraceDetailPage {
   private readonly api = inject(Api);
+  readonly filters = inject(GlobalFilters);
   readonly projects = inject(ProjectsStore);
 
   readonly traceId = input.required<string>();

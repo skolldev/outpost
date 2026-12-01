@@ -398,10 +398,23 @@ describe('PerformancePage', () => {
 
     const params = await navigatedTo('/performance/group');
     expect(params).toMatchObject({
-      project: '1',
+      group_project: '1',
       name: 'GET /api/checkout/{id}',
       op: 'http.server',
     });
+  });
+
+  /** The row names its group in `group_project`; `project` stays the user's own selection. */
+  it('leaves the global Project filter as it was when a group is opened', async () => {
+    server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([CHECKOUT]))));
+    await renderPerformance(fakeFilters(), PROJECTS, { project: '2' });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('row', { name: /GET \/api\/checkout/ }));
+
+    const params = await navigatedTo('/performance/group');
+    expect(params['project']).toBe('2');
+    expect(params['group_project']).toBe('1');
   });
 
   /** An absent `op` is how the null-op group is named — "any op" is not a detail target. */

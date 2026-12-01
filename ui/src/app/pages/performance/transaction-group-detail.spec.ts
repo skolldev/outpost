@@ -1,13 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { Router, provideRouter } from '@angular/router';
+import { Params, Router, provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../../../mocks/node';
-import { GlobalFilters } from '../../core/filters';
+import { GlobalFilters, globalLinkParams } from '../../core/filters';
 import {
   Project,
   TransactionGroup,
@@ -78,11 +78,14 @@ function fakeFilters(from?: string, environments: string[] = []): GlobalFilters 
     project: signal<number[]>([1]),
     environments: signal<string[]>(environments),
     from: signal<string | undefined>(from),
+    // The real rule over the test router's URL, so link assertions exercise it.
+    linkParams: (extra?: Params) =>
+      globalLinkParams(TestBed.inject(Router).routerState.snapshot.root.queryParams, extra),
   } as unknown as GlobalFilters;
 }
 
 /** The link the leaderboard produces: the whole key, with `op` omitted when it is null. */
-const KEY = { project: '1', name: 'GET /api/checkout/{id}', op: 'http.server' };
+const KEY = { group_project: '1', name: 'GET /api/checkout/{id}', op: 'http.server' };
 
 async function renderDetail(
   queryParams: Record<string, string> = KEY,
@@ -204,7 +207,7 @@ describe('TransactionGroupDetailPage', () => {
    */
   it('asks for the null-op group when the link carries no op', async () => {
     const seen = recordParam('op', detail(NO_OP));
-    await renderDetail({ project: '1', name: 'process outbox' });
+    await renderDetail({ group_project: '1', name: 'process outbox' });
 
     await screen.findByRole('heading', { name: 'process outbox' });
     expect(seen).toEqual([null]);
@@ -227,6 +230,27 @@ describe('TransactionGroupDetailPage', () => {
     expect(params.get('name')).toBe('GET /api/checkout/{id}');
     expect(params.get('environment')).toBe('production');
     expect(params.get('from')).toBe('2026-08-05T00:00:00Z');
+  });
+
+  /**
+   * The group's Project is its identity, not the global Project filter — which may
+   * name several Projects, or none.
+   */
+  it('reads the group’s Project from its own param, not the global Project filter', async () => {
+    const seen = recordParam('project', detail(CHECKOUT));
+    await renderDetail({ ...KEY, project: '2' });
+
+    await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
+    expect(seen).toEqual(['1']);
+  });
+
+  /** Links shared before `group_project` existed carried the identity in `project`. */
+  it('still opens a link that names the group’s Project as `project`', async () => {
+    const seen = recordParam('project', detail(CHECKOUT));
+    await renderDetail({ project: '1', name: 'GET /api/checkout/{id}', op: 'http.server' });
+
+    await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
+    expect(seen).toEqual(['1']);
   });
 
   /** Inherited from the leaderboard's own Release filter, so both views agree. */
@@ -358,24 +382,45 @@ describe('TransactionGroupDetailPage', () => {
   });
 
   /**
-   * The Traces page must open on the slice the user was reading — Project, environment
-   * and range carry over, while `name` and `op` identify a Transaction Group and mean
-   * nothing there.
+   * The Traces page must open on the slice the user was reading — the global Project,
+   * environment and range filters carry over, while the group's identity and the
+   * leaderboard's own sort mean nothing there (ADR 0019).
    */
-  it('carries the current Project, environment and range through to the Traces page', async () => {
+  it('carries only the global filters through to the Traces page', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
     );
-    await renderDetail({ ...KEY, environment: 'production', range: '7d' });
+    await renderDetail({
+      ...KEY,
+      project: '2',
+      environment: 'production',
+      range: '7d',
+      sort: 'p95',
+    });
     await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
 
     const params = await clickAndReadParams(/slow traces/i);
 
-    expect(params['project']).toBe('1');
+    expect(params['project']).toBe('2');
     expect(params['environment']).toBe('production');
     expect(params['range']).toBe('7d');
+    expect(params['group_project']).toBeUndefined();
     expect(params['name']).toBeUndefined();
     expect(params['op']).toBeUndefined();
+    expect(params['sort']).toBeUndefined();
+  });
+
+  /** The statistics were computed for one Release, so the Traces behind them are too. */
+  it('names the Release being read in Trace links', async () => {
+    server.use(
+      http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
+    );
+    await renderDetail({ ...KEY, release: 'shop@2.0.0' });
+    await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
+
+    const params = await clickAndReadParams(/slow traces/i);
+
+    expect(params['release']).toBe('shop@2.0.0');
   });
 
   it('replaces an all-time range with the effective clamped window in Trace links', async () => {

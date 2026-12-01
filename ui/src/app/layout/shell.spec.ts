@@ -46,6 +46,7 @@ function fakeFilters(project: number[], environments: string[] = []) {
     environments: signal<string[]>(environments),
     range: signal<string>('14d'),
     from: signal<string | undefined>(undefined),
+    linkParams: () => ({}),
     setProjects: vi.fn((ids: number[]) => projects.set(ids)),
     setEnvironments: vi.fn(),
     setRange: vi.fn(),
@@ -94,6 +95,50 @@ describe('Shell project multi-select', () => {
     await renderShell(fakeFilters([]), () => []);
 
     await waitFor(() => expect(screen.getByPlaceholderText('All projects')).toBeInTheDocument());
+  });
+});
+
+/**
+ * Against the real GlobalFilters, since the rule under test is which of the URL's
+ * params a nav link takes along (ADR 0019).
+ */
+describe('Shell navigation', () => {
+  async function renderShellAt(initialRoute: string) {
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
+      http.get(`${BASE}/projects/environments`, () => HttpResponse.json(['production'])),
+    );
+    return render(Shell, {
+      providers: [
+        provideHttpClient(),
+        provideRouter([]),
+        { provide: Session, useValue: fakeSession() },
+      ],
+      routes: [{ path: 'issues', children: [] }],
+      initialRoute,
+    });
+  }
+
+  it('carries the global filters to another section', async () => {
+    await renderShellAt('/issues?project=1&project=2&environment=production&range=7d');
+
+    expect(await screen.findByRole('link', { name: 'Logs' })).toHaveAttribute(
+      'href',
+      '/logs?project=1&project=2&environment=production&range=7d',
+    );
+  });
+
+  it('leaves the page’s own filters behind', async () => {
+    await renderShellAt('/issues?project=1&status=resolved&sort=count&query=boom');
+
+    expect(await screen.findByRole('link', { name: 'Logs' })).toHaveAttribute(
+      'href',
+      '/logs?project=1',
+    );
+    expect(screen.getByRole('link', { name: 'Performance' })).toHaveAttribute(
+      'href',
+      '/performance?project=1',
+    );
   });
 });
 

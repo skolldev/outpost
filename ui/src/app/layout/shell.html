@@ -7,42 +7,42 @@
       <nav class="flex gap-1 text-sm">
         <a
           routerLink="/issues"
-          queryParamsHandling="merge"
+          [queryParams]="filters.linkParams()"
           routerLinkActive="bg-accent text-accent-foreground"
           class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
           >Issues</a
         >
         <a
           routerLink="/logs"
-          queryParamsHandling="merge"
+          [queryParams]="filters.linkParams()"
           routerLinkActive="bg-accent text-accent-foreground"
           class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
           >Logs</a
         >
         <a
           routerLink="/traces"
-          queryParamsHandling="merge"
+          [queryParams]="filters.linkParams()"
           routerLinkActive="bg-accent text-accent-foreground"
           class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
           >Traces</a
         >
         <a
           routerLink="/performance"
-          queryParamsHandling="merge"
+          [queryParams]="filters.linkParams()"
           routerLinkActive="bg-accent text-accent-foreground"
           class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
           >Performance</a
         >
         <a
           routerLink="/releases"
-          queryParamsHandling="merge"
+          [queryParams]="filters.linkParams()"
           routerLinkActive="bg-accent text-accent-foreground"
           class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
           >Releases</a
         >
         <a
           routerLink="/uptime"
-          queryParamsHandling="merge"
+          [queryParams]="filters.linkParams()"
           routerLinkActive="bg-accent text-accent-foreground"
           class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
           >Uptime</a
