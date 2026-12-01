@@ -40,8 +40,12 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   **not** forms — they stay on `FormsModule`, bound to a `urlSearch()` as
   `[ngModel]="search.text()" (ngModelChange)="search.type($event)"` (see
   `pages/issues`, `pages/logs`, `pages/traces`). See ADR 0008.
-- API: one method per endpoint in `core/api.ts` returning `Observable`, plus
-  `httpResource` for auto-refetching list pages. Every response type is an
+- API: a page that refetches as its filters change reads through
+  `httpResource` (or `keysetList`) with params from
+  `toQueryParams<SomeFilters>({...})` (`core/query-params.ts`; pass the type
+  so a misspelled key fails to compile). One-off reads and mutations are
+  methods on `core/api.ts` returning `Observable`; an endpoint read only
+  through `httpResource` has no method there. Every response type is an
   interface in `core/models.ts` with **snake_case** fields matching the JSON.
 - Styling: Tailwind v4 with semantic tokens only (`bg-card`,
   `text-muted-foreground`, `--level-*` for status colors) — never raw colors.

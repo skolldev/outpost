@@ -427,14 +427,11 @@ export interface TransactionGroupDetailNotFound {
 
 /**
  * The identity of one Transaction Group plus the filters its statistics are
- * computed under. `name` matches exactly (the leaderboard's `query` is how the
- * group is found, not identified); an absent `op` means `op` is null, since
- * (project, name, op) is the whole key.
- */
-/**
- * The detail view's key and filters — `project` and `name` are required (they're
- * the identity, not a narrowing). A null `op` is left out of the request, telling
- * the server to resolve the null-op group rather than match op `""`.
+ * computed under. `project` and `name` are required — they're the identity, not a
+ * narrowing — and `name` matches exactly (the leaderboard's `query` is how the
+ * group is found, not identified). Since (project, name, op) is the whole key, a
+ * null `op` is left out of the request, telling the server to resolve the null-op
+ * group rather than match op `""`.
  */
 export interface TransactionGroupDetailFilters {
   project: number;
