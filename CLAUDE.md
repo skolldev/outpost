@@ -5,8 +5,12 @@ logs, traces, releases, uptime monitoring.
 
 ## Layout
 
-- `server/` — Spring Boot 4 / Java 25 backend (see `server/CLAUDE.md`)
-- `ui/` — Angular 22 frontend (see `ui/CLAUDE.md`)
+- `server/` — Spring Boot 4 / Java 25 backend
+- `ui/` — Angular 22 frontend
+
+Read `server/CLAUDE.md` or `ui/CLAUDE.md` before proposing or changing
+anything in that tree. Each loads by itself only once a file there is opened
+with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
 - `demo/seed/` — Python seeder that fills a local instance with realistic
   telemetry; **not part of the product** — don't model conventions on it
 - `docker-compose.yml` — local Postgres
