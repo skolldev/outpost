@@ -1,12 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
-import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
-import { GlobalFilters } from '../../core/filters';
 import { LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { LogsPage } from './logs';
 
@@ -44,15 +43,6 @@ class FakeEventSource {
   close(): void {
     this.closed = true;
   }
-}
-
-function fakeFilters(): GlobalFilters {
-  return {
-    project: signal<number[]>([]),
-    environments: signal<string[]>([]),
-    range: signal<string>('14d'),
-    from: signal<string | undefined>(undefined),
-  } as unknown as GlobalFilters;
 }
 
 /** An hour of one-minute buckets, so bucket N starts at N minutes past. */
@@ -104,11 +94,7 @@ function captureLogWindows(): { from: string | null; to: string | null }[] {
 
 async function renderLogs() {
   return render(LogsPage, {
-    providers: [
-      provideHttpClient(),
-      provideRouter([]),
-      { provide: GlobalFilters, useValue: fakeFilters() },
-    ],
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
   });
 }
 

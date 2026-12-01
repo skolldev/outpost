@@ -1,13 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
-import { signal } from '@angular/core';
-import { Params, Router, provideRouter } from '@angular/router';
-import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
-import { GlobalFilters, globalLinkParams } from '../../core/filters';
 import { EventDetail, EventPage, IssueDetail } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
 
@@ -68,17 +66,6 @@ function eventPage(): EventPage {
   return { events: [{ ...EVENT }], next_cursor: null };
 }
 
-function fakeFilters(): GlobalFilters {
-  return {
-    project: signal<number[]>([]),
-    environments: signal<string[]>([]),
-    from: signal<string | undefined>(undefined),
-    // The real rule over the test router's URL, so link assertions exercise it.
-    linkParams: (extra?: Params) =>
-      globalLinkParams(TestBed.inject(Router).routerState.snapshot.root.queryParams, extra),
-  } as unknown as GlobalFilters;
-}
-
 /** Default happy-path handlers; individual tests override with `server.use`. */
 function seedHandlers(issue: IssueDetail = ISSUE, event: EventDetail = EVENT) {
   server.use(
@@ -88,13 +75,9 @@ function seedHandlers(issue: IssueDetail = ISSUE, event: EventDetail = EVENT) {
   );
 }
 
-async function renderDetail(initialRoute = '') {
+async function renderDetail(initialRoute = '', filters = fakeGlobalFilters()) {
   return render(IssueDetailPage, {
-    providers: [
-      provideHttpClient(),
-      provideRouter([]),
-      { provide: GlobalFilters, useValue: fakeFilters() },
-    ],
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
     routes: [{ path: '', children: [] }],
     initialRoute,
     inputs: { id: '1' },
@@ -118,7 +101,10 @@ describe('IssueDetailPage', () => {
    */
   it('links to the event’s trace with the global filters only', async () => {
     seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
-    await renderDetail('/?project=1&range=7d&status=resolved&sort=count&query=boom');
+    await renderDetail(
+      '/?status=resolved&sort=count&query=boom',
+      fakeGlobalFilters({ project: [1], range: '7d' }),
+    );
 
     const link = await screen.findByRole('link', { name: /View trace/ });
     expect(link).toHaveAttribute('href', '/traces/trace-abc?project=1&range=7d');

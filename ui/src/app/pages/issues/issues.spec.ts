@@ -1,12 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
-import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
-import { GlobalFilters } from '../../core/filters';
 import { Issue, IssuePage } from '../../core/models';
 import { IssuesPage } from './issues';
 
@@ -35,21 +34,9 @@ function page(issues: Issue[], next: string | null = null): IssuePage {
  * Minimal GlobalFilters stand-in: the page only reads project()/environments()/from().
  * Faking it keeps the test off the URL-backed real implementation.
  */
-function fakeFilters(): GlobalFilters {
-  return {
-    project: signal<number[]>([]),
-    environments: signal<string[]>([]),
-    from: signal<string | undefined>(undefined),
-  } as unknown as GlobalFilters;
-}
-
 async function renderIssues() {
   return render(IssuesPage, {
-    providers: [
-      provideHttpClient(),
-      provideRouter([]),
-      { provide: GlobalFilters, useValue: fakeFilters() },
-    ],
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
   });
 }
 
