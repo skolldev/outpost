@@ -8,11 +8,15 @@
 # server/scripts/outpost-version.sh; without it the image reports X.Y.Z+dev:
 #   docker build --build-arg OUTPOST_VERSION="$(server/scripts/outpost-version.sh)" -t outpost .
 #
+# The jar doesn't depend on the CPU, so the Node and Gradle stages run once on
+# the build machine's own platform. Only the runtime stage is per architecture,
+# and it has no RUN step, so a multi-arch build needs no emulation.
+#
 # The app is served at the host root only. Sub-path deployments are not
 # supported — put the reverse proxy at a subdomain instead.
 
 # ── Stage 1: Angular bundle ─────────────────────────────────────────
-FROM node:24-alpine AS ui
+FROM --platform=$BUILDPLATFORM node:24-alpine AS ui
 WORKDIR /ui
 RUN corepack enable
 COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
@@ -21,7 +25,7 @@ COPY ui/ ./
 RUN pnpm exec ng build
 
 # ── Stage 2: Spring Boot jar, bundle included ───────────────────────
-FROM eclipse-temurin:25-jdk AS server
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS server
 WORKDIR /workspace
 # The build definition goes in first, without the sources: Gradle itself and
 # every dependency then download into a layer that a source change leaves
@@ -39,6 +43,7 @@ RUN ./gradlew bootJar --no-daemon ${OUTPOST_VERSION:+-PoutpostVersion=$OUTPOST_V
 
 # ── Stage 3: runtime ────────────────────────────────────────────────
 FROM gcr.io/distroless/java25-debian13:nonroot
+LABEL org.opencontainers.image.source=https://github.com/skolldev/outpost
 WORKDIR /app
 COPY --from=server /workspace/build/libs/outpost.jar app.jar
 EXPOSE 8080
