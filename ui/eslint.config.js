@@ -58,6 +58,15 @@ module.exports = defineConfig([
           message:
             'Write query params through urlState().set() from core/url-state.ts, not router.navigate().',
         },
+        {
+          selector:
+            "MemberExpression[property.name='events']:matches([object.name='router'], [object.property.name='router'])",
+          message: 'Read the current path through urlPath() from core/url-state.ts.',
+        },
+        {
+          selector: "ImportSpecifier[imported.name='NavigationEnd']",
+          message: 'Read the current path through urlPath() from core/url-state.ts.',
+        },
       ],
     },
   },

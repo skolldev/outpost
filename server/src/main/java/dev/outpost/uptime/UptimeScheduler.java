@@ -25,6 +25,7 @@ public class UptimeScheduler implements SmartLifecycle {
 	private final JdbcClient jdbc;
 	private final UptimeProber prober;
 	private final UptimeCheckService checkService;
+	private final boolean enabled;
 	private final long tickMillis;
 	private final long retryDelayMillis;
 
@@ -34,11 +35,13 @@ public class UptimeScheduler implements SmartLifecycle {
 	private volatile boolean running;
 
 	public UptimeScheduler(JdbcClient jdbc, UptimeProber prober, UptimeCheckService checkService,
+			@Value("${outpost.uptime.enabled:true}") boolean enabled,
 			@Value("${outpost.uptime.tick-millis:1000}") long tickMillis,
 			@Value("${outpost.uptime.retry-delay-millis:2000}") long retryDelayMillis) {
 		this.jdbc = jdbc;
 		this.prober = prober;
 		this.checkService = checkService;
+		this.enabled = enabled;
 		this.tickMillis = tickMillis;
 		this.retryDelayMillis = retryDelayMillis;
 	}
@@ -68,6 +71,11 @@ public class UptimeScheduler implements SmartLifecycle {
 		if (probes != null) {
 			probes.shutdownNow();
 		}
+	}
+
+	@Override
+	public boolean isAutoStartup() {
+		return enabled;
 	}
 
 	@Override

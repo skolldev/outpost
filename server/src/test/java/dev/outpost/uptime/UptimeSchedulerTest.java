@@ -8,7 +8,17 @@ import org.junit.jupiter.api.Test;
 class UptimeSchedulerTest {
 
 	private UptimeScheduler scheduler() {
-		return new UptimeScheduler(null, null, null, 3_600_000L, 0L);
+		return new UptimeScheduler(null, null, null, true, 3_600_000L, 0L);
+	}
+
+	@Test
+	void startsWithTheApplicationByDefault() {
+		assertThat(scheduler().isAutoStartup()).isTrue();
+	}
+
+	@Test
+	void staysOffWhenUptimeProbingIsDisabled() {
+		assertThat(new UptimeScheduler(null, null, null, false, 3_600_000L, 0L).isAutoStartup()).isFalse();
 	}
 
 	@Test

@@ -9,12 +9,15 @@ Three processes: Postgres in Docker, the backend on :8080, the UI dev server on
 :4200 (it proxies `/api` to :8080). Note which of them were already running, so
 step 6 stops only what you started.
 
-If :8080 or :4200 already answers, find its holder with
-`lsof -iTCP:<port> -sTCP:LISTEN`, and its folder with
-`lsof -p <pid> | awk '$4=="cwd"'`. Reuse a backend whose `/healthz` returns
-`200`, including one in Docker. If :4200 belongs to another checkout, start
-`outpost-ui-alt` (:4201) in step 3 and use :4201 for the rest of this skill —
-don't edit `.claude/launch.json`.
+The backend must run **this checkout's code**, or the check proves nothing. If
+:8080 already answers, find its holder with `lsof -iTCP:8080 -sTCP:LISTEN` and
+its folder with `lsof -p <pid> | awk '$4=="cwd"'`. Reuse it only when that
+folder is this checkout's `server/`. Any other holder (a Docker container,
+another checkout) stays running and is the **primary**: run this checkout as a
+**second instance**, with the backend on :8081 and the UI on
+`outpost-ui-api-8081` (:4202). If :4200 belongs to another checkout, start
+`outpost-ui-alt` (:4201). Use the chosen ports for the rest of this skill, and
+leave `.claude/launch.json` as it is.
 
 1. **Database.** `docker compose up -d db`. Done when
    `docker inspect -f '{{.State.Health.Status}}' outpost-db-1` prints `healthy`.
@@ -34,13 +37,18 @@ don't edit `.claude/launch.json`.
      a shell command and not a `.claude/launch.json` entry.
    - Startup applies pending Flyway migrations to the developer's database. Say
      so in your report.
+   - Second instance: add
+     `--args='--server.port=8081 --outpost.uptime.enabled=false'` and poll
+     :8081. Outpost assumes one instance per database (ADR-0001), so the
+     primary keeps probing Uptime Monitors and this one stays quiet.
 
 3. **UI.** Start `outpost-ui` from `.claude/launch.json` (`outpost-ui-alt` if
-   :4200 is taken), or without a preview tool `cd ui && npx ng serve` (add
-   `--port 4201`). Done when `http://localhost:4200` (or :4201) serves the
-   login page.
+   :4200 is taken, `outpost-ui-api-8081` for a second instance), or without a
+   preview tool `cd ui && npx ng serve` (add `--port 4201`, or prefix
+   `OUTPOST_API_PORT=8081` and add `--port 4202`). Done when the UI port
+   serves the login page.
 
-4. **Sign in** at `http://localhost:4200`. A natively started backend creates no
+4. **Sign in** on the UI port. A natively started backend creates no
    admin, so the accounts are whatever the database holds. One created by
    `docker compose up` has the admin from `OUTPOST_ADMIN_EMAIL` /
    `OUTPOST_ADMIN_PASSWORD` in `docker-compose.yml`; if that is rejected, ask the
@@ -50,5 +58,6 @@ don't edit `.claude/launch.json`.
    be older. Add `range=30d` or `range=all` to the URL before concluding a list
    is empty.
 
-6. **Stop** what you started: the UI server, the process listening on :8080,
-   and `docker compose stop db`.
+6. **Stop** what you started: the UI server, the backend you started (on :8080
+   or :8081), and `docker compose stop db` if the database was not already
+   running.
