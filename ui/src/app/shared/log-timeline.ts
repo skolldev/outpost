@@ -50,6 +50,7 @@ interface Bar {
   selector: 'app-log-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './log-timeline.html',
+  host: { class: 'block h-16' },
 })
 export class LogTimelineChart {
   readonly data = input<TimelineData | undefined>();
