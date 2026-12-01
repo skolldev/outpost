@@ -4,14 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
+import dev.outpost.support.ApiTokenRows;
 import dev.outpost.support.McpTestClient;
 import dev.outpost.support.UptimeDailyRollup;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -90,7 +88,7 @@ class McpToolsIntegrationTest {
 			.param(shopId)
 			.param(shopKey)
 			.update();
-		token = insertToken("agent", ApiTokenService.SCOPE_TELEMETRY_READ);
+		token = ApiTokenRows.insert(jdbc, "agent", ApiTokenService.SCOPE_TELEMETRY_READ);
 		base = Instant.now();
 
 		postEnvelope(errorEnvelope());
@@ -615,26 +613,6 @@ class McpToolsIntegrationTest {
 			.update();
 	}
 
-	private String insertToken(String name, String scope) {
-		String secret = "outpost_" + UUID.randomUUID().toString().replace("-", "");
-		jdbc.sql("INSERT INTO api_token (name, token_hash, scopes) VALUES (?, ?, string_to_array(?, ','))")
-			.param(name)
-			.param(sha256(secret))
-			.param(scope)
-			.update();
-		return secret;
-	}
-
-	private static String sha256(String value) {
-		try {
-			return HexFormat.of()
-				.formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-		}
-		catch (NoSuchAlgorithmException e) {
-			throw new IllegalStateException(e);
-		}
-	}
-
 	private String errorEnvelope() {
 		String event = """
 				{"event_id":"%s","timestamp":"%s","platform":"java","level":"error","environment":"prod",\
@@ -724,6 +702,5 @@ class McpToolsIntegrationTest {
 	private String hexId() {
 		return UUID.randomUUID().toString().replace("-", "");
 	}
-
 
 }

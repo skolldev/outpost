@@ -62,9 +62,9 @@ public class PerformanceOverviewTool {
 					destructiveHint = false, idempotentHint = true, openWorldHint = false),
 			description = """
 					Transaction Groups ranked by duration, worst first. A Transaction Group is the recurring \
-					activity that Transactions sharing a Project, name and op are instances of — typically a route \
+					activity that Transactions sharing a Project, name and op are instances of, typically a route \
 					or a job. Answers "what is slow"; it does not answer "what is broken", which is find_issues. To \
-					see the Transactions behind one group — including Trace IDs for get_trace — call \
+					see the Transactions behind one group, including Trace IDs for get_trace, call \
 					find_transactions with the group's name and op. You must read the `caveats` array before drawing \
 					a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
 					sample whenever a Project's SDK samples traces.""")
@@ -73,7 +73,7 @@ public class PerformanceOverviewTool {
 					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
 			@McpToolParam(required = false, description = "Environment Names from list_projects. Matched exactly. "
 					+ "Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2 — list_projects "
+			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
 					+ "shows each Project's recent versions. Narrows which Transactions are measured; it does not "
 					+ "split the groups.") String release,
 			@McpToolParam(required = false,
@@ -138,8 +138,8 @@ public class PerformanceOverviewTool {
 				+ "groups returned usually means a Project is not parameterizing its URLs, so each one becomes "
 				+ "its own group.");
 		caveats.add("Transaction Groups holding fewer than " + TransactionGroupController.minSamples()
-				+ " Transactions in the window are excluded from this ranking — a percentile over one sample is "
-				+ "that sample wearing three labels — but they are still counted in "
+				+ " Transactions in the window are excluded from this ranking, because a percentile over one sample is "
+				+ "that sample wearing three labels. They are still counted in "
 				+ "distinct_transaction_groups, which is why the two numbers do not reconcile.");
 		if (groups.isEmpty()) {
 			caveats.add("No Transaction Group is in this result. Either no Transactions were received in the "

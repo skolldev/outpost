@@ -55,10 +55,7 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   methods on `core/api.ts` returning `Observable`; an endpoint read only
   through `httpResource` has no method there. Every response type is an
   interface in `core/models.ts` with **snake_case** fields matching the JSON.
-- Styling: Tailwind v4 with semantic tokens only (`bg-card`,
-  `text-muted-foreground`, `--level-*` for status colors) — never raw colors.
-  New tokens must be added to **both** `:root` and `:root.dark` in
-  `src/styles.css`.
+- Styling: Tailwind v4; the token rules are in `CODING_STANDARDS.md`.
 - No charting library: sparklines/stripes are hand-rolled SVG or %-positioned
   divs (`shared/sparkline.ts`, trace waterfall + `hlm-popover` hover pattern
   in `pages/trace-detail.html`, linked stripe row with `hlmTooltip` in

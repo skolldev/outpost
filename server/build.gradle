@@ -45,6 +45,14 @@ tasks.named('test') {
 		excludeTags 'benchmark'
 	}
 	maxParallelForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
+	testLogging {
+		events 'failed'
+		exceptionFormat 'full'
+		quiet {
+			events 'failed'
+			exceptionFormat 'full'
+		}
+	}
 	inputs.file('../docker-compose.yml')
 		.withPropertyName('dockerComposeReadByTestcontainersConfigurationTest')
 		.withPathSensitivity(PathSensitivity.NONE)

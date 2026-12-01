@@ -42,7 +42,7 @@ public class EventRawTool {
 					destructiveHint = false, idempotentHint = true, openWorldHint = false),
 			description = """
 					One Event's stored payload exactly as the SDK sent it, under `data`. This is the only Tool that \
-					returns the raw payload whole — every other Tool projects it and names what it left out. Call it \
+					returns the raw payload whole. Every other Tool projects it and names what it left out. Call it \
 					when get_issue_context did not carry the key you need; expect a large result. Event ids come \
 					from get_issue_context and get_trace.""")
 	public EventRawResult getEventRaw(
@@ -79,7 +79,7 @@ public class EventRawTool {
 
 		if (rows.isEmpty()) {
 			throw new IllegalArgumentException("no Event with id " + id
-					+ " — Events are bounded by the retention policy while the Issues that group them are not, "
+					+ ". Events are bounded by the retention policy while the Issues that group them are not, "
 					+ "so an Event named by an older result may already have been deleted.");
 		}
 		return rows.get(0);
