@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
@@ -61,7 +62,7 @@ class InvitationIntegrationTest {
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).containsEntry("email", "new@test.local").containsEntry("role", "member");
-		ResponseEntity<Map> me = get("/api/internal/auth/me", cookieOf(response));
+		ResponseEntity<Map> me = get("/api/internal/auth/me", TestSessions.cookieOf(response));
 		assertThat(me.getBody()).containsEntry("email", "new@test.local").containsEntry("role", "member");
 		assertThat(login("new@test.local", "new-password")).isNotBlank();
 	}
@@ -220,15 +221,9 @@ class InvitationIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return cookieOf(response);
+		return TestSessions.login(rest, port, email, password);
 	}
 
-	private static String cookieOf(ResponseEntity<?> response) {
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
-	}
 
 	private static HttpHeaders headers(String cookie) {
 		HttpHeaders headers = new HttpHeaders();

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -228,12 +229,7 @@ class LogIngestIntegrationTest {
 	}
 
 	private String login() {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", "admin@test.local", "password", "test-password"), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
-		assertThat(setCookie).isNotNull();
-		return setCookie.split(";")[0];
+		return TestSessions.login(rest, port, "admin@test.local", "test-password");
 	}
 
 	private Map<String, Object> getJson(String path) {

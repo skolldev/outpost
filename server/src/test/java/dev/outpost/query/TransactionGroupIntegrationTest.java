@@ -7,6 +7,7 @@ import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.UserService;
 import dev.outpost.db.PartitionManager;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -703,12 +704,7 @@ class TransactionGroupIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
-		assertThat(setCookie).isNotNull();
-		return setCookie.split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	@SuppressWarnings("unchecked")

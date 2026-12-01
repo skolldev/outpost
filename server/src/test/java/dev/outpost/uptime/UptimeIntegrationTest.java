@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.UserService;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import dev.outpost.support.UptimeDailyRollup;
 import dev.outpost.uptime.UptimeProber.ProbeResult;
 import java.io.IOException;
@@ -633,10 +634,7 @@ class UptimeIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	private ResponseEntity<Map> post(String path, Map<String, ?> body, String cookie) {
