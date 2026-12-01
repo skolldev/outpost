@@ -8,7 +8,7 @@ Judgement calls for review. Mechanical rules live in the linters
 
 Each `.changelog/` summary is a release note on the "What's new" page. Outpost users (developers and ops people reading issues, logs, traces and uptime) scan it to decide whether a release affects them. An entry announces one change; how the feature works belongs in the docs.
 
-A change no user will notice (refactor, dependency bump, tests, invisible performance work) gets `pnpm changelog add --empty`.
+A change no user will notice (refactor, dependency bump, tests, invisible performance work) gets `pnpm changelog add --empty`. So does a change only the operator notices, such as CI, image architectures or image tags: steps an operator must take belong in the upgrade guide (ADR-0042), not here.
 
 **What to say**
 - Announce the change, plus at most one thing the user must know or do about it. Everything else true about the feature stays out.
