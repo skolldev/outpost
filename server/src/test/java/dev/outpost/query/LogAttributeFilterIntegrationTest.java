@@ -3,6 +3,7 @@ package dev.outpost.query;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.support.HttpTestClient;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -34,7 +35,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -66,7 +66,7 @@ class LogAttributeFilterIntegrationTest {
 	@Autowired
 	JdbcClient jdbc;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	long projectId;
 
@@ -94,7 +94,6 @@ class LogAttributeFilterIntegrationTest {
 
 	@BeforeAll
 	void ingestOnceForTheTestsThatOnlyRead() {
-		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		startWithAnEmptyProject();
 		ingest();
 	}

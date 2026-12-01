@@ -8,6 +8,7 @@ import dev.outpost.pipeline.ErrorPipeline;
 import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.ProcessedEvent;
 import dev.outpost.retention.DataRetentionService;
+import dev.outpost.support.HttpTestClient;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -25,7 +26,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -55,7 +55,7 @@ class ReleaseIssueCountIntegrationTest {
 	@Autowired
 	DataRetentionService retention;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	long projectId;
 	long otherProjectId;

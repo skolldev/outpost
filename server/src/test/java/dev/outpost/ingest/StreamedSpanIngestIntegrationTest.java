@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.EnvelopeFactory;
+import dev.outpost.support.HttpTestClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -22,7 +23,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
@@ -42,7 +42,7 @@ class StreamedSpanIngestIntegrationTest {
 	@Autowired
 	JdbcClient jdbc;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	long projectId;
 	String publicKey;
@@ -50,7 +50,6 @@ class StreamedSpanIngestIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM span").update();
 		jdbc.sql("DELETE FROM txn").update();
 		jdbc.sql("DELETE FROM event").update();

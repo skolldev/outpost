@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
+import dev.outpost.support.HttpTestClient;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,8 +21,6 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.NoOpResponseErrorHandler;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -40,7 +39,7 @@ class ApiTokenIntegrationTest {
 	@Autowired
 	JdbcClient jdbc;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	String adminCookie;
 
@@ -50,7 +49,6 @@ class ApiTokenIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		rest.setErrorHandler(new NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM api_token").update();
 		jdbc.sql("DELETE FROM app_user WHERE email <> 'admin@test.local'").update();
 		adminCookie = login("admin@test.local", "test-password");

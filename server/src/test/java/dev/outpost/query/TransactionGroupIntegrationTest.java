@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.within;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.db.PartitionManager;
+import dev.outpost.support.HttpTestClient;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,8 +27,6 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.NoOpResponseErrorHandler;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -77,7 +76,7 @@ class TransactionGroupIntegrationTest {
 	@Autowired
 	PartitionManager partitions;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	long project;
 
@@ -87,7 +86,6 @@ class TransactionGroupIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		rest.setErrorHandler(new NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM txn").update();
 		jdbc.sql("DELETE FROM project").update();
 		jdbc.sql("DELETE FROM app_user WHERE email <> 'admin@test.local'").update();
