@@ -30,6 +30,11 @@ export class Session {
     this.loaded = true;
   }
 
+  async redeemInvitation(secret: string, email: string, password: string): Promise<void> {
+    this.user.set(await firstValueFrom(this.api.redeemInvitation(secret, email, password)));
+    this.loaded = true;
+  }
+
   async logout(): Promise<void> {
     try {
       await firstValueFrom(this.api.logout());

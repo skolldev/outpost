@@ -1,22 +1,26 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
-import { email, form, FormField, FormRoot, minLength, required } from '@angular/forms/signals';
+import { DatePipe } from '@angular/common';
+import { form, FormField, FormRoot, maxLength, required } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
+import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 
 import { Api } from '../../../core/api';
 import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
-import { AppUser } from '../../../core/models';
-import { MIN_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH_MESSAGE } from '../../../core/password-policy';
+import { AppUser, CreatedInvitation, Invitation } from '../../../core/models';
+
+const MAX_NOTE_LENGTH = 200;
 
 @Component({
   selector: 'app-outpost-user-settings',
   imports: [
+    DatePipe,
     FormRoot,
     FormField,
     HlmButton,
@@ -24,6 +28,9 @@ import { MIN_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH_MESSAGE } from '../../../core/
     HlmInput,
     HlmFieldImports,
     HlmSelectImports,
+    HlmAlert,
+    HlmAlertTitle,
+    HlmAlertDescription,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './outpost-users.html',
@@ -37,43 +44,73 @@ export class OutpostUsersSettings {
   });
   readonly users = this.usersResource.value;
 
+  private readonly invitationsResource = httpResource<Invitation[]>(
+    () => `${API_BASE}/invitations`,
+    { defaultValue: [] },
+  );
+  readonly invitations = this.invitationsResource.value;
+
+  readonly createdInvitation = signal<CreatedInvitation | null>(null);
+  readonly copied = signal<string | null>(null);
+
   readonly dialogOpen = signal(false);
 
-  private readonly model = signal(blankUser());
+  private readonly model = signal(blankInvitation());
 
-  readonly userForm = form(
+  readonly invitationForm = form(
     this.model,
     (path) => {
-      required(path.email, { message: 'Email is required.' });
-      email(path.email, { message: 'Enter a valid email address.' });
-      required(path.password, { message: 'Password is required.' });
-      minLength(path.password, MIN_PASSWORD_LENGTH, { message: MIN_PASSWORD_LENGTH_MESSAGE });
       required(path.role, { message: 'Select a role.' });
+      maxLength(path.note, MAX_NOTE_LENGTH, {
+        message: `Keep the note under ${MAX_NOTE_LENGTH} characters.`,
+      });
     },
     {
       submission: {
         action: async () => {
-          const { email, password, role } = this.model();
+          const { role, note } = this.model();
           try {
-            await firstValueFrom(this.api.createUser(email, password, role));
+            const created = await firstValueFrom(
+              this.api.createInvitation(role, note.trim() === '' ? null : note.trim()),
+            );
             this.closeDialog();
-            this.usersResource.reload();
-            this.feedback.success('User created.');
+            this.createdInvitation.set(created);
+            this.invitationsResource.reload();
           } catch {
-            this.feedback.error('Could not create user.');
+            this.feedback.error('Could not create invitation.');
           }
         },
       },
     },
   );
 
-  newUser(): void {
-    this.userForm().reset(blankUser());
+  newInvitation(): void {
+    this.invitationForm().reset(blankInvitation());
     this.dialogOpen.set(true);
   }
 
   closeDialog(): void {
     this.dialogOpen.set(false);
+  }
+
+  async revokeInvitation(id: number): Promise<void> {
+    try {
+      await firstValueFrom(this.api.revokeInvitation(id));
+      if (this.createdInvitation()?.id === id) {
+        this.createdInvitation.set(null);
+      }
+      this.invitationsResource.reload();
+      this.feedback.success('Invitation revoked.');
+    } catch {
+      this.feedback.error('Could not revoke invitation.');
+    }
+  }
+
+  copy(text: string): void {
+    void navigator.clipboard.writeText(text).then(() => {
+      this.copied.set(text);
+      setTimeout(() => this.copied.set(null), 1500);
+    });
   }
 
   readonly confirmDeleteUserId = signal<number | null>(null);
@@ -107,6 +144,6 @@ export class OutpostUsersSettings {
     this.roles.find((role) => role.value === value)?.label ?? value;
 }
 
-function blankUser(): { email: string; password: string; role: string } {
-  return { email: '', password: '', role: '' };
+function blankInvitation(): { role: string; note: string } {
+  return { role: '', note: '' };
 }

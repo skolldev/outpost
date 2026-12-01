@@ -6,6 +6,7 @@ import { API_BASE } from './api-base';
 import {
   ApiToken,
   AppUser,
+  CreatedInvitation,
   DataRetentionSetting,
   EventDetail,
   EventPage,
@@ -44,6 +45,14 @@ export class Api {
 
   logout(): Observable<void> {
     return this.http.post<void>(`${this.base}/auth/logout`, {});
+  }
+
+  redeemInvitation(secret: string, email: string, password: string): Observable<SessionUser> {
+    return this.http.post<SessionUser>(`${this.base}/auth/invitation/redeem`, {
+      secret,
+      email,
+      password,
+    });
   }
 
   me(): Observable<SessionUser> {
@@ -230,8 +239,12 @@ export class Api {
     return this.http.get<AppUser[]>(`${this.base}/users`);
   }
 
-  createUser(email: string, password: string, role: string): Observable<AppUser> {
-    return this.http.post<AppUser>(`${this.base}/users`, { email, password, role });
+  createInvitation(role: string, note: string | null): Observable<CreatedInvitation> {
+    return this.http.post<CreatedInvitation>(`${this.base}/invitations`, { role, note });
+  }
+
+  revokeInvitation(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/invitations/${id}`);
   }
 
   deleteUser(id: number): Observable<void> {

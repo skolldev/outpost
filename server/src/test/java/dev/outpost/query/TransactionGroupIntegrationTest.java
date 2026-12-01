@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.db.PartitionManager;
 import dev.outpost.support.HttpTestClient;
 import java.net.URI;
@@ -72,6 +73,9 @@ class TransactionGroupIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	@Autowired
 	PartitionManager partitions;
@@ -689,12 +693,7 @@ class TransactionGroupIntegrationTest {
 	}
 
 	private void createUser(String email, String password, String role) {
-		HttpHeaders headers = new HttpHeaders();
-		headers.setContentType(MediaType.APPLICATION_JSON);
-		headers.set(HttpHeaders.COOKIE, adminCookie);
-		ResponseEntity<Map> response = rest.exchange(url("/api/internal/users"), HttpMethod.POST,
-				new HttpEntity<>(Map.of("email", email, "password", password, "role", role), headers), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		users.create(email, password, role);
 	}
 
 	private ResponseEntity<Map> get(String path, String cookie) {

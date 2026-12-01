@@ -1,5 +1,7 @@
 # Password recovery waits for SMTP
 
+> **Partly superseded by ADR-0040.** Admin-minted one-time links are now how Outpost Users are *created*. The ruling below on *recovery* still stands, but its precondition no longer holds: since ADR-0017, Personal Tokens reference `app_user`, so delete-and-recreate destroys them.
+
 An [[Outpost User]] can change their own password while signed in, but one who has forgotten it cannot recover access unaided; the sanctioned procedure is for an [[Admin]] to delete the account and create it again with a fresh password, communicated out of band. Outpost has no SMTP configuration yet — it arrives with email as a Notification Channel type — and every substitute available without mail is worse than it looks. An Admin-set password means the Admin knows the user's password and nothing compels a change. An Admin-minted one-time reset link is the textbook answer, but with no mailbox to send it to it gets pasted into a chat message, which leaves a plaintext credential in the client's chat history instead of in the user's mail, and it buys that outcome with a `password_reset` table, a token lifecycle, and a second unauthenticated endpoint on an API that currently has exactly one. Delete-and-recreate costs nothing to build and loses nothing, because `app_user` holds no history beyond its identifier and creation time and no other table references it.
 
 ## Consequences

@@ -3,6 +3,7 @@ package dev.outpost.query;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.support.HttpTestClient;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,9 @@ class UserAdminIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -79,16 +83,23 @@ class UserAdminIntegrationTest {
 	}
 
 	@Test
+	void outpostUsersCanNoLongerBeCreatedWithAnAdminChosenPassword() {
+		ResponseEntity<Map> response = rest.exchange(url(USERS), HttpMethod.POST,
+				new HttpEntity<>(Map.of("email", "member@test.local", "password", "member-password", "role", "member"),
+						authHeaders(adminCookie)),
+				Map.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+		assertThat(emails(list())).containsExactly("admin@test.local");
+	}
+
+	@Test
 	void returnsNotFoundForAnUnknownId() {
 		assertThat(delete(USERS + "/999999", adminCookie).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 	}
 
 	private long createUser(String email, String password, String role) {
-		ResponseEntity<Map> response = rest.exchange(url(USERS), HttpMethod.POST,
-				new HttpEntity<>(Map.of("email", email, "password", password, "role", role), authHeaders(adminCookie)),
-				Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		return ((Number) response.getBody().get("id")).longValue();
+		return users.create(email, password, role).id();
 	}
 
 	@SuppressWarnings("unchecked")
