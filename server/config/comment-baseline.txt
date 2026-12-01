@@ -34,6 +34,3 @@
 3	src/test/java/dev/outpost/pipeline/TransactionStoreTest.java
 33	src/test/java/dev/outpost/retention/DataRetentionIntegrationTest.java
 6	src/test/java/dev/outpost/symbolication/SourceMapConsumerTest.java
-34	src/test/java/dev/outpost/uptime/UptimeIntegrationTest.java
-2	src/test/java/dev/outpost/uptime/UptimeProberTest.java
-2	src/test/java/dev/outpost/uptime/UptimeSchedulerTest.java
