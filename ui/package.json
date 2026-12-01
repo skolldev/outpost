@@ -13,8 +13,7 @@
     "comments:baseline": "eslint . --prune-suppressions",
     "knip": "knip",
     "changelog": "node tools/changelog/src/cli.ts",
-    "test:changelog": "vitest run --config tools/changelog/vitest.config.ts && tsc -p tools/changelog/tsconfig.json",
-    "test:comments": "vitest run --config tools/comments/vitest.config.ts && tsc -p tools/comments/tsconfig.json"
+    "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json"
   },
   "private": true,
   "packageManager": "pnpm@11.9.0",
