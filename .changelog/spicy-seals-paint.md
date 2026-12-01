@@ -2,4 +2,4 @@
 type: changed
 ---
 
-The time range now moves up to the current time when you switch pages, instead of staying where it was when you opened Outpost.
+The selected time range, such as Last hour, now ends at the current time whenever you open another page, instead of staying fixed until you change the range.
