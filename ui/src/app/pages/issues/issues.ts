@@ -1,18 +1,6 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  debounced,
-  effect,
-  inject,
-  linkedSignal,
-  signal,
-  untracked,
-} from '@angular/core';
-import { httpResource } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -29,13 +17,22 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
+import { keysetList } from '../../core/keyset-list';
 import { Issue, IssuePage } from '../../core/models';
 import { issueParams } from '../../core/query-params';
+import { param, urlSearch, urlState } from '../../core/url-state';
 import { Sparkline } from '../../shared/sparkline';
 import { LevelBadge } from '../../shared/level-badge';
 import { timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
+
+/** `''` is "All": the `status` param present but empty, where its absence means unresolved. */
+const STATUSES = ['unresolved', 'resolved', ''] as const;
+type Status = (typeof STATUSES)[number];
+
+const SORTS = ['last_seen', 'count'] as const;
+type Sort = (typeof SORTS)[number];
 
 /** Issues list: the home page. */
 @Component({
@@ -63,97 +60,53 @@ const BASE = API_BASE;
   templateUrl: './issues.html',
 })
 export class IssuesPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   readonly filters = inject(GlobalFilters);
 
-  readonly statusTabs = [
+  readonly statusTabs: { value: Status; label: string }[] = [
     { value: 'unresolved', label: 'Unresolved' },
     { value: 'resolved', label: 'Resolved' },
     { value: '', label: 'All' },
   ];
 
-  private readonly queryParams = toSignal(this.route.queryParams, {
-    initialValue: this.route.snapshot.queryParams,
+  private readonly url = urlState({
+    status: param.oneOf(STATUSES, 'unresolved'),
+    sort: param.oneOf(SORTS, 'last_seen'),
   });
 
-  // Status/sort live in the URL; search is a local signal mirrored to the URL on debounce.
-  readonly status = computed<string>(() => this.queryParams()['status'] ?? 'unresolved');
-  readonly sort = computed<string>(() => this.queryParams()['sort'] ?? 'last_seen');
-  readonly search = signal(this.route.snapshot.queryParams['query'] ?? '');
-  readonly debouncedQuery = debounced(this.search, 300);
+  readonly status = this.url.select('status');
+  readonly sort = this.url.select('sort');
+  readonly search = urlSearch();
 
   readonly timeAgo = timeAgo;
 
-  // Everything the request depends on except the cursor; a change resets the cursor to page one.
-  private readonly filterKey = computed(() =>
-    JSON.stringify({
-      project: this.filters.project(),
-      environment: this.filters.environments(),
-      from: this.filters.from(),
-      status: this.status(),
-      sort: this.sort(),
-      query: this.debouncedQuery.value(),
+  private readonly list = keysetList<IssuePage, Issue>({
+    request: () => ({
+      url: `${BASE}/issues`,
+      params: issueParams({
+        project: this.filters.project(),
+        environment: this.filters.environments(),
+        from: this.filters.from(),
+        status: this.status() || undefined,
+        sort: this.sort(),
+        query: this.search.query() || undefined,
+      }),
     }),
-  );
-
-  private readonly cursor = linkedSignal<string, string | undefined>({
-    source: this.filterKey,
-    computation: () => undefined,
+    items: (page) => page.issues,
   });
 
-  private readonly page = httpResource<IssuePage>(() => ({
-    url: `${BASE}/issues`,
-    params: issueParams({
-      project: this.filters.project(),
-      environment: this.filters.environments(),
-      from: this.filters.from(),
-      status: this.status() || undefined,
-      sort: this.sort(),
-      query: this.debouncedQuery.value() || undefined,
-      cursor: this.cursor(),
-    }),
-  }));
-
-  // Accumulator: replace on a fresh filter set, append when paging with a cursor.
-  readonly issues = signal<Issue[]>([]);
-  readonly loading = this.page.isLoading;
-  readonly nextCursor = computed(() => this.page.value()?.next_cursor ?? null);
-
-  constructor() {
-    effect(() => {
-      const page = this.page.value();
-      if (!page) return;
-      // Read cursor untracked so this only re-runs when a response lands, not when we set it.
-      untracked(() =>
-        this.issues.set(this.cursor() ? [...this.issues(), ...page.issues] : page.issues),
-      );
-    });
-    // Keep search shareable in the URL, in step with the debounce.
-    let lastSynced = this.search();
-    effect(() => {
-      const query = this.debouncedQuery.value();
-      if (query === lastSynced) return;
-      lastSynced = query;
-      this.syncUrl({ query: query || null });
-    });
-  }
+  readonly issues = this.list.items;
+  readonly loading = this.list.loading;
+  readonly nextCursor = this.list.nextCursor;
 
   loadMore(): void {
-    const cursor = this.nextCursor();
-    if (cursor) this.cursor.set(cursor);
+    this.list.loadMore();
   }
 
-  setStatus(status: string): void {
-    this.syncUrl({ status: status === 'unresolved' ? null : status });
+  setStatus(status: Status): void {
+    this.url.set({ status });
   }
 
   onSortChange(event: Event): void {
-    const sort = (event.target as HTMLSelectElement).value;
-    this.syncUrl({ sort: sort === 'last_seen' ? null : sort });
-  }
-
-  private syncUrl(params: Record<string, unknown>): void {
-    void this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
+    this.url.set({ sort: (event.target as HTMLSelectElement).value as Sort });
   }
 }

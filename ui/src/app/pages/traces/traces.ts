@@ -1,19 +1,7 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  debounced,
-  effect,
-  inject,
-  linkedSignal,
-  signal,
-  untracked,
-} from '@angular/core';
-import { httpResource } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmBadge } from '@spartan-ng/helm/badge';
@@ -29,9 +17,11 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
+import { keysetList } from '../../core/keyset-list';
 import { TracePage, TraceSummary } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { traceParams } from '../../core/query-params';
+import { param, urlSearch, urlState } from '../../core/url-state';
 import { ProjectLegend } from '../../shared/project-legend';
 import { formatDuration, projectColor } from '../../shared/ui';
 
@@ -61,100 +51,52 @@ const BASE = API_BASE;
   templateUrl: './traces.html',
 })
 export class TracesPage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   readonly filters = inject(GlobalFilters);
   readonly projects = inject(ProjectsStore);
 
   readonly formatDuration = formatDuration;
   readonly projectColor = projectColor;
 
-  private readonly queryParams = toSignal(this.route.queryParams, {
-    initialValue: this.route.snapshot.queryParams,
+  private readonly url = urlState({
+    has_errors: param.flag(),
+    // Duration band, both edges optional; neither has a control on this page — they arrive via a link from the Performance view (#162).
+    min_duration: param.number(),
+    max_duration: param.number(),
   });
 
-  readonly hasErrors = computed<boolean>(() => this.queryParams()['has_errors'] === 'true');
-  // Duration band, both edges optional; max_duration has no control on this page — it arrives via a link from the Performance view (#162).
-  readonly minDuration = computed<number | undefined>(() =>
-    this.num(this.queryParams()['min_duration']),
-  );
-  readonly maxDuration = computed<number | undefined>(() =>
-    this.num(this.queryParams()['max_duration']),
-  );
+  readonly hasErrors = this.url.select('has_errors');
+  readonly minDuration = this.url.select('min_duration');
+  readonly maxDuration = this.url.select('max_duration');
+  readonly search = urlSearch();
 
-  readonly search = signal(this.route.snapshot.queryParams['query'] ?? '');
-  readonly debouncedQuery = debounced(this.search, 300);
-
-  // Request key minus cursor; a change resets the cursor to page one.
-  private readonly filterKey = computed(() =>
-    JSON.stringify({
-      project: this.filters.project(),
-      environment: this.filters.environments(),
-      from: this.filters.from(),
-      hasErrors: this.hasErrors(),
-      minDuration: this.minDuration(),
-      maxDuration: this.maxDuration(),
-      query: this.debouncedQuery.value(),
+  private readonly list = keysetList<TracePage, TraceSummary>({
+    request: () => ({
+      url: `${BASE}/traces`,
+      params: traceParams({
+        project: this.filters.project(),
+        environment: this.filters.environments(),
+        from: this.filters.from(),
+        hasErrors: this.hasErrors() || undefined,
+        minDuration: this.minDuration(),
+        maxDuration: this.maxDuration(),
+        query: this.search.query() || undefined,
+      }),
     }),
-  );
-
-  private readonly cursor = linkedSignal<string, string | undefined>({
-    source: this.filterKey,
-    computation: () => undefined,
+    items: (page) => page.traces,
   });
 
-  private readonly page = httpResource<TracePage>(() => ({
-    url: `${BASE}/traces`,
-    params: traceParams({
-      project: this.filters.project(),
-      environment: this.filters.environments(),
-      from: this.filters.from(),
-      hasErrors: this.hasErrors() || undefined,
-      minDuration: this.minDuration(),
-      maxDuration: this.maxDuration(),
-      query: this.debouncedQuery.value() || undefined,
-      cursor: this.cursor(),
-    }),
-  }));
-
-  readonly traces = signal<TraceSummary[]>([]);
-  readonly loading = this.page.isLoading;
-  readonly nextCursor = computed(() => this.page.value()?.next_cursor ?? null);
+  readonly traces = this.list.items;
+  readonly loading = this.list.loading;
+  readonly nextCursor = this.list.nextCursor;
 
   /** Distinct project ids in the loaded traces, for the color legend. */
   readonly projectIds = computed(() => [...new Set(this.traces().map((t) => t.project_id))]);
 
-  constructor() {
-    effect(() => {
-      const page = this.page.value();
-      if (!page) return;
-      untracked(() =>
-        this.traces.set(this.cursor() ? [...this.traces(), ...page.traces] : page.traces),
-      );
-    });
-    let lastSynced = this.search();
-    effect(() => {
-      const query = this.debouncedQuery.value();
-      if (query === lastSynced) return;
-      lastSynced = query;
-      this.syncUrl({ query: query || null });
-    });
-  }
-
   loadMore(): void {
-    const cursor = this.nextCursor();
-    if (cursor) this.cursor.set(cursor);
+    this.list.loadMore();
   }
 
   toggleErrorsOnly(): void {
-    this.syncUrl({ has_errors: this.hasErrors() ? null : 'true' });
-  }
-
-  private num(raw: unknown): number | undefined {
-    return raw != null && raw !== '' ? Number(raw) : undefined;
-  }
-
-  private syncUrl(params: Params): void {
-    void this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
+    this.url.set({ has_errors: !this.hasErrors() });
   }
 }

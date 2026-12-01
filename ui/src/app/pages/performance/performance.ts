@@ -1,16 +1,7 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  debounced,
-  effect,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -34,6 +25,7 @@ import {
 } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { transactionGroupParams } from '../../core/query-params';
+import { param, urlSearch, urlState } from '../../core/url-state';
 import { ProjectLegend } from '../../shared/project-legend';
 import { RangeClampNotice } from './range-clamp-notice';
 import { formatDuration, formatTotalDuration, projectColor } from '../../shared/ui';
@@ -91,8 +83,6 @@ const DEFAULT_SORT: TransactionGroupSort = 'total_ms';
   templateUrl: './performance.html',
 })
 export class PerformancePage {
-  private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
   readonly filters = inject(GlobalFilters);
   readonly projects = inject(ProjectsStore);
 
@@ -100,20 +90,17 @@ export class PerformancePage {
   readonly projectColor = projectColor;
   readonly sorts = SORTS;
 
-  private readonly queryParams = toSignal(this.route.queryParams, {
-    initialValue: this.route.snapshot.queryParams,
+  private readonly url = urlState({
+    sort: param.oneOf(
+      SORTS.map((option) => option.value),
+      DEFAULT_SORT,
+    ),
+    release: param.string(),
   });
 
-  // Sort and release live in the URL; search is a local signal mirrored to the URL once debounced (ADR-0008 — filter boxes aren't forms).
-  readonly sort = computed<TransactionGroupSort>(() => {
-    const sort = this.queryParams()['sort'];
-    return SORTS.some((option) => option.value === sort) ? sort : DEFAULT_SORT;
-  });
-
-  readonly release = computed<string>(() => this.queryParams()['release'] ?? '');
-
-  readonly search = signal<string>(this.route.snapshot.queryParams['query'] ?? '');
-  readonly debouncedQuery = debounced(this.search, 300);
+  readonly sort = this.url.select('sort');
+  readonly release = this.url.select('release');
+  readonly search = urlSearch();
 
   /**
    * The Project whose Releases the filter can offer — a version string is only
@@ -159,7 +146,7 @@ export class PerformancePage {
       project: this.filters.project(),
       environment: this.filters.environments(),
       release: this.release() || undefined,
-      query: this.debouncedQuery.value() || undefined,
+      query: this.search.query() || undefined,
       sort: this.sort(),
       from: this.filters.from(),
     }),
@@ -194,28 +181,11 @@ export class PerformancePage {
 
   readonly formatTotal = formatTotalDuration;
 
-  constructor() {
-    // Keep the search shareable in the URL, in step with the debounce.
-    let lastSynced = this.search();
-    effect(() => {
-      const query = this.debouncedQuery.value();
-      if (query === lastSynced) return;
-      lastSynced = query;
-      this.syncUrl({ query: query || null });
-    });
-  }
-
   onSortChange(event: Event): void {
-    const sort = (event.target as HTMLSelectElement).value;
-    this.syncUrl({ sort: sort === DEFAULT_SORT ? null : sort });
+    this.url.set({ sort: (event.target as HTMLSelectElement).value as TransactionGroupSort });
   }
 
   onReleaseChange(event: Event): void {
-    const release = (event.target as HTMLSelectElement).value;
-    this.syncUrl({ release: release || null });
-  }
-
-  private syncUrl(params: Record<string, unknown>): void {
-    void this.router.navigate([], { queryParams: params, queryParamsHandling: 'merge' });
+    this.url.set({ release: (event.target as HTMLSelectElement).value });
   }
 }

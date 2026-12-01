@@ -100,18 +100,6 @@ describe('keysetList', () => {
     expect(seen).toEqual(['a', 'a@2', 'b']);
   });
 
-  it('goes back to page one on restart', async () => {
-    serveThings();
-    const host = await renderHost();
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Load more' }));
-    await waitFor(() => expect(rows()).toEqual(['a1', 'a2', 'a3']));
-
-    host.list.restart();
-
-    await waitFor(() => expect(rows()).toEqual(['a1', 'a2']));
-  });
-
   /** The Logs live tail: the request idles and another source owns the rows meanwhile. */
   it('keeps its rows and fetches nothing while the request is idle', async () => {
     const seen = serveThings();

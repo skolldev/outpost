@@ -37,7 +37,8 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   0007); validation is client-side, the toast is for what validation can't
   catch. Persistent page state, such as a failed initial load, may still use an
   inline signal (see `pages/settings/data-retention`). Filter/search boxes are
-  **not** forms — they stay on `FormsModule` + `[(ngModel)]="signal"` (see
+  **not** forms — they stay on `FormsModule`, bound to a `urlSearch()` as
+  `[ngModel]="search.text()" (ngModelChange)="search.type($event)"` (see
   `pages/issues`, `pages/logs`, `pages/traces`). See ADR 0008.
 - API: one method per endpoint in `core/api.ts` returning `Observable`, plus
   `httpResource` for auto-refetching list pages. Every response type is an
