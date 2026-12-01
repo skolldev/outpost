@@ -1,11 +1,18 @@
 // @ts-check
 const eslint = require('@eslint/js');
-const { defineConfig } = require('eslint/config');
+const { defineConfig, globalIgnores } = require('eslint/config');
 const tseslint = require('typescript-eslint');
 const angular = require('angular-eslint');
 const eslintConfigPrettier = require('eslint-config-prettier/flat');
+const outpost = require('./tools/comments/src/eslint-plugin.ts').default;
 
 module.exports = defineConfig([
+  globalIgnores(['libs/', 'public/', 'dist/', '.angular/']),
+  {
+    files: ['**/*.ts', '**/*.js', '**/*.html'],
+    plugins: { outpost },
+    rules: { 'outpost/no-comments': 'error' },
+  },
   {
     files: ['**/*.ts'],
     extends: [
@@ -36,8 +43,6 @@ module.exports = defineConfig([
     },
   },
   {
-    // URL state has one owner, core/url-state.ts: outside core/, a page declares its
-    // query params with urlState()/urlSearch() and never touches the router's.
     files: ['src/app/**/*.ts'],
     ignores: ['src/app/core/**', '**/*.spec.ts'],
     rules: {

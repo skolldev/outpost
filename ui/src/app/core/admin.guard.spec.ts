@@ -4,7 +4,6 @@ import { Router, UrlTree } from '@angular/router';
 import { adminGuard } from './admin.guard';
 import { Session } from './session';
 
-/** Runs the functional guard inside an injection context, like the router does. */
 function invoke() {
   return TestBed.runInInjectionContext(() => adminGuard({} as never, {} as never)) as Promise<
     boolean | UrlTree

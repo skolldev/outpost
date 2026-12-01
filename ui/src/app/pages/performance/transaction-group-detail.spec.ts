@@ -46,17 +46,12 @@ const CHECKOUT: TransactionGroup = {
 
 const NO_OP: TransactionGroup = { ...CHECKOUT, name: 'process outbox', op: null };
 
-/**
- * Four 6-hour buckets on the grid the server bins to, holding a flat stretch and then
- * a step change in both series — the shape the chart exists to make visible.
- */
 const TREND: TransactionGroupTrend = {
   from: '2026-07-20T00:00:00Z',
   bucket_seconds: 21600,
   points: [
     { start: '2026-07-20T00:00:00Z', count: 300, p50_ms: 42, p95_ms: 120 },
     { start: '2026-07-20T06:00:00Z', count: 280, p50_ms: 44, p95_ms: 130 },
-    // The regression: both series move, so it is not only the tail that got worse.
     { start: '2026-07-20T12:00:00Z', count: 310, p50_ms: 210, p95_ms: 640 },
     { start: '2026-07-20T18:00:00Z', count: 295, p50_ms: 205, p95_ms: 610 },
   ],
@@ -76,7 +71,6 @@ function detail(
   };
 }
 
-/** The link the leaderboard produces: the whole key, with `op` omitted when it is null. */
 const KEY = { group_project: '1', name: 'GET /api/checkout/{id}', op: 'http.server' };
 
 async function renderDetail(
@@ -84,15 +78,11 @@ async function renderDetail(
   filters: FakeGlobalFilters = fakeGlobalFilters({ project: [1] }),
 ) {
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)));
-  // Joined by hand, not URLSearchParams: the render helper splits the query string
-  // unencoded, so percent-encoding here would arrive as a literal `%2F`.
   const query = Object.entries(queryParams)
     .map(([key, value]) => `${key}=${value}`)
     .join('&');
   return render(TransactionGroupDetailPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
-    // `/traces` is a real route here so a click actually navigates, rather than the
-    // assertions testing the test's own routing.
     routes: [
       { path: '', children: [] },
       { path: 'traces', children: [] },
@@ -101,7 +91,6 @@ async function renderDetail(
   });
 }
 
-/** Records one query param of every detail request the page issues. */
 function recordParam(param: string, body: TransactionGroupDetail): (string | null)[] {
   const seen: (string | null)[] = [];
   server.use(
@@ -113,7 +102,6 @@ function recordParam(param: string, body: TransactionGroupDetail): (string | nul
   return seen;
 }
 
-/** The query params a deep link navigates to, read off the router after clicking it. */
 async function clickAndReadParams(name: RegExp): Promise<Record<string, string>> {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('link', { name }));
@@ -132,30 +120,22 @@ describe('TransactionGroupDetailPage', () => {
     expect(await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' })).toBeVisible();
     expect(screen.getByText('http.server')).toBeInTheDocument();
     expect(screen.getByText('12,401')).toBeInTheDocument();
-    // p50 42ms, p95 310ms, p99 1.20s, avg 42.1ms, max 4.10s, total 8.7min.
     expect(screen.getByText('310ms')).toBeInTheDocument();
     expect(screen.getByText('1.20s')).toBeInTheDocument();
     expect(screen.getByText('4.10s')).toBeInTheDocument();
     expect(screen.getByText('8.7min')).toBeInTheDocument();
   });
 
-  /**
-   * The chart turns the statistics into a report — a p95 that stepped up on a given
-   * afternoon is a bug, not just a ranking. Asserted through its accessible name and
-   * axis text, not the geometry, which is the component's own business.
-   */
   it('charts p50 and p95 over the window the statistics were computed for', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
     );
     await renderDetail();
 
-    // Both series named, the ladder's width for this range, and the worst point on it.
     expect(
       await screen.findByRole('img', { name: /p50 and p95 duration per 6 hours/i }),
     ).toBeVisible();
     expect(screen.getByRole('img', { name: /peak p95 640ms/i })).toBeVisible();
-    // The axis scales to a round number above the peak, so a step change has headroom to show.
     expect(screen.getByText('750ms')).toBeInTheDocument();
     expect(screen.getByText('375ms')).toBeInTheDocument();
   });
@@ -167,14 +147,9 @@ describe('TransactionGroupDetailPage', () => {
     await renderDetail();
     await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
 
-    // The per-bucket `<title>`, which is what a pointer over that column surfaces.
     expect(screen.getByText(/p50 210ms, p95 640ms, 310 Transactions/)).toBeInTheDocument();
   });
 
-  /**
-   * A group can exist over the window while every bucket is empty of filtered
-   * Transactions. An empty plot with axes would read as "all zero"; the words say what's true.
-   */
   it('says so when there is nothing to chart', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () =>
@@ -189,10 +164,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(screen.queryByRole('img', { name: /p50 and p95/i })).not.toBeInTheDocument();
   });
 
-  /**
-   * (Project, name, op) is the whole key, so a link with no `op` asks for the group
-   * whose op is null — not for "any op", which names a set of groups rather than one.
-   */
   it('keeps the statistics and chart on screen while a filter change refetches them', async () => {
     let release: () => void = () => undefined;
     let requests = 0;
@@ -246,10 +217,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(params.get('from')).toBe('2026-08-05T00:00:00Z');
   });
 
-  /**
-   * The group's Project is its identity, not the global Project filter — which may
-   * name several Projects, or none.
-   */
   it('reads the group’s Project from its own param, not the global Project filter', async () => {
     const seen = recordParam('project', detail(CHECKOUT));
     await renderDetail({ ...KEY, project: '2' });
@@ -258,7 +225,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(seen).toEqual(['1']);
   });
 
-  /** Links shared before `group_project` existed carried the identity in `project`. */
   it('still opens a link that names the group’s Project as `project`', async () => {
     const seen = recordParam('project', detail(CHECKOUT));
     await renderDetail({ project: '1', name: 'GET /api/checkout/{id}', op: 'http.server' });
@@ -267,7 +233,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(seen).toEqual(['1']);
   });
 
-  /** Inherited from the leaderboard's own Release filter, so both views agree. */
   it('carries a Release filter through from the list it was opened from', async () => {
     const seen = recordParam('release', detail(CHECKOUT));
     await renderDetail({ ...KEY, release: 'shop@2.0.0' });
@@ -306,10 +271,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(screen.queryByText(/widen/i)).not.toBeInTheDocument();
   });
 
-  /**
-   * A key that names nothing in this window is the expected outcome of a shared link to
-   * an endpoint that has since gone quiet — a state to explain, not a failure to report.
-   */
   it('explains an empty window rather than reporting an error', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () =>
@@ -344,10 +305,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(await screen.findByText(/does not name a Transaction Group/)).toBeInTheDocument();
   });
 
-  /**
-   * The slow link is the tail the percentiles could only point at: everything at or
-   * above p95, with no upper bound.
-   */
   it('links to the Traces page filtered to this group’s slow Traces', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
@@ -362,11 +319,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(params['max_duration']).toBeUndefined();
   });
 
-  /**
-   * The typical link is bounded on both sides: median up to where the tail begins.
-   * Without the upper bound, "typical" would include every cache hit, no more useful
-   * to diff against a slow request than another slow one.
-   */
   it('links to the Traces page filtered to this group’s typical Traces', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
@@ -395,11 +347,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(params['max_duration']).toBe('310.6');
   });
 
-  /**
-   * The Traces page must open on the slice the user was reading — the global Project,
-   * environment and range filters carry over, while the group's identity and the
-   * leaderboard's own sort mean nothing there (ADR 0032).
-   */
   it('carries only the global filters through to the Traces page', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
@@ -421,7 +368,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(params['sort']).toBeUndefined();
   });
 
-  /** The statistics were computed for one Release, so the Traces behind them are too. */
   it('names the Release being read in Trace links', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),

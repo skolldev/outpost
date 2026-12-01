@@ -37,7 +37,6 @@ export class OutpostUsersSettings {
   });
   readonly users = this.usersResource.value;
 
-  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
   readonly dialogOpen = signal(false);
 
   private readonly model = signal(blankUser());
@@ -94,13 +93,11 @@ export class OutpostUsersSettings {
       this.usersResource.reload();
       this.feedback.success('User deleted.');
     } catch (error) {
-      // Server returns 409 for self-deletion or the last admin, with the reason as the whole message; pass it through instead of flattening it.
       const detail = (error as HttpErrorResponse | undefined)?.error?.detail;
       this.feedback.error(typeof detail === 'string' ? detail : 'Could not delete user.');
     }
   }
 
-  // member/admin are the only roles an Outpost User can hold.
   readonly roles = [
     { value: 'member', label: 'member' },
     { value: 'admin', label: 'admin' },

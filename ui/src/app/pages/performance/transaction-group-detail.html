@@ -31,7 +31,6 @@
     <p hlmAlertDescription>{{ error() }} Try loading the page again.</p>
   </div>
 } @else if (notFound()) {
-  <!-- Not an error: a well-formed key that matches nothing in this window (e.g. a stale shared link). -->
   <div hlmEmpty class="rounded-lg border border-border">
     <div hlmEmptyHeader>
       <h3 hlmEmptyTitle>No Transactions in this Transaction Group.</h3>
@@ -78,7 +77,6 @@
     }
   </dl>
 
-  <!-- Chart shows whether the slowness is new; both series since "everything got slower" and "only the tail got worse" share the same p95. -->
   <app-duration-trend class="mb-4 block" [trend]="trend()" [to]="windowTo()" />
 
   <div class="rounded-lg border border-border bg-card p-4">

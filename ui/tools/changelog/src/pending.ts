@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { ENTRY_DIR, ENTRY_DIR_README } from './config.ts';
 import { type Entry, EntryError, parseEntry } from './entry.ts';
 
-export type PendingEntry = { name: string; path: string; entry: Entry };
+export interface PendingEntry {
+  name: string;
+  path: string;
+  entry: Entry;
+}
 
 export const isEntryFile = (name: string): boolean =>
   name.endsWith('.md') && name !== ENTRY_DIR_README;
@@ -27,7 +31,6 @@ export function readPending(root: string): { entries: PendingEntry[]; errors: st
   return { entries, errors };
 }
 
-/** Oldest-committed first; entries not committed yet go last, by name. */
 export function sortByAdded(
   entries: readonly PendingEntry[],
   timestamps: ReadonlyMap<string, number>,

@@ -29,7 +29,6 @@ function page(logs: LogRecord[], next: string | null = null): LogPage {
   return { logs, next_cursor: next };
 }
 
-/** Minimal EventSource stand-in — MSW can't intercept SSE. Each instance registers itself so a test can push messages and assert on its URL. */
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
@@ -45,7 +44,6 @@ class FakeEventSource {
   }
 }
 
-/** An hour of one-minute buckets, so bucket N starts at N minutes past. */
 const TIMELINE_FROM = '2026-07-01T00:00:00.000Z';
 
 function timeline(): LogTimeline {
@@ -57,7 +55,6 @@ function timeline(): LogTimeline {
   };
 }
 
-/** The rendered chart, waited for since it's an independent request from the log list and may still be in flight. */
 async function timelineSvg(container: Element): Promise<Element> {
   return waitFor(() => {
     const svg = container.querySelector('svg');
@@ -66,11 +63,6 @@ async function timelineSvg(container: Element): Promise<Element> {
   });
 }
 
-/**
- * The chart is pointer-driven with no interactive roles (#141), and jsdom gives every
- * element a zero-sized box. This stubs the box and fires pointer events, asserting on
- * the resulting request rather than the SVG.
- */
 async function brush(container: Element, clientX: number, toClientX = clientX): Promise<void> {
   const svg = await timelineSvg(container);
   svg.getBoundingClientRect = () => ({ left: 0, width: 600 }) as DOMRect;
@@ -79,7 +71,6 @@ async function brush(container: Element, clientX: number, toClientX = clientX): 
   fireEvent.pointerUp(svg, { clientX: toClientX });
 }
 
-/** Records the time bounds of every log-list request, which is where a brush shows up. */
 function captureLogWindows(): { from: string | null; to: string | null }[] {
   const windows: { from: string | null; to: string | null }[] = [];
   server.use(
@@ -104,7 +95,6 @@ describe('LogsPage', () => {
   beforeEach(() => {
     FakeEventSource.instances = [];
     globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
-    // The page loads the chart on init, so every spec needs this handler.
     server.use(http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())));
   });
 
@@ -196,7 +186,6 @@ describe('LogsPage', () => {
     const { container } = await renderLogs();
     await screen.findByText('checkout failed for user');
 
-    // A sixth of the way across 60 one-minute buckets is bucket 10 — 00:10 to 00:11.
     await brush(container, 100);
 
     await waitFor(() =>
@@ -212,7 +201,7 @@ describe('LogsPage', () => {
     const { container } = await renderLogs();
     await screen.findByText('checkout failed for user');
 
-    await brush(container, 100, 200); // buckets 10 through 20
+    await brush(container, 100, 200);
 
     await waitFor(() =>
       expect(windows).toContainEqual({
@@ -222,7 +211,6 @@ describe('LogsPage', () => {
     );
   });
 
-  /** The chart spans the range so a selection can be seen in context (ADR 0011). */
   it('does not feed the selection back into the chart request', async () => {
     const chartRequests: { from: string | null; to: string | null }[] = [];
     server.use(
@@ -240,16 +228,11 @@ describe('LogsPage', () => {
     await brush(container, 100);
 
     await waitFor(() => expect(screen.getByTitle('Clear the selected time window')).toBeVisible());
-    // `before` must be nonzero, or the assertions below could pass vacuously.
     expect(before).toBeGreaterThan(0);
     expect(chartRequests).toHaveLength(before);
     expect(chartRequests.every((request) => request.to === null)).toBe(true);
   });
 
-  /**
-   * The visible half of ADR 0011: not re-requesting the chart also keeps it mounted.
-   * A refetch would blank `bars()` and drop the `@if`, flickering the chart on every brush.
-   */
   it('keeps the chart mounted when the selection changes', async () => {
     const windows = captureLogWindows();
     const { container } = await renderLogs();
@@ -258,7 +241,6 @@ describe('LogsPage', () => {
 
     await brush(container, 100);
 
-    // Waits on the list request the brush causes — a chart refetch would land in the same cycle.
     await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
     expect(container.querySelector('svg')).toBe(svg);
   });
@@ -294,7 +276,6 @@ describe('LogsPage', () => {
 
     await user.click(screen.getByRole('switch', { name: 'Live tail' }));
 
-    // A closed window and a live tail are contradictory, and the SSE endpoint takes no time bounds.
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     expect(FakeEventSource.instances[0].url).not.toContain('to=');
     expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
@@ -316,7 +297,6 @@ describe('LogsPage', () => {
   });
 
   describe('attribute filters', () => {
-    /** Records the attribute-shaped params of every log-list request. */
     function captureFilterParams(): {
       attr: string[];
       traceId: string | null;
@@ -430,11 +410,6 @@ describe('LogsPage', () => {
       expect(params.getAll('attr')).toEqual(['user.id=42']);
     });
 
-    /**
-     * Suggestions are read off the records on screen: first-class fields first, then the
-     * Project's own keys by frequency, then SDK bookkeeping — never an attribute that
-     * only restates a first-class field.
-     */
     it('suggests keys and values from the loaded records', async () => {
       server.use(
         http.get(`${BASE}/logs`, () =>
@@ -496,7 +471,6 @@ describe('LogsPage', () => {
       ).toBeInTheDocument();
     });
 
-    /** Equality is exact, so a value the page offered as clickable must reach the API as it was. */
     it('keeps the surrounding whitespace of a clicked value', async () => {
       const attrs: string[][] = [];
       server.use(
@@ -514,7 +488,6 @@ describe('LogsPage', () => {
       await waitFor(() => expect(attrs.at(-1)).toEqual(['note= padded ']));
     });
 
-    /** `attr=a=b=c` would read back as key `a`, so the chip would name a filter nobody built. */
     it('refuses a key containing "="', async () => {
       const seen = captureFilterParams();
       await renderLogs();

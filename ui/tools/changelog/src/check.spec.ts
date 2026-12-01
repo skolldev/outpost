@@ -53,7 +53,6 @@ describe('check', () => {
   });
 
   describe('on a release branch', () => {
-    // Sets up main with one pending entry and an existing changelog, then branches off it.
     const branchFromMainWithPendingEntry = () => {
       git('switch', '-q', 'main');
       mkdirSync(join(root, 'ui/public'), { recursive: true });

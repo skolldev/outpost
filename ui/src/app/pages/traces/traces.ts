@@ -27,7 +27,6 @@ import { formatDuration, projectColor } from '../../shared/ui';
 
 const BASE = API_BASE;
 
-/** Traces page: searchable list of distributed traces. */
 @Component({
   selector: 'app-traces',
   imports: [
@@ -59,7 +58,6 @@ export class TracesPage {
 
   private readonly url = urlState({
     has_errors: param.flag(),
-    // The duration band and release arrive via a link from the Performance view (#162); they have no input here, only a chip that clears them.
     min_duration: param.number(),
     max_duration: param.number(),
     release: param.string(),
@@ -92,7 +90,6 @@ export class TracesPage {
   readonly loading = this.list.loading;
   readonly nextCursor = this.list.nextCursor;
 
-  /** The link-carried filters, each shown so it can be seen and cleared. */
   readonly filterChips = computed<FilterChip[]>(() => {
     const min = this.minDuration();
     const max = this.maxDuration();
@@ -108,7 +105,6 @@ export class TracesPage {
     ];
   });
 
-  /** Distinct project ids in the loaded traces, for the color legend. */
   readonly projectIds = computed(() => [...new Set(this.traces().map((t) => t.project_id))]);
 
   loadMore(): void {

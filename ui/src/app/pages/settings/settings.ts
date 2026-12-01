@@ -6,15 +6,9 @@ import { Session } from '../../core/session';
 interface SettingsTab {
   path: string;
   label: string;
-  /** Admin-only tabs are guarded in settings.routes.ts; this only hides them. */
   adminOnly: boolean;
 }
 
-/**
- * Settings shell: a tab bar over the installation resources, driven by the URL
- * so tabs are deep-linkable. A Member sees only API tokens, to mint a Personal
- * Token for their own agent (ADR-0017).
- */
 @Component({
   selector: 'app-settings',
   imports: [RouterLink, RouterLinkActive, RouterOutlet],

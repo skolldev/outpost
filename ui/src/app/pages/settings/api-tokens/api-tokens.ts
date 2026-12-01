@@ -17,7 +17,6 @@ import { Feedback } from '../../../core/feedback';
 import { Session } from '../../../core/session';
 import { ApiToken, TokenScope } from '../../../core/models';
 
-/** Ownership of a new token — the two kinds ADR-0017 distinguishes. */
 type Ownership = 'personal' | 'installation';
 
 @Component({
@@ -45,21 +44,15 @@ export class ApiTokensSettings {
   private readonly feedback = inject(Feedback);
   readonly session = inject(Session);
 
-  /** Already scoped server-side — an Admin gets every token, a Member only their own. */
   private readonly tokensResource = httpResource<ApiToken[]>(() => `${API_BASE}/tokens`, {
     defaultValue: [],
   });
   readonly tokens = this.tokensResource.value;
 
-  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
   readonly dialogOpen = signal(false);
   readonly createdToken = signal<ApiToken | null>(null);
   readonly copied = signal<string | null>(null);
 
-  /**
-   * Scopes offered, by role: `artifacts:write` is Admin-only, and the server
-   * rejects a Member who requests it anyway.
-   */
   readonly scopeOptions = computed(() =>
     this.session.isAdmin() ? ALL_SCOPES : ALL_SCOPES.filter((scope) => !scope.adminOnly),
   );
@@ -78,7 +71,6 @@ export class ApiTokensSettings {
     this.model,
     (path) => {
       required(path.name, { message: 'Token name is required.' });
-      // Requires at least one scope; the tree validator attaches the error to the fieldset, not a checkbox.
       validateTree(path.scopes, ({ value }) =>
         Object.values(value()).some(Boolean)
           ? null
@@ -146,10 +138,6 @@ sentry-cli sourcemaps inject ./dist/<app>/browser
 sentry-cli sourcemaps upload --release "<app>@$VERSION" ./dist/<app>/browser`;
   }
 
-  /**
-   * MCP client configuration for the token just revealed. Uses the creation
-   * response's URL, not `location.origin`, which drops a reverse-proxy sub-path.
-   */
   readonly mcpSnippet = computed(() => {
     const created = this.createdToken();
     if (!created) {
@@ -178,10 +166,6 @@ sentry-cli sourcemaps upload --release "<app>@$VERSION" ./dist/<app>/browser`;
   }
 }
 
-/**
- * Default create form: `telemetry:read` scope, Personal ownership — the
- * agent-onboarding path. An Admin switches both when minting a CI credential.
- */
 function blankToken(): {
   name: string;
   scopes: Record<TokenScope, boolean>;

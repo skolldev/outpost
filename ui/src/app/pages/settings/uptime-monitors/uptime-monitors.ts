@@ -15,7 +15,6 @@ import { UptimeMonitor, UptimeTestResult } from '../../../core/models';
 import { ProjectsStore } from '../../../core/projects';
 import { FailureDetailsView, failureHeadline } from '../../uptime/failure-details';
 
-/** Uptime monitors tab: configure the URLs Outpost polls for availability. */
 @Component({
   selector: 'app-uptime-monitor-settings',
   imports: [
@@ -42,14 +41,11 @@ export class UptimeMonitorsSettings {
   );
   readonly monitors = this.monitorsResource.value;
 
-  // testResult stays inline (per-row data); other action outcomes go through the Feedback seam.
   readonly testResult = signal<UptimeTestResult | 'pending' | null>(null);
   readonly failureHeadline = failureHeadline;
   readonly editingMonitorId = signal<number | null>(null);
-  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
   readonly dialogOpen = signal(false);
 
-  // projectId/interval are strings, coerced to numbers at the DTO boundary; timeout binds as a number so min/max validators apply.
   private readonly model = signal({
     projectId: '',
     environment: '',
@@ -65,7 +61,6 @@ export class UptimeMonitorsSettings {
       required(path.environment, { message: 'Environment is required.' });
       required(path.url, { message: 'URL is required.' });
       pattern(path.url, /^https?:\/\/\S+$/i, { message: 'Enter a valid http(s) URL.' });
-      // interval defaults to '60' and the select has no empty option, so it never needs `required`.
       required(path.timeout, { message: 'Timeout is required.' });
       min(path.timeout, 1, { message: 'Must be 1–30 seconds.' });
       max(path.timeout, 30, { message: 'Must be 1–30 seconds.' });
@@ -99,7 +94,6 @@ export class UptimeMonitorsSettings {
     },
   );
 
-  // Empty while loading, since httpResource keeps its last value across a re-fetch — otherwise the prior project's options stay selectable.
   private readonly envsResource = httpResource<string[]>(
     () => {
       const id = Number(this.model().projectId);
@@ -111,7 +105,6 @@ export class UptimeMonitorsSettings {
     this.envsResource.isLoading() ? [] : this.envsResource.value(),
   );
 
-  // Values are strings to match the model field, so the select binds without per-render conversions.
   readonly projectOptions = computed(() =>
     this.projectsStore.projects().map((project) => ({
       value: String(project.id),
@@ -121,7 +114,6 @@ export class UptimeMonitorsSettings {
   readonly projectLabel = (value: string): string =>
     this.projectOptions().find((project) => project.value === value)?.name ?? value;
 
-  // Values are the string form of the DTO's seconds; labels precomputed so the loop and trigger read them off the option.
   readonly intervals = [30, 60, 300, 900, 3600].map((seconds) => ({
     value: String(seconds),
     label: this.intervalLabel(seconds),
@@ -138,7 +130,6 @@ export class UptimeMonitorsSettings {
 
   editMonitor(monitor: UptimeMonitor): void {
     this.editingMonitorId.set(monitor.id);
-    // Setting projectId triggers the environments resource; environment applies once that list arrives.
     this.monitorForm().reset({
       projectId: String(monitor.project_id),
       environment: monitor.environment,

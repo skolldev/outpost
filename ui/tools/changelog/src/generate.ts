@@ -8,13 +8,15 @@ import { formatMarkdown } from './format.ts';
 import { addedTimestamps } from './git.ts';
 import { readPending, sortByAdded } from './pending.ts';
 
-export type GenerateOptions = { date: string; dryRun: boolean };
+export interface GenerateOptions {
+  date: string;
+  dryRun: boolean;
+}
 
-export type GenerateResult = {
-  // Absent when only empty entries were pending: they are consumed without touching the changelog.
+export interface GenerateResult {
   changelog?: { path: string; content: string };
   consumed: string[];
-};
+}
 
 export async function generate(root: string, options: GenerateOptions): Promise<GenerateResult> {
   const { entries, errors } = readPending(root);
@@ -45,7 +47,6 @@ export async function generate(root: string, options: GenerateOptions): Promise<
   return { changelog, consumed: entries.map(({ name }) => `${ENTRY_DIR}/${name}`) };
 }
 
-/** Today's date in local time, as `YYYY-MM-DD`. */
 export function today(now: Date = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

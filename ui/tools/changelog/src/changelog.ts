@@ -1,15 +1,17 @@
 import { CHANGE_TYPE_LABELS, CHANGE_TYPES, type ChangeType } from './config.ts';
 
-export type ChangelogItem = { type: ChangeType; summary: string };
+export interface ChangelogItem {
+  type: ChangeType;
+  summary: string;
+}
 
-type Subsection = { heading: string; lines: string[] };
+interface Subsection {
+  heading: string;
+  lines: string[];
+}
 
 const TITLE = '# Changelog';
 
-/**
- * Adds `items` to the `## <date>` section of a changelog, creating the section (newest first)
- * if needed. Hand-written content already in the file is preserved.
- */
 export function mergeIntoChangelog(
   existing: string,
   date: string,
@@ -87,7 +89,6 @@ function mergeSubsections(existing: Subsection[], items: readonly ChangelogItem[
   return subsections;
 }
 
-// Hand-written headings that aren't a known category return -1, so new categories go after them.
 function labelOrder(heading: string): number {
   return CHANGE_TYPES.findIndex(
     (type) => CHANGE_TYPE_LABELS[type].toLowerCase() === heading.toLowerCase(),

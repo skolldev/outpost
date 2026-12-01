@@ -11,11 +11,6 @@ import { Api } from '../../core/api';
 import { UptimeMonitorOverview } from '../../core/models';
 import { UptimeStripes, intervalLabel, uptimeStatusColor } from './uptime-stripes';
 
-/**
- * Uptime status page: one row per monitor with 90 daily stripes (fixed UTC
- * window, independent of the global filters) plus open incidents on top. A
- * Monitor's URL and each of its stripes open its detail page.
- */
 @Component({
   selector: 'app-uptime',
   imports: [

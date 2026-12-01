@@ -12,7 +12,6 @@ const KIND_LABELS: Record<UptimeFailureKind, string> = {
   other: 'Other failure',
 };
 
-/** The Failure Kind as a reader-facing headline; an HTTP status names its code. */
 export function failureHeadline(details: UptimeFailureDetails): string {
   if (details.failure_kind === 'http_status' && details.status_code !== null) {
     return `HTTP ${details.status_code}`;
@@ -20,12 +19,6 @@ export function failureHeadline(details: UptimeFailureDetails): string {
   return details.failure_kind ? KIND_LABELS[details.failure_kind] : 'Failed';
 }
 
-/**
- * What a failed Uptime Check (or a failed Test connection) recorded about the
- * request: the URLs, the raw error, and for an HTTP error status the kept
- * headers and body excerpt. The excerpt is interpolated as text, so HTML in it
- * is shown, never rendered.
- */
 @Component({
   selector: 'app-failure-details',
   imports: [KeyValuePipe],
@@ -73,7 +66,6 @@ export function failureHeadline(details: UptimeFailureDetails): string {
 })
 export class FailureDetailsView {
   readonly details = input.required<UptimeFailureDetails>();
-  /** Off for an ad-hoc Test connection, which always carries details when it fails. */
   readonly notCapturedHint = input(true);
 
   readonly redirected = computed(() => {
@@ -81,7 +73,6 @@ export class FailureDetailsView {
     return d.final_url !== null && d.final_url !== d.requested_url;
   });
 
-  /** The raw error only adds something when the headline doesn't already say it. */
   readonly showError = computed(() => {
     const d = this.details();
     return d.error !== null && d.error !== failureHeadline(d);

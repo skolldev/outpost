@@ -11,7 +11,6 @@ import { formatUtcDay } from './uptime-stripes';
 
 const BASE = '*/api/internal';
 
-/** UTC date string N days before today — matches the component's stripe math. */
 function utcDaysAgo(days: number): string {
   const now = new Date();
   const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());

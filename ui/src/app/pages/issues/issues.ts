@@ -26,14 +26,12 @@ import { timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
 
-/** `''` is "All": the `status` param present but empty, where its absence means unresolved. */
 const STATUSES = ['unresolved', 'resolved', ''] as const;
 type Status = (typeof STATUSES)[number];
 
 const SORTS = ['last_seen', 'count'] as const;
 type Sort = (typeof SORTS)[number];
 
-/** Issues list: the home page. */
 @Component({
   selector: 'app-issues',
   imports: [

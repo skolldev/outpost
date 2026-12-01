@@ -8,10 +8,13 @@
     "test": "ng test",
     "prettier:check": "prettier --check .",
     "prettier:fix": "prettier --write .",
-    "lint": "ng lint",
+    "lint": "eslint .",
+    "comments": "node tools/comments/src/cli.ts",
+    "comments:baseline": "eslint . --prune-suppressions",
     "knip": "knip",
     "changelog": "node tools/changelog/src/cli.ts",
-    "test:changelog": "vitest run --config tools/changelog/vitest.config.ts && tsc -p tools/changelog/tsconfig.json"
+    "test:changelog": "vitest run --config tools/changelog/vitest.config.ts && tsc -p tools/changelog/tsconfig.json",
+    "test:comments": "vitest run --config tools/comments/vitest.config.ts && tsc -p tools/comments/tsconfig.json"
   },
   "private": true,
   "packageManager": "pnpm@11.9.0",

@@ -34,7 +34,6 @@ describe('OutpostUsersSettings', () => {
     expect(await screen.findByText('member@example.com')).toBeInTheDocument();
   });
 
-  /** The user form lives in a dialog opened from the page header. */
   async function openAddUser(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole('button', { name: 'Add user' }));
     await screen.findByRole('dialog');
@@ -142,7 +141,6 @@ describe('OutpostUsersSettings', () => {
     const table = () => within(screen.getByRole('table'));
 
     await user.click(await table().findByRole('button', { name: 'Delete' }));
-    // First click only arms the confirm; nothing is sent yet.
     expect(deleted).toBeNull();
 
     await user.click(table().getByRole('button', { name: 'Confirm' }));

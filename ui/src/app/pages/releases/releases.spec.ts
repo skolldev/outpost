@@ -43,7 +43,6 @@ async function renderReleases() {
   });
 }
 
-/** Pick the sole project from the page-local selector. */
 async function selectProject(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(screen.getByRole('combobox'));
   await user.click(await screen.findByRole('option', { name: 'shop' }));

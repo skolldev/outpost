@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { ProjectsStore } from '../core/projects';
 import { projectColor } from './ui';
 
-/** Color legend mapping project dots to project names, shared by the trace views. */
 @Component({
   selector: 'app-project-legend',
   changeDetection: ChangeDetectionStrategy.OnPush,

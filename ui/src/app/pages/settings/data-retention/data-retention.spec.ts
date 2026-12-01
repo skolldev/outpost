@@ -9,7 +9,6 @@ import { DataRetentionSettings } from './data-retention';
 
 const BASE = '*/api/internal';
 
-/** hlm-select renders an ARIA combobox; open it, then pick an option by name. */
 async function pickPeriod(
   user: ReturnType<typeof userEvent.setup>,
   optionName: string,
@@ -70,7 +69,6 @@ describe('DataRetentionSettings', () => {
   });
 
   it('keeps the submit disabled until a retention period is selected', async () => {
-    // A failed load leaves the required select empty, so the form is invalid.
     server.use(
       http.get(`${BASE}/settings/data-retention`, () => new HttpResponse(null, { status: 500 })),
     );
@@ -91,7 +89,6 @@ describe('DataRetentionSettings', () => {
     await renderRetention();
     const user = userEvent.setup();
 
-    // Open and dismiss the select without choosing, marking it touched.
     await user.click(await screen.findByRole('combobox'));
     await user.keyboard('{Escape}');
     await user.tab();

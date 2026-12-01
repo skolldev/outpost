@@ -41,7 +41,6 @@
   --sidebar-border: oklch(0.86 0.008 100);
   --sidebar-ring: oklch(0.53 0.243 264);
 
-  /* Log/error level accents: saturated foreground + subtle tinted background. */
   --level-fatal: oklch(0.44 0.2 15);
   --level-fatal-bg: oklch(0.93 0.05 15);
   --level-error: oklch(0.55 0.22 27);
@@ -55,7 +54,6 @@
   --level-success: oklch(0.55 0.15 150);
   --level-success-bg: oklch(0.94 0.05 150);
 
-  /* Stable project identity palette used by cross-project telemetry views. */
   --project-1: oklch(0.55 0.19 25);
   --project-2: oklch(0.52 0.14 70);
   --project-3: oklch(0.5 0.13 135);
@@ -65,7 +63,6 @@
   --project-7: oklch(0.53 0.17 310);
   --project-8: oklch(0.55 0.18 350);
 
-  /* p50 uses the calmer hue, p95 the warmer one, so a rising tail reads as alarming. */
   --duration-p50: oklch(0.55 0.14 225);
   --duration-p95: oklch(0.58 0.19 35);
 }
@@ -100,7 +97,6 @@
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.66 0.19 264);
 
-  /* Brighter foregrounds, low-lightness translucent backgrounds for dark. */
   --level-fatal: oklch(0.8 0.13 15);
   --level-fatal-bg: oklch(0.5 0.18 15 / 22%);
   --level-error: oklch(0.75 0.16 27);

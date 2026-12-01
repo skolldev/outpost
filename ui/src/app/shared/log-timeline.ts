@@ -4,13 +4,11 @@ import { LogTimeline as TimelineData } from '../core/models';
 import { bucketCount, bucketIndex } from './bucket-grid';
 import { Level, resolveLevel } from './level-badge';
 
-/** A selected sub-window of the chart, as ISO instants. Half-open: `from <= t < to`. */
 export interface TimelineWindow {
   from: string;
   to: string;
 }
 
-/** Stacking order, worst at top. Fixed rather than derived per-bucket, so colors stay consistent across bars. */
 const STACK_ORDER: Level[] = ['fatal', 'error', 'warn', 'info', 'muted'];
 
 const LEVEL_FILL: Record<Level, string> = {
@@ -21,13 +19,10 @@ const LEVEL_FILL: Record<Level, string> = {
   muted: 'var(--level-muted)',
 };
 
-/** Viewbox height. Bars are drawn in these units and stretched to the real width. */
 const HEIGHT = 100;
 
-/** Gap between bars, in bar-width units. */
 const GAP = 0.18;
 
-/** Hoisted: constructing an Intl formatter is expensive, and `bars` recomputes on every pointer move during a drag. */
 const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -51,11 +46,6 @@ interface Bar {
   selected: boolean;
 }
 
-/**
- * Log timeline: bucketed counts above the log stream, stacked by level.
- * Dragging or clicking selects a sub-window that narrows the stream below
- * without zooming the chart itself (ADR 0011).
- */
 @Component({
   selector: 'app-log-timeline',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,7 +59,6 @@ export class LogTimelineChart {
   readonly height = HEIGHT;
   readonly barWidth = 1 - GAP;
 
-  /** Drag anchor, in bucket indexes; null when not dragging. */
   private readonly dragFrom = signal<number | null>(null);
   private readonly dragTo = signal<number | null>(null);
 
@@ -79,7 +68,6 @@ export class LogTimelineChart {
     return bucketCount(data.from, data.to, data.bucket_seconds);
   });
 
-  /** The selection currently being dragged, if any — it previews before it is committed. */
   private readonly dragRange = computed<[number, number] | null>(() => {
     const from = this.dragFrom();
     const to = this.dragTo();
@@ -87,7 +75,6 @@ export class LogTimelineChart {
     return [Math.min(from, to), Math.max(from, to)];
   });
 
-  /** The committed selection as bucket indexes, for rendering the dim/highlight. */
   private readonly selectedRange = computed<[number, number] | null>(() => {
     const dragged = this.dragRange();
     if (dragged) return dragged;
@@ -97,7 +84,6 @@ export class LogTimelineChart {
     const bucketMs = data.bucket_seconds * 1000;
     const origin = Date.parse(data.from);
     const first = Math.floor((Date.parse(selection.from) - origin) / bucketMs);
-    // `to` is exclusive, so the last selected bucket is the one before it.
     const last = Math.ceil((Date.parse(selection.to) - origin) / bucketMs) - 1;
     return [first, Math.max(first, last)];
   });
@@ -122,8 +108,6 @@ export class LogTimelineChart {
       const byLevel = this.byCanonicalLevel(counts.get(index));
       const total = STACK_ORDER.reduce((sum, level) => sum + (byLevel[level] ?? 0), 0);
 
-      // Height each level first, then set the top from their sum — rounding
-      // the total separately can put a 1-unit segment below the viewBox and clip it.
       const heights = STACK_ORDER.map((level) => {
         const value = byLevel[level] ?? 0;
         return value ? Math.max(1, Math.round((value / max) * HEIGHT)) : 0;
@@ -161,7 +145,6 @@ export class LogTimelineChart {
     if (index !== null) this.dragTo.set(index);
   }
 
-  /** A press and a drag commit the same way — a click is just a one-bucket drag. */
   onPointerUp(): void {
     const range = this.dragRange();
     this.dragFrom.set(null);
@@ -173,12 +156,10 @@ export class LogTimelineChart {
     const origin = Date.parse(data.from);
     this.windowChange.emit({
       from: new Date(origin + range[0] * bucketMs).toISOString(),
-      // Snapped to the end of the last selected bucket, exclusive.
       to: new Date(origin + (range[1] + 1) * bucketMs).toISOString(),
     });
   }
 
-  /** Which bucket the pointer is over, from its position across the plotted width. */
   private indexAt(event: PointerEvent): number | null {
     const svg = event.currentTarget as SVGElement | null;
     const count = this.bucketCount();

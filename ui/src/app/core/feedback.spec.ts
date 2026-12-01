@@ -2,7 +2,6 @@ import { toast } from '@spartan-ng/brain/sonner';
 
 import { Feedback } from './feedback';
 
-// Spies sonner's `toast` directly to pin the lifetimes Feedback owns; other specs spy the Feedback seam.
 describe('Feedback', () => {
   it('emits a success toast with sonner’s default lifetime', () => {
     const success = vi.spyOn(toast, 'success').mockReturnValue(0);

@@ -32,6 +32,7 @@ jobs:
       - run: pnpm run build
       - run: pnpm run test
       - run: pnpm run test:changelog
+      - run: pnpm run test:comments
 
   # Every PR adds a .changelog/ entry (or an --empty one); see .changelog/README.md.
   changelog:

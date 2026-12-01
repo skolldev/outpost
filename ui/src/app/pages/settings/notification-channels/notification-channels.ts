@@ -25,7 +25,6 @@ import {
 } from '../../../core/models';
 import { ProjectsStore } from '../../../core/projects';
 
-/** Notification channels tab: webhook destinations, their scope, and delivery history. */
 @Component({
   selector: 'app-notification-channel-settings',
   imports: [
@@ -55,13 +54,10 @@ export class NotificationChannelsSettings {
   readonly channels = this.channelsResource.value;
 
   readonly editingChannelId = signal<number | null>(null);
-  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
   readonly dialogOpen = signal(false);
   readonly confirmDeleteChannelId = signal<number | null>(null);
-  // Per-channel test outcome, cleared on the next test or edit; 'pending' while in flight.
   readonly channelTestResult = signal<Record<number, NotificationTestResult | 'pending'>>({});
 
-  // Channel whose delivery history is expanded; historyResource below reacts to it.
   readonly expandedChannelId = signal<number | null>(null);
   private readonly historyResource = httpResource<NotificationHistoryEntry[]>(
     () => {
@@ -79,7 +75,6 @@ export class NotificationChannelsSettings {
     { value: 'incident_resolved', label: 'Incident resolved' },
   ];
 
-  // `enabled` has no form control: it round-trips the per-row list toggle so a save doesn't revert it.
   private readonly model = signal({
     name: '',
     type: 'teams' as NotificationChannelType,
@@ -90,7 +85,6 @@ export class NotificationChannelsSettings {
       boolean
     >,
     environments: '',
-    // Keyed by String(project id); a truthy entry means the channel is scoped to it.
     projectSelected: {} as Record<string, boolean>,
   });
 
@@ -100,7 +94,6 @@ export class NotificationChannelsSettings {
       required(path.name, { message: 'Name is required.' });
       required(path.url, { message: 'Webhook URL is required.' });
       pattern(path.url, /^https?:\/\/\S+$/i, { message: 'Enter a valid http(s) URL.' });
-      // Requires at least one trigger; the tree validator attaches the error to the fieldset, not a checkbox.
       validateTree(path.triggers, ({ value }) => {
         const t = value();
         return t.new_issue || t.incident_started || t.incident_resolved
@@ -133,7 +126,6 @@ export class NotificationChannelsSettings {
   );
 
   constructor() {
-    // Adds a backing field (default unchecked) for each newly-rendered project without disturbing existing selections, including since-deleted projects that have no checkbox.
     effect(() => {
       const projects = this.projectsStore.projects();
       const current = this.model().projectSelected;
@@ -158,7 +150,6 @@ export class NotificationChannelsSettings {
     return selection;
   }
 
-  /** Builds the DTO from the form model: booleans → string[]/number[]. */
   private channelBody(): NotificationChannelInput {
     const m = this.model();
     return {
@@ -169,7 +160,6 @@ export class NotificationChannelsSettings {
       triggers: this.channelTriggerOptions
         .map((option) => option.value)
         .filter((value) => m.triggers[value]),
-      // Reads the selection map, not the loaded project list, so a since-deleted project's scope survives instead of collapsing to "all".
       project_filter: Object.entries(m.projectSelected)
         .filter(([, selected]) => selected)
         .map(([id]) => Number(id)),
@@ -220,7 +210,6 @@ export class NotificationChannelsSettings {
     for (const option of this.channelTriggerOptions) {
       triggers[option.value] = channel.triggers.includes(option.value);
     }
-    // Unchecked for every current project, then checked for the channel's scope; since-deleted-project ids are kept since channelBody reads the whole map.
     const projectSelected = this.blankProjectSelection();
     for (const id of channel.project_filter) projectSelected[String(id)] = true;
     this.channelForm().reset({
@@ -277,10 +266,6 @@ export class NotificationChannelsSettings {
     }
   }
 
-  /**
-   * Sends a real test notification through the full pipeline and shows the
-   * outcome inline; on success also reloads the list and, if open, the history.
-   */
   async testChannel(channel: NotificationChannel): Promise<void> {
     this.channelTestResult.update((map) => ({ ...map, [channel.id]: 'pending' }));
     try {
@@ -312,7 +297,6 @@ export class NotificationChannelsSettings {
     return trigger === 'test' ? 'Test' : this.triggerLabel(trigger);
   }
 
-  /** CSS color token for a delivery status. */
   deliveryStatusColor(status: NotificationDeliveryStatus | null): string {
     switch (status) {
       case 'sent':

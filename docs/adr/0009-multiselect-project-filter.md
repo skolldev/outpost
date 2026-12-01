@@ -13,3 +13,9 @@ The global filter (§9) scoped telemetry to a single Project via an "All project
 - **URL contract changes**: `?project=5` becomes repeated `?project=5&project=7`; `GlobalFilters.project: number | undefined` becomes a `number[]`, and the three `*Filters` model interfaces and `query-params.ts` builders follow.
 - **The default all-Projects view usually shows an empty environment bar**, because few installations have an Environment Name present in *every* Project. This is the accepted cost of a single, uniform rule (bar = intersection of in-scope Projects) with no special-casing of the empty selection.
 - **Releases cannot consume a plural Project** — a Release and its Artifacts belong to exactly one Project+version, and `ReleaseController` takes a required single `project`. Releases therefore stops reading the global filter and owns a **page-local single-Project selector**. Hiding the now-inapplicable global bar on Releases (and other such pages) is left to #78; this ADR only moves Releases off the shared filter so the multi-select can land without breaking it.
+
+## Pruning mechanics
+
+- **Pruning lives in the shell**, which owns both the Project selector and the environment bar, not in `GlobalFilters`.
+- **Only a user's change to the Project selection prunes.** A reloaded or shared URL carries its own environment filter, which survives even if it is outside the current intersection.
+- **Prune only on a resolved response.** A loading or reloading resource is stale, and an errored one falls back to `[]`; either would blank a valid filter. Pruning is gated on a selection change, not on the first response, so an in-flight change still prunes even if an earlier request failed or settles late.

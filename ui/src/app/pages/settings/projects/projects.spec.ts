@@ -54,7 +54,6 @@ describe('ProjectsSettings', () => {
     expect(await screen.findByText(/No projects yet/)).toBeInTheDocument();
   });
 
-  /** hlm-select renders an ARIA combobox; open it, then pick an option by name. */
   async function selectPlatform(user: ReturnType<typeof userEvent.setup>, name: string) {
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name }));

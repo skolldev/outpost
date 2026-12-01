@@ -54,7 +54,6 @@ interface Seed {
   pages?: Record<string, { failed_checks: UptimeFailedCheck[]; next_cursor: string | null }>;
 }
 
-/** Records every failed-checks request's query string; `pages` is keyed by that query string. */
 function seed({ incidents = [INCIDENT], pages = {} }: Seed = {}): string[] {
   const requests: string[] = [];
   server.use(

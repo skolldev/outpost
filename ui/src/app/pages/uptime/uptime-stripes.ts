@@ -14,11 +14,6 @@ interface Stripe {
   label: string;
 }
 
-/**
- * One Uptime Monitor's 90 daily stripes (fixed UTC window, independent of the
- * global filters). Each stripe links to the Monitor's page narrowed to that
- * day; the day's summary is its tooltip and accessible name.
- */
 @Component({
   selector: 'app-uptime-stripes',
   imports: [RouterLink, HlmTooltip],
@@ -49,7 +44,6 @@ interface Stripe {
 export class UptimeStripes {
   readonly monitorId = input.required<number>();
   readonly days = input.required<UptimeDay[]>();
-  /** The UTC day the page is narrowed to, if any; its stripe is outlined. */
   readonly selectedDay = input<string | null>(null);
 
   readonly stripes = computed<Stripe[]>(() => {
@@ -76,14 +70,11 @@ export function uptimeStatusLabel(status: UptimeMonitorOverview['status']): stri
   return status === 'up' ? 'Up' : status === 'down' ? 'Down' : 'Unknown';
 }
 
-/** A Monitor's check interval as "30s" or "5m". */
 export function intervalLabel(seconds: number): string {
   return seconds < 60 ? `${seconds}s` : `${seconds / 60}m`;
 }
 
-/** A UTC calendar day (`YYYY-MM-DD`) as "Nov 30, 2026", without shifting it into local time. */
 export function formatUtcDay(date: string): string {
-  // A bare `YYYY-MM-DD` would be parsed as local midnight; pin it to UTC midnight first.
   return formatDate(`${date}T00:00:00Z`, 'mediumDate', 'en-US', 'UTC');
 }
 
@@ -94,8 +85,6 @@ function stripeLabel(date: string, day: UptimeDay | null): string {
   return `${heading}: ${day.uptime_pct}% uptime, ${day.failures} failed / ${day.total} checks${latency}`;
 }
 
-// Green up to "three nines": one stray failure in a day of minute checks
-// isn't downtime worth flagging. The tooltip still shows the failure count.
 function stripeColor(day: UptimeDay | null): string {
   if (day === null) return 'var(--level-muted-bg)';
   if (day.failures === 0 || day.uptime_pct >= 99.9) return 'var(--level-success)';

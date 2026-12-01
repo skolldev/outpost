@@ -3,7 +3,6 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { ChangelogSeen } from '../../core/changelog-seen';
 import { renderChangelog } from './render-changelog';
 
-/** The "What's new" page: Outpost's changelog, rendered for its users. */
 @Component({
   selector: 'app-changelog',
   changeDetection: ChangeDetectionStrategy.OnPush,

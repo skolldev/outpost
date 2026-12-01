@@ -3,7 +3,6 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { hlm } from '@spartan-ng/helm/utils';
 import { cva } from 'class-variance-authority';
 
-/** Canonical level buckets; every raw level string is mapped onto one of these. */
 export type Level = 'fatal' | 'error' | 'warn' | 'info' | 'muted';
 
 const LEVEL_ALIASES: Record<string, Level> = {
@@ -17,13 +16,7 @@ const LEVEL_ALIASES: Record<string, Level> = {
   information: 'info',
 };
 
-/**
- * Canonical bucket for a raw level string. Exported so callers share one
- * alias table rather than each keeping its own.
- */
 export function resolveLevel(level: string | null | undefined): Level {
-  // hasOwn, not `?? 'muted'` — an ingested level named "constructor" would
-  // otherwise match the inherited prototype method.
   const key = level?.toLowerCase() ?? '';
   return Object.hasOwn(LEVEL_ALIASES, key) ? LEVEL_ALIASES[key] : 'muted';
 }
@@ -42,9 +35,6 @@ const levelBadge = cva('font-semibold uppercase', {
   defaultVariants: { level: 'muted' },
 });
 
-/**
- * Semantic colored pill for log/error levels (fatal/error/warn/info/debug…).
- */
 @Component({
   selector: 'app-level-badge',
   imports: [HlmBadge],

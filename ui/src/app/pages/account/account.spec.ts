@@ -17,7 +17,6 @@ const BASE = '*/api/internal';
 
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
-/** Session stand-in: the page reads the signed-in user, the guards resolve it. */
 function fakeSession(role: SessionUser['role']): Session {
   const user = signal<SessionUser | null>({ email: 'me@example.com', role });
   return {
@@ -93,7 +92,7 @@ describe('AccountPage change password', () => {
     expect(submit).toBeDisabled();
 
     await user.type(screen.getByLabelText('New password'), 'new-password');
-    expect(submit).toBeDisabled(); // confirmation still empty
+    expect(submit).toBeDisabled();
 
     await user.type(screen.getByLabelText('Confirm new password'), 'new-password');
     expect(submit).toBeEnabled();
@@ -111,7 +110,7 @@ describe('AccountPage change password', () => {
     const user = userEvent.setup();
 
     await fillForm(user, { next: 'new-password', confirm: 'new-passward' });
-    await user.tab(); // errors surface once the field is touched
+    await user.tab();
 
     expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change password' })).toBeDisabled();
@@ -161,7 +160,6 @@ describe('AccountPage change password', () => {
 
 describe('AccountPage reachability', () => {
   it('lets a Member navigate to /account through the real route table', async () => {
-    // The /settings tree is Admin-only; /account is not, verified via a non-admin Session against the real route table.
     server.use(
       http.get(`${BASE}/projects`, () => HttpResponse.json([])),
       http.get(`${BASE}/projects/environments`, () => HttpResponse.json([])),

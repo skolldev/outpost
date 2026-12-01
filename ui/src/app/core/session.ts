@@ -13,7 +13,6 @@ export class Session {
   readonly user = signal<SessionUser | null>(null);
   private loaded = false;
 
-  /** Resolves the current user from the session cookie, once per app load. */
   async ensureLoaded(): Promise<SessionUser | null> {
     if (!this.loaded) {
       try {
