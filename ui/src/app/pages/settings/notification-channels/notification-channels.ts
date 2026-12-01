@@ -55,7 +55,7 @@ export class NotificationChannelsSettings {
   readonly channels = this.channelsResource.value;
 
   readonly editingChannelId = signal<number | null>(null);
-  // Escape and backdrop clicks close the dialog on their own; its (closed) output syncs this back to false.
+  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
   readonly dialogOpen = signal(false);
   readonly confirmDeleteChannelId = signal<number | null>(null);
   // Per-channel test outcome, cleared on the next test or edit; 'pending' while in flight.

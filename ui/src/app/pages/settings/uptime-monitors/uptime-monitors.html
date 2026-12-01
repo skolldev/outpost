@@ -6,8 +6,11 @@
   <button hlmBtn size="sm" class="shrink-0" (click)="newMonitor()">New monitor</button>
 </div>
 
-<hlm-dialog [state]="dialogOpen() ? 'open' : 'closed'" (closed)="dialogOpen.set(false)">
-  <hlm-dialog-content *hlmDialogPortal class="sm:max-w-lg">
+<hlm-dialog [state]="dialogOpen() ? 'open' : 'closed'" (closed)="closeDialog()">
+  <hlm-dialog-content
+    *hlmDialogPortal
+    class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+  >
     <hlm-dialog-header>
       <h2 hlmDialogTitle>
         {{ editingMonitorId() === null ? 'New uptime monitor' : 'Edit uptime monitor' }}

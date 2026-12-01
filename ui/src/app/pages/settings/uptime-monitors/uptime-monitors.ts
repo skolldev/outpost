@@ -46,7 +46,7 @@ export class UptimeMonitorsSettings {
   readonly testResult = signal<UptimeTestResult | 'pending' | null>(null);
   readonly failureHeadline = failureHeadline;
   readonly editingMonitorId = signal<number | null>(null);
-  // Escape and backdrop clicks close the dialog on their own; its (closed) output syncs this back to false.
+  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
   readonly dialogOpen = signal(false);
 
   // projectId/interval are strings, coerced to numbers at the DTO boundary; timeout binds as a number so min/max validators apply.

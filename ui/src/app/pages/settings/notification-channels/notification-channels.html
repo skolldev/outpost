@@ -2,7 +2,7 @@
   <button hlmBtn size="sm" (click)="newChannel()">New channel</button>
 </div>
 
-<hlm-dialog [state]="dialogOpen() ? 'open' : 'closed'" (closed)="dialogOpen.set(false)">
+<hlm-dialog [state]="dialogOpen() ? 'open' : 'closed'" (closed)="closeDialog()">
   <hlm-dialog-content
     *hlmDialogPortal
     class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl"
@@ -11,7 +11,9 @@
       <h2 hlmDialogTitle>
         {{ editingChannelId() === null ? 'New notification channel' : 'Edit notification channel' }}
       </h2>
-      <p hlmDialogDescription>Choose where alerts go, which triggers fire, and what they cover.</p>
+      <p hlmDialogDescription>
+        Choose where notifications go, which triggers fire, and what they cover.
+      </p>
     </hlm-dialog-header>
 
     <form [formRoot]="channelForm" class="grid gap-6">
