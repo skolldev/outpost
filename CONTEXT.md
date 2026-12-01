@@ -84,6 +84,10 @@ _Avoid_: Administrator
 An Outpost User who can inspect telemetry, change Issue status, and create Personal Tokens for their own use, but cannot manage installation-wide resources or settings.
 _Avoid_: Read-only user
 
+**Invitation**:
+A single-use, expiring grant from an Admin that lets whoever holds it create one Outpost User with the role the Admin chose, supplying their own email and password. It is not an Outpost User until it is redeemed, and an Admin may revoke it before then.
+_Avoid_: Invite link, signup token, registration code, pending user
+
 **Session**:
 A period of authenticated access granted to an Outpost User at sign-in. It expires on its own schedule and outlives changes to the account it was granted to.
 _Avoid_: Login, cookie, token

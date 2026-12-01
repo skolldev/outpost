@@ -51,6 +51,15 @@ class SpaRoutingIntegrationTest {
 	}
 
 	@Test
+	void theInvitePageServesTheShellWithoutSendingItsUrlAsAReferrer() {
+		ResponseEntity<String> response = get("/invite/some-secret");
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getBody()).contains("<app-root>");
+		assertThat(response.getHeaders().getFirst("Referrer-Policy")).isEqualTo("no-referrer");
+	}
+
+	@Test
 	void hashedBundlesAreCachedForever() {
 		ResponseEntity<String> response = get("/main-TESTHASH.js");
 

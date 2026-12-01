@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.UptimeDailyRollup;
 import dev.outpost.uptime.UptimeProber.ProbeResult;
@@ -41,6 +42,9 @@ class UptimeIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	@Autowired
 	UptimeCheckService checkService;
@@ -148,8 +152,7 @@ class UptimeIntegrationTest {
 
 	@Test
 	void mutationsRequireAdmin() {
-		post("/api/internal/users", Map.of("email", "member@test.local", "password", "member-password", "role",
-				"member"), adminCookie);
+		users.create("member@test.local", "member-password", "member");
 		String memberCookie = login("member@test.local", "member-password");
 
 		assertThat(post("/api/internal/uptime/monitors", monitorBody(stubUrl("/health"), 60, 10), memberCookie)

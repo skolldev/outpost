@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.support.HttpTestClient;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -40,6 +41,9 @@ class TestSendIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -176,8 +180,7 @@ class TestSendIntegrationTest {
 	@Test
 	void testSendRequiresAdmin() {
 		long channelId = createChannel(hookUrl("/hook"), true);
-		post("/api/internal/users",
-				Map.of("email", "member@test.local", "password", "member-password", "role", "member"), adminCookie);
+		users.create("member@test.local", "member-password", "member");
 		String memberCookie = login("member@test.local", "member-password");
 
 		assertThat(exchange(HttpMethod.POST, CHANNELS + "/" + channelId + "/test", null, memberCookie).getStatusCode())

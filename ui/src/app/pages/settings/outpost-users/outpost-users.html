@@ -1,10 +1,32 @@
 <div class="mb-4 flex items-start justify-between gap-4">
   <p class="text-sm text-muted-foreground">
     Users sign in to Outpost with their email and password. A member can read telemetry and create
-    their own API tokens; an admin can also change every other Settings tab.
+    their own API tokens; an admin can also change every other Settings tab. To add someone, create
+    an invitation and send them its link: they choose their own email and password.
   </p>
-  <button hlmBtn size="sm" class="shrink-0" (click)="newUser()">Add user</button>
+  <button hlmBtn size="sm" class="shrink-0" (click)="newInvitation()">Invite user</button>
 </div>
+
+@if (createdInvitation(); as created) {
+  <div
+    hlmAlert
+    class="mb-4"
+    [style.background-color]="'var(--level-success-bg)'"
+    [style.border-color]="'color-mix(in oklch, var(--level-success) 40%, transparent)'"
+  >
+    <p hlmAlertTitle [style.color]="'var(--level-success)'">
+      Invitation created. Copy the link now: it is shown only once and works for 7 days.
+    </p>
+    <div hlmAlertDescription>
+      <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+        <span class="rounded bg-muted px-2 py-1 break-all text-foreground">{{ created.url }}</span>
+        <button hlmBtn variant="outline" size="xs" class="font-sans" (click)="copy(created.url)">
+          {{ copied() === created.url ? 'Copied!' : 'Copy' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
 
 <hlm-dialog [state]="dialogOpen() ? 'open' : 'closed'" (closed)="closeDialog()">
   <hlm-dialog-content
@@ -12,33 +34,15 @@
     class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
   >
     <hlm-dialog-header>
-      <h2 hlmDialogTitle>Add user</h2>
-      <p hlmDialogDescription>Share the password with the new user so they can sign in.</p>
+      <h2 hlmDialogTitle>Invite user</h2>
+      <p hlmDialogDescription>Anyone with the link can join once, with the role you choose here.</p>
     </hlm-dialog-header>
 
-    <form [formRoot]="userForm" class="grid gap-6">
+    <form [formRoot]="invitationForm" class="grid gap-6">
       <div class="grid grid-cols-2 gap-x-4 gap-y-1">
         <div hlmField class="col-span-2">
-          <label hlmFieldLabel for="email">Email</label>
-          <input hlmInput id="email" type="email" [formField]="userForm.email" />
-          <div class="min-h-5">
-            @if (userForm.email().errors()[0]; as error) {
-              <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
-            }
-          </div>
-        </div>
-        <div hlmField class="col-span-2">
-          <label hlmFieldLabel for="password">Password</label>
-          <input hlmInput id="password" type="password" [formField]="userForm.password" />
-          <div class="min-h-5">
-            @if (userForm.password().errors()[0]; as error) {
-              <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
-            }
-          </div>
-        </div>
-        <div hlmField class="col-span-2">
           <label hlmFieldLabel for="role">Role</label>
-          <hlm-select [formField]="userForm.role" [itemToString]="roleLabel">
+          <hlm-select [formField]="invitationForm.role" [itemToString]="roleLabel">
             <hlm-select-trigger buttonId="role" class="w-full">
               <hlm-select-value placeholder="Select a role" />
             </hlm-select-trigger>
@@ -49,7 +53,21 @@
             </hlm-select-content>
           </hlm-select>
           <div class="min-h-5">
-            @if (userForm.role().errors()[0]; as error) {
+            @if (invitationForm.role().errors()[0]; as error) {
+              <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
+            }
+          </div>
+        </div>
+        <div hlmField class="col-span-2">
+          <label hlmFieldLabel for="note">Note (optional)</label>
+          <input
+            hlmInput
+            id="note"
+            placeholder="Who is this for?"
+            [formField]="invitationForm.note"
+          />
+          <div class="min-h-5">
+            @if (invitationForm.note().errors()[0]; as error) {
               <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
             }
           </div>
@@ -58,16 +76,52 @@
 
       <hlm-dialog-footer>
         <button hlmBtn variant="outline" type="button" (click)="closeDialog()">Cancel</button>
-        <button hlmBtn type="submit" [disabled]="userForm().invalid() || userForm().submitting()">
-          Create user
+        <button
+          hlmBtn
+          type="submit"
+          [disabled]="invitationForm().invalid() || invitationForm().submitting()"
+        >
+          Create invitation
         </button>
       </hlm-dialog-footer>
     </form>
   </hlm-dialog-content>
 </hlm-dialog>
 
+@if (invitations().length > 0) {
+  <h3 class="mb-2 text-sm font-medium">Pending invitations</h3>
+  <div class="mb-6 overflow-x-auto rounded-lg border border-border">
+    <table class="w-full text-sm" aria-label="Pending invitations">
+      <thead class="border-b border-border bg-muted text-left text-xs text-muted-foreground">
+        <tr>
+          <th class="px-4 py-2 font-medium">Role</th>
+          <th class="px-4 py-2 font-medium">Note</th>
+          <th class="px-4 py-2 font-medium">Expires</th>
+          <th class="px-4 py-2"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (invitation of invitations(); track invitation.id) {
+          <tr class="border-b border-border/60 last:border-0">
+            <td class="px-4 py-2">{{ invitation.role }}</td>
+            <td class="px-4 py-2 text-muted-foreground">{{ invitation.note ?? '—' }}</td>
+            <td class="px-4 py-2 text-muted-foreground">
+              {{ invitation.expires_at | date: 'medium' }}
+            </td>
+            <td class="px-4 py-2 text-right">
+              <button hlmBtn variant="outline" size="xs" (click)="revokeInvitation(invitation.id)">
+                Revoke
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
 <div class="overflow-x-auto rounded-lg border border-border">
-  <table class="w-full text-sm">
+  <table class="w-full text-sm" aria-label="Outpost users">
     <thead class="border-b border-border bg-muted text-left text-xs text-muted-foreground">
       <tr>
         <th class="px-4 py-2 font-medium">Email</th>
