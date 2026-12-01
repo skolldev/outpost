@@ -31,6 +31,33 @@ jobs:
       - run: pnpm run prettier:check
       - run: pnpm run build
       - run: pnpm run test
+      - run: pnpm run test:changelog
+
+  # Every PR adds a .changelog/ entry (or an --empty one); see .changelog/README.md.
+  changelog:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm changelog check --base origin/${{ github.base_ref }}
 
   server:
     runs-on: ubuntu-latest

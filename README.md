@@ -310,6 +310,9 @@ Issues and pull requests are welcome. CI runs lint, format check, build, and tes
 `ui/` and `server/` - please make sure those pass locally first. Conventions for each side
 live in `server/CLAUDE.md` and `ui/CLAUDE.md`.
 
+Every PR adds a changelog entry: run `pnpm changelog` in `ui/` (or `pnpm changelog add --empty`
+when nothing user-facing changed). See [.changelog/README.md](.changelog/README.md).
+
 ## License
 
 [GNU AGPL v3](LICENSE). Outpost is not affiliated with or endorsed by Sentry; "Sentry" is a

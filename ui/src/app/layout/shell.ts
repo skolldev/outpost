@@ -8,6 +8,7 @@ import { HlmComboboxImports } from '@spartan-ng/helm/combobox';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
 import { API_BASE } from '../core/api-base';
+import { ChangelogSeen } from '../core/changelog-seen';
 import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
 import { ProjectsStore } from '../core/projects';
 import { Session } from '../core/session';
@@ -40,6 +41,7 @@ export class Shell {
   readonly session = inject(Session);
   readonly filters = inject(GlobalFilters);
   readonly projectsStore = inject(ProjectsStore);
+  readonly changelogSeen = inject(ChangelogSeen);
 
   /**
    * The environment bar shows the intersection of Environment Names across the

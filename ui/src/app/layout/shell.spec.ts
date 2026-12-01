@@ -11,11 +11,14 @@ import {
   provideGlobalFilters,
 } from '../../mocks/global-filters';
 import { server } from '../../mocks/node';
+import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
 import { Project, SessionUser } from '../core/models';
 import { Session } from '../core/session';
 import { Shell } from './shell';
 
 const BASE = '*/api/internal';
+
+const CHANGELOG = '# Changelog\n\n## 2026-10-28\n\n### Fixed\n\n- Change.\n';
 
 const PROJECTS: Project[] = [
   {
@@ -50,6 +53,7 @@ async function renderShell(
 ) {
   server.use(
     http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
+    http.get('*/CHANGELOG.md', () => HttpResponse.text(CHANGELOG)),
     http.get(`${BASE}/projects/environments`, async ({ request }) => {
       const ids = new URL(request.url).searchParams.getAll('project');
       const result = await intersectionFor(ids);
@@ -92,6 +96,7 @@ describe('Shell navigation', () => {
   async function renderShellAt(initialRoute: string) {
     server.use(
       http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
+      http.get('*/CHANGELOG.md', () => HttpResponse.text(CHANGELOG)),
       http.get(`${BASE}/projects/environments`, () => HttpResponse.json(['production'])),
     );
     return render(Shell, {
@@ -125,6 +130,33 @@ describe('Shell navigation', () => {
       'href',
       '/performance?project=1',
     );
+  });
+
+  it('links to What’s new without carrying filters', async () => {
+    await renderShellAt('/issues?project=1&range=7d');
+
+    expect(await screen.findByRole('link', { name: /What’s new/ })).toHaveAttribute(
+      'href',
+      '/changelog',
+    );
+  });
+});
+
+describe('Shell What’s new dot', () => {
+  afterEach(() => localStorage.clear());
+
+  it('shows when a release is newer than the last one seen', async () => {
+    localStorage.setItem(CHANGELOG_LAST_SEEN_KEY, '2026-10-14');
+    await renderShell(fakeGlobalFilters(), () => []);
+
+    expect(await screen.findByRole('status', { name: 'New changes' })).toBeInTheDocument();
+  });
+
+  it('stays hidden on a first visit, which seeds the last seen release', async () => {
+    await renderShell(fakeGlobalFilters(), () => []);
+
+    await waitFor(() => expect(localStorage.getItem(CHANGELOG_LAST_SEEN_KEY)).toBe('2026-10-28'));
+    expect(screen.queryByRole('status', { name: 'New changes' })).not.toBeInTheDocument();
   });
 });
 

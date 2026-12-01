@@ -69,6 +69,10 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./pages/settings/settings.routes').then((m) => m.SETTINGS_ROUTES),
       },
+      {
+        path: 'changelog',
+        loadComponent: () => import('./pages/changelog/changelog').then((m) => m.ChangelogPage),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

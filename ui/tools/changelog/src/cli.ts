@@ -1,0 +1,113 @@
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+import { add } from './add.ts';
+import { check } from './check.ts';
+import { CHANGE_TYPES, CHANGELOG_PATH } from './config.ts';
+import { CliError } from './errors.ts';
+import { generate, today } from './generate.ts';
+
+// The repo root: entries in .changelog/ cover server changes as well as UI ones.
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+
+const HELP = `Usage: pnpm changelog [command] [options]   (run from ui/)
+
+Commands:
+  add (default)       Create a pending entry in .changelog/
+    -t, --type <type>   ${CHANGE_TYPES.join(', ')}
+    -m, --message <msg> One-line summary, written for Outpost users
+    --empty             Record that this change needs no changelog entry
+    Missing values are asked for interactively.
+
+  generate            Merge pending entries into ${CHANGELOG_PATH} and delete them
+    --date <YYYY-MM-DD> Section date (default: today)
+    --dry-run           Print the result without writing or deleting anything
+
+  check               Fail unless this branch adds an entry (or releases them) and all entries are valid (for CI)
+    --base <ref>        Branch to compare against (default: origin/main)
+`;
+
+async function main(argv: string[]): Promise<void> {
+  const command = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'add';
+  const rest = command === argv[0] ? argv.slice(1) : argv;
+
+  switch (command) {
+    case 'add': {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          type: { type: 'string', short: 't' },
+          message: { type: 'string', short: 'm' },
+          empty: { type: 'boolean', default: false },
+          help: { type: 'boolean', short: 'h' },
+        },
+      });
+      if (values.help) return void console.log(HELP);
+      const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+      const path = await add(ROOT, values, interactive);
+      if (!path) process.exitCode = 1;
+      return;
+    }
+
+    case 'generate': {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          date: { type: 'string', default: today() },
+          'dry-run': { type: 'boolean', default: false },
+          help: { type: 'boolean', short: 'h' },
+        },
+      });
+      if (values.help) return void console.log(HELP);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(values.date))
+        throw new CliError(`--date must be YYYY-MM-DD, got "${values.date}".`);
+
+      const dryRun = values['dry-run'];
+      const result = await generate(ROOT, { date: values.date, dryRun });
+      if (result.consumed.length === 0) return void console.log('No pending changelog entries.');
+
+      if (result.changelog) {
+        const { path, content } = result.changelog;
+        console.log(dryRun ? `--- ${path} (dry run) ---\n${content}` : `Updated ${path}`);
+      }
+      console.log(
+        `${dryRun ? 'Would remove' : 'Removed'} ${result.consumed.length} entry file(s) from .changelog/.`,
+      );
+      return;
+    }
+
+    case 'check': {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          base: { type: 'string', default: 'origin/main' },
+          help: { type: 'boolean', short: 'h' },
+        },
+      });
+      if (values.help) return void console.log(HELP);
+
+      const problems = check(ROOT, values.base);
+      if (problems.length > 0) throw new CliError(problems.join('\n'));
+      console.log('Changelog check passed.');
+      return;
+    }
+
+    case 'help':
+      return void console.log(HELP);
+
+    default:
+      throw new CliError(`Unknown command "${command}".\n\n${HELP}`);
+  }
+}
+
+main(process.argv.slice(2)).catch((error: unknown) => {
+  if (
+    error instanceof CliError ||
+    (error instanceof Error && 'code' in error && /^ERR_PARSE_ARGS/.test(String(error.code)))
+  ) {
+    console.error(error.message);
+  } else {
+    console.error(error);
+  }
+  process.exitCode = 1;
+});
