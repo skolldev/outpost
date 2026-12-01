@@ -19,9 +19,11 @@ import org.springframework.stereotype.Component;
  * Drives uptime monitors: a single-thread coordinator polls for due monitors
  * and fans probes out to virtual threads, one in-flight probe per monitor,
  * with a provisional re-arm before each probe so a failed result-recording
- * doesn't cause an immediate re-probe. Assumes a single Outpost instance; a
- * multi-replica deployment would need {@code FOR UPDATE SKIP LOCKED} on the
- * due query.
+ * doesn't cause an immediate re-probe. A failed probe is retried once after a
+ * short delay and only the retry's outcome is recorded, so a single dropped
+ * connection or slow response doesn't count as downtime. Assumes a single
+ * Outpost instance; a multi-replica deployment would need
+ * {@code FOR UPDATE SKIP LOCKED} on the due query.
  */
 @Component
 public class UptimeScheduler implements SmartLifecycle {
@@ -34,6 +36,7 @@ public class UptimeScheduler implements SmartLifecycle {
 	private final UptimeProber prober;
 	private final UptimeCheckService checkService;
 	private final long tickMillis;
+	private final long retryDelayMillis;
 
 	// Recreated on each start(): stop() shuts these down for good.
 	private ScheduledExecutorService coordinator;
@@ -42,11 +45,13 @@ public class UptimeScheduler implements SmartLifecycle {
 	private volatile boolean running;
 
 	public UptimeScheduler(JdbcClient jdbc, UptimeProber prober, UptimeCheckService checkService,
-			@Value("${outpost.uptime.tick-millis:1000}") long tickMillis) {
+			@Value("${outpost.uptime.tick-millis:1000}") long tickMillis,
+			@Value("${outpost.uptime.retry-delay-millis:2000}") long retryDelayMillis) {
 		this.jdbc = jdbc;
 		this.prober = prober;
 		this.checkService = checkService;
 		this.tickMillis = tickMillis;
+		this.retryDelayMillis = retryDelayMillis;
 	}
 
 	@Override
@@ -127,7 +132,7 @@ public class UptimeScheduler implements SmartLifecycle {
 
 	private void check(DueMonitor monitor) {
 		try {
-			var result = prober.probe(monitor.url(), monitor.timeoutSeconds());
+			var result = probeWithRetry(monitor);
 			checkService.recordResult(monitor.id(), monitor.intervalSeconds(), result);
 		}
 		catch (DataIntegrityViolationException e) {
@@ -139,6 +144,22 @@ public class UptimeScheduler implements SmartLifecycle {
 		finally {
 			inFlight.remove(monitor.id());
 		}
+	}
+
+	private UptimeProber.ProbeResult probeWithRetry(DueMonitor monitor) {
+		var first = prober.probe(monitor.url(), monitor.timeoutSeconds());
+		if (first.success()) {
+			return first;
+		}
+		try {
+			Thread.sleep(retryDelayMillis);
+		}
+		catch (InterruptedException e) {
+			// Shutting down: keep the interrupt and record what we have.
+			Thread.currentThread().interrupt();
+			return first;
+		}
+		return prober.probe(monitor.url(), monitor.timeoutSeconds());
 	}
 
 }

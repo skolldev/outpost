@@ -113,6 +113,29 @@ describe('UptimePage', () => {
     expect(screen.getByText('avg 120 ms')).toBeInTheDocument();
   });
 
+  it('colors a stripe by uptime, tolerating a stray failure', async () => {
+    seedOverview([
+      monitor({
+        days: [
+          { date: utcDaysAgo(4), total: 1440, failures: 0, uptime_pct: 100, avg_latency_ms: 80 },
+          { date: utcDaysAgo(3), total: 1440, failures: 1, uptime_pct: 99.93, avg_latency_ms: 80 },
+          { date: utcDaysAgo(2), total: 1440, failures: 3, uptime_pct: 99.79, avg_latency_ms: 80 },
+          { date: utcDaysAgo(1), total: 1440, failures: 360, uptime_pct: 75, avg_latency_ms: 80 },
+        ],
+      }),
+    ]);
+    await renderUptime();
+    const color = async (daysAgo: number) =>
+      (await screen.findByRole('button', { name: `Uptime ${utcDaysAgo(daysAgo)}` })).style
+        .backgroundColor;
+
+    expect(await color(4)).toBe('var(--level-success)');
+    expect(await color(3)).toBe('var(--level-success)');
+    expect(await color(2)).toBe('var(--level-warn)');
+    expect(await color(1)).toBe('var(--level-error)');
+    expect(await color(45)).toBe('var(--level-muted-bg)');
+  });
+
   it('shows "No checks" for days without data', async () => {
     seedOverview([monitor()]);
     await renderUptime();
