@@ -9,7 +9,7 @@ metadata:
 
 Three processes: Postgres in Docker, the backend on :8080, the UI dev server on
 :4200 (it proxies `/api` to :8080). Note which of them were already running, so
-step 6 stops only what you started.
+step 6 stops only what you started — and never the backend on :8080.
 
 The backend must run **this checkout's code**, or the check proves nothing. If
 :8080 already answers, find its holder with `lsof -iTCP:8080 -sTCP:LISTEN` and
@@ -89,7 +89,11 @@ the image, not from your change.
    be older. Add `range=30d` or `range=all` to the URL before concluding a list
    is empty.
 
-6. **Stop** what you started: the UI server, the backend you started (on :8080
-   or :8081), `docker stop outpost-<worktree-name>` for a throwaway database
-   (`--rm` deletes it), and `docker compose stop db` if the developer's
-   database was not already running.
+6. **Stop** what you started, except the backend on :8080: the UI server, a
+   second instance on :8081 and its throwaway database
+   (`docker stop outpost-<worktree-name>`, `--rm` deletes it).
+
+   **Never stop the backend on :8080**, even one you started, unless the user
+   asks in words (e.g. runs `/restart-backend`). Leave it and the database it
+   reads running, and report its PID, log file and database container so the
+   user can stop them.

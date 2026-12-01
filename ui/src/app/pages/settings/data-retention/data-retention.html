@@ -1,17 +1,15 @@
 <section hlmCard class="max-w-2xl">
   <div hlmCardHeader>
-    <h2 hlmCardTitle>Data retention</h2>
+    <h2 hlmCardTitle class="flex items-center gap-2">
+      Data retention
+      @if (retentionLoading()) {
+        <hlm-spinner class="text-muted-foreground" aria-label="Loading data retention settings" />
+      }
+    </h2>
     <p hlmCardDescription>Automatically remove telemetry after a fixed retention period.</p>
   </div>
   <form [formRoot]="retentionForm" class="flex flex-col gap-(--card-spacing)">
     <div hlmCardContent class="flex flex-col gap-6">
-      @if (retentionLoading()) {
-        <div class="flex items-center gap-2 text-sm text-muted-foreground">
-          <hlm-spinner aria-label="Loading data retention settings" />
-          Loading settings…
-        </div>
-      }
-
       <div hlmField orientation="horizontal">
         <hlm-checkbox inputId="retentionEnabled" [formField]="retentionForm.enabled" />
         <label hlmFieldLabel for="retentionEnabled">Automatically delete old data</label>
@@ -29,9 +27,11 @@
             }
           </hlm-select-content>
         </hlm-select>
-        @for (error of retentionForm.retentionDays().errors(); track error.kind) {
-          <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
-        }
+        <div class="min-h-5">
+          @if (retentionForm.retentionDays().errors()[0]; as error) {
+            <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
+          }
+        </div>
         <p hlmFieldDescription>
           Changes apply at the next daily cleanup run at 02:00 UTC. Days are exact 24-hour periods
           measured from that run.
@@ -58,7 +58,7 @@
       <button
         hlmBtn
         type="submit"
-        [disabled]="retentionForm().invalid() || retentionForm().submitting()"
+        [disabled]="retentionLoading() || retentionForm().invalid() || retentionForm().submitting()"
       >
         @if (retentionForm().submitting()) {
           <hlm-spinner aria-label="Saving data retention settings" />

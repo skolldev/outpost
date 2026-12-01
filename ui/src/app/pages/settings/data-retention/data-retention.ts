@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { httpResource } from '@angular/common/http';
-import { form, FormField, FormRoot, required } from '@angular/forms/signals';
+import { disabled, form, FormField, FormRoot, required } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
@@ -64,6 +64,7 @@ export class DataRetentionSettings {
     this.model,
     (path) => {
       required(path.retentionDays, { message: 'Select a retention period.' });
+      disabled(path, () => this.retentionLoading());
     },
     {
       submission: {
