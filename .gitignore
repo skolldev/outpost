@@ -12,6 +12,9 @@ ui/.angular/
 # checked in — the jar is built from it, not the other way round.
 server/src/main/resources/static/
 
+# Python (demo/seed)
+__pycache__/
+
 # IDE
 .idea/
 *.iml
