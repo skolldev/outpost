@@ -3,8 +3,10 @@ package dev.outpost.query;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +40,9 @@ class ApiTokenIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -215,17 +220,11 @@ class ApiTokenIntegrationTest {
 	}
 
 	private long createUser(String email, String password, String role) {
-		ResponseEntity<Map> response = post(USERS, adminCookie,
-				Map.of("email", email, "password", password, "role", role));
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		return ((Number) response.getBody().get("id")).longValue();
+		return users.create(email, password, role).id();
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	private HttpHeaders authHeaders(String cookie) {

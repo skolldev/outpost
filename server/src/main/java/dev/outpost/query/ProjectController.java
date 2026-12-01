@@ -10,6 +10,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -41,6 +42,12 @@ public class ProjectController {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
+	private static final int MAX_NAME_LENGTH = 64;
+
+	private static final String SLUG_CONSTRAINT = "project_slug_key";
+
+	private static final String NAME_CONSTRAINT = "project_name_key";
+
 	private final JdbcClient jdbc;
 	private final OutpostProperties properties;
 	private final TransactionTemplate transaction;
@@ -59,8 +66,13 @@ public class ProjectController {
 
 	@GetMapping
 	public List<Project> list() {
-		SearchQuery search = buildProjectListQuery();
+		SearchQuery search = buildProjectsByNameQuery();
 		return jdbc.sql(search.sql()).params(search.params()).query(this::mapProject).list();
+	}
+
+	static SearchQuery buildProjectsByNameQuery() {
+		return new SearchQuery("SELECT id, slug, name, platform, created_at FROM project ORDER BY lower(name), id",
+				List.of());
 	}
 
 	static SearchQuery buildProjectListQuery() {
@@ -74,33 +86,77 @@ public class ProjectController {
 			return ResponseEntity.badRequest()
 				.body(Map.of("detail", "slug must be lowercase alphanumeric with dashes"));
 		}
-		Project project = jdbc.sql("""
-				INSERT INTO project (slug, name, platform) VALUES (?, ?, ?)
-				RETURNING id, slug, name, platform, created_at
-				""")
-			.param(request.slug())
-			.param(request.name() == null || request.name().isBlank() ? request.slug() : request.name())
-			.param(request.platform())
-			.query(this::mapProject)
-			.single();
+		String name = request.name() == null || request.name().isBlank() ? request.slug() : request.name().strip();
+		if (name.length() > MAX_NAME_LENGTH) {
+			return nameTooLong();
+		}
+		Project project;
+		try {
+			project = jdbc.sql("""
+					INSERT INTO project (slug, name, platform) VALUES (?, ?, ?)
+					RETURNING id, slug, name, platform, created_at
+					""")
+				.param(request.slug())
+				.param(name)
+				.param(request.platform())
+				.query(this::mapProject)
+				.single();
+		}
+		catch (DuplicateKeyException e) {
+			return conflict(e);
+		}
 		createKey(project.id());
 		return ResponseEntity.status(HttpStatus.CREATED).body(project);
 	}
 
 	@PatchMapping("/{id}")
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<Project> update(@PathVariable long id, @RequestBody ProjectRequest request) {
-		return jdbc.sql("""
-				UPDATE project SET name = COALESCE(?, name), platform = COALESCE(?, platform)
-				WHERE id = ? RETURNING id, slug, name, platform, created_at
-				""")
-			.param(request.name())
-			.param(request.platform())
-			.param(id)
-			.query(this::mapProject)
-			.optional()
-			.map(ResponseEntity::ok)
-			.orElse(ResponseEntity.notFound().build());
+	public ResponseEntity<?> update(@PathVariable long id, @RequestBody ProjectRequest request) {
+		String name = request.name() == null ? null : request.name().strip();
+		if (name != null && name.isEmpty()) {
+			return ResponseEntity.badRequest().body(Map.of("detail", "Name must not be blank.", "field", "name"));
+		}
+		if (name != null && name.length() > MAX_NAME_LENGTH) {
+			return nameTooLong();
+		}
+		try {
+			return jdbc.sql("""
+					UPDATE project SET name = COALESCE(?, name), platform = COALESCE(?, platform)
+					WHERE id = ? RETURNING id, slug, name, platform, created_at
+					""")
+				.param(name)
+				.param(request.platform())
+				.param(id)
+				.query(this::mapProject)
+				.optional()
+				.<ResponseEntity<?>>map(ResponseEntity::ok)
+				.orElse(ResponseEntity.notFound().build());
+		}
+		catch (DuplicateKeyException e) {
+			return conflict(e);
+		}
+	}
+
+	private static ResponseEntity<Map<String, String>> conflict(DuplicateKeyException e) {
+		if (violates(e, SLUG_CONSTRAINT)) {
+			return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(Map.of("detail", "A project with this slug already exists.", "field", "slug"));
+		}
+		if (violates(e, NAME_CONSTRAINT)) {
+			return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(Map.of("detail", "A project with this name already exists.", "field", "name"));
+		}
+		throw e;
+	}
+
+	private static boolean violates(DuplicateKeyException e, String constraint) {
+		String message = e.getMostSpecificCause().getMessage();
+		return message != null && message.contains("\"" + constraint + "\"");
+	}
+
+	private static ResponseEntity<Map<String, String>> nameTooLong() {
+		return ResponseEntity.badRequest()
+			.body(Map.of("detail", "Name must be at most " + MAX_NAME_LENGTH + " characters.", "field", "name"));
 	}
 
 	@DeleteMapping("/{id}")

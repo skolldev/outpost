@@ -40,7 +40,10 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   outcome is reported through the `Feedback` seam (`core/feedback.ts`) —
   `feedback.error(...)`/`feedback.success(...)`, never an inline signal (ADR
   0007); validation is client-side, the toast is for what validation can't
-  catch. Persistent page state, such as a failed initial load, may still use an
+  catch. Exception: a 409 whose body names a field (`{ detail, field }`, e.g. a
+  taken Project slug) is returned from the submit action as a `server` error
+  on that field, so it shows in the field's slot (template:
+  `pages/settings/projects`, ADR 0008). Persistent page state, such as a failed initial load, may still use an
   inline signal (see `pages/settings/data-retention`). Filter/search boxes are
   **not** forms — they stay on `FormsModule`, bound to a `urlSearch()` as
   `[ngModel]="search.text()" (ngModelChange)="search.type($event)"` (see

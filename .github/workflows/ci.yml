@@ -74,6 +74,19 @@ jobs:
 
       - run: pnpm changelog check --base origin/${{ github.base_ref }}
 
+  # A migration numbered at or below one already on the base branch was written
+  # against an older main; Flyway rejects it on every database that has moved on.
+  migrations:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - run: server/scripts/check-migration-order.sh origin/${{ github.base_ref }}
+
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 15

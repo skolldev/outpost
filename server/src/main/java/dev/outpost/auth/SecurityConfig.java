@@ -37,7 +37,9 @@ public class SecurityConfig {
 			.securityContext(context -> context.disable())
 			.requestCache(cache -> cache.disable())
 			.authorizeHttpRequests(auth -> auth
-				.requestMatchers("/api/internal/auth/login").permitAll()
+				.requestMatchers("/api/internal/auth/login", InvitationRedemptionController.PATH,
+						InvitationRedemptionController.PATH + "/redeem")
+				.permitAll()
 				.requestMatchers("/api/internal/**").authenticated()
 				.requestMatchers("/api/0/**").hasAuthority("SCOPE_" + ApiTokenService.SCOPE_ARTIFACTS_WRITE)
 				.requestMatchers("/mcp", "/mcp/**", ApiTokenFilter.AGENT_API, ApiTokenFilter.AGENT_API + "/**")

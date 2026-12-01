@@ -3,11 +3,13 @@ package dev.outpost.retention;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.db.PartitionManager;
 import dev.outpost.pipeline.EventIssueLock;
 import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.ProcessedEvent;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import dev.outpost.support.UptimeDailyRollup;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -51,6 +53,9 @@ class DataRetentionIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	@Autowired
 	PartitionManager partitions;
@@ -769,17 +774,11 @@ class DataRetentionIntegrationTest {
 	}
 
 	private void postUser(String email, String password) {
-		HttpHeaders headers = headers(adminCookie);
-		ResponseEntity<Map> response = rest.exchange(url("/api/internal/users"), HttpMethod.POST,
-				new HttpEntity<>(Map.of("email", email, "password", password, "role", "member"), headers), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		users.create(email, password, "member");
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	private ResponseEntity<Map> exchange(HttpMethod method, Map<String, ?> body, String cookie) {
