@@ -126,15 +126,6 @@ describe('Shell navigation', () => {
       '/performance?project=1',
     );
   });
-
-  it('links to What’s new without carrying filters', async () => {
-    await renderShellAt('/issues?project=1&range=7d');
-
-    expect(await screen.findByRole('link', { name: /What’s new/ })).toHaveAttribute(
-      'href',
-      '/changelog',
-    );
-  });
 });
 
 describe('Shell range selector', () => {
@@ -160,6 +151,9 @@ describe('Shell What’s new dot', () => {
     await renderShell(fakeGlobalFilters(), () => []);
 
     expect(await screen.findByRole('status', { name: 'New changes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /me@example\.com/ })).toContainElement(
+      screen.getByRole('status', { name: 'New changes' }),
+    );
   });
 
   it('stays hidden on a first visit, which seeds the last seen release', async () => {
@@ -171,13 +165,14 @@ describe('Shell What’s new dot', () => {
 });
 
 describe('Shell account menu', () => {
-  it('opens from the signed-in email and offers Account and Log out', async () => {
+  it('opens from the signed-in email and offers Account, What’s new and Log out', async () => {
     await renderShell(fakeGlobalFilters(), () => []);
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'me@example.com' }));
 
     expect(await screen.findByRole('menuitem', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'What’s new' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
   });
 

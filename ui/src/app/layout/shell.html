@@ -53,19 +53,6 @@
           class="rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
           >Settings</a
         >
-        <a
-          routerLink="/changelog"
-          routerLinkActive="bg-accent text-accent-foreground"
-          class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-muted-foreground hover:text-foreground"
-          >What’s new
-          @if (changelogSeen.hasUnseen()) {
-            <span
-              class="size-2 rounded-full bg-primary"
-              role="status"
-              aria-label="New changes"
-            ></span>
-          }
-        </a>
       </nav>
       <div class="ml-auto flex items-center gap-1 text-sm text-muted-foreground">
         <button
@@ -95,10 +82,24 @@
         </ng-template>
         <button hlmBtn variant="ghost" size="sm" [hlmDropdownMenuTrigger]="accountMenu">
           {{ session.user()?.email }}
+          @if (changelogSeen.hasUnseen()) {
+            <span class="relative flex size-2" role="status" aria-label="New changes">
+              <span
+                class="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75 motion-reduce:animate-none"
+              ></span>
+              <span class="relative inline-flex size-2 rounded-full bg-primary"></span>
+            </span>
+          }
         </button>
         <ng-template #accountMenu>
           <hlm-dropdown-menu class="w-40">
             <a hlmDropdownMenuItem routerLink="/account">Account</a>
+            <a hlmDropdownMenuItem routerLink="/changelog">
+              What’s new
+              @if (changelogSeen.hasUnseen()) {
+                <span class="ml-auto size-2 rounded-full bg-primary" aria-hidden="true"></span>
+              }
+            </a>
             <hlm-dropdown-menu-separator />
             <button hlmDropdownMenuItem (click)="session.logout()">Log out</button>
           </hlm-dropdown-menu>
