@@ -12,7 +12,7 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   section binds `[queryParams]="filters.linkParams({...})"` — the global filters
   plus what the link names; only links within a section (list ↔ its detail)
   use `queryParamsHandling="merge"`, so page-local filters never leak across
-  sections (ADR 0019).
+  sections (ADR 0032).
 - Data-entry forms use **Angular Signal Forms** (`@angular/forms/signals`): a
   typed model `signal`, `form(model, schema)` with **synchronous** validators,
   and `[formField]` bindings on the spartan controls (which implement

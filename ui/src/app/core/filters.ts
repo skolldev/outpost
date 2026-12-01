@@ -5,7 +5,7 @@ import { computed } from '@angular/core';
 
 /**
  * The query params that make up the global filter context — the only ones a link
- * into another section carries (ADR 0019).
+ * into another section carries (ADR 0032).
  */
 export const GLOBAL_FILTER_KEYS = ['project', 'environment', 'range'] as const;
 
@@ -13,7 +13,7 @@ export const GLOBAL_FILTER_KEYS = ['project', 'environment', 'range'] as const;
  * The query params for a link into another section: the global filters out of `all`,
  * plus whatever the link itself names. Everything else in `all` is a page-local filter
  * of the page being left, and means something different — or nothing — where the link
- * goes (ADR 0019).
+ * goes (ADR 0032).
  */
 export function globalLinkParams(all: Params, extra: Params = {}): Params {
   const params: Params = {};
@@ -62,7 +62,7 @@ export class GlobalFilters {
    * Query params for a link into another section — bind it to `[queryParams]` instead
    * of `queryParamsHandling="merge"`, which would drag this page's own filters along.
    * Links between a list and its own detail page still merge, so going back restores
-   * the list (ADR 0019).
+   * the list (ADR 0032).
    */
   linkParams(extra?: Params): Params {
     return extra ? { ...this.globalParams(), ...extra } : this.globalParams();

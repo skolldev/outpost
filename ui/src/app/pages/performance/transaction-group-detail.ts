@@ -198,7 +198,7 @@ export class TransactionGroupDetailPage {
 
   /**
    * A link into the Traces page, which is another section: the global filters plus
-   * what narrows Traces to this group (ADR 0019) — nothing else of this page's URL.
+   * what narrows Traces to this group (ADR 0032) — nothing else of this page's URL.
    */
   private tracesLink(band: Params): Params {
     return this.filters.linkParams({
