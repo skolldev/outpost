@@ -265,6 +265,9 @@ describe('ProjectsSettings', () => {
     expect(within(dialog).getByText('Edit project')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Slug')).toHaveValue('shop-frontend');
     expect(within(dialog).getByLabelText('Slug')).toBeDisabled();
+    expect(within(dialog).getByLabelText('Slug').closest('[hlmField]')).toHaveTextContent(
+      "The slug can't be changed.",
+    );
     expect(within(dialog).queryByRole('combobox')).not.toBeInTheDocument();
     const name = within(dialog).getByLabelText('Name');
     expect(name).toHaveValue('shop-frontend');

@@ -50,6 +50,21 @@ class ProjectNameUniquenessMigrationTest {
 	}
 
 	@Test
+	void picksAnUnusedNameWhenTheSlugSuffixIsAlreadyTaken() {
+		migrateTo("20");
+		project("shop-web", "Frontend");
+		project("admin-web", "frontend");
+		project("legacy", "Frontend (admin-web)");
+
+		migrateTo("21");
+
+		assertThat(jdbc.sql("SELECT slug, name FROM %s.project".formatted(SCHEMA))
+			.query((rs, i) -> Map.entry(rs.getString(1), rs.getString(2))).list())
+			.containsExactlyInAnyOrder(Map.entry("shop-web", "Frontend"), Map.entry("admin-web", "frontend (admin-web 2)"),
+					Map.entry("legacy", "Frontend (admin-web)"));
+	}
+
+	@Test
 	void rejectsANameThatDiffersOnlyInLetterCaseAfterMigrating() {
 		migrateTo("21");
 		project("shop-web", "Frontend");

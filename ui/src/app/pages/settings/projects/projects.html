@@ -17,7 +17,7 @@
         {{
           editingProjectId() === null
             ? 'The project gets its first DSN key as soon as it is created.'
-            : 'The name is shown throughout Outpost. The slug cannot be changed.'
+            : 'The name is shown throughout Outpost.'
         }}
       </p>
     </hlm-dialog-header>
@@ -28,7 +28,9 @@
           <label hlmFieldLabel for="slug">Slug</label>
           <input hlmInput id="slug" [formField]="projectForm.slug" placeholder="shop-frontend" />
           <div class="min-h-5">
-            @if (projectForm.slug().errors()[0]; as error) {
+            @if (editingProjectId() !== null) {
+              <p hlmFieldDescription>The slug can't be changed.</p>
+            } @else if (projectForm.slug().errors()[0]; as error) {
               <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
             }
           </div>
