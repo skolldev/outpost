@@ -8,12 +8,13 @@
     "test": "ng test",
     "prettier:check": "prettier --check .",
     "prettier:fix": "prettier --write .",
-    "lint": "eslint .",
+    "lint": "eslint . && pnpm tokens",
+    "tokens": "node tools/tokens/src/cli.ts",
     "comments": "node tools/comments/src/cli.ts",
     "comments:baseline": "eslint . --prune-suppressions",
     "knip": "knip",
     "changelog": "node tools/changelog/src/cli.ts",
-    "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json"
+    "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json && tsc -p tools/tokens/tsconfig.json"
   },
   "private": true,
   "packageManager": "pnpm@11.9.0",

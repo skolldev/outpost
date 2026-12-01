@@ -1,8 +1,8 @@
 # Coding standards
 
 Judgement calls for review. Mechanical rules live in the linters
-(`ui/eslint.config.js`, `./gradlew check`), and the per-area idioms in
-`server/CLAUDE.md`, `ui/CLAUDE.md` and `docs/adr/`.
+(`pnpm lint`, `./gradlew check`), and the per-area idioms in
+`server/CLAUDE.md`, `docs/ui-idioms.md` and `docs/adr/`.
 
 ## Changelog entries
 
@@ -18,10 +18,12 @@ Each `.changelog/` summary is a release note read by Outpost users (developers a
 ## Server
 
 - **DTOs are `record`s declared inside the controller that uses them.** Where a second production consumer appears (the MCP Surface's Tools read the same data as the UI), the records move to the service that owns the statements producing them, and both callers import from there. See `uptime/UptimeStatusService`. The alternative is a copy of the SQL or a Tool injecting a `@RestController`, and both are worse.
+- **One clock per comparison.** A timestamp later compared with a JVM `Instant`, such as a Session cookie's issue time, is written from the JVM (`Instant.now()` as a parameter), not by SQL `now()`. Mixing the database clock with the JVM clock turns skew between them into wrong answers.
+- **Replacing "the row for X" is one upsert.** Write `INSERT … ON CONFLICT (x) DO UPDATE`, not `DELETE` then `INSERT`: under READ COMMITTED two concurrent replacements both insert, and the second fails the unique constraint as a 500.
 
 ## UI
 
-- **Styling uses semantic Tailwind tokens only** (`bg-card`, `text-muted-foreground`, `--level-*` for status colours), never raw colours. A new token is added to **both** `:root` and `:root.dark` in `ui/src/styles.css`.
+- **Styling uses semantic Tailwind tokens only** (`bg-card`, `text-muted-foreground`, `--level-*` for status colours), never raw colours. `pnpm lint` checks that each token exists and has a dark twin.
 
 ## Tests
 
