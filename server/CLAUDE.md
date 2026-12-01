@@ -55,6 +55,9 @@ Validation**; SQL is written inline with `JdbcClient`.
   RANDOM_PORT + `@Import(TestcontainersConfiguration.class)`, admin
   credentials via `outpost.admin.email/password` test properties, a `login()`
   helper capturing the session cookie, delete-all seeding in `@BeforeEach`.
+- If clearing a shared table (such as `project`) in `@BeforeEach` would break
+  other classes in the same shared context, don't delete-all. Give the
+  test's rows a unique per-test suffix (slug, name) and assert only on those.
 - Every distinct `@SpringBootTest` annotation starts its own application and
   its own Postgres. Copy the exemplar's annotation exactly, properties in the
   same order, so the class joins the context most classes share; add a

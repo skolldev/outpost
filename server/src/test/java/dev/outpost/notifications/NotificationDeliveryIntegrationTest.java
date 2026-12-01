@@ -35,6 +35,8 @@ class NotificationDeliveryIntegrationTest {
 	private record Received(String path, String body) {
 	}
 
+	private static final Duration ASYNC_DEADLINE_UNDER_PARALLEL_FORKS = Duration.ofSeconds(30);
+
 	@LocalServerPort
 	int port;
 
@@ -91,7 +93,8 @@ class NotificationDeliveryIntegrationTest {
 		long channelId = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
 
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
-		Received delivery = awaitDelivery("/hook");
+		awaitHistoryStatus(channelId, "sent");
+		Received delivery = deliveredTo("/hook");
 
 		Map<String, Object> payload = json(delivery.body());
 		assertThat(payload.get("version")).isEqualTo(1);
@@ -101,16 +104,14 @@ class NotificationDeliveryIntegrationTest {
 		assertThat(issue.get("title")).asString().startsWith("TypeError");
 		assertThat(issue.get("environment")).isEqualTo("prod");
 		assertThat(issue.get("link")).asString().endsWith("/issues/" + issue.get("id"));
-
-		awaitHistoryStatus(channelId, "sent");
 	}
 
 	@Test
 	void secondEventOfSameFingerprintDoesNotFire() {
-		createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
+		long channelId = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
 
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
-		awaitDelivery("/hook");
+		awaitHistoryStatus(channelId, "sent");
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 
 		sleep(500);
@@ -149,8 +150,8 @@ class NotificationDeliveryIntegrationTest {
 
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 
-		awaitDelivery("/hook");
 		awaitHistoryStatus(channelId, "sent");
+		deliveredTo("/hook");
 	}
 
 	@Test
@@ -240,21 +241,15 @@ class NotificationDeliveryIntegrationTest {
 		return "http://localhost:" + stub.getAddress().getPort() + path;
 	}
 
-	private Received awaitDelivery(String path) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (Instant.now().isBefore(deadline)) {
-			for (Received r : received) {
-				if (r.path().equals(path)) {
-					return r;
-				}
-			}
-			sleep(100);
-		}
-		throw new AssertionError("no delivery to " + path + " arrived");
+	private Received deliveredTo(String path) {
+		return received.stream()
+			.filter(r -> r.path().equals(path))
+			.findFirst()
+			.orElseThrow(() -> new AssertionError("history says sent but no delivery to " + path + " arrived"));
 	}
 
 	private void awaitHistoryStatus(long channelId, String status) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
 		while (Instant.now().isBefore(deadline)) {
 			String actual = jdbc.sql("SELECT status FROM notification_history WHERE channel_id = ? ORDER BY id DESC LIMIT 1")
 				.param(channelId)
@@ -282,7 +277,7 @@ class NotificationDeliveryIntegrationTest {
 	}
 
 	private void awaitStatusCount(long channelId, String status, int expected) {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
 		int actual = 0;
 		while (Instant.now().isBefore(deadline)) {
 			actual = statusCount(channelId, status);
