@@ -348,9 +348,8 @@ public final class QueryPlans {
 	/**
 	 * The four statements {@code uptime_status} issues, as the Tool binds them,
 	 * scoped to the Projects and days of history asked for as predicates rather than
-	 * post-filters. Returned as a list because one Tool call is their sum, and
-	 * {@code uptime_check} is a plain table so {@link QueryGuard#assertCeilingCanFail}
-	 * has no full-scan cost to validate a ceiling against.
+	 * post-filters. Returned as a list because one Tool call is their sum; the
+	 * order is Monitors, open Incidents, daily rollup, last Check.
 	 */
 	public static List<Built> uptimeStatus(List<Long> project, int days) {
 		return Stream
@@ -360,6 +359,18 @@ public final class QueryPlans {
 					UptimeStatusService.buildLastCheckQuery(project, null))
 			.map(query -> new Built(query.sql(), query.params()))
 			.toList();
+	}
+
+	/** The daily rollup statement alone: the one whose cost used to grow with every Uptime Check. */
+	public static Built uptimeDailyRollup(List<Long> project, int days) {
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildDailyRollupQuery(project, days, null);
+		return new Built(query.sql(), query.params());
+	}
+
+	/** The newest-Check-per-Monitor statement alone. */
+	public static Built uptimeLastCheck(List<Long> project) {
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildLastCheckQuery(project, null);
+		return new Built(query.sql(), query.params());
 	}
 
 	/** The history {@code uptime_status} reads when the caller names none, from the Tool that owns it. */

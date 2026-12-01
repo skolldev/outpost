@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.support.UptimeDailyRollup;
 import dev.outpost.uptime.UptimeProber.ProbeResult;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -144,6 +145,7 @@ class UptimeIntegrationTest {
 				adminCookie);
 		assertThat(deleted.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
 		assertThat(count("uptime_check")).isZero();
+		assertThat(count("uptime_check_daily")).isZero();
 		assertThat(count("uptime_incident")).isZero();
 	}
 
@@ -314,6 +316,8 @@ class UptimeIntegrationTest {
 		}
 		assertThat(stubRequests.get()).isEqualTo(2);
 		assertThat(checkCount(id)).isZero();
+		// The rollup increment rolled back with the Check it counted.
+		assertThat(count("uptime_check_daily")).isZero();
 		assertThat(jdbc.sql("SELECT next_check_at > now() + interval '20 seconds' FROM uptime_monitor WHERE id = ?")
 			.param(id)
 			.query(Boolean.class)
@@ -488,6 +492,60 @@ class UptimeIntegrationTest {
 			.get("failed_checks");
 	}
 
+	/**
+	 * The write path the status page depends on: every recorded Check lands in
+	 * today's rollup row, which is all the overview reads for its daily buckets.
+	 */
+	@Test
+	void recordedChecksAccumulateIntoTodaysOverviewBucket() {
+		long id = insertMonitor(stubUrl("/health"), 3600);
+
+		checkService.recordResult(id, 3600, ProbeResult.succeeded(200, 100));
+		checkService.recordResult(id, 3600, new ProbeResult(false, 503, 40, "HTTP 503", FailureKind.HTTP_STATUS, "http://x", "http://x", null,
+				null));
+		checkService.recordResult(id, 3600, ProbeResult.succeeded(200, 300));
+		checkService.recordResult(id, 3600, ProbeResult.succeeded(200, 200));
+
+		assertThat(count("uptime_check_daily")).isEqualTo(1);
+		Map<String, Object> monitor = overviewMonitors().get(0);
+		assertThat(monitor.get("status")).isEqualTo("up");
+		List<Map<String, Object>> days = (List<Map<String, Object>>) monitor.get("days");
+		assertThat(days).hasSize(1);
+		assertThat(days.get(0).get("total")).isEqualTo(4);
+		assertThat(days.get(0).get("failures")).isEqualTo(1);
+		assertThat((Double) days.get(0).get("uptime_pct")).isEqualTo(75.0);
+		assertThat(days.get(0).get("avg_latency_ms")).isEqualTo(160);
+	}
+
+	/**
+	 * Status comes from each Monitor's own newest Check: an older failure doesn't
+	 * outlive a later success, one Monitor's Checks don't leak into another's, and
+	 * a Monitor never probed reads {@code unknown} rather than disappearing.
+	 */
+	@Test
+	void statusIsEachMonitorsOwnLatestCheck() {
+		long recovered = insertMonitor(stubUrl("/health?a"), 3600);
+		long failing = insertMonitor(stubUrl("/health?b"), 3600);
+		long neverProbed = insertMonitor(stubUrl("/health?c"), 3600);
+		Instant now = Instant.now();
+		insertCheck(recovered, now.minus(Duration.ofMinutes(2)), false, 503, 10);
+		insertCheck(recovered, now.minus(Duration.ofMinutes(1)), true, 200, 10);
+		insertCheck(failing, now.minus(Duration.ofMinutes(2)), true, 200, 10);
+		insertCheck(failing, now.minus(Duration.ofMinutes(1)), false, 503, 10);
+
+		Map<Long, Object> statuses = new java.util.HashMap<>();
+		overviewMonitors().forEach(m -> statuses.put(((Number) m.get("id")).longValue(), m.get("status")));
+		assertThat(statuses).containsOnly(Map.entry(recovered, "up"), Map.entry(failing, "down"),
+				Map.entry(neverProbed, "unknown"));
+	}
+
+	private List<Map<String, Object>> overviewMonitors() {
+		return (List<Map<String, Object>>) exchange(HttpMethod.GET, "/api/internal/uptime/overview", null,
+				adminCookie)
+			.getBody()
+			.get("monitors");
+	}
+
 	private ProbeResult failure() {
 		return new ProbeResult(false, null, 5, "java.net.ConnectException: refused", FailureKind.CONNECTION_REFUSED, "http://x", null, null, null);
 	}
@@ -522,6 +580,8 @@ class UptimeIntegrationTest {
 			.param(latencyMs)
 			.param(success ? null : status != null ? "http_status" : "timeout")
 			.update();
+		// recordResult only ever stamps "now"; a backdated Check needs its rollup row derived.
+		UptimeDailyRollup.rebuild(jdbc);
 	}
 
 	private long checkCount(long monitorId) {

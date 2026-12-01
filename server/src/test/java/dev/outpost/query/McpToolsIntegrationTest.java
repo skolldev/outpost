@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.support.McpTestClient;
+import dev.outpost.support.UptimeDailyRollup;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -770,6 +771,7 @@ class McpToolsIntegrationTest {
 				.param(success ? null : "timeout")
 				.update();
 		}
+		UptimeDailyRollup.rebuild(jdbc);
 		jdbc.sql("INSERT INTO uptime_incident (monitor_id, last_error) VALUES (?, 'connect timed out')")
 			.param(monitorId)
 			.update();

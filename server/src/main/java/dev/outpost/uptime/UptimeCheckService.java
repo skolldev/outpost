@@ -13,7 +13,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Records a completed probe and drives incident transitions: the 3rd
+ * Records a completed probe — the Uptime Check row and its increment of the
+ * {@code uptime_check_daily} rollup — and drives incident transitions: the 3rd
  * consecutive failure opens an incident (idempotent via a partial unique
  * index), the first success closes it — safe without locking because
  * {@link UptimeScheduler} already serializes per monitor. Notifications (#45)
@@ -60,6 +61,17 @@ public class UptimeCheckService {
 				.param(result.responseHeaders() == null ? null : json.writeValueAsString(result.responseHeaders()))
 				.query(Long.class)
 				.single();
+			// The status page reads this rollup instead of aggregating uptime_check. Same
+			// transaction as the insert above, so now() is that row's checked_at and the
+			// two can't disagree about the day or drift apart on a rollback.
+			jdbc.sql("""
+					INSERT INTO uptime_check_daily (monitor_id, day, total, failures, latency_sum_ms)
+					VALUES (?, (now() AT TIME ZONE 'UTC')::date, 1, ?, ?)
+					ON CONFLICT (monitor_id, day) DO UPDATE SET
+						total = uptime_check_daily.total + 1,
+						failures = uptime_check_daily.failures + EXCLUDED.failures,
+						latency_sum_ms = uptime_check_daily.latency_sum_ms + EXCLUDED.latency_sum_ms
+					""").param(monitorId).param(result.success() ? 0 : 1).param(result.latencyMs()).update();
 			if (result.success()) {
 				jdbc.sql("""
 						UPDATE uptime_monitor SET consecutive_failures = 0,

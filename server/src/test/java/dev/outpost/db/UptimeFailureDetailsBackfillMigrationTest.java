@@ -14,16 +14,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
- * V19's backfill against Uptime Checks recorded before failure details were
- * captured: replays the migrations into a scratch schema, stops at V18,
- * seeds, and only then applies V19.
+ * V20's backfill against Uptime Checks recorded before failure details were
+ * captured: replays the migrations into a scratch schema, stops at V19,
+ * seeds, and only then applies V20.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
 class UptimeFailureDetailsBackfillMigrationTest {
 
-	private static final String SCHEMA = "v19_backfill";
+	private static final String SCHEMA = "v20_backfill";
 
 	@Autowired
 	DataSource dataSource;
@@ -38,7 +38,7 @@ class UptimeFailureDetailsBackfillMigrationTest {
 
 	@Test
 	void failureKindIsRecoveredFromTheStoredError() {
-		migrateTo("18");
+		migrateTo("19");
 		long monitor = monitor();
 		check(monitor, "2026-06-01T00:00:00Z", true, 200, null);
 		check(monitor, "2026-06-01T00:01:00Z", false, 503, "HTTP 503");
@@ -50,7 +50,7 @@ class UptimeFailureDetailsBackfillMigrationTest {
 		check(monitor, "2026-06-01T00:05:00Z", false, null, "java.net.ConnectException: Connection refused");
 		check(monitor, "2026-06-01T00:06:00Z", false, null, "interrupted");
 
-		migrateTo("19");
+		migrateTo("20");
 
 		assertThat(jdbc.sql("SELECT error, failure_kind FROM %s.uptime_check WHERE NOT success".formatted(SCHEMA))
 			.query((rs, i) -> Map.entry(rs.getString(1), rs.getString(2)))
@@ -67,7 +67,7 @@ class UptimeFailureDetailsBackfillMigrationTest {
 
 	@Test
 	void incidentsClaimTheirRunOfFailures() {
-		migrateTo("18");
+		migrateTo("19");
 		long monitor = monitor();
 		check(monitor, "2026-06-01T00:00:00Z", false, 503, "HTTP 503"); // lone, healed below
 		check(monitor, "2026-06-01T00:01:00Z", true, 200, null);
@@ -81,7 +81,7 @@ class UptimeFailureDetailsBackfillMigrationTest {
 		long closed = incident(monitor, "2026-06-01T00:04:00Z", "2026-06-01T00:05:00Z");
 		long open = incident(monitor, "2026-06-01T00:08:00Z", null);
 
-		migrateTo("19");
+		migrateTo("20");
 
 		assertThat(jdbc.sql("""
 				SELECT to_char(checked_at AT TIME ZONE 'UTC', 'HH24:MI'), incident_id
