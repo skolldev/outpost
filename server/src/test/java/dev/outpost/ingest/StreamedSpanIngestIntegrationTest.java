@@ -26,7 +26,7 @@ import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
-		"outpost.ingest.linger-millis=50", "outpost.ingest.workers=1" })
+		"outpost.ingest.workers=1" })
 @Import(TestcontainersConfiguration.class)
 class StreamedSpanIngestIntegrationTest {
 

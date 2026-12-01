@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TelemetrySeederTest {
 
-	private static final TelemetrySeeder.Scale SCALE = TelemetrySeeder.Scale.GUARD.times(0.25);
+	private static final TelemetrySeeder.Scale SCALE = TelemetrySeeder.Scale.GUARD;
 
 	@Autowired
 	JdbcClient jdbc;
@@ -32,7 +32,7 @@ class TelemetrySeederTest {
 
 	@BeforeAll
 	void seed() {
-		seeded = new TelemetrySeeder(jdbc, partitions).seed(SCALE);
+		seeded = GuardDataset.seedUnlessUnwrittenSinceLastSeed(jdbc, partitions);
 	}
 
 	@Test

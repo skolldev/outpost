@@ -40,9 +40,8 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
-		"outpost.ingest.linger-millis=50" })
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
 class SourceMapUploadIntegrationTest {
 

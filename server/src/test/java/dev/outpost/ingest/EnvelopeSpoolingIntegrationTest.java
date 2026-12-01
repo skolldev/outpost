@@ -32,9 +32,10 @@ import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "outpost.ingest.workers=0", "outpost.ingest.shutdown-timeout=10ms",
-				"outpost.ingest.queue-capacity=1",
-				"outpost.ingest.spool-directory=build/test-spool/reference" })
+		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
+				"outpost.ingest.workers=0", "outpost.ingest.queue-capacity=" + IngestBackpressureIntegrationTest.CAPACITY,
+				"outpost.ingest.shutdown-timeout=10ms",
+				"outpost.ingest.spool-directory=build/test-spool/unworked-queue" })
 @Import(TestcontainersConfiguration.class)
 class EnvelopeSpoolingIntegrationTest {
 
@@ -113,13 +114,15 @@ class EnvelopeSpoolingIntegrationTest {
 
 	@Test
 	void rejectedEnvelopeDoesNotLeaveAnUnqueuedSpoolFile() throws IOException {
-		assertThat(post(envelopes.error("prod").getBytes(StandardCharsets.UTF_8)).getStatusCode())
-			.isEqualTo(HttpStatus.OK);
+		for (int i = 0; i < IngestBackpressureIntegrationTest.CAPACITY; i++) {
+			assertThat(post(envelopes.error("prod").getBytes(StandardCharsets.UTF_8)).getStatusCode())
+				.isEqualTo(HttpStatus.OK);
+		}
 
 		ResponseEntity<String> rejected = post(envelopes.error("prod").getBytes(StandardCharsets.UTF_8));
 
 		assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-		assertThat(SpoolTestFiles.count(spoolDirectory())).isEqualTo(1);
+		assertThat(SpoolTestFiles.count(spoolDirectory())).isEqualTo(IngestBackpressureIntegrationTest.CAPACITY);
 	}
 
 	@Test
@@ -173,7 +176,7 @@ class EnvelopeSpoolingIntegrationTest {
 	}
 
 	private Path spoolDirectory() {
-		return Path.of("build/test-spool/reference");
+		return Path.of("build/test-spool/unworked-queue");
 	}
 
 	private byte[] read(Path path) {

@@ -24,8 +24,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
-				"outpost.notifications.retry-backoff-millis=1", "outpost.notifications.max-attempts=3" })
+		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
 class UptimeNotificationIntegrationTest {
 

@@ -60,6 +60,16 @@ Validation**; SQL is written inline with `JdbcClient`.
   RANDOM_PORT + `@Import(TestcontainersConfiguration.class)`, admin
   credentials via `outpost.admin.email/password` test properties, a `login()`
   helper capturing the session cookie, delete-all seeding in `@BeforeEach`.
+- Every distinct `@SpringBootTest` annotation starts its own application and
+  its own Postgres. Copy the exemplar's annotation exactly, properties in the
+  same order, so the class joins the context most classes share; add a
+  property only when the test is about that setting. Settings every test wants
+  live in `src/test/resources/config/application.properties` (public URL, a
+  50 ms ingest linger, a 1 ms notification backoff).
+- Query-plan tests read one seeded dataset:
+  `GuardDataset.seedUnlessUnwrittenSinceLastSeed` seeds only when something
+  has written to the database since the last seed. A test that writes pays for
+  the next class's reseed, so keep `*PerformanceTest` classes read-only.
 - Gotchas learned the hard way:
   - `RestTemplate`'s default request factory cannot send PATCH — set
     `JdkClientHttpRequestFactory`.
@@ -69,8 +79,8 @@ Validation**; SQL is written inline with `JdbcClient`.
   - For outbound-HTTP behavior, stand up `com.sun.net.httpserver.HttpServer`
     on an ephemeral port (see `uptime/UptimeIntegrationTest`).
   - Test classes run in parallel JVMs (`maxParallelForks`), each with its own
-    Postgres. A directory or fixed port a test claims must be its own: name
-    spool directories per class (`build/test-spool/<name>`).
+    Postgres. A directory or fixed port a context claims must be its own: name
+    spool directories per context (`build/test-spool/<name>`).
   - The Gradle build cache is on, so `test` is skipped when its inputs are
     unchanged; `./gradlew test --rerun` forces a run. A test that reads a file
     outside the classpath must declare it as a `test` input in `build.gradle`,

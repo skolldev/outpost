@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,6 +88,7 @@ class UptimeIntegrationTest {
 			exchange.sendResponseHeaders(200, -1);
 			exchange.close();
 		});
+		stub.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
 		stub.start();
 	}
 
