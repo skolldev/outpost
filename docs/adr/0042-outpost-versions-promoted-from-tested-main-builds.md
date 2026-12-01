@@ -6,7 +6,7 @@ Outpost had no published [[Outpost Version]]. CI pushed every main commit to a p
 
 - **GHCR only, public.** The image carries `org.opencontainers.image.source`, so the package is linked to the repository. CI pushes with the workflow's own token and needs no stored secret.
 - **SemVer, starting at 0.1.0.** Before 1.0, any `added`, `changed`, `deprecated` or `removed` changelog entry means a minor bump. Only `fixed` and `security` entries means a patch bump. The changelog tool works the bump out, and the maintainer may override it when preparing the release. What counts as a major bump after 1.0 belongs with the operator upgrade guide (#291).
-- **The version lives in one place:** `version` in `server/build.gradle`. The release PR writes it, and the Dockerfile and the jar read it. Building never depends on git tags.
+- **The version lives in one place:** `version` in `server/build.gradle`. The release PR writes it, and the Dockerfile and the jar read it. Building never depends on git tags. The image build never sees git (`.dockerignore` excludes `.git`), so the Outpost Version reaches it as the `OUTPOST_VERSION` build argument, which CI computes with `server/scripts/outpost-version.sh`.
 - **Releases go through a PR.** "Prepare release" (a `workflow_dispatch`, or `pnpm release` locally) works out the version, runs `changelog generate`, sets the version, and opens a `Release X.Y.Z` PR. Merging it runs main's normal CI. A commit is a **release build** if and only if it changes the version line in `build.gradle` compared with its parent. Once `ui`, `server` and `image` pass on a release build, `publish` does three things:
   - it adds the release tags to that commit's `:<sha>` image;
   - it pushes the `vX.Y.Z` git tag;

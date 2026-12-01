@@ -87,6 +87,8 @@ jobs:
 
       - run: server/scripts/check-migration-order.sh origin/${{ github.base_ref }}
 
+      - run: shellcheck server/scripts/*.sh
+
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 15
