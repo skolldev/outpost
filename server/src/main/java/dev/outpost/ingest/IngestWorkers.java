@@ -23,23 +23,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
-/**
- * Drains spool references in batches, parses one envelope at a time, and hands
- * the resulting telemetry to the stores in {@link StoreBatch}es.
- * <p>
- * Two bounds apply. {@code max-batch} caps the envelopes taken off the queue per
- * drain; {@code max-batch-rows} caps the rows any one store call — and the
- * telemetry a worker holds processed — may carry. The second is the one that
- * bounds work: an envelope can carry a single event or a hundred log records.
- * Envelopes are released once every row they produced has been handed to a
- * store, so a long drain does not pin its spool files until the end.
- */
 @Component
 public class IngestWorkers implements SmartLifecycle {
 
 	private static final Logger log = LoggerFactory.getLogger(IngestWorkers.class);
 	private static final int LIFECYCLE_PHASE = 2_147_481_598;
-	/** Shared with {@link SpoolReaper}, which validates its max age against this. */
 	static final String DEFAULT_SHUTDOWN_TIMEOUT = "25s";
 
 	private final IngestQueue queue;
@@ -153,12 +141,6 @@ public class IngestWorkers implements SmartLifecycle {
 		}
 	}
 
-	/**
-	 * Where a drain stands: {@code batch[0, released)} is released, and
-	 * {@code batch[released, digested)} is digested but has rows awaiting a flush.
-	 * The envelope being digested is never released by a flush its own rows set
-	 * off, since rows it has yet to produce would not be covered.
-	 */
 	private final class Progress {
 
 		private final List<QueuedEnvelope> batch;
@@ -186,7 +168,6 @@ public class IngestWorkers implements SmartLifecycle {
 		metrics.flushed(flush.rows());
 		storeTimed(IngestMetrics.Signal.ERROR, flush.events(), store::store);
 		storeTimed(IngestMetrics.Signal.LOG, flush.logs(), logStore::store);
-		// Streamed segments are transactions, so they are stored (and timed) as such.
 		storeTimed(IngestMetrics.Signal.TRANSACTION, flush.transactions(), transactionStore::store);
 		storeTimed(IngestMetrics.Signal.SPAN, flush.spans(), transactionStore::storeSpans);
 	}
@@ -231,11 +212,6 @@ public class IngestWorkers implements SmartLifecycle {
 		}
 	}
 
-	/**
-	 * Processes one item into {@code pending}. Only the pipeline is timed and
-	 * guarded; adding the result can fill {@code pending} and set off a store,
-	 * which is timed, and whose failures are counted, as such.
-	 */
 	private void process(IngestMetrics.Signal signal, IngestItem item, Instant dequeuedAt, StoreBatch pending) {
 		metrics.queueWait(signal, item.receivedAt(), dequeuedAt);
 		Processing processing = new Processing();
@@ -259,13 +235,6 @@ public class IngestWorkers implements SmartLifecycle {
 		}
 	}
 
-	/**
-	 * Processes an item array in slices sized to what {@code pending} can still
-	 * take. Each entry yields at most one row, so a slice's output fits without
-	 * flushing mid-slice: the processed rows a worker holds — pending plus the
-	 * slice in hand — never exceed the budget. If a slice fails, the rest of the
-	 * item is dropped; the slices before it are already pending and are stored.
-	 */
 	private <S extends IngestItem.ItemArray<S>, T> void inSlices(S item, StoreBatch pending, Processing processing,
 			Function<S, T> pipeline, Consumer<T> sink) {
 		int count = item.itemCount();
@@ -281,7 +250,6 @@ public class IngestWorkers implements SmartLifecycle {
 		}
 	}
 
-	/** Pipeline time and the first pipeline failure across one item's slices. */
 	private static final class Processing {
 
 		private long nanos;

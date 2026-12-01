@@ -24,24 +24,9 @@ import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLException;
 import org.springframework.stereotype.Component;
 
-/**
- * Performs a single uptime probe: HTTP GET, success = final status &lt; 400
- * within the timeout; timeouts, connection errors, and 4xx/5xx come back as a
- * failure result, never an exception. A failure also says what the URL
- * answered — its {@link FailureKind}, the URL redirects ended on, and for an
- * HTTP error status a short textual body excerpt and a few headers — so a
- * failed Uptime Check explains itself. Monitor URLs are admin-configured on a
- * self-hosted install, so probing internal addresses is accepted by design
- * (no SSRF allowlist).
- */
 @Component
 public class UptimeProber {
 
-	/**
-	 * One probe's outcome. Every field after {@code error} is {@code null} on
-	 * success; {@code responseExcerpt} and {@code responseHeaders} are set only
-	 * for {@link FailureKind#HTTP_STATUS}.
-	 */
 	public record ProbeResult(boolean success, Integer statusCode, int latencyMs, String error,
 			FailureKind failureKind, String requestedUrl, String finalUrl, String responseExcerpt,
 			Map<String, String> responseHeaders) {
@@ -55,7 +40,6 @@ public class UptimeProber {
 
 	static final int MAX_EXCERPT_BYTES = 2048;
 
-	/** The only response headers a failed Check keeps — enough to explain it, little enough to leak nothing else. */
 	static final List<String> KEPT_HEADERS = List.of("content-type", "content-length", "server", "retry-after",
 			"location");
 
@@ -79,7 +63,6 @@ public class UptimeProber {
 			int status = response.statusCode();
 			try (InputStream body = response.body()) {
 				byte[] head = drain(body, deadline);
-				// Measured after the body, as latency always has been.
 				int latency = elapsedMillis(started);
 				if (status < 400) {
 					return ProbeResult.succeeded(status, latency);
@@ -101,11 +84,6 @@ public class UptimeProber {
 		return new ProbeResult(false, null, elapsedMillis(started), error, kind, url, null, null, null);
 	}
 
-	/**
-	 * Walks the cause chain because the client wraps the interesting
-	 * exception: an unresolvable host surfaces as a {@code ConnectException}
-	 * caused by {@code UnresolvedAddressException}.
-	 */
 	static FailureKind classify(Throwable failure) {
 		for (Throwable t = failure; t != null; t = t.getCause()) {
 			if (t instanceof UnresolvedAddressException || t instanceof UnknownHostException) {
@@ -126,12 +104,6 @@ public class UptimeProber {
 		return FailureKind.OTHER;
 	}
 
-	/**
-	 * Reads the body to its end, keeping its first {@link #MAX_EXCERPT_BYTES}.
-	 * The request timeout only covers the headers, so the read runs against
-	 * what's left of the probe's deadline and gives up — keeping nothing —
-	 * rather than hang on a trickling body.
-	 */
 	private byte[] drain(InputStream body, long deadline) {
 		CompletableFuture<byte[]> read = CompletableFuture.supplyAsync(() -> {
 			try {
@@ -156,11 +128,6 @@ public class UptimeProber {
 		}
 	}
 
-	/**
-	 * The body's head decoded as UTF-8 when the response declares a textual
-	 * type; a placeholder naming any other declared type; nothing when no type
-	 * is declared, since then there's no telling it's text.
-	 */
 	private static String excerpt(HttpResponse<?> response, byte[] head) {
 		String contentType = response.headers().firstValue("content-type").orElse(null);
 		if (contentType == null) {
@@ -191,7 +158,6 @@ public class UptimeProber {
 		return kept;
 	}
 
-	/** {@code null} when valid; a human-readable problem otherwise. */
 	public static String validateUrl(String url) {
 		if (url == null || url.isBlank()) {
 			return "url is required";

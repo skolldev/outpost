@@ -12,28 +12,13 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
-/**
- * Opaque bearer tokens for sentry-cli/CI and the MCP Surface: shown once at
- * creation, SHA-256-hashed at rest (fast hashing is fine since tokens are
- * 192-bit random, unlike passwords). Per ADR-0017 a token belongs to an
- * Outpost User as a Personal Token (revoked via cascade delete) or to nobody
- * as an Installation Token.
- */
 @Service
 public class ApiTokenService {
 
 	public static final String SCOPE_ARTIFACTS_WRITE = "artifacts:write";
 
-	/**
-	 * Read access to telemetry. Named for the capability rather than the MCP
-	 * surface, so a future public read API can reuse the same scope.
-	 */
 	public static final String SCOPE_TELEMETRY_READ = "telemetry:read";
 
-	/**
-	 * A token row; {@code ownerUserId} and {@code ownerEmail} are both null for
-	 * an Installation Token, both populated for a Personal Token.
-	 */
 	public record ApiToken(long id, String name, List<String> scopes, Instant createdAt, @Nullable Long ownerUserId,
 			@Nullable String ownerEmail) {
 	}
@@ -53,7 +38,6 @@ public class ApiTokenService {
 		this.jdbc = jdbc;
 	}
 
-	/** Mints a token; a null {@code ownerUserId} makes it an Installation Token. */
 	public CreatedToken create(String name, List<String> scopes, @Nullable Long ownerUserId) {
 		byte[] bytes = new byte[24];
 		random.nextBytes(bytes);
@@ -72,12 +56,10 @@ public class ApiTokenService {
 		return new CreatedToken(find(id).orElseThrow(), secret);
 	}
 
-	/** Every token on the Installation — the Admin's view. */
 	public List<ApiToken> list() {
 		return jdbc.sql(SELECT + "ORDER BY t.id").query(ApiTokenService::mapToken).list();
 	}
 
-	/** Only the Personal Tokens of one Outpost User — the Member's view. */
 	public List<ApiToken> listOwnedBy(long ownerUserId) {
 		return jdbc.sql(SELECT + "WHERE t.owner_user_id = ? ORDER BY t.id")
 			.param(ownerUserId)
@@ -93,11 +75,6 @@ public class ApiTokenService {
 		return jdbc.sql("DELETE FROM api_token WHERE id = ?").param(id).update() > 0;
 	}
 
-	/**
-	 * Revokes a token only if it belongs to the given user. Returns false both
-	 * when the token belongs to someone else and when it doesn't exist, so
-	 * callers can't probe for other users' tokens.
-	 */
 	public boolean deleteOwnedBy(long id, long ownerUserId) {
 		return jdbc.sql("DELETE FROM api_token WHERE id = ? AND owner_user_id = ?")
 			.param(id)
@@ -105,10 +82,6 @@ public class ApiTokenService {
 			.update() > 0;
 	}
 
-	/**
-	 * Resolves a presented bearer token, or empty if unknown. Called on every
-	 * request to {@code /api/0/**} and {@code /mcp}.
-	 */
 	public Optional<ApiToken> authenticate(String bearerToken) {
 		return jdbc.sql(SELECT + "WHERE t.token_hash = ?")
 			.param(hash(bearerToken))
@@ -117,7 +90,6 @@ public class ApiTokenService {
 	}
 
 	private static ApiToken mapToken(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
-		// wasNull() reflects the most recent read, so owner must be resolved first.
 		long ownerUserId = rs.getLong("owner_user_id");
 		Long owner = rs.wasNull() ? null : ownerUserId;
 		return new ApiToken(rs.getLong("id"), rs.getString("name"),

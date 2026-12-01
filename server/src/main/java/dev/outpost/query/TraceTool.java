@@ -10,12 +10,6 @@ import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * The MCP Surface's {@code get_trace} Tool: the Transactions, Spans, error
- * Events and Log Records sharing one Trace ID, across all Projects. Each list
- * is capped, keeping the earliest (root-nearest) rows rather than summarizing,
- * and Span/Transaction attribute payloads are omitted.
- */
 @Component
 public class TraceTool {
 
@@ -43,17 +37,11 @@ public class TraceTool {
 			@Nullable String exception_type) {
 	}
 
-	/**
-	 * One Log Record correlated with the Trace. No {@code id} (unlike
-	 * {@link ErrorEventPayload}, whose id {@code get_event_raw} takes) and no
-	 * {@code trace_id}, since every row here shares the one the result states once.
-	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record LogRecordPayload(String timestamp, @Nullable String project_slug, String environment, String level,
 			String body, @Nullable String span_id) {
 	}
 
-	/** Rows kept per list, counted from the start of the Trace. */
 	static final int MAX_TRANSACTIONS = 100;
 
 	static final int MAX_SPANS = 200;
@@ -134,14 +122,12 @@ public class TraceTool {
 		caveats.add("Transaction and Span attribute payloads are not returned by this Tool. Only the columns above "
 				+ "are projected; a Span's own attributes, including any recorded statement or URL, are not here.");
 
-		// Counts are taken before capping, so *_received reflects the full Trace.
 		return new TraceResult(traceId, transactions.size(), spans.size(), errors.size(), logs.size(),
 				cap(transactions, MAX_TRANSACTIONS, "Transactions", caveats),
 				cap(spans, MAX_SPANS, "Spans", caveats), cap(errors, MAX_ERROR_EVENTS, "error Events", caveats),
 				cap(logs, MAX_LOG_RECORDS, "Log Records", caveats), caveats);
 	}
 
-	/** Keeps the first {@code limit} rows (chronological order), adding a caveat when any were cut. */
 	private static <T> List<T> cap(List<T> rows, int limit, String what, List<String> caveats) {
 		if (rows.size() <= limit) {
 			return rows;

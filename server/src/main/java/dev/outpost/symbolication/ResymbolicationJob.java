@@ -20,12 +20,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/**
- * Background re-symbolication: after a bundle is assembled, events of
- * the matching release still flagged missing/partial are re-run from their
- * raw payload and updated in place. Grouping is intentionally not revisited —
- * the event keeps its issue; only the stored frames and status change.
- */
 @Component
 public class ResymbolicationJob {
 
@@ -65,7 +59,6 @@ public class ResymbolicationJob {
 
 	void run(String release) {
 		int updated = 0;
-		// Keyset pagination: visits each flagged event exactly once per run, even if it's still flagged afterward.
 		Timestamp afterTimestamp = new Timestamp(0);
 		UUID afterId = new UUID(0, 0);
 		while (true) {

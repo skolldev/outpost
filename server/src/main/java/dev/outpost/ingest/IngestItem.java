@@ -7,34 +7,20 @@ import tools.jackson.databind.node.ObjectNode;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * One unit of work parsed from a spooled envelope for the processing pipeline.
- * Log batches ship pre-batched by the SDKs, ≤ 100 records per item.
- */
 public sealed interface IngestItem {
 
 	long projectId();
 
 	Instant receivedAt();
 
-	/**
-	 * An error event. Attachments from the same envelope (≤ 1 MiB each) ride
-	 * along and are stored with the event.
-	 */
 	record ErrorEvent(long projectId, Instant receivedAt, JsonNode event,
 			List<Attachment> attachments) implements IngestItem {
 	}
 
-	/**
-	 * An item whose payload is {@code {"items": [...]}}, each entry yielding at
-	 * most one stored row. The array can be as long as the envelope limits allow,
-	 * so it can be processed in slices.
-	 */
 	sealed interface ItemArray<S extends ItemArray<S>> extends IngestItem {
 
 		JsonNode payload();
 
-		/** The {@code items[from, to)} as an item of the same kind; entries are shared, not copied. */
 		S slice(int from, int to);
 
 		default int itemCount() {
@@ -43,7 +29,6 @@ public sealed interface IngestItem {
 		}
 	}
 
-	/** A {@code log} envelope item: {@code {"items": [...]}} with up to 100 log records. */
 	record LogBatch(long projectId, Instant receivedAt, JsonNode payload) implements ItemArray<LogBatch> {
 
 		@Override
@@ -52,17 +37,9 @@ public sealed interface IngestItem {
 		}
 	}
 
-	/**
-	 * A {@code transaction} envelope item: the trace's root span plus a
-	 * {@code spans[]} array of children.
-	 */
 	record TransactionEvent(long projectId, Instant receivedAt, JsonNode payload) implements IngestItem {
 	}
 
-	/**
-	 * A v2 {@code span} envelope item (span streaming): {@code {"items": [...]}}
-	 * with a batch of independently finished spans, segment and child alike.
-	 */
 	record SpanBatch(long projectId, Instant receivedAt, JsonNode payload) implements ItemArray<SpanBatch> {
 
 		@Override
@@ -74,7 +51,6 @@ public sealed interface IngestItem {
 	record Attachment(String filename, String contentType, byte[] content) {
 	}
 
-	/** {@code payload} with only {@code items[from, to)}; other fields and the entries themselves are shared. */
 	private static JsonNode sliceItems(JsonNode payload, int from, int to) {
 		ObjectNode slice = JsonNodeFactory.instance.objectNode();
 		for (var property : payload.properties()) {

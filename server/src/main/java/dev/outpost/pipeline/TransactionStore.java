@@ -16,12 +16,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Persists processed transactions and their spans: environment/release
- * auto-upsert, then JDBC batch inserts into txn + span — append-only, no
- * grouping. On failure the batch degrades to per-transaction storage so one
- * poison transaction cannot sink the rest.
- */
 @Component
 public class TransactionStore {
 
@@ -58,15 +52,10 @@ public class TransactionStore {
 		this.origins = origins;
 	}
 
-	/**
-	 * Stores a batch in one transaction, falling back to storing transactions one by
-	 * one if a poison transaction would otherwise sink the whole batch.
-	 */
 	public void store(List<ProcessedTransaction> batch) {
 		if (batch.isEmpty()) {
 			return;
 		}
-		// Partition DDL runs first, in its own transaction; spans can straddle a week boundary from their root txn, so partition for every span too.
 		List<Instant> txnStarts = batch.stream().map(ProcessedTransaction::startTs).toList();
 		partitions.ensurePartitions(PartitionManager.TXN, txnStarts);
 		partitions.ensurePartitions(PartitionManager.SPAN,
@@ -76,10 +65,6 @@ public class TransactionStore {
 		storeWithPreparedPartitions(batch);
 	}
 
-	/**
-	 * Stores streamed child spans, which arrive independently of their segment's txn
-	 * row; {@link #store} covers the segments themselves.
-	 */
 	public void storeSpans(List<ProcessedSpan> batch) {
 		if (batch.isEmpty()) {
 			return;
@@ -93,11 +78,6 @@ public class TransactionStore {
 				});
 	}
 
-	/**
-	 * Requires every txn and span partition to exist already; retries recurse here
-	 * rather than into {@link #store} to avoid re-checking partitions per transaction
-	 * on the already-degraded path.
-	 */
 	private void storeWithPreparedPartitions(List<ProcessedTransaction> batch) {
 		PoisonIsolation.run(log, batch, txns -> transaction.executeWithoutResult(status -> storeAll(txns)),
 				(txn, failure) -> {

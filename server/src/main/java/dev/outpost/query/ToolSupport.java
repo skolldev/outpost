@@ -16,26 +16,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/**
- * What every Tool on the MCP Surface shares: Project slug resolution, the
- * default time window applied when a caller supplies none, and a bounded
- * {@link JdbcTemplate}. The template owns its own statement timeout,
- * deliberately separate from the shared bean the UI's controllers use, so a
- * runaway agent query can't queue behind ingest writes indefinitely.
- */
 @Component
 class ToolSupport {
 
-	/**
-	 * Default lookback applied when {@code from} is omitted. Must match the range
-	 * picker's default in {@code ui/src/app/core/filters.ts} — the list indexes
-	 * are tuned for that window.
-	 */
 	static final int DEFAULT_WINDOW_DAYS = 14;
 
 	private final JdbcTemplate jdbc;
 
-	// Own JdbcTemplate, not the shared bean (ADR-0001, ADR-0003) — the timeout must not apply to the UI's queries.
 	ToolSupport(DataSource dataSource, @Value("${outpost.mcp.query-timeout-seconds:15}") int queryTimeoutSeconds) {
 		this.jdbc = new JdbcTemplate(dataSource);
 		this.jdbc.setQueryTimeout(queryTimeoutSeconds);
@@ -45,29 +32,12 @@ class ToolSupport {
 		return jdbc;
 	}
 
-	/**
-	 * The same bounded template as a {@link JdbcClient}, for callers outside this
-	 * package (e.g. {@code UptimeStatusService}) written against that API.
-	 */
 	JdbcClient jdbcClient() {
 		return JdbcClient.create(jdbc);
 	}
 
-	// --------------------------------------------------------------- projects
-
-	/**
-	 * The Projects this installation holds, both ways round. Tools take a slug,
-	 * never an id, so an unknown slug is caught here before it reaches a statement
-	 * instead of silently matching nothing.
-	 */
 	record Projects(Map<String, Long> idBySlug, Map<Long, String> slugById, Map<Long, String> nameById) {
 
-		/**
-		 * The ids behind {@code slugs}, or an empty list for "every Project" (how
-		 * {@link QuerySupport#appendInClause} reads an absent filter). An unknown slug
-		 * throws rather than being silently dropped, which would otherwise widen the
-		 * result to every Project without saying so.
-		 */
 		List<Long> resolve(@Nullable List<String> slugs) {
 			if (slugs == null || slugs.isEmpty()) {
 				return List.of();
@@ -84,20 +54,12 @@ class ToolSupport {
 			return ids;
 		}
 
-		/** One Project's slug. Null only for a Project deleted between two statements. */
 		@Nullable
 		String slug(long id) {
 			return slugById.get(id);
 		}
 	}
 
-	/**
-	 * Rejects an Environment Name no telemetry has ever arrived under, before it
-	 * reaches a statement — an unknown value in an equality predicate would
-	 * otherwise match nothing and look like a legitimate empty answer. Checked
-	 * installation-wide rather than per filtered Project, since "exists elsewhere
-	 * but not here" is a valid empty answer and only a global unknown is a typo.
-	 */
 	void requireKnownEnvironments(@Nullable List<String> environments) {
 		if (environments == null || environments.isEmpty()) {
 			return;
@@ -116,10 +78,6 @@ class ToolSupport {
 		}
 	}
 
-	/**
-	 * Rejects a release version no telemetry has ever carried, for the same reason
-	 * {@link #requireKnownEnvironments} rejects an unknown name.
-	 */
 	void requireKnownRelease(@Nullable String release) {
 		if (release == null || release.isBlank()) {
 			return;
@@ -133,11 +91,6 @@ class ToolSupport {
 		}
 	}
 
-	/**
-	 * A snapshot of the Project catalogue, read through the controller's own
-	 * statement (ADR-0016). One extra round trip per Tool call is cheaper than
-	 * joining {@code project} into every statement below just to carry a slug.
-	 */
 	Projects projects() {
 		SearchQuery search = ProjectController.buildProjectListQuery();
 		Map<String, Long> idBySlug = new LinkedHashMap<>();
@@ -153,15 +106,6 @@ class ToolSupport {
 		return new Projects(idBySlug, slugById, nameById);
 	}
 
-	// ----------------------------------------------------------------- window
-
-	/**
-	 * The window a Tool answered over, echoed in every payload that takes one so
-	 * it survives truncation and re-summarization better than a caveat sentence
-	 * would.
-	 *
-	 * @param defaulted whether the caller supplied {@code from}
-	 */
 	record Window(String from, String to, boolean defaulted) {
 
 		Instant fromInstant() {
@@ -173,11 +117,6 @@ class ToolSupport {
 		}
 	}
 
-	/**
-	 * Resolves the {@code from}/{@code to} pair a Tool was called with, applying
-	 * the default window and disclosing it. {@code from} also accepts an ISO-8601
-	 * duration (e.g. {@code PT1H}) meaning that far back from {@code to}.
-	 */
 	static Window window(@Nullable String from, @Nullable String to, List<String> caveats) {
 		Instant upper = blank(to) ? Instant.now() : parse(to, "to");
 		boolean defaulted = blank(from);
@@ -193,11 +132,6 @@ class ToolSupport {
 		return new Window(lower.toString(), upper.toString(), defaulted);
 	}
 
-	/**
-	 * The start of the window: an instant, or a duration counted back from
-	 * {@code upper}, disambiguated by the first character (ISO-8601 durations
-	 * start with {@code P}, instants with a digit).
-	 */
 	private static Instant lower(String from, Instant upper) {
 		String value = from.trim();
 		if (value.regionMatches(true, 0, "P", 0, 1)) {
@@ -221,10 +155,6 @@ class ToolSupport {
 		return value == null || value.isBlank();
 	}
 
-	/**
-	 * Resolves a Tool's per-call result limit, applying its default or bounds and
-	 * disclosing either change to the caller.
-	 */
 	static int limit(@Nullable Integer requested, int fallback, int max, String rows, List<String> caveats) {
 		if (requested == null) {
 			caveats.add("limit was not supplied, so at most " + fallback + " " + rows + " are returned per call. "
@@ -239,19 +169,11 @@ class ToolSupport {
 		return applied;
 	}
 
-	/**
-	 * Text cut to {@code max} characters, or returned as it arrived. The kept part
-	 * is the text verbatim — nothing here summarizes.
-	 */
 	@Nullable
 	static String truncate(@Nullable String text, int max) {
 		return text != null && text.length() > max ? text.substring(0, max) : text;
 	}
 
-	/**
-	 * Rejects a malformed instant, naming the parameter and an example value — a
-	 * raw {@code DateTimeParseException} only names a string index.
-	 */
 	private static Instant parse(String value, String parameter) {
 		try {
 			return Instant.parse(value.trim());

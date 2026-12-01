@@ -11,10 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * Streams the newline-delimited Sentry envelope format. At most one item payload
- * is materialized at a time, so parsing never retains the whole envelope.
- */
 @Component
 public class EnvelopeParser {
 
@@ -28,10 +24,6 @@ public class EnvelopeParser {
 		this.mapper = mapper;
 	}
 
-	/**
-	 * Parses one envelope, invoking {@code items} as each bounded payload is read.
-	 * Returns the envelope header after the entire body has been validated.
-	 */
 	public JsonNode parse(InputStream input, Consumer<Envelope.Item> items) throws IOException {
 		PushbackInputStream in = new PushbackInputStream(input, 1);
 		byte[] headerLine = readLine(in, "envelope header");
@@ -78,11 +70,6 @@ public class EnvelopeParser {
 		return header;
 	}
 
-	/**
-	 * The signal an item carries together with its object payload, or null when it
-	 * carries no signal or its payload is not a JSON object. Only v2 span items (an
-	 * {@code items} container) count; v1 single-span payloads are left unprocessed.
-	 */
 	public Envelope.SignalItem signalItem(Envelope.Item item) {
 		IngestMetrics.Signal signal = item.signal();
 		if (signal == null) {

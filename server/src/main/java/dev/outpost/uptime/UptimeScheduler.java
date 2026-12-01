@@ -15,16 +15,6 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/**
- * Drives uptime monitors: a single-thread coordinator polls for due monitors
- * and fans probes out to virtual threads, one in-flight probe per monitor,
- * with a provisional re-arm before each probe so a failed result-recording
- * doesn't cause an immediate re-probe. A failed probe is retried once after a
- * short delay and only the retry's outcome is recorded, so a single dropped
- * connection or slow response doesn't count as downtime. Assumes a single
- * Outpost instance; a multi-replica deployment would need
- * {@code FOR UPDATE SKIP LOCKED} on the due query.
- */
 @Component
 public class UptimeScheduler implements SmartLifecycle {
 
@@ -38,7 +28,6 @@ public class UptimeScheduler implements SmartLifecycle {
 	private final long tickMillis;
 	private final long retryDelayMillis;
 
-	// Recreated on each start(): stop() shuts these down for good.
 	private ScheduledExecutorService coordinator;
 	private ExecutorService probes;
 	private final Set<Long> inFlight = ConcurrentHashMap.newKeySet();
@@ -60,7 +49,6 @@ public class UptimeScheduler implements SmartLifecycle {
 			return;
 		}
 		running = true;
-		// stop() can drop a queued probe before its id is cleared; a fresh start must not inherit stale ids.
 		inFlight.clear();
 		coordinator = Executors.newSingleThreadScheduledExecutor(runnable -> {
 			Thread thread = new Thread(runnable, "uptime-coordinator");
@@ -74,11 +62,9 @@ public class UptimeScheduler implements SmartLifecycle {
 	@Override
 	public synchronized void stop() {
 		running = false;
-		// Null-checked: Spring won't call stop() before start(), but a manual invocation could.
 		if (coordinator != null) {
 			coordinator.shutdownNow();
 		}
-		// Don't await in-flight probes; virtual threads linger at most one timeout (≤30s) past shutdown.
 		if (probes != null) {
 			probes.shutdownNow();
 		}
@@ -99,10 +85,8 @@ public class UptimeScheduler implements SmartLifecycle {
 						rs.getInt("timeout_seconds")))
 				.list();
 			for (DueMonitor monitor : due) {
-				// One in-flight probe per monitor; parallel across monitors.
 				if (inFlight.add(monitor.id())) {
 					try {
-						// Claim before the outbound request — this provisional schedule survives if recordResult rolls back.
 						int claimed = jdbc.sql("""
 								UPDATE uptime_monitor
 								SET next_check_at = now() + make_interval(secs => ?)
@@ -125,7 +109,6 @@ public class UptimeScheduler implements SmartLifecycle {
 			}
 		}
 		catch (RuntimeException e) {
-			// A DB hiccup must not kill the coordinator.
 			log.warn("uptime tick failed: {}", e.toString());
 		}
 	}
@@ -155,7 +138,6 @@ public class UptimeScheduler implements SmartLifecycle {
 			Thread.sleep(retryDelayMillis);
 		}
 		catch (InterruptedException e) {
-			// Shutting down: keep the interrupt and record what we have.
 			Thread.currentThread().interrupt();
 			return first;
 		}

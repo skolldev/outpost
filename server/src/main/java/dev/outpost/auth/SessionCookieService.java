@@ -15,12 +15,6 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
-/**
- * Stateless server-signed session cookie: value is
- * {@code base64url(email).base64url(role).expiry.base64url(hmacSha256)}. The signing
- * secret is generated on first boot and kept in the {@code setting} table so
- * sessions survive restarts and are valid across replicas.
- */
 @Service
 public class SessionCookieService {
 
@@ -37,7 +31,6 @@ public class SessionCookieService {
 	private static byte[] loadOrCreateSecret(JdbcClient jdbc) {
 		byte[] fresh = new byte[32];
 		new SecureRandom().nextBytes(fresh);
-		// INSERT..ON CONFLICT..RETURNING: first boot stores the secret, later boots read it.
 		String stored = jdbc.sql("""
 				INSERT INTO setting (key, value) VALUES (?, ?)
 				ON CONFLICT (key) DO UPDATE SET value = setting.value
@@ -61,7 +54,6 @@ public class SessionCookieService {
 		response.addCookie(build("", 0));
 	}
 
-	/** Verifies the cookie on {@code request}; null when absent/invalid/expired. */
 	public Session verify(HttpServletRequest request) {
 		Cookie[] cookies = request.getCookies();
 		if (cookies == null) {

@@ -95,6 +95,16 @@ pass/fail half of the question — that a full buffer sheds correctly, with the
 headers the SDKs read — lives in `IngestBackpressureIntegrationTest`, which
 **does** run in CI and contains no wall clock at all.
 
+Both tasks run with a 2 GB heap by default (`-Pbench.heap=4g` to override).
+Gradle's 512 MB default is not a realistic server heap, and it matters more than
+it looks: the workers still materialize one envelope at a time while digesting
+it, and the benchmark measures allocation, not only retained heap. Both tasks
+always rerun (never up-to-date), because the point is a fresh measurement, not a
+cached verdict. `-Pbench.target=http://host:8080` with `-Pbench.projectId` /
+`-Pbench.key` drives a real deployment. `-Pbench.scale=0.1` seeds a tenth of the
+retrieval dataset (about 5 minutes, most of it the fixed per-scenario
+measurement window).
+
 Each run writes a Markdown table and a JSON copy to
 `server/build/reports/ingest-benchmark/`. The Markdown is meant to be pasted into
 a PR body.

@@ -22,26 +22,18 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Issue + event query API: filterable issue list with 14-day sparklines,
- * issue detail with per-environment stats, event navigation within an issue.
- * Cursor pagination is keyset-based on {@code (sort value, id)}.
- */
 @RestController
 @RequestMapping("/api/internal")
 public class IssueController {
 
-	/** The list page size, and therefore the ceiling on any per-call limit built over this keyset. */
 	static final int PAGE_SIZE = 50;
 	private static final int SPARKLINE_DAYS = 14;
 
-	/** Issue list keyset: default by {@code (last_seen, id)}, or by {@code (event_count, id)} when sort=count. */
 	private static final KeysetPage BY_LAST_SEEN = KeysetPage.of(KeysetPage.KeyColumn.instant("last_seen"),
 			KeysetPage.KeyColumn.longs("id"), PAGE_SIZE);
 	private static final KeysetPage BY_EVENT_COUNT = KeysetPage.of(KeysetPage.KeyColumn.longs("event_count"),
 			KeysetPage.KeyColumn.longs("id"), PAGE_SIZE);
 
-	/** Event-within-issue keyset by {@code (timestamp, id)}; the SQL column is quoted, the row key is not. */
 	private static final KeysetPage EVENTS = KeysetPage.of(KeysetPage.KeyColumn.instant("\"timestamp\"", "timestamp"),
 			KeysetPage.KeyColumn.uuid("id"), PAGE_SIZE);
 
@@ -52,8 +44,6 @@ public class IssueController {
 		this.jdbc = jdbc;
 		this.mapper = mapper;
 	}
-
-	// ------------------------------------------------------------------ issues
 
 	@GetMapping("/issues")
 	public Map<String, Object> issues(@RequestParam(required = false) List<Long> project,
@@ -87,11 +77,6 @@ public class IssueController {
 		return PAGE_SIZE;
 	}
 
-	/**
-	 * The lower bound the sparkline is built from. Package-visible so callers bind
-	 * this exact value rather than recompute it, since it decides which partitions
-	 * the aggregate query reads.
-	 */
 	static Instant sparklineSince() {
 		return sparklineSince(LocalDate.now(ZoneOffset.UTC));
 	}
@@ -100,7 +85,6 @@ public class IssueController {
 		return today.minusDays(SPARKLINE_DAYS - 1L).atStartOfDay().toInstant(ZoneOffset.UTC);
 	}
 
-	/** The issue-list query the controller runs, extracted per {@link SearchQuery}. */
 	static SearchQuery buildIssueQuery(List<Long> project, List<String> environment, String status, String release,
 			Instant from, Instant to, String query, String sort, String cursor) {
 
@@ -145,7 +129,6 @@ public class IssueController {
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	/** Daily event counts for the page's issues over the sparkline window. */
 	static SearchQuery buildSparklineQuery(List<Long> issueIds, Instant since) {
 		List<Object> params = new ArrayList<>(issueIds);
 		params.add(java.sql.Timestamp.from(since));
@@ -163,11 +146,6 @@ public class IssueController {
 				new ArrayList<>(issueIds));
 	}
 
-	/**
-	 * Sparkline (daily counts, last 14 days) + environments, per page of issues.
-	 * Users affected is not here: it is a column of {@code issue}, maintained on
-	 * ingest and rebuilt by retention, so the list query already carries it.
-	 */
 	private void attachAggregates(List<Map<String, Object>> rows) {
 		if (rows.isEmpty()) {
 			return;
@@ -227,8 +205,6 @@ public class IssueController {
 		return updated > 0 ? issue(id) : ResponseEntity.notFound().build();
 	}
 
-	// ------------------------------------------------------------------ events
-
 	@GetMapping("/issues/{id}/events")
 	public Map<String, Object> issueEvents(@PathVariable long id,
 			@RequestParam(required = false) List<String> environment,
@@ -267,10 +243,6 @@ public class IssueController {
 		return body;
 	}
 
-	/**
-	 * Event detail's three statements. The neighbour lookups each probe every
-	 * partition of {@code event}, which is what makes this page cost more than one row.
-	 */
 	static final String EVENT_BY_ID = """
 			SELECT id, project_id, issue_id, environment, release, "timestamp", trace_id, level, message,
 			       exception_type, user_ident, data, symbolication_status
@@ -317,15 +289,12 @@ public class IssueController {
 		return ResponseEntity.ok(event);
 	}
 
-	/** Adjacent event id within the same issue, by (timestamp, id) order. */
 	private UUID neighbor(long issueId, Instant ts, UUID id, boolean newer) {
 		String sql = newer ? NEWER_EVENT_IN_ISSUE : OLDER_EVENT_IN_ISSUE;
 		List<UUID> found = jdbc.query(sql, (rs, i) -> rs.getObject("id", UUID.class), issueId,
 				java.sql.Timestamp.from(ts), id);
 		return found.isEmpty() ? null : found.get(0);
 	}
-
-	// ------------------------------------------------------------------ shared
 
 	private Map<String, Object> mapIssue(ResultSet rs, int rowNum) throws SQLException {
 		Map<String, Object> row = new LinkedHashMap<>();

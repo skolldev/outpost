@@ -12,11 +12,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * {@code sentry-cli releases new/finalize} compatibility: trivial
- * upserts to the release table so existing CI recipes keep working. Legacy
- * release-file and dif uploads are intentionally absent (404).
- */
 @RestController
 public class ReleaseCompatController {
 
@@ -38,7 +33,6 @@ public class ReleaseCompatController {
 		return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("version", request.version()));
 	}
 
-	/** "Finalize" — we track no lifecycle, so this is create-if-absent. */
 	@PutMapping("/api/0/organizations/{org}/releases/{version}/")
 	public ResponseEntity<?> finalizeRelease(@PathVariable String org, @PathVariable String version,
 			@RequestBody(required = false) ReleaseRequest request) {
