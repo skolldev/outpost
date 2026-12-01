@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "outpost-ui",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4200"],
+      "port": 4200
+    }
+  ]
+}
