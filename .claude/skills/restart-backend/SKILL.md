@@ -14,15 +14,13 @@ earlier run of this one) is stopped, not worked around: no second instance on
 :8081. Done when :8080 answers `/healthz` with `200` from a `java` process
 whose cwd is this checkout's `server/`.
 
-## 1. Free :8080 and :8081
+## 1. Free :8080
 
-List the holders, and for each its command and cwd:
+List the holder, with its command and cwd:
 
 ```sh
-for port in 8080 8081; do
-  for p in $(lsof -tiTCP:$port -sTCP:LISTEN); do
-    echo "$port $p $(ps -p $p -o comm=)"; lsof -p $p | awk '$4=="cwd"{print $NF}'
-  done
+for p in $(lsof -tiTCP:8080 -sTCP:LISTEN); do
+  echo "$p $(ps -p $p -o comm=)"; lsof -p $p | awk '$4=="cwd"{print $NF}'
 done
 ```
 
@@ -39,7 +37,7 @@ Stop each holder by what it is:
   another checkout. `kill <pid>`; its Gradle wrapper exits with it.
 - **Anything else**: not Outpost. Leave it and ask the user before going on.
 
-Step done when `lsof -iTCP:8080 -sTCP:LISTEN` and the same for 8081 print nothing.
+Step done when `lsof -iTCP:8080 -sTCP:LISTEN` prints nothing.
 
 ## 2. Database
 
@@ -83,7 +81,7 @@ done; echo "healthz=$c"
 ```
 
 On failure, report the first `Caused by` and stop. On `200`, rerun the holder
-listing from step 1 for :8080 and check it is `…/bin/java` with this checkout's
+listing from step 1 and check it is `…/bin/java` with this checkout's
 `server/` as cwd. Then read the migration lines from the log:
 `grep -E 'Migrating schema|Successfully applied|Started OutpostApplication' /tmp/outpost-backend-8080.log`.
 
