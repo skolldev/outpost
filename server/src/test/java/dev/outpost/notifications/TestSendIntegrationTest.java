@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +42,9 @@ class TestSendIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -176,8 +181,7 @@ class TestSendIntegrationTest {
 	@Test
 	void testSendRequiresAdmin() {
 		long channelId = createChannel(hookUrl("/hook"), true);
-		post("/api/internal/users",
-				Map.of("email", "member@test.local", "password", "member-password", "role", "member"), adminCookie);
+		users.create("member@test.local", "member-password", "member");
 		String memberCookie = login("member@test.local", "member-password");
 
 		assertThat(exchange(HttpMethod.POST, CHANNELS + "/" + channelId + "/test", null, memberCookie).getStatusCode())
@@ -225,10 +229,7 @@ class TestSendIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	private HttpHeaders authHeaders(String cookie) {

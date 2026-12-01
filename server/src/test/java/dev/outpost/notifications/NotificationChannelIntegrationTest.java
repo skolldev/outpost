@@ -3,7 +3,9 @@ package dev.outpost.notifications;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +33,9 @@ class NotificationChannelIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -120,8 +125,7 @@ class NotificationChannelIntegrationTest {
 
 	@Test
 	void managementRequiresAdmin() {
-		post("/api/internal/users", Map.of("email", "member@test.local", "password", "member-password", "role",
-				"member"), adminCookie);
+		users.create("member@test.local", "member-password", "member");
 		String memberCookie = login("member@test.local", "member-password");
 
 		Map<String, Object> valid = body(Map.of("name", "n", "type", "teams", "url", "https://example.com",
@@ -144,10 +148,7 @@ class NotificationChannelIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	private HttpHeaders authHeaders(String cookie) {

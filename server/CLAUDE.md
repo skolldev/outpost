@@ -53,8 +53,9 @@ Validation**; SQL is written inline with `JdbcClient`.
 
 - Exemplar: `query/TraceQueryIntegrationTest.java`. Pattern: `@SpringBootTest`
   RANDOM_PORT + `@Import(TestcontainersConfiguration.class)`, admin
-  credentials via `outpost.admin.email/password` test properties, a `login()`
-  helper capturing the session cookie, delete-all seeding in `@BeforeEach`.
+  credentials via `outpost.admin.email/password` test properties, delete-all
+  seeding in `@BeforeEach`. Sign in with `support/TestSessions.login` (returns
+  the session cookie); seed other Outpost Users with `UserService.create`.
 - If clearing a shared table (such as `project`) in `@BeforeEach` would break
   other classes in the same shared context, don't delete-all. Give the
   test's rows a unique per-test suffix (slug, name) and assert only on those.

@@ -3,6 +3,7 @@ package dev.outpost.artifacts;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import dev.outpost.TestcontainersConfiguration;
@@ -306,10 +307,7 @@ class SourceMapUploadIntegrationTest {
 	}
 
 	private String login() {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", "admin@test.local", "password", "test-password"), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.login(rest, port, "admin@test.local", "test-password");
 	}
 
 	private String createToken() {

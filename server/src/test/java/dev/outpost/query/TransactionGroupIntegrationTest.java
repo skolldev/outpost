@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.db.PartitionManager;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -72,6 +74,9 @@ class TransactionGroupIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	@Autowired
 	PartitionManager partitions;
@@ -689,12 +694,7 @@ class TransactionGroupIntegrationTest {
 	}
 
 	private void createUser(String email, String password, String role) {
-		HttpHeaders headers = new HttpHeaders();
-		headers.setContentType(MediaType.APPLICATION_JSON);
-		headers.set(HttpHeaders.COOKIE, adminCookie);
-		ResponseEntity<Map> response = rest.exchange(url("/api/internal/users"), HttpMethod.POST,
-				new HttpEntity<>(Map.of("email", email, "password", password, "role", role), headers), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		users.create(email, password, role);
 	}
 
 	private ResponseEntity<Map> get(String path, String cookie) {
@@ -704,12 +704,7 @@ class TransactionGroupIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
-		assertThat(setCookie).isNotNull();
-		return setCookie.split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	@SuppressWarnings("unchecked")
