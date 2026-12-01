@@ -59,27 +59,18 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   in `pages/trace-detail.html`, linked stripe row with `hlmTooltip` in
   `pages/uptime/uptime-stripes.ts`).
 
-## Wallaby and `Denied ID …?raw` errors
-
-Wallaby serves files it saw change mid-session from `~/.wallaby/cache/**`
-instead of their project paths. Vite's `server.fs.allow` check on `?raw` ids
-(what `templateUrl` compiles to) rejects paths outside the allow list, so a
-template edit used to wedge its specs with `Denied ID …/<file>.html?raw` until
-Wallaby was restarted. **Fixed** by `vitest.wallaby.config.ts` (wired up via
-`runnerConfig: true` in `angular.json`), which adds `~/.wallaby` to
-`server.fs.allow` — template edits with any tool are now safe while Wallaby
-runs.
-
-If the error ever reappears, those two files are the first place to look; it is
-never a code bug (`npx tsc --noEmit` and `ng build` will pass), and a Wallaby
-restart clears it.
-
 ## Testing
 
 Drive tests through Wallaby while iterating. `npx ng test --watch=false` runs
 the whole suite once in a few seconds: use it where Wallaby isn't connected,
 and for a whole-suite result before a PR. Bare `npx vitest` fails every file —
 the Angular builder behind `ng test` is the only CLI entry.
+
+In a `.claude/worktrees/*` session Wallaby is attached to the main checkout, so
+run specs with `cd ui && npx ng test --watch=false --include <spec>`.
+
+`Denied ID …?raw` in Wallaby: see `vitest.wallaby.config.ts` (wired via
+`runnerConfig: true` in `angular.json`); a Wallaby restart clears it.
 
 Specs are `*.spec.ts` colocated in `pages/`, using `@testing-library/angular`
 

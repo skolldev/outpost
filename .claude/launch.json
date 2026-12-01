@@ -6,6 +6,12 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4200"],
       "port": 4200
+    },
+    {
+      "name": "outpost-ui-alt",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4201"],
+      "port": 4201
     }
   ]
 }

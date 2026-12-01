@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR/ui\" && { [ -d node_modules ] || pnpm install --frozen-lockfile >/dev/null 2>&1 || echo 'ui/node_modules is missing and pnpm install failed: run `pnpm install` in ui/ before any ng/tsc/eslint command.'; }",
+            "timeout": 300,
+            "statusMessage": "Installing ui/ dependencies"
+          }
+        ]
+      }
+    ]
+  }
+}
