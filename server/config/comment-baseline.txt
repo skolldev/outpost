@@ -19,5 +19,4 @@
 13	src/main/resources/db/migration/V8__notification_history.sql
 46	src/main/resources/db/migration/V9__issue_list_indexes.sql
 5	src/test/java/dev/outpost/TestcontainersConfiguration.java
-7	src/test/java/dev/outpost/auth/PasswordChangeIntegrationTest.java
 6	src/test/java/dev/outpost/symbolication/SourceMapConsumerTest.java
