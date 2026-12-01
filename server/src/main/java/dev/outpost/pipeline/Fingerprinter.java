@@ -18,7 +18,7 @@ final class Fingerprinter {
 		JsonNode custom = event.get("fingerprint");
 		if (custom != null && custom.isArray() && !custom.isEmpty()) {
 			for (JsonNode part : custom) {
-				String text = part.asText();
+				String text = part.asString();
 				if ("{{ default }}".equals(text) || "{{default}}".equals(text)) {
 					parts.addAll(defaultParts(event));
 				}
@@ -44,7 +44,7 @@ final class Fingerprinter {
 	private static List<String> exceptionParts(JsonNode values) {
 		List<String> parts = new ArrayList<>();
 		JsonNode primary = values.get(values.size() - 1);
-		parts.add("type:" + primary.path("type").asText(""));
+		parts.add("type:" + primary.path("type").asString(""));
 
 		List<JsonNode> frames = new ArrayList<>();
 		for (JsonNode value : values) {
@@ -55,10 +55,10 @@ final class Fingerprinter {
 		}
 		List<JsonNode> inApp = frames.stream().filter(f -> f.path("in_app").asBoolean(false)).toList();
 		for (JsonNode frame : inApp.isEmpty() ? frames : inApp) {
-			String module = frame.hasNonNull("module") ? frame.get("module").asText()
-					: frame.path("filename").asText("");
+			String module = frame.hasNonNull("module") ? frame.get("module").asString()
+					: frame.path("filename").asString("");
 			parts.add(FrameNormalizer.normalizeModule(module) + "|"
-					+ FrameNormalizer.normalizeFunction(frame.path("function").asText("")));
+					+ FrameNormalizer.normalizeFunction(frame.path("function").asString("")));
 		}
 		return parts;
 	}

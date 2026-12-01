@@ -112,7 +112,7 @@ class SourceMapUploadIntegrationTest {
 		assertThat(frame.get("filename")).isEqualTo("src/app/pages/issue-detail.ts");
 		assertThat(frame.get("lineno")).isEqualTo(probe.get("originalLine").asInt() + 1);
 		assertThat(frame.get("colno")).isEqualTo(probe.get("originalColumn").asInt() + 1);
-		assertThat(frame.get("function")).isEqualTo(probe.get("name").asText());
+		assertThat(frame.get("function")).isEqualTo(probe.get("name").asString());
 		assertThat(frame.get("in_app")).isEqualTo(true);
 		assertThat(frame.get("context_line")).isNotNull();
 		assertThat((List<?>) frame.get("pre_context")).isNotEmpty();
@@ -194,7 +194,7 @@ class SourceMapUploadIntegrationTest {
 		JsonNode probes = readResource("/sourcemap/angular-chunk.expected.json");
 		for (JsonNode probe : probes) {
 			if (probe.hasNonNull("name")
-					&& "src/app/pages/issue-detail.ts".equals(probe.path("originalSource").asText(null))) {
+					&& "src/app/pages/issue-detail.ts".equals(probe.path("originalSource").asString(null))) {
 				return probe;
 			}
 		}

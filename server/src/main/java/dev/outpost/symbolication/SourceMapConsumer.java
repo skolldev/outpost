@@ -89,19 +89,19 @@ public final class SourceMapConsumer {
 		void addMap(JsonNode map, int lineOffset, int columnOffset) {
 			int sourceBase = sources.size();
 			int nameBase = names.size();
-			String sourceRoot = map.path("sourceRoot").asText("");
+			String sourceRoot = map.path("sourceRoot").asString("");
 			JsonNode sourceList = map.path("sources");
 			JsonNode contentList = map.path("sourcesContent");
 			for (int i = 0; i < sourceList.size(); i++) {
-				String source = sourceList.get(i).asText(null);
+				String source = sourceList.get(i).asString(null);
 				sources.add(source != null && !sourceRoot.isEmpty() ? joinSourceRoot(sourceRoot, source) : source);
 				JsonNode content = contentList.isArray() && i < contentList.size() ? contentList.get(i) : null;
-				sourcesContent.add(content != null && content.isString() ? content.asText() : null);
+				sourcesContent.add(content != null && content.isString() ? content.asString() : null);
 			}
 			for (JsonNode name : map.path("names")) {
-				names.add(name.asText());
+				names.add(name.asString());
 			}
-			decodeMappings(map.path("mappings").asText(""), lineOffset, columnOffset, sourceBase, nameBase);
+			decodeMappings(map.path("mappings").asString(""), lineOffset, columnOffset, sourceBase, nameBase);
 		}
 
 		private void decodeMappings(String mappings, int lineOffset, int columnOffset, int sourceBase, int nameBase) {

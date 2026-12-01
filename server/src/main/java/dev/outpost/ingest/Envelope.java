@@ -14,7 +14,7 @@ public final class Envelope {
 
 		public ItemKind kind() {
 			JsonNode type = header.get("type");
-			return switch (type == null ? "" : type.asText()) {
+			return switch (type == null ? "" : type.asString()) {
 				case "event" -> ItemKind.EVENT;
 				case "log" -> ItemKind.LOG;
 				case "transaction" -> ItemKind.TRANSACTION;

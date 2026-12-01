@@ -17,8 +17,8 @@ public class ClientReportCounters {
 			return;
 		}
 		for (JsonNode entry : events) {
-			String key = projectId + ":" + entry.path("reason").asText("unknown") + ":"
-					+ entry.path("category").asText("unknown");
+			String key = projectId + ":" + entry.path("reason").asString("unknown") + ":"
+					+ entry.path("category").asString("unknown");
 			discarded.computeIfAbsent(key, k -> new LongAdder()).add(entry.path("quantity").asLong(1));
 		}
 	}

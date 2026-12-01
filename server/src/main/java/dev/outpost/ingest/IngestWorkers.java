@@ -178,8 +178,8 @@ public class IngestWorkers implements SmartLifecycle {
 			parser.parse(in, item -> {
 				switch (item.kind()) {
 					case ATTACHMENT -> attachments.add(new IngestItem.Attachment(
-							item.header().path("filename").asText("attachment"),
-							item.header().path("content_type").asText("application/octet-stream"), item.payload()));
+							item.header().path("filename").asString("attachment"),
+							item.header().path("content_type").asString("application/octet-stream"), item.payload()));
 					case CLIENT_REPORT -> {
 						JsonNode report = parser.parseObjectPayload(item);
 						if (report != null) {

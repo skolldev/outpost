@@ -23,6 +23,6 @@ final class Attributes {
 
 	static String text(ObjectNode attributes, String key) {
 		JsonNode value = attributes.get(key);
-		return value != null && !value.isNull() && !value.asText().isBlank() ? value.asText() : null;
+		return value != null && !value.isNull() && !value.asString().isBlank() ? value.asString() : null;
 	}
 }

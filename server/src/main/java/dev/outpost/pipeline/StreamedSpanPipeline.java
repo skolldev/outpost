@@ -95,6 +95,6 @@ public class StreamedSpanPipeline {
 
 	private static String text(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return value != null && !value.isNull() && !value.asText().isBlank() ? value.asText() : null;
+		return value != null && !value.isNull() && !value.asString().isBlank() ? value.asString() : null;
 	}
 }
