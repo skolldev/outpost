@@ -7,7 +7,7 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
 ## Idioms
 
 **Idioms** for state, URL state, forms, data loading, styling and charts live in
-`docs/ui-idioms.md`. Read it before adding or changing a page, a form, or how a
+`../docs/ui-idioms.md` (repo root). Read it before adding or changing a page, a form, or how a
 page loads data.
 
 ## Testing
