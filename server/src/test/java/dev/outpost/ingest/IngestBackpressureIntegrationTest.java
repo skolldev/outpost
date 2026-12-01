@@ -33,7 +33,7 @@ import org.springframework.web.client.RestTemplate;
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 				"outpost.ingest.workers=0", "outpost.ingest.queue-capacity=" + IngestBackpressureIntegrationTest.CAPACITY,
 				"outpost.ingest.shutdown-timeout=10ms",
-				"outpost.ingest.spool-directory=build/test-spool/backpressure" })
+				"outpost.ingest.spool-directory=build/test-spool/unworked-queue" })
 @Import(TestcontainersConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class IngestBackpressureIntegrationTest {
@@ -144,7 +144,7 @@ class IngestBackpressureIntegrationTest {
 		workers.stop();
 
 		assertThat(output).contains("ingest shutdown timed out with 1 item still queued or in flight");
-		assertThat(SpoolTestFiles.count(Path.of("build/test-spool/backpressure"))).isZero();
+		assertThat(SpoolTestFiles.count(Path.of("build/test-spool/unworked-queue"))).isZero();
 	}
 
 	@Test

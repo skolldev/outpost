@@ -24,8 +24,7 @@ import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
-				"outpost.public-url=https://outpost.test.local/o" })
+		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
 class ApiTokenIntegrationTest {
 
@@ -140,7 +139,7 @@ class ApiTokenIntegrationTest {
 				Map.of("name", "agent", "scopes", List.of(ApiTokenService.SCOPE_TELEMETRY_READ)));
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		assertThat(response.getBody().get("mcp_url")).isEqualTo("https://outpost.test.local/o/mcp");
+		assertThat(response.getBody().get("mcp_url")).isEqualTo("https://errors.example.test/outpost/mcp");
 		assertThat(response.getBody().get("owner_email")).isEqualTo("member@test.local");
 	}
 

@@ -19,8 +19,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,10 +37,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
-		"outpost.ingest.linger-millis=50" })
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class LogAttributeFilterIntegrationTest {
 
 	private static final String PUBLIC_KEY = "0123456789abcdef0123456789abcdef";
@@ -91,9 +92,14 @@ class LogAttributeFilterIntegrationTest {
 				new Case(List.of("amount=3", "enabled=true", "user.id=42"), List.of("integer", "double")));
 	}
 
-	@BeforeEach
-	void setUp() {
+	@BeforeAll
+	void ingestOnceForTheTestsThatOnlyRead() {
 		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
+		startWithAnEmptyProject();
+		ingest();
+	}
+
+	private void startWithAnEmptyProject() {
 		jdbc.sql("DELETE FROM log_record").update();
 		jdbc.sql("DELETE FROM project").update();
 		projectId = jdbc.sql("INSERT INTO project (slug, name) VALUES ('demo', 'Demo') RETURNING id")
@@ -109,15 +115,11 @@ class LogAttributeFilterIntegrationTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("cases")
 	void theHistoryQueryMatchesByText(Case filter) {
-		ingest();
-
 		assertThat(bodies(filter.attr())).containsExactlyInAnyOrderElementsOf(filter.bodies());
 	}
 
 	@Test
 	void theTimelineCountsWhatTheListReturns() {
-		ingest();
-
 		Map<String, Object> timeline = get(uri("/api/internal/logs/timeline", List.of("amount=3"))
 			.queryParam("from", Instant.now().minus(Duration.ofHours(1))));
 		List<Map<String, Map<String, Number>>> buckets = cast(timeline.get("buckets"));
@@ -130,6 +132,7 @@ class LogAttributeFilterIntegrationTest {
 
 	@Test
 	void theLiveTailMatchesWhatTheHistoryQueryReturns() throws Exception {
+		startWithAnEmptyProject();
 		List<Case> cases = cases();
 		List<List<String>> streamed = cases.stream().map(c -> (List<String>) new CopyOnWriteArrayList<String>()).toList();
 		HttpClient client = HttpClient.newHttpClient();

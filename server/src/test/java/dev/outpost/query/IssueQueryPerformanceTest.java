@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.db.PartitionManager;
+import dev.outpost.support.GuardDataset;
 import dev.outpost.support.PlanFacts;
 import dev.outpost.support.TelemetrySeeder;
 import java.time.Instant;
@@ -51,7 +52,7 @@ class IssueQueryPerformanceTest {
 
 	@BeforeAll
 	void seed() {
-		seeded = new TelemetrySeeder(jdbc, partitions).seed(TelemetrySeeder.Scale.GUARD);
+		seeded = GuardDataset.seedUnlessUnwrittenSinceLastSeed(jdbc, partitions);
 	}
 
 	@Test

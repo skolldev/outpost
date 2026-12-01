@@ -91,7 +91,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       # Testcontainers-based tests use the runner's Docker daemon.
-      - run: ./gradlew build
+      #
+      # One worker keeps the tests in a single JVM. The suite is CPU-bound on a
+      # 4-vCPU runner, where a second test JVM only repeats application and
+      # Postgres starts.
+      - run: ./gradlew build --max-workers=1
 
   # One image: the Angular bundle is compiled into the Spring Boot jar, so the
   # build context is the repo root rather than a component directory.
