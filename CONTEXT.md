@@ -10,6 +10,10 @@ Outpost provides easily deployed, on-premises observability for individuals and 
 One deployed Outpost system and its shared data. It is the ownership boundary for all Projects, Outpost Users, API Tokens, and settings.
 _Avoid_: Organization, tenant, workspace
 
+**Outpost Version**:
+The published version of Outpost software that an Installation runs. Operators move an Installation from one Outpost Version to a newer one by upgrading; it is unrelated to the Releases of the Projects that Outpost monitors.
+_Avoid_: Release, Outpost release, build
+
 **Project**:
 One independently instrumented application component whose telemetry Outpost receives and organizes. A larger product may contain multiple Projects, such as a frontend and backend.
 _Avoid_: Application, service (when referring specifically to a Project)
@@ -36,7 +40,7 @@ _Avoid_: Environment (when referring to the cross-project name)
 
 **Release**:
 A named version of one Project, used to associate telemetry and debugging artifacts with the code that produced them.
-_Avoid_: Deployment
+_Avoid_: Deployment, Outpost Version
 
 ### Ingestion and Access
 
