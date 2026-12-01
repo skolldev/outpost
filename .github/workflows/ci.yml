@@ -89,6 +89,11 @@ jobs:
 
       - run: shellcheck server/scripts/*.sh
 
+      # Also runs shellcheck over every `run:` script in the workflows.
+      - uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -179,6 +184,7 @@ jobs:
       - name: Point latest at the newest green commit
         run: |
           green() {
+            # shellcheck disable=SC2016 # $passed is a jq variable
             gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?per_page=100" --jq '
               [.check_runs[] | select(.conclusion == "success") | .name] as $passed
               | ["ui", "server", "image"] - $passed | length == 0'
