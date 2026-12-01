@@ -14,18 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
-/**
- * The same load driver pointed at a real deployment, for an absolute capacity
- * number rather than a before/after comparison. Boots no Spring context; with no
- * JDBC handle or {@code MeterRegistry} for a remote server, it reports only
- * client-side figures — scrape {@code /actuator/prometheus} on the management
- * port during the run to pair queue depth and wait with the table below.
- *
- * <pre>
- * ./gradlew ingestBenchmark -Pbench.target=http://host:8080 \
- *     -Pbench.projectId=1 -Pbench.key=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
- * </pre>
- */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @EnabledIfSystemProperty(named = "outpost.bench.target", matches = ".+")
 @Tag("benchmark")
@@ -54,13 +42,11 @@ class RemoteIngestBenchmark {
 		report.condition("project_id", projectId);
 		verifyTargetAcceptsEnvelopes();
 
-		// Warm-up: JIT plus, on a cold instance, the first week's partition DDL.
 		driver.run(new LoadDriver.Step(50, Duration.ofSeconds(5)), requests());
 		for (int rate : STEP_RATES) {
 			LoadDriver.Result result = driver.run(new LoadDriver.Step(rate, STEP_DURATION), requests());
 			System.out.printf("%5d/s offered → %6d ok, %6d 429, p99 %.1f ms%n", rate, result.status(200),
 					result.status(429), result.p99Millis());
-			// Storage, queue and allocation columns stay blank: not visible from here.
 			report.add(new BenchReport.Row("error", rate + "/s", result, Double.NaN, -1, Double.NaN, -1,
 					StoreLatencyProbe.Window.NONE));
 		}
@@ -72,7 +58,6 @@ class RemoteIngestBenchmark {
 		report.write();
 	}
 
-	/** Fails fast and loudly rather than reporting a table of 403s as a result. */
 	private void verifyTargetAcceptsEnvelopes() throws Exception {
 		try (HttpClient http = HttpClient.newHttpClient()) {
 			HttpResponse<String> response = http.send(requests().get(), HttpResponse.BodyHandlers.ofString());

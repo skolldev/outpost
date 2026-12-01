@@ -17,13 +17,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * What the log timeline's covering index costs and buys at benchmark scale
- * (#141): how long the build blocks ingest, what it costs on disk, and what it
- * costs every insert thereafter. Reports and asserts nothing — the numbers
- * decide whether the migration is worth writing.
- * {@snippet lang = shell : ./gradlew retrievalBenchmark --tests '*LogTimelineIndexProbe' -Pbench.scale=0.4 }
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(BenchContainerConfiguration.class)
@@ -32,12 +25,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Tag("retrieval")
 class LogTimelineIndexProbe {
 
-	/** The candidate: every column the timeline touches, so it can be scanned index-only. */
 	private static final String COVERING_INDEX = """
 			CREATE INDEX idx_log_timeline ON log_record (project_id, "timestamp", level, environment)
 			""";
 
-	/** Rows per timed bulk insert — enough that per-row index maintenance dominates the fixed cost. */
 	private static final int WRITE_PROBE_ROWS = 200_000;
 
 	@Autowired
@@ -86,7 +77,6 @@ class LogTimelineIndexProbe {
 				WRITE_PROBE_ROWS, writeWithout, writeWith, 100 * (writeWith - writeWithout) / Math.max(1, writeWithout));
 	}
 
-	/** Every timeline shape the logs page can produce, plus the list page the index must not regress. */
 	private void readShapes(Instant now, Instant allTimeFrom) {
 		Instant since = now.minus(14, ChronoUnit.DAYS);
 		timeline("1h", null, null, now.minus(1, ChronoUnit.HOURS), now);
@@ -110,11 +100,6 @@ class LogTimelineIndexProbe {
 				Duration.between(from, to).dividedBy(bucket), facts.tempBlocks());
 	}
 
-	/**
-	 * Appends {@value #WRITE_PROBE_ROWS} rows to the current week and returns the
-	 * milliseconds it took. Isolates per-row index maintenance from everything else
-	 * {@code LogStore} does, since that's the only part a new index changes.
-	 */
 	private long timedBulkInsert() {
 		long started = System.currentTimeMillis();
 		jdbc.sql("""

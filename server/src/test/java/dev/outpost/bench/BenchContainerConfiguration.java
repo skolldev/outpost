@@ -6,22 +6,9 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/**
- * A Postgres tuned for the retrieval benchmark, replacing the defaults
- * {@code TestcontainersConfiguration} leaves alone (notably Postgres's own
- * {@code shared_buffers=128MB}, which would make a multi-gigabyte dataset read
- * as cold I/O rather than the tuned condition being measured).
- * {@code synchronous_commit=off} and the raised {@code maintenance_work_mem} are
- * for the seed only and don't affect the read-only benchmark.
- */
 @TestConfiguration(proxyBeanMethods = false)
 public class BenchContainerConfiguration {
 
-	/**
-	 * Docker's 64 MB default for {@code /dev/shm} is too small for a parallel hash
-	 * or sort over millions of rows; running out surfaces as {@code could not resize
-	 * shared memory segment}.
-	 */
 	private static final long SHARED_MEMORY_BYTES = 2L * 1024 * 1024 * 1024;
 
 	@Bean
