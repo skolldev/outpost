@@ -1,13 +1,16 @@
 import { provideHttpClient } from '@angular/common/http';
-import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import {
+  FakeGlobalFilters,
+  fakeGlobalFilters,
+  provideGlobalFilters,
+} from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
-import { GlobalFilters } from '../../core/filters';
 import { Project, Release, TransactionGroup, TransactionGroupPage } from '../../core/models';
 import { PerformancePage } from './performance';
 
@@ -94,16 +97,8 @@ function page(
   };
 }
 
-function fakeFilters(from?: string, project: number[] = []): GlobalFilters {
-  return {
-    project: signal<number[]>(project),
-    environments: signal<string[]>([]),
-    from: signal<string | undefined>(from),
-  } as unknown as GlobalFilters;
-}
-
 async function renderPerformance(
-  filters: GlobalFilters = fakeFilters(),
+  filters: FakeGlobalFilters = fakeGlobalFilters(),
   projects: Project[] = PROJECTS,
   // Sort and Release are read from the URL, so a shared link is set up by arriving at one.
   queryParams: Record<string, string> = {},
@@ -118,11 +113,7 @@ async function renderPerformance(
     .map(([key, value]) => `${key}=${value}`)
     .join('&');
   return render(PerformancePage, {
-    providers: [
-      provideHttpClient(),
-      provideRouter([]),
-      { provide: GlobalFilters, useValue: filters },
-    ],
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
     // The detail route is real here so a row click actually routes, proving the link works.
     routes: [
       { path: '', children: [] },
@@ -359,7 +350,7 @@ describe('PerformancePage', () => {
    */
   it('cannot list Releases while the view spans more than one Project', async () => {
     server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([CHECKOUT]))));
-    await renderPerformance(fakeFilters(undefined, [1, 2]), [...PROJECTS, SECOND_PROJECT]);
+    await renderPerformance(fakeGlobalFilters({ project: [1, 2] }), [...PROJECTS, SECOND_PROJECT]);
 
     await screen.findByText('GET /api/checkout/{id}');
     expect(screen.getByLabelText('Filter by Release')).toBeDisabled();
@@ -373,7 +364,7 @@ describe('PerformancePage', () => {
    */
   it('shows a Release it cannot list, so a shared link can still be cleared', async () => {
     const seen = recordParam('release', page([CHECKOUT]));
-    await renderPerformance(fakeFilters(undefined, [1, 2]), [...PROJECTS, SECOND_PROJECT], {
+    await renderPerformance(fakeGlobalFilters({ project: [1, 2] }), [...PROJECTS, SECOND_PROJECT], {
       release: 'shop@9.9.9',
     });
     const user = userEvent.setup();
@@ -407,7 +398,7 @@ describe('PerformancePage', () => {
   /** The row names its group in `group_project`; `project` stays the user's own selection. */
   it('leaves the global Project filter as it was when a group is opened', async () => {
     server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([CHECKOUT]))));
-    await renderPerformance(fakeFilters(), PROJECTS, { project: '2' });
+    await renderPerformance(fakeGlobalFilters(), PROJECTS, { project: '2' });
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('row', { name: /GET \/api\/checkout/ }));
@@ -432,7 +423,10 @@ describe('PerformancePage', () => {
 
   it('carries the current filters into the detail view', async () => {
     server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([CHECKOUT]))));
-    await renderPerformance(fakeFilters(), PROJECTS, { environment: 'production', range: '7d' });
+    await renderPerformance(fakeGlobalFilters(), PROJECTS, {
+      environment: 'production',
+      range: '7d',
+    });
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('row', { name: /GET \/api\/checkout/ }));
@@ -450,7 +444,7 @@ describe('PerformancePage', () => {
         return HttpResponse.json(page([CHECKOUT]));
       }),
     );
-    await renderPerformance(fakeFilters('2026-08-05T00:00:00Z'));
+    await renderPerformance(fakeGlobalFilters({ from: '2026-08-05T00:00:00Z' }));
 
     await waitFor(() => expect(seen).toContain('2026-08-05T00:00:00Z'));
   });

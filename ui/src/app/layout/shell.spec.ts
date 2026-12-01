@@ -5,8 +5,12 @@ import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import {
+  FakeGlobalFilters,
+  fakeGlobalFilters,
+  provideGlobalFilters,
+} from '../../mocks/global-filters';
 import { server } from '../../mocks/node';
-import { GlobalFilters } from '../core/filters';
 import { Project, SessionUser } from '../core/models';
 import { Session } from '../core/session';
 import { Shell } from './shell';
@@ -36,29 +40,11 @@ function fakeSession(logout = () => Promise.resolve()): Session {
 }
 
 /**
- * GlobalFilters stand-in. `setProjects` writes back to the `project` signal like the
- * real URL round-trip, so driving the shell's own handler refetches the bar.
- */
-function fakeFilters(project: number[], environments: string[] = []) {
-  const projects = signal<number[]>(project);
-  return {
-    project: projects,
-    environments: signal<string[]>(environments),
-    range: signal<string>('14d'),
-    from: signal<string | undefined>(undefined),
-    linkParams: () => ({}),
-    setProjects: vi.fn((ids: number[]) => projects.set(ids)),
-    setEnvironments: vi.fn(),
-    setRange: vi.fn(),
-  };
-}
-
-/**
  * Renders the shell against a fake GlobalFilters and an environment-intersection
  * endpoint keyed on the in-scope `project` params, so `onProjectsChange` triggers a realistic refetch.
  */
 async function renderShell(
-  filters: ReturnType<typeof fakeFilters>,
+  filters: FakeGlobalFilters,
   intersectionFor: (projectIds: string[]) => string[] | 'error' | Promise<string[] | 'error'>,
   session: Session = fakeSession(),
 ) {
@@ -78,21 +64,21 @@ async function renderShell(
       // Stub /account so the account menu's link resolves and navigates.
       provideRouter([{ path: 'account', children: [] }]),
       { provide: Session, useValue: session },
-      { provide: GlobalFilters, useValue: filters as unknown as GlobalFilters },
+      provideGlobalFilters(filters),
     ],
   });
 }
 
 describe('Shell project multi-select', () => {
   it('renders a chip per in-scope Project, resolved to its name', async () => {
-    await renderShell(fakeFilters([1, 2]), () => []);
+    await renderShell(fakeGlobalFilters({ project: [1, 2] }), () => []);
 
     await waitFor(() => expect(screen.getByText('shop-frontend')).toBeInTheDocument());
     expect(screen.getByText('shop-backend')).toBeInTheDocument();
   });
 
   it('shows the "All projects" placeholder when nothing is selected', async () => {
-    await renderShell(fakeFilters([]), () => []);
+    await renderShell(fakeGlobalFilters(), () => []);
 
     await waitFor(() => expect(screen.getByPlaceholderText('All projects')).toBeInTheDocument());
   });
@@ -100,7 +86,7 @@ describe('Shell project multi-select', () => {
 
 /**
  * Against the real GlobalFilters, since the rule under test is which of the URL's
- * params a nav link takes along (ADR 0019).
+ * params a nav link takes along (ADR 0032).
  */
 describe('Shell navigation', () => {
   async function renderShellAt(initialRoute: string) {
@@ -144,7 +130,7 @@ describe('Shell navigation', () => {
 
 describe('Shell account menu', () => {
   it('opens from the signed-in email and offers Account and Log out', async () => {
-    await renderShell(fakeFilters([]), () => []);
+    await renderShell(fakeGlobalFilters(), () => []);
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'me@example.com' }));
@@ -154,7 +140,7 @@ describe('Shell account menu', () => {
   });
 
   it('navigates to /account from the menu', async () => {
-    const { fixture } = await renderShell(fakeFilters([]), () => []);
+    const { fixture } = await renderShell(fakeGlobalFilters(), () => []);
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'me@example.com' }));
@@ -165,7 +151,7 @@ describe('Shell account menu', () => {
 
   it('logs out from the menu', async () => {
     const logout = vi.fn(() => Promise.resolve());
-    await renderShell(fakeFilters([]), () => [], fakeSession(logout));
+    await renderShell(fakeGlobalFilters(), () => [], fakeSession(logout));
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'me@example.com' }));
@@ -178,7 +164,7 @@ describe('Shell account menu', () => {
 describe('Shell environment-intersection bar', () => {
   it('shows the intersection of Environment Names for the in-scope Projects', async () => {
     // frontend {local,dev,qa} ∩ backend {dev,qa} = dev, qa (computed server-side).
-    await renderShell(fakeFilters([1, 2]), () => ['dev', 'qa']);
+    await renderShell(fakeGlobalFilters({ project: [1, 2] }), () => ['dev', 'qa']);
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'dev' })).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'qa' })).toBeInTheDocument();
@@ -189,7 +175,7 @@ describe('Shell environment-intersection bar', () => {
 describe('Shell environment pruning', () => {
   it('prunes the active environment filter to the names still in the new intersection', async () => {
     // Project 1 alone intersects to {local,dev,qa}; adding project 2 narrows to {dev,qa}, so {local,dev} should prune to {dev}.
-    const filters = fakeFilters([1], ['local', 'dev']);
+    const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
     const { fixture } = await renderShell(filters, (ids) =>
       ids.includes('2') ? ['dev', 'qa'] : ['local', 'dev', 'qa'],
     );
@@ -206,7 +192,7 @@ describe('Shell environment pruning', () => {
 
   it('prunes a selection change made before the first intersection lands', async () => {
     // The initial request never resolves; the second response settles first but still reflects a selection change, so it must prune.
-    const filters = fakeFilters([1], ['local', 'dev']);
+    const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
     let releaseInitial!: () => void;
     const initialInFlight = new Promise<void>((resolve) => (releaseInitial = resolve));
 
@@ -224,7 +210,7 @@ describe('Shell environment pruning', () => {
 
   it('prunes a selection change after the initial intersection request failed', async () => {
     // A failed first load never reaches 'resolved', so the next selection change brings the first settled intersection, which must still prune.
-    const filters = fakeFilters([1], ['local', 'dev']);
+    const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
     const { fixture } = await renderShell(filters, (ids) =>
       ids.includes('2') ? ['dev', 'qa'] : 'error',
     );
@@ -238,7 +224,7 @@ describe('Shell environment pruning', () => {
   });
 
   it('leaves the environment filter untouched when every active name survives', async () => {
-    const filters = fakeFilters([1], ['dev']);
+    const filters = fakeGlobalFilters({ project: [1], environments: ['dev'] });
     const { fixture } = await renderShell(filters, (ids) =>
       ids.includes('2') ? ['dev', 'qa'] : ['local', 'dev', 'qa'],
     );
@@ -253,7 +239,7 @@ describe('Shell environment pruning', () => {
 
   it('preserves a shared-URL environment filter on the first load, even outside the intersection', async () => {
     // A reloaded/shared URL carries its own environment filter, not a selection change, so 'prod' survives even though it isn't in {dev,qa}.
-    const filters = fakeFilters([1], ['prod']);
+    const filters = fakeGlobalFilters({ project: [1], environments: ['prod'] });
     await renderShell(filters, () => ['dev', 'qa']);
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'dev' })).toBeInTheDocument());
@@ -262,7 +248,7 @@ describe('Shell environment pruning', () => {
 
   it('does not prune when the intersection refetch fails', async () => {
     // On error the resource value falls back to its empty default; a failed refetch must not be treated as an intersection and clear a valid filter.
-    const filters = fakeFilters([1], ['local', 'dev']);
+    const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
     const { fixture } = await renderShell(filters, (ids) =>
       ids.includes('2') ? 'error' : ['local', 'dev', 'qa'],
     );

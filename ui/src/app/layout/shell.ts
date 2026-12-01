@@ -8,7 +8,7 @@ import { HlmComboboxImports } from '@spartan-ng/helm/combobox';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
 import { API_BASE } from '../core/api-base';
-import { GlobalFilters } from '../core/filters';
+import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
 import { ProjectsStore } from '../core/projects';
 import { Session } from '../core/session';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
@@ -67,14 +67,7 @@ export class Shell {
   readonly projectLabel = (id: number): string => this.projectsStore.name(id);
 
   /** Time-range options; the single source for both the menu and trigger label. */
-  readonly ranges: readonly { value: string; label: string }[] = [
-    { value: '1h', label: 'Last hour' },
-    { value: '24h', label: 'Last 24 hours' },
-    { value: '7d', label: 'Last 7 days' },
-    { value: '14d', label: 'Last 14 days' },
-    { value: '30d', label: 'Last 30 days' },
-    { value: 'all', label: 'All time' },
-  ];
+  readonly ranges = RANGES;
 
   readonly rangeLabel = (value: string): string =>
     this.ranges.find((r) => r.value === value)?.label ?? value;
@@ -101,7 +94,7 @@ export class Shell {
     this.filters.setProjects(ids ?? []);
   }
 
-  onRangeChange(value: string | null | undefined): void {
+  onRangeChange(value: RangeKey | null | undefined): void {
     if (value != null) this.filters.setRange(value);
   }
 

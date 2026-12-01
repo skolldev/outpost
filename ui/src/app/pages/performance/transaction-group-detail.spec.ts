@@ -1,13 +1,16 @@
 import { provideHttpClient } from '@angular/common/http';
-import { signal } from '@angular/core';
-import { Params, Router, provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import {
+  FakeGlobalFilters,
+  fakeGlobalFilters,
+  provideGlobalFilters,
+} from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
-import { GlobalFilters, globalLinkParams } from '../../core/filters';
 import {
   Project,
   TransactionGroup,
@@ -73,23 +76,12 @@ function detail(
   };
 }
 
-function fakeFilters(from?: string, environments: string[] = []): GlobalFilters {
-  return {
-    project: signal<number[]>([1]),
-    environments: signal<string[]>(environments),
-    from: signal<string | undefined>(from),
-    // The real rule over the test router's URL, so link assertions exercise it.
-    linkParams: (extra?: Params) =>
-      globalLinkParams(TestBed.inject(Router).routerState.snapshot.root.queryParams, extra),
-  } as unknown as GlobalFilters;
-}
-
 /** The link the leaderboard produces: the whole key, with `op` omitted when it is null. */
 const KEY = { group_project: '1', name: 'GET /api/checkout/{id}', op: 'http.server' };
 
 async function renderDetail(
   queryParams: Record<string, string> = KEY,
-  filters: GlobalFilters = fakeFilters(),
+  filters: FakeGlobalFilters = fakeGlobalFilters({ project: [1] }),
 ) {
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)));
   // Joined by hand, not URLSearchParams: the render helper splits the query string
@@ -98,11 +90,7 @@ async function renderDetail(
     .map(([key, value]) => `${key}=${value}`)
     .join('&');
   return render(TransactionGroupDetailPage, {
-    providers: [
-      provideHttpClient(),
-      provideRouter([]),
-      { provide: GlobalFilters, useValue: filters },
-    ],
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
     // `/traces` is a real route here so a click actually navigates, rather than the
     // assertions testing the test's own routing.
     routes: [
@@ -222,7 +210,10 @@ describe('TransactionGroupDetailPage', () => {
         return HttpResponse.json(detail(CHECKOUT));
       }),
     );
-    await renderDetail(KEY, fakeFilters('2026-08-05T00:00:00Z', ['production']));
+    await renderDetail(
+      KEY,
+      fakeGlobalFilters({ from: '2026-08-05T00:00:00Z', environments: ['production'] }),
+    );
 
     await waitFor(() => expect(seen).not.toHaveLength(0));
     const params = seen[seen.length - 1];
@@ -338,7 +329,7 @@ describe('TransactionGroupDetailPage', () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
     );
-    await renderDetail(KEY, fakeFilters(undefined, ['production']));
+    await renderDetail(KEY, fakeGlobalFilters({ environments: ['production'] }));
     await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
 
     const params = await clickAndReadParams(/slow traces/i);
@@ -384,19 +375,16 @@ describe('TransactionGroupDetailPage', () => {
   /**
    * The Traces page must open on the slice the user was reading — the global Project,
    * environment and range filters carry over, while the group's identity and the
-   * leaderboard's own sort mean nothing there (ADR 0019).
+   * leaderboard's own sort mean nothing there (ADR 0032).
    */
   it('carries only the global filters through to the Traces page', async () => {
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
     );
-    await renderDetail({
-      ...KEY,
-      project: '2',
-      environment: 'production',
-      range: '7d',
-      sort: 'p95',
-    });
+    await renderDetail(
+      { ...KEY, sort: 'p95' },
+      fakeGlobalFilters({ project: [2], environments: ['production'], range: '7d' }),
+    );
     await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
 
     const params = await clickAndReadParams(/slow traces/i);

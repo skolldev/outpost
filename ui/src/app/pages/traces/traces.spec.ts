@@ -1,12 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
-import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
-import { GlobalFilters } from '../../core/filters';
 import { Project, TracePage, TraceSummary } from '../../core/models';
 import { TracesPage } from './traces';
 
@@ -42,25 +41,13 @@ function page(traces: TraceSummary[], next: string | null = null): TracePage {
   return { traces, next_cursor: next };
 }
 
-function fakeFilters(): GlobalFilters {
-  return {
-    project: signal<number[]>([]),
-    environments: signal<string[]>([]),
-    from: signal<string | undefined>(undefined),
-  } as unknown as GlobalFilters;
-}
-
 async function renderTraces(queryParams: Record<string, string> = {}) {
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)));
   const query = Object.entries(queryParams)
     .map(([key, value]) => `${key}=${value}`)
     .join('&');
   return render(TracesPage, {
-    providers: [
-      provideHttpClient(),
-      provideRouter([]),
-      { provide: GlobalFilters, useValue: fakeFilters() },
-    ],
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
     routes: [{ path: '', children: [] }],
     initialRoute: query ? `/?${query}` : '/',
   });
