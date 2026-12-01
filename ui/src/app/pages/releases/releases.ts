@@ -37,7 +37,7 @@ export class ReleasesPage {
   // The expanded release's version, or null when the list is collapsed.
   readonly expanded = signal<string | null>(null);
 
-  // Cleared to [] while loading (below) so switching rows doesn't show the prior release's bundles — httpResource keeps its last value across a refetch.
+  // Cleared to [] while loading (below) so switching rows never shows the prior release's bundles — a changed request already falls back to the default, but `reload()` keeps the last value.
   private readonly artifactsResource = httpResource<ReleaseArtifact[]>(
     () => {
       const version = this.expanded();

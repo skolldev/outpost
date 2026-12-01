@@ -13,6 +13,7 @@ import {
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
+import { latestValue } from '../../core/latest-value';
 import {
   TransactionGroup,
   TransactionGroupDetail,
@@ -110,24 +111,21 @@ export class TransactionGroupDetailPage {
     };
   });
 
+  /** The last detail that loaded, held while a filter change refetches so the header and chart stay put. */
+  private readonly latest = latestValue(this.detail);
+
   readonly loading = this.detail.isLoading;
 
-  readonly group = computed<TransactionGroup | null>(() =>
-    this.detail.hasValue() ? this.detail.value().group : null,
-  );
+  readonly group = computed<TransactionGroup | null>(() => this.latest()?.group ?? null);
 
-  readonly trend = computed<TransactionGroupTrend | undefined>(() =>
-    this.detail.hasValue() ? this.detail.value().trend : undefined,
-  );
+  readonly trend = computed<TransactionGroupTrend | undefined>(() => this.latest()?.trend);
 
   /**
    * Upper edge of the window the server answered over — the chart's axis span. Read
    * from the response, not `GlobalFilters` (no upper bound), so the axis matches the
    * moment the server resolved "now".
    */
-  readonly windowTo = computed<string | undefined>(() =>
-    this.detail.hasValue() ? this.detail.value().to : undefined,
-  );
+  readonly windowTo = computed<string | undefined>(() => this.latest()?.to);
 
   /**
    * A 404 here is expected — a shared link to an endpoint that's gone quiet — not a
@@ -145,7 +143,8 @@ export class TransactionGroupDetailPage {
   readonly incompleteLink = computed(() => this.project() == null || !this.name());
 
   readonly rangeClamped = computed(() => {
-    if (this.detail.hasValue()) return this.detail.value().range_clamped;
+    const latest = this.latest();
+    if (latest) return latest.range_clamped;
     return this.notFoundBody()?.range_clamped ?? false;
   });
 

@@ -193,6 +193,29 @@ describe('TransactionGroupDetailPage', () => {
    * (Project, name, op) is the whole key, so a link with no `op` asks for the group
    * whose op is null — not for "any op", which names a set of groups rather than one.
    */
+  it('keeps the statistics and chart on screen while a filter change refetches them', async () => {
+    let release: () => void = () => undefined;
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/transaction-groups/detail`, async () => {
+        if (++requests > 1) await new Promise<void>((resolve) => (release = resolve));
+        return HttpResponse.json(detail(CHECKOUT));
+      }),
+    );
+    const filters = fakeGlobalFilters({ project: [1] });
+    const { fixture } = await renderDetail(KEY, filters);
+    const chart = await screen.findByRole('img', { name: /p50 and p95 duration per 6 hours/i });
+
+    filters.environments.set(['staging']);
+    fixture.detectChanges();
+
+    await waitFor(() => expect(requests).toBe(2));
+    expect(screen.getByRole('heading', { name: 'GET /api/checkout/{id}' })).toBeVisible();
+    expect(screen.getByText('12,401')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /p50 and p95 duration per 6 hours/i })).toBe(chart);
+    release();
+  });
+
   it('asks for the null-op group when the link carries no op', async () => {
     const seen = recordParam('op', detail(NO_OP));
     await renderDetail({ group_project: '1', name: 'process outbox' });

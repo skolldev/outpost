@@ -288,6 +288,27 @@ describe('PerformancePage', () => {
     expect(screen.queryByText(/Showing the top/)).not.toBeInTheDocument();
   });
 
+  it('keeps the rows on screen while a filter change refetches them', async () => {
+    let release: () => void = () => undefined;
+    let requests = 0;
+    server.use(
+      http.get(`${BASE}/transaction-groups`, async () => {
+        if (++requests > 1) await new Promise<void>((resolve) => (release = resolve));
+        return HttpResponse.json(page([CHECKOUT, NO_OP], { truncated: true }));
+      }),
+    );
+    await renderPerformance();
+    await screen.findByText('GET /api/checkout/{id}');
+
+    await userEvent.setup().selectOptions(screen.getByLabelText('Sort Transaction Groups'), 'p95');
+
+    await waitFor(() => expect(requests).toBe(2));
+    expect(screen.getByText('GET /api/checkout/{id}')).toBeInTheDocument();
+    expect(screen.getByText('process outbox')).toBeInTheDocument();
+    expect(screen.getByText(/Showing the top 2 Transaction Groups/)).toBeInTheDocument();
+    release();
+  });
+
   it('ranks by total time until asked for another ranking', async () => {
     const seen = recordParam('sort', page([CHECKOUT]));
     await renderPerformance();
