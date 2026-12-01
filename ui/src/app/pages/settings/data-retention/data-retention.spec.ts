@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -39,6 +39,32 @@ describe('DataRetentionSettings', () => {
       expect(screen.getByLabelText('Automatically delete old data')).toBeChecked(),
     );
     expect(screen.getByRole('combobox')).toHaveTextContent('60 days');
+  });
+
+  it('shows loading in the heading and locks the controls until the setting arrives', async () => {
+    let respond: () => void = () => undefined;
+    const responded = new Promise<void>((resolve) => (respond = resolve));
+    server.use(
+      http.get(`${BASE}/settings/data-retention`, async () => {
+        await responded;
+        return HttpResponse.json({ enabled: true, retention_days: 60 });
+      }),
+    );
+    await renderRetention();
+
+    const heading = screen.getByRole('heading', { name: /Data retention/ });
+    expect(within(heading).getByLabelText('Loading data retention settings')).toBeInTheDocument();
+    expect(screen.getByLabelText('Automatically delete old data')).toBeDisabled();
+    expect(screen.getByRole('combobox')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save data retention' })).toBeDisabled();
+
+    respond();
+
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('60 days'));
+    expect(screen.queryByLabelText('Loading data retention settings')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Automatically delete old data')).toBeEnabled();
+    expect(screen.getByRole('combobox')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save data retention' })).toBeEnabled();
   });
 
   it('saves an exact payload and confirms success', async () => {
