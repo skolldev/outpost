@@ -5,7 +5,6 @@ import {
   effect,
   ElementRef,
   inject,
-  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -28,6 +27,7 @@ import {
 
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
+import { latestValue } from '../../core/latest-value';
 import { GlobalFilters } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
@@ -192,21 +192,8 @@ export class LogsPage {
       : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
 
-  /**
-   * The last chart that loaded, held while a filter change refetches. A new request
-   * puts the resource back to `loading` with no value, which would unmount the chart
-   * and redraw it a moment later. An error or going idle still clears it.
-   */
-  readonly timelineData = linkedSignal<
-    { loading: boolean; value: LogTimeline | undefined },
-    LogTimeline | undefined
-  >({
-    source: () => ({
-      loading: this.timeline.isLoading(),
-      value: this.timeline.hasValue() ? this.timeline.value() : undefined,
-    }),
-    computation: (next, previous) => (next.loading ? (previous?.value ?? next.value) : next.value),
-  });
+  /** The last chart that loaded, held while a filter change refetches so the chart doesn't unmount and redraw. */
+  readonly timelineData = latestValue(this.timeline);
 
   readonly logs = this.list.items;
   readonly loading = this.list.loading;

@@ -16,6 +16,7 @@ import {
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
+import { latestValue } from '../../core/latest-value';
 import {
   Release,
   TransactionGroup,
@@ -151,20 +152,17 @@ export class PerformancePage {
     }),
   }));
 
+  /** The last page that loaded, held while a filter change refetches so the table doesn't empty. */
+  private readonly latest = latestValue(this.page);
+
   readonly loading = this.page.isLoading;
   readonly error = computed(() => (this.page.error() ? 'Could not load Performance data.' : null));
-  readonly groups = computed<TransactionGroup[]>(() =>
-    this.page.hasValue() ? this.page.value().groups : [],
-  );
-  readonly rangeClamped = computed(() =>
-    this.page.hasValue() ? this.page.value().range_clamped : false,
-  );
-  readonly truncated = computed(() => (this.page.hasValue() ? this.page.value().truncated : false));
+  readonly groups = computed<TransactionGroup[]>(() => this.latest()?.groups ?? []);
+  readonly rangeClamped = computed(() => this.latest()?.range_clamped ?? false);
+  readonly truncated = computed(() => this.latest()?.truncated ?? false);
 
   /** Every Transaction Group in the window, including the ones the list does not show. */
-  readonly distinctGroups = computed(() =>
-    this.page.hasValue() ? this.page.value().distinct_groups : 0,
-  );
+  readonly distinctGroups = computed(() => this.latest()?.distinct_groups ?? 0);
 
   readonly highCardinality = computed(() => this.distinctGroups() > HIGH_CARDINALITY_GROUPS);
 
