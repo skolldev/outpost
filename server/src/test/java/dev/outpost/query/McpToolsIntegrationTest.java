@@ -569,8 +569,10 @@ class McpToolsIntegrationTest {
 
 	/**
 	 * {@code days} bounds the read, not just the rendering — the Uptime Checks
-	 * here span ten minutes so a 1-day window keeps them all, but this pins that
-	 * the parameter actually reaches the statement.
+	 * here all fall in the current UTC day so a 1-day window keeps them all, but
+	 * this pins that the parameter actually reaches the statement. A 1-day window
+	 * means "since UTC midnight", not "the last 24 hours", which is why
+	 * {@link #seedUptime()} never seeds a check before midnight.
 	 */
 	@Test
 	void uptimeStatusReadsOnlyTheHistoryItWasAskedFor() {
@@ -739,6 +741,12 @@ class McpToolsIntegrationTest {
 	 * and the Incident they opened. {@code next_check_at} is pushed into the
 	 * future so {@code UptimeScheduler} (which runs during tests) doesn't probe
 	 * {@code example.invalid} for real.
+	 * <p>
+	 * The checks are a minute apart ending now, but clamped to no earlier than
+	 * the start of the current UTC day (plus {@code i} seconds, to keep them
+	 * strictly ordered): the rollup windows are whole UTC days, so a run in the
+	 * first ten minutes after UTC midnight would otherwise push some checks
+	 * out of a 1-day window.
 	 */
 	private void seedUptime() {
 		monitorId = jdbc.sql("""
@@ -749,10 +757,13 @@ class McpToolsIntegrationTest {
 			boolean success = i < 7;
 			jdbc.sql("""
 					INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error)
-					VALUES (?, now() - make_interval(mins => ?), ?, ?, 42, ?)
+					VALUES (?, greatest(now() - make_interval(mins => ?),
+						date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + make_interval(secs => ?)),
+						?, ?, 42, ?)
 					""")
 				.param(monitorId)
 				.param(10 - i)
+				.param(i)
 				.param(success)
 				.param(success ? 200 : null)
 				.param(success ? null : "connect timed out")
