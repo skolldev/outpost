@@ -30,7 +30,9 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   holding `@if (field().errors()[0]; as error)` → `hlm-field-error`, so an
   error never shifts the form; word messages to fit on one line (template:
   `pages/settings/uptime-monitors`). Older forms still `@for` every error —
-  move them to the slot when touched. Disable submit while `f().invalid()`. Bind the
+  move them to the slot when touched. Disable submit while `f().invalid()`. A
+  create/edit form opens in an `hlm-dialog` bound to a `dialogOpen` signal via
+  `[state]`/`(closed)` (template: `pages/settings/uptime-monitors`). Bind the
   `<form>` with `[formRoot]` and register the submit action via `form()`'s
   `submission` option — `FormRoot` runs it on submit and only when valid, so it
   calls `api.x()` and reloads the list on success (template: `pages/login`). The
