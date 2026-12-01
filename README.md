@@ -100,16 +100,17 @@ sentry:
 Environments and Releases are created automatically on first ingest - there is nothing to
 register up front.
 
-### Or run the demo apps
+### Or load demo data
 
-The repo ships an instrumented demo shop (Angular + Spring Boot) that generates real
-errors, logs, and traces against your local instance:
+`demo/seed/seed.py` fills a local instance with a month of realistic errors, logs, traces,
+releases and uptime history from a fictional company, all sent through the real ingest API.
+It wipes every Project first:
 
 ```bash
-docker compose --profile demo up -d --build     # demo shop at http://localhost:4300
+python3 demo/seed/seed.py           # add --live to keep traffic flowing
 ```
 
-See [`demo/README.md`](demo/README.md) for the project-seeding and DSN steps.
+See [`demo/seed/README.md`](demo/seed/README.md) for what's in the data and where to look.
 
 ## Compatibility
 
@@ -264,7 +265,7 @@ database), both on 8080. Metrics are on the separate management port 9090
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `server/`   | Spring Boot 4 / Java 25 backend (Gradle). Ingest API, processing pipeline, query API. Plain JDBC, Flyway migrations, no ORM. |
 | `ui/`       | Angular 22 frontend (pnpm). Standalone components, signals, Tailwind v4, spartan/ui.                                         |
-| `demo/`     | Sentry-instrumented demo shop that feeds Outpost real telemetry. Not part of the product.                                    |
+| `demo/`     | Demo data seeder that fills a local Outpost with realistic telemetry. Not part of the product.                               |
 | `docs/adr/` | Architecture decision records.                                                                                               |
 
 Start Postgres, then run each side natively for fast iteration:

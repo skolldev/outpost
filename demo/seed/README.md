@@ -1,11 +1,10 @@
 # Realistic demo data
 
 Fills a local Outpost with a month of telemetry from a fictional company, for showing
-the product to people. Unlike the shop in `demo/` (a real app you click by hand), this
-needs nothing running but Outpost.
+the product to people. It needs nothing running but Outpost.
 
 ```bash
-docker compose up -d --build         # no --profile demo: its apps would send their own traffic
+docker compose up -d --build
 python3 demo/seed/seed.py            # wipe and backfill, under a minute
 python3 demo/seed/seed.py --live     # same, then keep traffic flowing until Ctrl-C
 python3 demo/seed/seed.py --live-only  # just the traffic, on top of an existing seed

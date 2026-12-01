@@ -7,8 +7,8 @@ logs, traces, releases, uptime monitoring.
 
 - `server/` — Spring Boot 4 / Java 25 backend (see `server/CLAUDE.md`)
 - `ui/` — Angular 22 frontend (see `ui/CLAUDE.md`)
-- `demo/` — sample apps that generate telemetry for local testing; **not part
-  of the product** — don't model conventions on it
+- `demo/seed/` — Python seeder that fills a local instance with realistic
+  telemetry; **not part of the product** — don't model conventions on it
 - `docker-compose.yml` — local Postgres
 - `scripts/` — dev helper scripts
 
