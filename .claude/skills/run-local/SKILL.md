@@ -21,6 +21,13 @@ another checkout) stays running and is the **primary**: run this checkout as a
 `outpost-ui-alt` (:4201). Use the chosen ports for the rest of this skill, and
 leave `.claude/launch.json` as it is.
 
+**UI-only change** (`git diff origin/main --stat` touches nothing outside
+`ui/`): any backend on :8080 runs code that's good enough, and its data makes
+better screenshots than an empty throwaway database. Skip steps 1–2, start
+`outpost-ui-alt` (:4201, proxied to :8080) and sign in there. The Docker image
+may be older than `main`, so a 404 on an endpoint added since then comes from
+the image, not from your change.
+
 1. **Database.** In a checkout of `main`, use the developer's database:
    `docker compose up -d db`. Done when
    `docker inspect -f '{{.State.Health.Status}}' outpost-db-1` prints `healthy`.
