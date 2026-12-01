@@ -16,49 +16,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * Performance guards for the releases page's {@code issue_count},
- * {@code bundle_count} and {@code artifact_count} columns, answered from the
- * {@code issue_release_stats} rollup rather than a correlated aggregate over
- * {@code event}. Cost alone can't reject every regression shape — a
- * per-row-cheap-enough correlated count, or an unscoped rollup read across
- * Projects — so plan shape and answer values are asserted too, with exact
- * {@code issue_count} correctness left to {@code ReleaseIssueCountIntegrationTest}.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ReleaseQueryPerformanceTest {
 
-	/**
-	 * A tripwire against {@code event}, not a calibrated ceiling — this query
-	 * reads {@code issue_release_stats} and {@code release} instead, neither of
-	 * which {@link QueryGuard#assertCeilingCanFail} can validate a ceiling
-	 * against. Kept alongside {@link #releaseListStaysOffTheEventTable} because
-	 * the two fail differently: that one says a table was touched at all, this
-	 * one says by how much.
-	 */
 	private static final int FULL_SCANS_ALLOWED = 2;
 
-	/**
-	 * A full page returns 200x the rows of a one-Release page but must not cost
-	 * 200x more (measured: 344 blocks against 132, a 2.6x factor). Ten leaves
-	 * headroom on both sides of that 2.6x while still rejecting a per-Release
-	 * index descent, which is the shape this exists to catch.
-	 */
 	private static final int FULL_PAGE_COST_MULTIPLE = 10;
 
-	/**
-	 * Issues on the busy project, each seen on every Release — 20 000 membership
-	 * rows, big enough that {@link #aOneReleasePageIgnoresOtherProjectsRollupRows}
-	 * has a comparator worth clearing. On a rollup small enough to fit in a couple
-	 * of blocks, "reads only this Project" and "reads the table" cost the same and
-	 * the assertion couldn't fail.
-	 */
 	private static final int BUSY_PROJECT_ISSUES = 100;
 
-	/** Files in each Release's uploaded bundle, so the artifact counts have rows to count. */
 	private static final int ARTIFACTS_PER_BUNDLE = 4;
 
 	@Autowired
@@ -69,10 +38,8 @@ class ReleaseQueryPerformanceTest {
 
 	TelemetrySeeder.Seeded seeded;
 
-	/** One Release, one Issue — the smallest page the endpoint can return. */
 	long soloProjectId;
 
-	/** A full page of Releases, every one of them carrying every Issue. */
 	long busyProjectId;
 
 	@BeforeAll
@@ -80,7 +47,6 @@ class ReleaseQueryPerformanceTest {
 		seeded = new TelemetrySeeder(jdbc, partitions).seed(TelemetrySeeder.Scale.GUARD);
 		soloProjectId = seedRollupOnly("solo", 1, 1);
 		busyProjectId = seedRollupOnly("busy", ReleaseController.pageSize(), BUSY_PROJECT_ISSUES);
-		// Without ANALYZE the planner is blind and every plan below would be unrealistic.
 		jdbc.sql("""
 				VACUUM ANALYZE issue, issue_release_stats, release,
 				               artifact, artifact_bundle, artifact_bundle_release
@@ -98,11 +64,6 @@ class ReleaseQueryPerformanceTest {
 			.isLessThan(FULL_SCANS_ALLOWED * fullScan);
 	}
 
-	/**
-	 * The page's cost cannot grow with retention because it never reads the
-	 * retained data. A {@code GROUP BY release} over {@code event} computed once
-	 * per request would satisfy every buffer ceiling in this file and fail only here.
-	 */
 	@Test
 	void releaseListStaysOffTheEventTable() {
 		PlanFacts facts = QueryPlans.releaseList(seeded.projectId()).explain(jdbc);
@@ -111,24 +72,12 @@ class ReleaseQueryPerformanceTest {
 			.noneMatch(relation -> relation.startsWith("event"));
 	}
 
-	/**
-	 * A page of at most {@link ReleaseController#pageSize()} rows must not spill to
-	 * a temp file. The grouped rewrite hashes rollup rows, so hashing all of them
-	 * instead of just the page's would show up here first; asserted on the full
-	 * page, where there's something to spill.
-	 */
 	@Test
 	void releaseListDoesNotSpillToDisk() {
 		QueryGuard.assertNoTempFiles(QueryPlans.releaseList(seeded.projectId()).explain(jdbc), "the release list");
 		QueryGuard.assertNoTempFiles(QueryPlans.releaseList(busyProjectId).explain(jdbc), "a full page of releases");
 	}
 
-	/**
-	 * No count may be a subquery the executor re-runs per Release row — a
-	 * supporting index could make per-row probes cheap enough to pass any cost
-	 * bound, so this asserts plan shape instead. Asserted on the full page, since
-	 * a fixture with eight Releases is where a per-row plan hides best.
-	 */
 	@Test
 	void noCountRunsOncePerReleaseRow() {
 		PlanFacts facts = warm(QueryPlans.releaseList(busyProjectId));
@@ -138,12 +87,6 @@ class ReleaseQueryPerformanceTest {
 			.isEmpty();
 	}
 
-	/**
-	 * The backstop, not the structural claim ({@link #noCountRunsOncePerReleaseRow}
-	 * is that) — deliberately loose since the two fixtures differ in Releases and
-	 * in memberships. Rows are read back, not just explained, because a plan that
-	 * is fast for finding nothing would otherwise pass.
-	 */
 	@Test
 	void fullPageCostsWhatAOneReleasePageCosts() {
 		long oneReleaseBlocks = warm(QueryPlans.releaseList(soloProjectId)).logicalIo();
@@ -153,7 +96,6 @@ class ReleaseQueryPerformanceTest {
 		List<Map<String, Object>> rows = page.rows(jdbc);
 		assertThat(rows).as("rows on a full release page — a page that returns nothing is fast and meaningless")
 			.hasSize(ReleaseController.pageSize());
-		// All three counts, since a right issue_count beside a zeroed artifact_count would pass wrongly.
 		assertThat(rows).allSatisfy(row -> {
 			assertThat(row.get("issue_count"))
 				.as("issue_count on a full release page, each of whose releases carries every issue")
@@ -168,14 +110,6 @@ class ReleaseQueryPerformanceTest {
 			.isLessThan(FULL_PAGE_COST_MULTIPLE * oneReleaseBlocks);
 	}
 
-	/**
-	 * Release versions aren't unique across Projects, so a rollup count that drops
-	 * {@code project_id} but matches on the version string would still read few
-	 * rows and sit under any cost ceiling — the returned value is what catches
-	 * that, not the block count. The fixture makes the solo Project's
-	 * Release share its version with the busy Project's {@link #BUSY_PROJECT_ISSUES}
-	 * Issues, so a project-blind count returns three figures instead of one.
-	 */
 	@Test
 	void aOneReleasePageIgnoresOtherProjectsRollupRows() {
 		QueryPlans.Built page = QueryPlans.releaseList(soloProjectId);
@@ -186,7 +120,6 @@ class ReleaseQueryPerformanceTest {
 			.as("issue_count for a version %d other issues carry in another project", BUSY_PROJECT_ISSUES)
 			.isEqualTo(1L);
 
-		// count(event_count), not count(release) — release is index-only via idx_issue_release_stats_project_release and would underprice this comparison.
 		long wholeRollup = warm(new QueryPlans.Built("SELECT count(event_count) FROM issue_release_stats", List.of()))
 			.logicalIo();
 		PlanFacts facts = warm(page);
@@ -197,34 +130,17 @@ class ReleaseQueryPerformanceTest {
 			.isLessThan(wholeRollup);
 	}
 
-	/**
-	 * {@code EXPLAIN}s twice and keeps the second: {@link PlanFacts} sums the
-	 * {@code Planning} node's buffers too, and planning a four-branch statement
-	 * cold pulls catalog pages that stay cached afterward (270 blocks cold, 132
-	 * warm here). Both sides of every comparison below must be read warm, or which
-	 * ran first would decide whether the guard passes.
-	 */
 	private PlanFacts warm(QueryPlans.Built built) {
 		built.explain(jdbc);
 		return built.explain(jdbc);
 	}
 
-	/**
-	 * A Project whose Releases exist only in the rollup (no Events), so a plan
-	 * reading around {@code issue_release_stats} can't hide behind one reading the
-	 * telemetry it usually pairs with. Artifacts are seeded too, since a fixture
-	 * with no artifact rows would let the artifact-count branches probe an empty
-	 * index cheaply enough to hide a per-row regression there.
-	 *
-	 * @return the new project's id
-	 */
 	private long seedRollupOnly(String slug, int releaseCount, int issueCount) {
 		long projectId = jdbc.sql("INSERT INTO project (slug, name) VALUES (?, ?) RETURNING id")
 			.param(slug)
 			.param(slug)
 			.query(Long.class)
 			.single();
-		// Same version strings the seeded projects use, so a version-only match finds their rows too.
 		jdbc.sql("""
 				INSERT INTO release (project_id, version, created_at)
 				SELECT ?, 'app@1.0.' || g, now() - make_interval(days => g)
@@ -245,13 +161,7 @@ class ReleaseQueryPerformanceTest {
 		return projectId;
 	}
 
-	/**
-	 * One uploaded bundle per Release, each holding {@link #ARTIFACTS_PER_BUNDLE}
-	 * files — a source map and its minified source per lazy chunk, which is what a
-	 * front-end deploy uploads.
-	 */
 	private void seedArtifacts(long projectId) {
-		// checksum is globally unique, hence the project prefix — the link below joins back on it.
 		jdbc.sql("""
 				INSERT INTO artifact_bundle (checksum, raw)
 				SELECT ? || ':' || r.version, '\\x00'::bytea

@@ -22,14 +22,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * A trace started in the browser (pageload transaction + fetch span) continues
- * into Spring Boot (request transaction whose parent_span_id is the browser fetch
- * span), with an error and a log on the same trace_id. {@code GET /traces/{id}}
- * returns all four signals in one cross-project payload; {@code GET /traces}
- * search honors the common filters, duration range, "has errors", and keyset
- * cursor. Envelopes here are SDK-shaped, not from real demo apps.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50" })
@@ -37,9 +29,9 @@ import org.springframework.web.client.RestTemplate;
 class TraceQueryIntegrationTest {
 
 	private static final String TRACE_ID = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
-	private static final String BROWSER_SPAN = "aaaa000000000001"; // pageload root span
-	private static final String FETCH_SPAN = "aaaa000000000002"; // browser fetch → backend parent
-	private static final String BACKEND_SPAN = "bbbb000000000001"; // backend request root span
+	private static final String BROWSER_SPAN = "aaaa000000000001";
+	private static final String FETCH_SPAN = "aaaa000000000002";
+	private static final String BACKEND_SPAN = "bbbb000000000001";
 
 	@LocalServerPort
 	int port;
@@ -121,28 +113,21 @@ class TraceQueryIntegrationTest {
 		postEnvelope(backendProject, backendKey, errorEnvelope());
 		awaitTrace(2, 2, 1, 0);
 
-		// One distributed trace, represented by its root (the browser pageload),
-		// despite two transactions across two services.
 		List<Map<String, Object>> all = searchTraces("");
 		assertThat(all).hasSize(1);
 		assertThat(all.get(0).get("name")).isEqualTo("/checkout");
-		// Counts span the whole trace, not just the representative transaction.
 		assertThat((int) all.get(0).get("span_count")).isEqualTo(2);
 		assertThat((int) all.get(0).get("error_count")).isEqualTo(1);
 
-		// Reachable via either project — the backend txn is a continuation, not the root.
 		assertThat(searchTraces("&project=" + frontendProject)).hasSize(1);
 		List<Map<String, Object>> viaBackend = searchTraces("&project=" + backendProject);
 		assertThat(viaBackend).hasSize(1);
 		assertThat(viaBackend.get(0).get("name")).isEqualTo("GET /api/checkout");
 
-		// Root-name substring search (matches the browser root).
 		assertThat(searchTraces("&query=checkout")).hasSize(1);
 
 		assertThat(searchTraces("&has_errors=true")).hasSize(1);
 
-		// Duration filters per transaction then dedupe to the trace — only the browser
-		// txn is ≥300ms, only the backend is ≤300ms.
 		assertThat(searchTraces("&min_duration=300")).extracting(t -> t.get("name")).containsExactly("/checkout");
 		assertThat(searchTraces("&max_duration=300")).extracting(t -> t.get("name")).containsExactly("GET /api/checkout");
 	}
@@ -159,9 +144,6 @@ class TraceQueryIntegrationTest {
 		assertThat(unauthorized.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 	}
 
-	// ------------------------------------------------------------------ payloads
-
-	/** Browser pageload transaction with a child fetch span (the cross-service seam). */
 	private String browserTransactionEnvelope() {
 		Instant start = Instant.now().minusMillis(500);
 		Instant end = Instant.now();
@@ -178,7 +160,6 @@ class TraceQueryIntegrationTest {
 		return envelope("transaction", txn);
 	}
 
-	/** Backend request transaction continuing the browser fetch span, with a JDBC child span. */
 	private String backendTransactionEnvelope() {
 		Instant start = Instant.now().minusMillis(400);
 		Instant end = start.plusMillis(120);
@@ -197,7 +178,6 @@ class TraceQueryIntegrationTest {
 		return envelope("transaction", txn);
 	}
 
-	/** Backend error event on the same trace. */
 	private String errorEnvelope() {
 		String event = """
 				{"event_id":"%s","timestamp":"%s","platform":"java","level":"error","environment":"prod",\
@@ -210,7 +190,6 @@ class TraceQueryIntegrationTest {
 		return envelope("event", event);
 	}
 
-	/** Backend log record on the same trace. */
 	private String logEnvelope() {
 		double now = System.currentTimeMillis() / 1000.0;
 		String payload = """
@@ -227,8 +206,6 @@ class TraceQueryIntegrationTest {
 		return "{\"sent_at\":\"" + Instant.now() + "\"}\n" + "{\"type\":\"" + type + "\",\"length\":"
 				+ payload.getBytes(StandardCharsets.UTF_8).length + "}\n" + payload + "\n";
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private void postEnvelope(long projectId, String key, String envelope) {
 		HttpHeaders headers = new HttpHeaders();

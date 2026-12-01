@@ -20,41 +20,22 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Performance guards for the issue list (which carries its distinct-user
- * count), its 14-day sparkline, and environment rollup: EXPLAINs the controller's own SQL through
- * {@link QueryPlans} and asserts on logical I/O and plan shape only, sending
- * the status and time range the UI always sends (see {@link #uiList}).
- * See {@link QueryGuard} for how ceilings are calibrated.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class IssueQueryPerformanceTest {
 
-	/*
-	 * No buffer ceiling here: `issue` full-scans in ~23 blocks vs ~78 for the
-	 * healthy plan, so any ceiling above the healthy plan already sits above the
-	 * scan and can't fail. Plan shape is guarded instead, in issueListSortIsIndexSupported.
-	 */
-
-	/** Healthy is ~9 470 blocks. Catches the time bound going missing (costs ~20 045 without it). */
 	private static final long MAX_SPARKLINE_BLOCKS = 14_000;
 
-	/** Page 1 and page N differ by the keyset predicate alone, so a small constant covers the noise. */
 	private static final int DEEP_PAGE_TOLERANCE = 4;
 
-	/** What {@code ui/src/app/pages/issues/issues.ts} sends when the user has picked nothing. */
 	private static final String DEFAULT_STATUS = "unresolved";
 
-	/** Both tabs the UI offers. */
 	private static final List<String> STATUSES = List.of("unresolved", "resolved");
 
-	/** Both orderings the list offers, as {@code IssueController.issuePage} reads them. */
 	private static final List<String> SORTS = List.of("last_seen", "count");
 
-	/** The default range in {@code ui/src/app/core/filters.ts}, which arrives as a {@code last_seen} bound. */
 	private static final int UI_RANGE_DAYS = 14;
 
 	@Autowired
@@ -73,11 +54,6 @@ class IssueQueryPerformanceTest {
 		seeded = new TelemetrySeeder(jdbc, partitions).seed(TelemetrySeeder.Scale.GUARD);
 	}
 
-	/**
-	 * Keyset pagination's promise is that page 50 costs what page 1 costs, so the
-	 * ratio — not an absolute number — is what this asserts. The cursor is walked
-	 * rather than synthesized.
-	 */
 	@Test
 	void deepPageCostsWhatPageOneCosts() {
 		long pageOneBlocks = pageOne().explain(jdbc).logicalIo();
@@ -89,12 +65,6 @@ class IssueQueryPerformanceTest {
 				deep.plan()).isLessThanOrEqualTo(DEEP_PAGE_TOLERANCE * pageOneBlocks);
 	}
 
-	/**
-	 * The list orders by {@code (last_seen, id)} or {@code (event_count, id)}; a
-	 * {@code Sort} node means an index isn't covering the ordering, which holds at
-	 * any dataset size unlike a block-count ceiling. Also asserts no temp file,
-	 * the other thing a page-sized result should never need.
-	 */
 	@Test
 	void issueListSortIsIndexSupported() {
 		for (String sort : SORTS) {
@@ -105,13 +75,6 @@ class IssueQueryPerformanceTest {
 		}
 	}
 
-	/**
-	 * Every UI shape — {unresolved, resolved} x {global, project-scoped}, each in
-	 * two sort orders — against the index meant to serve it, named explicitly
-	 * because "some index was used" would still pass on a global-index fallback.
-	 * At guard scale a table scan can beat an index walk, so the sort is priced
-	 * out of reach (see {@link #explainWithoutSort}) to isolate the structural claim.
-	 */
 	@Test
 	void everyIssueListShapeWalksItsOwnIndex() {
 		List<Long> project = List.of(seeded.projectId());
@@ -135,11 +98,6 @@ class IssueQueryPerformanceTest {
 			.isFalse();
 	}
 
-	/**
-	 * Served by {@code index}, and served in order: a bitmap scan of the same
-	 * index would satisfy the first but still hand rows back in heap order to be
-	 * sorted.
-	 */
 	private static void assertWalks(String shape, PlanFacts facts, String index) {
 		assertThat(facts.indexesUsed())
 			.as("indexes read for issue list %s, with the sort priced out%n%s", shape, facts.plan())
@@ -147,12 +105,6 @@ class IssueQueryPerformanceTest {
 		assertDoesNotSort(shape + " (with the sort priced out)", facts);
 	}
 
-	/**
-	 * Prices sorting out of reach rather than forbidding it (disabling sequential
-	 * scans would just make Postgres fall back to a bitmap scan that still sorts).
-	 * {@code SET LOCAL} runs inside a rolled-back transaction so the setting
-	 * doesn't leak to the next test on the same pooled connection.
-	 */
 	private PlanFacts explainWithoutSort(QueryPlans.Built built) {
 		TransactionTemplate transaction = new TransactionTemplate(transactions);
 		transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -163,10 +115,6 @@ class IssueQueryPerformanceTest {
 		});
 	}
 
-	/**
-	 * The sparkline is bounded to the last 14 days, so it must read only the weekly
-	 * partitions from that week onwards — never the whole retention span.
-	 */
 	@Test
 	void sparklinePrunesToItsWindow() {
 		Instant since = QueryPlans.sparklineSince();
@@ -178,12 +126,6 @@ class IssueQueryPerformanceTest {
 		QueryGuard.assertCeilingCanFail(jdbc, MAX_SPARKLINE_BLOCKS, "event");
 	}
 
-	/**
-	 * Users-affected is a column of {@code issue}, maintained on ingest and rebuilt
-	 * by retention (#131), so the list query that already reads {@code issue}
-	 * carries it. Asserts the absence of {@code event}, not a pruning window: a
-	 * subset-of-allowed-partitions check passes vacuously on zero partitions.
-	 */
 	@Test
 	void usersAffectedReadsNoEventPartition() {
 		QueryPlans.Built list = pageOne();
@@ -196,13 +138,6 @@ class IssueQueryPerformanceTest {
 			.noneMatch(relation -> relation.startsWith("event"));
 	}
 
-	/**
-	 * Release and environment filtering both answer "does this Issue have Events
-	 * carrying one value" from low-volume rollups rather than the partitioned
-	 * {@code event} table. No buffer ceiling: any ceiling clearing the healthy
-	 * plan (~217 blocks) already sits above the ~30 a full scan of both rollup
-	 * tables costs.
-	 */
 	@Test
 	void releaseFilterCostsWhatTheEnvironmentFilterCosts() {
 		PlanFacts facts = QueryPlans.issueList(null, null, null, seeded.release(), null, null, null, "last_seen", null)
@@ -212,7 +147,6 @@ class IssueQueryPerformanceTest {
 			.noneMatch(relation -> relation.startsWith("event"));
 	}
 
-	/** Environment filtering goes through {@code issue_env_stats}, so it must not touch {@code event} at all. */
 	@Test
 	void environmentFilterStaysOffTheEventTable() {
 		PlanFacts facts = QueryPlans
@@ -223,12 +157,6 @@ class IssueQueryPerformanceTest {
 			.noneMatch(relation -> relation.startsWith("event"));
 	}
 
-	/**
-	 * A list request shaped the way the UI sends one: {@code status} defaults to
-	 * {@link #DEFAULT_STATUS} ({@code issues.ts}) and the range defaults to
-	 * {@link #UI_RANGE_DAYS} days ({@code filters.ts}), arriving as a
-	 * {@code last_seen} lower bound.
-	 */
 	private QueryPlans.Built uiList(List<Long> project, String status, String sort, String cursor) {
 		Instant from = Instant.now().minus(UI_RANGE_DAYS, ChronoUnit.DAYS);
 		return QueryPlans.issueList(project, null, status, null, from, null, null, sort, cursor);

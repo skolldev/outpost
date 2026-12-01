@@ -23,11 +23,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * The API Token ownership and Scope model of ADR-0017: Personal Tokens are
- * scoped to their owner and revoked when the owner is deleted; Installation
- * Tokens have no owner and are unaffected.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 				"outpost.public-url=https://outpost.test.local/o" })
@@ -38,7 +33,6 @@ class ApiTokenIntegrationTest {
 
 	private static final String USERS = "/api/internal/users";
 
-	/** A capability-discovery GET, the cheapest probe that a bearer token still works. */
 	private static final String CLI_PROBE = "/api/0/organizations/outpost/chunk-upload/";
 
 	@LocalServerPort
@@ -65,13 +59,6 @@ class ApiTokenIntegrationTest {
 		memberCookie = login("member@test.local", "member-password");
 	}
 
-	// ------------------------------------------------------------------ lifetime
-
-	/**
-	 * The acceptance criterion of ADR-0017: deleting a Member cascades to revoke
-	 * their Personal Token immediately, while the ownerless Installation Token
-	 * keeps authenticating.
-	 */
 	@Test
 	void deletingAnOutpostUserRevokesTheirPersonalTokensAndSparesInstallationTokens() {
 		String personal = create(memberCookie,
@@ -87,7 +74,6 @@ class ApiTokenIntegrationTest {
 		assertThat(bearerStatus(CLI_PROBE, installation)).isEqualTo(HttpStatus.OK);
 	}
 
-	/** Rows that predate the migration have no owner and go on working unchanged. */
 	@Test
 	void aTokenCreatedBeforeOwnershipExistedStillAuthenticates() {
 		String secret = "outpost_" + java.util.UUID.randomUUID().toString().replace("-", "");
@@ -99,8 +85,6 @@ class ApiTokenIntegrationTest {
 		assertThat(bearerStatus(CLI_PROBE, secret)).isEqualTo(HttpStatus.OK);
 		assertThat(list(adminCookie).get(0).get("owner_user_id")).isNull();
 	}
-
-	// --------------------------------------------------------------------- scopes
 
 	@Test
 	void aMemberCannotGrantArtifactsWrite() {
@@ -150,10 +134,6 @@ class ApiTokenIntegrationTest {
 		});
 	}
 
-	/**
-	 * The reveal carries the MCP Surface URL from {@code outpost.public-url},
-	 * sub-path included — the browser has no way to reconstruct it.
-	 */
 	@Test
 	void theCreationResponseCarriesTheMcpUrl() {
 		ResponseEntity<Map> response = post(TOKENS, memberCookie,
@@ -164,13 +144,6 @@ class ApiTokenIntegrationTest {
 		assertThat(response.getBody().get("owner_email")).isEqualTo("member@test.local");
 	}
 
-	// ------------------------------------------------------------- visibility
-
-	/**
-	 * A Member must not reach a second Member's Personal Token (excluded by the
-	 * {@code owner_user_id} predicate) or an Installation Token (which has no
-	 * owner at all).
-	 */
 	@Test
 	void aMemberSeesAndRevokesOnlyTheirOwnTokens() {
 		createUser("other@test.local", "other-password", "member");
@@ -182,7 +155,6 @@ class ApiTokenIntegrationTest {
 		assertThat(tokenNames(list(memberCookie))).containsExactly("mine");
 		assertThat(tokenNames(list(adminCookie))).containsExactlyInAnyOrder("mine", "theirs", "ci");
 
-		// Someone else's token is a 404, not a 403 — a 403 would confirm the id.
 		List<Map<String, Object>> all = list(adminCookie);
 		assertThat(delete(TOKENS + "/" + idOf(all, "theirs"), memberCookie)).isEqualTo(HttpStatus.NOT_FOUND);
 		assertThat(delete(TOKENS + "/" + idOf(all, "ci"), memberCookie)).isEqualTo(HttpStatus.NOT_FOUND);
@@ -201,8 +173,6 @@ class ApiTokenIntegrationTest {
 			.isEqualTo(HttpStatus.NO_CONTENT);
 		assertThat(list(adminCookie)).isEmpty();
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private String create(String cookie, Map<String, Object> body) {
 		ResponseEntity<Map> response = post(TOKENS, cookie, body);
