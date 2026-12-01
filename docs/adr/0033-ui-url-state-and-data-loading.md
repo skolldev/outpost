@@ -1,6 +1,6 @@
 # UI URL state and data loading
 
-Every UI view is meant to be shareable, so filter state lives in the URL, and most pages refetch as those filters change. These are the decisions behind `core/url-state.ts`, `core/filters.ts`, `core/query-params.ts`, `core/keyset-list.ts` and `core/latest-value.ts`. `ui/CLAUDE.md` says how to use them; this says why they are shaped this way.
+Every UI view is meant to be shareable, so filter state lives in the URL, and most pages refetch as those filters change. These are the decisions behind `core/url-state.ts`, `core/filters.ts`, `core/query-params.ts`, `core/keyset-list.ts` and `core/latest-value.ts`. `docs/ui-idioms.md` says how to use them; this says why they are shaped this way.
 
 ## Decisions
 
