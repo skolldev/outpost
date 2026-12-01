@@ -1,11 +1,6 @@
 import { RuleTester } from 'eslint';
-import { afterAll, describe, it } from 'vitest';
 
 import plugin from './eslint-plugin.ts';
-
-RuleTester.afterAll = afterAll;
-RuleTester.describe = describe;
-RuleTester.it = it;
 
 new RuleTester().run('no-comments', plugin.rules['no-comments'], {
   valid: [
