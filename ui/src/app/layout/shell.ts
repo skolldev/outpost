@@ -22,9 +22,18 @@ import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
 import { PasswordResetNotice } from '../core/models';
 import { ProjectsStore } from '../core/projects';
 import { Session } from '../core/session';
+import { Theme, ThemeChoice } from '../core/theme';
 import { urlPath } from '../core/url-state';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
-import { lucideTowerControl } from '@ng-icons/lucide';
+import { lucideMonitor, lucideMoon, lucideSun, lucideTowerControl } from '@ng-icons/lucide';
+
+const THEME_ICONS = { lucideSun, lucideMoon, lucideMonitor };
+
+const THEME_OPTIONS: Record<ThemeChoice, { label: string; icon: keyof typeof THEME_ICONS }> = {
+  light: { label: 'Light', icon: 'lucideSun' },
+  dark: { label: 'Dark', icon: 'lucideMoon' },
+  system: { label: 'System', icon: 'lucideMonitor' },
+};
 
 @Component({
   selector: 'app-shell',
@@ -40,7 +49,7 @@ import { lucideTowerControl } from '@ng-icons/lucide';
     HlmDropdownMenuImports,
     NgIconComponent,
   ],
-  providers: [provideIcons({ lucideTowerControl })],
+  providers: [provideIcons({ lucideTowerControl, ...THEME_ICONS })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './shell.html',
 })
@@ -49,6 +58,10 @@ export class Shell {
   readonly filters = inject(GlobalFilters);
   readonly projectsStore = inject(ProjectsStore);
   readonly changelogSeen = inject(ChangelogSeen);
+  readonly theme = inject(Theme);
+  readonly themeChoices: readonly ThemeChoice[] = ['light', 'dark', 'system'];
+  readonly themeOptions = THEME_OPTIONS;
+  readonly currentThemeOption = computed(() => THEME_OPTIONS[this.theme.choice()]);
   private readonly path = urlPath();
 
   readonly rangeApplies = computed(() => !/^\/uptime(\/|$)/.test(this.path()));

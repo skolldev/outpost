@@ -203,6 +203,35 @@ describe('Shell account menu', () => {
   });
 });
 
+describe('Shell theme menu', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.classList.remove('dark');
+  });
+
+  it('offers Light, Dark and System, with the current choice checked', async () => {
+    await renderShell(fakeGlobalFilters(), () => []);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Theme: System' }));
+
+    expect(await screen.findByRole('menuitemradio', { name: 'System' })).toBeChecked();
+    expect(screen.getByRole('menuitemradio', { name: 'Light' })).not.toBeChecked();
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' })).not.toBeChecked();
+  });
+
+  it('switches the page to Dark when Dark is chosen', async () => {
+    await renderShell(fakeGlobalFilters(), () => []);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Theme: System' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Dark' }));
+
+    await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
+    expect(screen.getByRole('button', { name: 'Theme: Dark' })).toBeInTheDocument();
+  });
+});
+
 describe('Shell environment-intersection bar', () => {
   it('shows the intersection of Environment Names for the in-scope Projects', async () => {
     await renderShell(fakeGlobalFilters({ project: [1, 2] }), () => ['dev', 'qa']);

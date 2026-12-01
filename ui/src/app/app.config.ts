@@ -1,4 +1,9 @@
-import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import {
+  ApplicationConfig,
+  inject,
+  provideAppInitializer,
+  provideBrowserGlobalErrorListeners,
+} from '@angular/core';
 import {
   HttpErrorResponse,
   HttpInterceptorFn,
@@ -10,6 +15,7 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 
 import { routes } from './app.routes';
+import { Theme } from './core/theme';
 import { provideSpartanHlm } from '@spartan-ng/helm/utils';
 
 const unauthorizedInterceptor: HttpInterceptorFn = (req, next) => {
@@ -34,5 +40,8 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([unauthorizedInterceptor])),
     provideSpartanHlm(),
+    provideAppInitializer(() => {
+      inject(Theme);
+    }),
   ],
 };
