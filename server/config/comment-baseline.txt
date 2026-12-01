@@ -22,7 +22,4 @@
 17	src/test/java/dev/outpost/artifacts/SourceMapUploadIntegrationTest.java
 7	src/test/java/dev/outpost/auth/PasswordChangeIntegrationTest.java
 10	src/test/java/dev/outpost/config/SpaRoutingIntegrationTest.java
-1	src/test/java/dev/outpost/db/PartitionManagerTest.java
-8	src/test/java/dev/outpost/db/UptimeFailureDetailsBackfillMigrationTest.java
-9	src/test/java/dev/outpost/db/UsersAffectedBackfillMigrationTest.java
 6	src/test/java/dev/outpost/symbolication/SourceMapConsumerTest.java
