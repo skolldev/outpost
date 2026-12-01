@@ -1,9 +1,7 @@
-import { Injectable, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Params, Router } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { Injectable, computed } from '@angular/core';
+import { Params } from '@angular/router';
 
-import { param, urlState } from './url-state';
+import { param, urlPath, urlState } from './url-state';
 
 /** The time ranges the picker offers; `all` has no lower bound. */
 export const RANGES = [
@@ -35,17 +33,10 @@ export const GLOBAL_FILTERS = {
 /** Global filter context (project + environments + time range), URL-addressable. */
 @Injectable({ providedIn: 'root' })
 export class GlobalFilters {
-  private readonly router = inject(Router);
   private readonly url = urlState(GLOBAL_FILTERS);
 
-  /** The current route path, without query or fragment; what `from` re-anchors on. */
-  private readonly path = toSignal(
-    this.router.events.pipe(
-      filter((event) => event instanceof NavigationEnd),
-      map(() => pathOf(this.router.url)),
-    ),
-    { initialValue: pathOf(this.router.url) },
-  );
+  /** What `from` re-anchors on: the page, not its query. */
+  private readonly path = urlPath();
 
   /** In-scope Project ids; empty = all Projects (the `project` param is omitted). */
   readonly project = this.url.select('project');
@@ -92,8 +83,4 @@ export class GlobalFilters {
   setRange(range: RangeKey): void {
     this.url.set({ range });
   }
-}
-
-function pathOf(url: string): string {
-  return url.split(/[?#]/, 1)[0];
 }
