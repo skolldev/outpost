@@ -68,3 +68,10 @@ Validation**; SQL is written inline with `JdbcClient`.
     (e.g. future `next_check_at`) unless the test targets the scheduler.
   - For outbound-HTTP behavior, stand up `com.sun.net.httpserver.HttpServer`
     on an ephemeral port (see `uptime/UptimeIntegrationTest`).
+  - Test classes run in parallel JVMs (`maxParallelForks`), each with its own
+    Postgres. A directory or fixed port a test claims must be its own: name
+    spool directories per class (`build/test-spool/<name>`).
+  - The Gradle build cache is on, so `test` is skipped when its inputs are
+    unchanged; `./gradlew test --rerun` forces a run. A test that reads a file
+    outside the classpath must declare it as a `test` input in `build.gradle`,
+    as `TestcontainersConfigurationTest` does for `docker-compose.yml`.

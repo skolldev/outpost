@@ -44,6 +44,13 @@ tasks.named('test') {
 	useJUnitPlatform {
 		excludeTags 'benchmark'
 	}
+	maxParallelForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
+	inputs.file('../docker-compose.yml')
+		.withPropertyName('dockerComposeReadByTestcontainersConfigurationTest')
+		.withPathSensitivity(PathSensitivity.NONE)
+	inputs.dir('src/main/java')
+		.withPropertyName('mainSourcesReadByMcpToolQueryReuseTest')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 def benchmarkTask = { String name, String tags, String description, List<String> properties ->
