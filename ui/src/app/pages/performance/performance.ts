@@ -20,11 +20,12 @@ import { GlobalFilters } from '../../core/filters';
 import {
   Release,
   TransactionGroup,
+  TransactionGroupFilters,
   TransactionGroupPage,
   TransactionGroupSort,
 } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
-import { transactionGroupParams } from '../../core/query-params';
+import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
 import { ProjectLegend } from '../../shared/project-legend';
 import { RangeClampNotice } from './range-clamp-notice';
@@ -142,11 +143,11 @@ export class PerformancePage {
 
   private readonly page = httpResource<TransactionGroupPage>(() => ({
     url: `${BASE}/transaction-groups`,
-    params: transactionGroupParams({
+    params: toQueryParams<TransactionGroupFilters>({
       project: this.filters.project(),
       environment: this.filters.environments(),
-      release: this.release() || undefined,
-      query: this.search.query() || undefined,
+      release: this.release(),
+      query: this.search.query(),
       sort: this.sort(),
       from: this.filters.from(),
     }),

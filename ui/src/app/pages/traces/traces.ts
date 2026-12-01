@@ -18,9 +18,9 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
-import { TracePage, TraceSummary } from '../../core/models';
+import { TraceFilters, TracePage, TraceSummary } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
-import { traceParams } from '../../core/query-params';
+import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { ProjectLegend } from '../../shared/project-legend';
@@ -76,15 +76,15 @@ export class TracesPage {
   private readonly list = keysetList<TracePage, TraceSummary>({
     request: () => ({
       url: `${BASE}/traces`,
-      params: traceParams({
+      params: toQueryParams<TraceFilters>({
         project: this.filters.project(),
         environment: this.filters.environments(),
-        release: this.release() || undefined,
+        release: this.release(),
         from: this.filters.from(),
-        hasErrors: this.hasErrors() || undefined,
-        minDuration: this.minDuration(),
-        maxDuration: this.maxDuration(),
-        query: this.search.query() || undefined,
+        has_errors: this.hasErrors(),
+        min_duration: this.minDuration(),
+        max_duration: this.maxDuration(),
+        query: this.search.query(),
       }),
     }),
     items: (page) => page.traces,

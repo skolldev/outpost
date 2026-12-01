@@ -162,7 +162,7 @@ export interface LogFilters {
   project?: number[];
   environment?: string[];
   level?: string[];
-  traceId?: string;
+  trace_id?: string;
   release?: string;
   /** Attribute equality filters as `key=value`, at most one per key (ADR-0018). */
   attr?: string[];
@@ -261,9 +261,9 @@ export interface TraceFilters {
   environment?: string[];
   release?: string;
   query?: string;
-  minDuration?: number;
-  maxDuration?: number;
-  hasErrors?: boolean;
+  min_duration?: number;
+  max_duration?: number;
+  has_errors?: boolean;
   from?: string;
   to?: string;
   cursor?: string;
@@ -364,6 +364,12 @@ export interface TransactionGroupPage {
 /** Server-side whitelist — anything else is rejected rather than coerced, so this stays a union rather than a bare string. */
 export type TransactionGroupSort = 'total_ms' | 'p95' | 'p50' | 'count';
 
+/**
+ * No `cursor`: the leaderboard is an aggregate, which has no key to seek on, so
+ * it returns a top-N and nothing else (ADR-0015). No `to` either — the global
+ * range filter's upper edge is always now, and the server resolves it and echoes
+ * the window it used.
+ */
 export interface TransactionGroupFilters {
   project?: number[];
   environment?: string[];
@@ -421,9 +427,11 @@ export interface TransactionGroupDetailNotFound {
 
 /**
  * The identity of one Transaction Group plus the filters its statistics are
- * computed under. `name` matches exactly (the leaderboard's `query` is how the
- * group is found, not identified); an absent `op` means `op` is null, since
- * (project, name, op) is the whole key.
+ * computed under. `project` and `name` are required — they're the identity, not a
+ * narrowing — and `name` matches exactly (the leaderboard's `query` is how the
+ * group is found, not identified). Since (project, name, op) is the whole key, a
+ * null `op` is left out of the request, telling the server to resolve the null-op
+ * group rather than match op `""`.
  */
 export interface TransactionGroupDetailFilters {
   project: number;
