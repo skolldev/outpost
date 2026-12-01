@@ -98,9 +98,11 @@ export class UptimePage {
     return stripes;
   }
 
+  // Green up to "three nines": one stray failure in a day of minute checks
+  // isn't downtime worth flagging. The popover still shows the failure count.
   private stripeColor(day: UptimeDay | null): string {
     if (day === null) return 'var(--level-muted-bg)';
-    if (day.failures === 0) return 'var(--level-success)';
+    if (day.failures === 0 || day.uptime_pct >= 99.9) return 'var(--level-success)';
     if (day.uptime_pct >= 98) return 'var(--level-warn)';
     return 'var(--level-error)';
   }
