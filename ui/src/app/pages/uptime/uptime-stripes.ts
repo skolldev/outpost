@@ -94,9 +94,11 @@ function stripeLabel(date: string, day: UptimeDay | null): string {
   return `${heading}: ${day.uptime_pct}% uptime, ${day.failures} failed / ${day.total} checks${latency}`;
 }
 
+// Green up to "three nines": one stray failure in a day of minute checks
+// isn't downtime worth flagging. The tooltip still shows the failure count.
 function stripeColor(day: UptimeDay | null): string {
   if (day === null) return 'var(--level-muted-bg)';
-  if (day.failures === 0) return 'var(--level-success)';
+  if (day.failures === 0 || day.uptime_pct >= 99.9) return 'var(--level-success)';
   if (day.uptime_pct >= 98) return 'var(--level-warn)';
   return 'var(--level-error)';
 }

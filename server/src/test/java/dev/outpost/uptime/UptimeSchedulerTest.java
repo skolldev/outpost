@@ -9,7 +9,7 @@ class UptimeSchedulerTest {
 
 	// A tick one hour out never fires during the test, so the null jdbc/prober/checkService are never touched.
 	private UptimeScheduler scheduler() {
-		return new UptimeScheduler(null, null, null, 3_600_000L);
+		return new UptimeScheduler(null, null, null, 3_600_000L, 0L);
 	}
 
 	@Test

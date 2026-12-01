@@ -30,7 +30,7 @@ import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
-		"outpost.uptime.tick-millis=100" })
+		"outpost.uptime.tick-millis=100", "outpost.uptime.retry-delay-millis=200" })
 @Import(TestcontainersConfiguration.class)
 class UptimeIntegrationTest {
 
@@ -53,6 +53,7 @@ class UptimeIntegrationTest {
 	HttpServer stub;
 	volatile int stubStatus = 200;
 	final AtomicInteger stubRequests = new AtomicInteger();
+	final AtomicInteger flakyRequests = new AtomicInteger();
 
 	@BeforeEach
 	void setUp() throws IOException {
@@ -70,6 +71,11 @@ class UptimeIntegrationTest {
 		stub.createContext("/health", exchange -> {
 			stubRequests.incrementAndGet();
 			exchange.sendResponseHeaders(stubStatus, -1);
+			exchange.close();
+		});
+		// Fails the first request only — a transient blip that a retry rides out.
+		stub.createContext("/flaky", exchange -> {
+			exchange.sendResponseHeaders(flakyRequests.incrementAndGet() == 1 ? 503 : 200, -1);
 			exchange.close();
 		});
 		stub.createContext("/slow", exchange -> {
@@ -247,6 +253,44 @@ class UptimeIntegrationTest {
 	}
 
 	@Test
+	void schedulerRetriesATransientFailureBeforeRecording() {
+		long id = insertMonitor(stubUrl("/flaky"), 3600);
+		jdbc.sql("UPDATE uptime_monitor SET next_check_at = now() WHERE id = ?").param(id).update();
+
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		while (Instant.now().isBefore(deadline) && checkCount(id) == 0) {
+			sleep();
+		}
+		assertThat(flakyRequests.get()).isEqualTo(2);
+		// One recorded check per scheduled probe, carrying the retry's outcome.
+		assertThat(jdbc.sql("SELECT success FROM uptime_check WHERE monitor_id = ?")
+			.param(id)
+			.query(Boolean.class)
+			.list()).containsExactly(true);
+		assertThat(jdbc.sql("SELECT consecutive_failures FROM uptime_monitor WHERE id = ?")
+			.param(id)
+			.query(Integer.class)
+			.single()).isZero();
+	}
+
+	@Test
+	void schedulerRecordsOneFailureWhenTheRetryAlsoFails() {
+		stubStatus = 500;
+		long id = insertMonitor(stubUrl("/health"), 3600);
+		jdbc.sql("UPDATE uptime_monitor SET next_check_at = now() WHERE id = ?").param(id).update();
+
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		while (Instant.now().isBefore(deadline) && checkCount(id) == 0) {
+			sleep();
+		}
+		assertThat(stubRequests.get()).isEqualTo(2);
+		assertThat(jdbc.sql("SELECT error FROM uptime_check WHERE monitor_id = ? AND NOT success")
+			.param(id)
+			.query(String.class)
+			.list()).containsExactly("HTTP 500");
+	}
+
+	@Test
 	void schedulerDefersMonitorWhenRecordingResultFails() {
 		stubStatus = 500;
 		long id = insertMonitor(stubUrl("/health"), 30);
@@ -258,16 +302,17 @@ class UptimeIntegrationTest {
 				""").param(id).update();
 
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (Instant.now().isBefore(deadline) && stubRequests.get() == 0) {
+		// The probe and its one retry.
+		while (Instant.now().isBefore(deadline) && stubRequests.get() < 2) {
 			sleep();
 		}
-		assertThat(stubRequests.get()).isEqualTo(1);
+		assertThat(stubRequests.get()).isEqualTo(2);
 
 		// Several coordinator ticks must not issue another outbound request.
 		for (int i = 0; i < 5; i++) {
 			sleep();
 		}
-		assertThat(stubRequests.get()).isEqualTo(1);
+		assertThat(stubRequests.get()).isEqualTo(2);
 		assertThat(checkCount(id)).isZero();
 		assertThat(jdbc.sql("SELECT next_check_at > now() + interval '20 seconds' FROM uptime_monitor WHERE id = ?")
 			.param(id)

@@ -151,7 +151,7 @@ A Project- and Environment-scoped configuration that periodically probes one URL
 _Avoid_: Check, incident
 
 **Uptime Check**:
-The result of one probe performed by an Uptime Monitor, recording whether it succeeded, its latency, and any HTTP status. A failed Uptime Check also records its Failure Kind and what the probed URL answered.
+The result of one scheduled probe performed by an Uptime Monitor, recording whether it succeeded, its latency, and any HTTP status. A failed probe is retried once before the Uptime Check is recorded, so a failed Uptime Check means the retry failed too; it records the retry's Failure Kind and what the probed URL answered.
 _Avoid_: Probe, probe failure, incident
 
 **Failure Kind**:
