@@ -17,11 +17,12 @@ import { GlobalFilters } from '../../core/filters';
 import {
   TransactionGroup,
   TransactionGroupDetail,
+  TransactionGroupDetailFilters,
   TransactionGroupDetailNotFound,
   TransactionGroupTrend,
 } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
-import { transactionGroupDetailParams } from '../../core/query-params';
+import { toQueryParams } from '../../core/query-params';
 import { param, urlState } from '../../core/url-state';
 import { DurationTrendChart } from '../../shared/duration-trend';
 import { formatDuration, formatTotalDuration, projectColor } from '../../shared/ui';
@@ -100,12 +101,12 @@ export class TransactionGroupDetailPage {
     if (project == null || !this.name()) return undefined;
     return {
       url: `${BASE}/transaction-groups/detail`,
-      params: transactionGroupDetailParams({
+      params: toQueryParams<TransactionGroupDetailFilters>({
         project,
         name: this.name(),
         op: this.op(),
         environment: this.filters.environments(),
-        release: this.release() || undefined,
+        release: this.release(),
         from: this.filters.from(),
       }),
     };

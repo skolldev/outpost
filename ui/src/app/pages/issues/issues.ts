@@ -18,8 +18,8 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
-import { Issue, IssuePage } from '../../core/models';
-import { issueParams } from '../../core/query-params';
+import { Issue, IssueFilters, IssuePage } from '../../core/models';
+import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
 import { Sparkline } from '../../shared/sparkline';
 import { LevelBadge } from '../../shared/level-badge';
@@ -82,13 +82,13 @@ export class IssuesPage {
   private readonly list = keysetList<IssuePage, Issue>({
     request: () => ({
       url: `${BASE}/issues`,
-      params: issueParams({
+      params: toQueryParams<IssueFilters>({
         project: this.filters.project(),
         environment: this.filters.environments(),
         from: this.filters.from(),
-        status: this.status() || undefined,
+        status: this.status(),
         sort: this.sort(),
-        query: this.search.query() || undefined,
+        query: this.search.query(),
       }),
     }),
     items: (page) => page.issues,

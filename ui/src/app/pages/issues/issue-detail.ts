@@ -217,7 +217,7 @@ export class IssueDetailPage {
     const event = this.event();
     if (!event) return;
     const filters = event.trace_id
-      ? { traceId: event.trace_id }
+      ? { trace_id: event.trace_id }
       : {
           project: [event.project_id],
           from: new Date(new Date(event.timestamp).getTime() - 60_000).toISOString(),

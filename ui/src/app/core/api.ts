@@ -10,11 +10,8 @@ import {
   EventDetail,
   EventPage,
   IssueDetail,
-  IssueFilters,
-  IssuePage,
   LogFilters,
   LogPage,
-  LogTimeline,
   NotificationChannel,
   NotificationChannelInput,
   NotificationHistoryEntry,
@@ -24,10 +21,6 @@ import {
   SessionUser,
   TokenScope,
   TraceDetail,
-  TraceFilters,
-  TracePage,
-  TransactionGroupFilters,
-  TransactionGroupPage,
   UptimeFailedCheckPage,
   UptimeIncidentHistory,
   UptimeMonitor,
@@ -35,13 +28,7 @@ import {
   UptimeOverview,
   UptimeTestResult,
 } from './models';
-import {
-  issueParams,
-  logParams,
-  QueryParams,
-  traceParams,
-  transactionGroupParams,
-} from './query-params';
+import { QueryParams, toQueryParams } from './query-params';
 
 /** Turn a plain params record (arrays → repeated params) into HttpParams. */
 function httpParams(params: QueryParams): HttpParams {
@@ -77,12 +64,6 @@ export class Api {
     });
   }
 
-  issues(filters: IssueFilters): Observable<IssuePage> {
-    return this.http.get<IssuePage>(`${this.base}/issues`, {
-      params: httpParams(issueParams(filters)),
-    });
-  }
-
   issue(id: number): Observable<IssueDetail> {
     return this.http.get<IssueDetail>(`${this.base}/issues/${id}`);
   }
@@ -103,40 +84,19 @@ export class Api {
   }
 
   logs(filters: LogFilters): Observable<LogPage> {
-    return this.http.get<LogPage>(`${this.base}/logs`, { params: httpParams(logParams(filters)) });
-  }
-
-  /**
-   * Bucketed counts for the chart above the log stream. Takes the same filters as
-   * {@link logs} minus the cursor — and, deliberately, minus the brush selection:
-   * the chart spans the range so a selection can be seen in context (ADR 0011).
-   */
-  logTimeline(filters: LogFilters): Observable<LogTimeline> {
-    return this.http.get<LogTimeline>(`${this.base}/logs/timeline`, {
-      params: httpParams(logParams(filters)),
+    return this.http.get<LogPage>(`${this.base}/logs`, {
+      params: httpParams(toQueryParams<LogFilters>(filters)),
     });
   }
 
   /** URL for the SSE live tail — same filters, consumed via EventSource. */
   logTailUrl(filters: LogFilters): string {
-    const params = httpParams(logParams(filters)).set('live', 'true');
+    const params = httpParams(toQueryParams<LogFilters>(filters)).set('live', 'true');
     return `${this.base}/logs?${params.toString()}`;
-  }
-
-  traces(filters: TraceFilters): Observable<TracePage> {
-    return this.http.get<TracePage>(`${this.base}/traces`, {
-      params: httpParams(traceParams(filters)),
-    });
   }
 
   trace(traceId: string): Observable<TraceDetail> {
     return this.http.get<TraceDetail>(`${this.base}/traces/${encodeURIComponent(traceId)}`);
-  }
-
-  transactionGroups(filters: TransactionGroupFilters): Observable<TransactionGroupPage> {
-    return this.http.get<TransactionGroupPage>(`${this.base}/transaction-groups`, {
-      params: httpParams(transactionGroupParams(filters)),
-    });
   }
 
   projects(): Observable<Project[]> {

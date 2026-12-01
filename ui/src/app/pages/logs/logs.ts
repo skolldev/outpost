@@ -31,7 +31,7 @@ import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
-import { logParams } from '../../core/query-params';
+import { toQueryParams } from '../../core/query-params';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { LevelBadge } from '../../shared/level-badge';
@@ -154,9 +154,9 @@ export class LogsPage {
     project: this.filters.project(),
     environment: this.filters.environments(),
     level: this.selectedLevels(),
-    query: this.search.query() || undefined,
-    traceId: this.traceId() || undefined,
-    release: this.release() || undefined,
+    query: this.search.query(),
+    trace_id: this.traceId(),
+    release: this.release(),
     attr: formatAttr(this.attributeFilters()),
   }));
 
@@ -180,7 +180,9 @@ export class LogsPage {
   // Live mode owns `logs` via SSE; returning undefined here keeps the list idle (no fetch, no spinner) until live ends.
   private readonly list = keysetList<LogPage, LogRecord>({
     request: () =>
-      this.live() ? undefined : { url: `${BASE}/logs`, params: logParams(this.currentFilters()) },
+      this.live()
+        ? undefined
+        : { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(this.currentFilters()) },
     items: (page) => page.logs,
   });
 
@@ -188,7 +190,7 @@ export class LogsPage {
   private readonly timeline = httpResource<LogTimeline>(() =>
     this.live()
       ? undefined
-      : { url: `${BASE}/logs/timeline`, params: logParams(this.timelineFilters()) },
+      : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
 
   readonly timelineData = computed(() => this.timeline.value());
