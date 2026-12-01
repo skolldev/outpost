@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.UserService;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.TestSessions;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -228,10 +229,7 @@ class TestSendIntegrationTest {
 	}
 
 	private String login(String email, String password) {
-		ResponseEntity<Map> response = rest.postForEntity(url("/api/internal/auth/login"),
-				Map.of("email", email, "password", password), Map.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-		return response.getHeaders().getFirst(HttpHeaders.SET_COOKIE).split(";")[0];
+		return TestSessions.login(rest, port, email, password);
 	}
 
 	private HttpHeaders authHeaders(String cookie) {

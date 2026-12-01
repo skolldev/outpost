@@ -5,13 +5,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR/ui\" && { CI=true pnpm install --frozen-lockfile >/dev/null 2>&1 || echo 'pnpm install failed in ui/: run `pnpm install` there before any ng/tsc/eslint command.'; }",
+            "command": "cd \"$(git rev-parse --show-toplevel)/ui\" && { CI=true pnpm install --frozen-lockfile >/dev/null 2>&1 || echo 'pnpm install failed in ui/: run `pnpm install` there before any ng/tsc/eslint command.'; }",
             "timeout": 300,
             "statusMessage": "Installing ui/ dependencies"
           },
           {
             "type": "command",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && { git fetch -q origin main 2>/dev/null || echo 'git fetch origin main failed: origin/main may be stale.'; }",
+            "command": "cd \"$(git rev-parse --show-toplevel)\" && { git fetch -q origin main 2>/dev/null || echo 'git fetch origin main failed: origin/main may be stale.'; }",
             "timeout": 60,
             "statusMessage": "Fetching origin/main"
           }
