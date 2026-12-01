@@ -18,7 +18,7 @@ import { Shell } from './shell';
 
 const BASE = '*/api/internal';
 
-const CHANGELOG = '# Changelog\n\n## 2026-10-28\n\n### Fixed\n\n- Change.\n';
+const CHANGELOG = '# Changelog\n\n## 0.2.0 — 2026-10-28\n\n### Fixed\n\n- Change.\n';
 
 const OUTPOST_VERSION: OutpostVersion = { outpost_version: '0.1.0+abc1234' };
 
@@ -150,8 +150,8 @@ describe('Shell range selector', () => {
 describe('Shell What’s new dot', () => {
   afterEach(() => localStorage.clear());
 
-  it('shows when a release is newer than the last one seen', async () => {
-    localStorage.setItem(CHANGELOG_LAST_SEEN_KEY, '2026-10-14');
+  it('shows when an Outpost Version is newer than the last one seen', async () => {
+    localStorage.setItem(CHANGELOG_LAST_SEEN_KEY, '0.1.0');
     await renderShell(fakeGlobalFilters(), () => []);
 
     expect(await screen.findByRole('status', { name: 'New changes' })).toBeInTheDocument();
@@ -160,10 +160,10 @@ describe('Shell What’s new dot', () => {
     );
   });
 
-  it('stays hidden on a first visit, which seeds the last seen release', async () => {
+  it('stays hidden on a first visit, which seeds the last seen version', async () => {
     await renderShell(fakeGlobalFilters(), () => []);
 
-    await waitFor(() => expect(localStorage.getItem(CHANGELOG_LAST_SEEN_KEY)).toBe('2026-10-28'));
+    await waitFor(() => expect(localStorage.getItem(CHANGELOG_LAST_SEEN_KEY)).toBe('0.2.0'));
     expect(screen.queryByRole('status', { name: 'New changes' })).not.toBeInTheDocument();
   });
 });

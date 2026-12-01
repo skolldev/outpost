@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { mergeIntoChangelog } from './changelog.ts';
+import { latestVersion, mergeIntoChangelog } from './changelog.ts';
 
 const md = (...lines: string[]) => `${lines.join('\n')}\n`;
 
 describe('mergeIntoChangelog', () => {
   it('creates a changelog from nothing', () => {
-    const result = mergeIntoChangelog('', '2026-10-14', [
+    const result = mergeIntoChangelog('', { version: '0.2.0', date: '2026-10-14' }, [
       { type: 'fixed', summary: 'Fix B.' },
       { type: 'added', summary: 'Add A.' },
       { type: 'fixed', summary: 'Fix C.' },
@@ -16,7 +16,7 @@ describe('mergeIntoChangelog', () => {
       md(
         '# Changelog',
         '',
-        '## 2026-10-14',
+        '## 0.2.0 — 2026-10-14',
         '',
         '### Added',
         '',
@@ -30,20 +30,20 @@ describe('mergeIntoChangelog', () => {
     );
   });
 
-  it('puts a new date section above older ones, below the title and intro', () => {
+  it('puts a new version section above older ones, below the title and intro', () => {
     const existing = md(
       '# Changelog',
       '',
       'All notable changes.',
       '',
-      '## 2026-10-01',
+      '## 0.1.0 — 2026-10-01',
       '',
       '### Fixed',
       '',
       '- Old.',
     );
 
-    const result = mergeIntoChangelog(existing, '2026-10-14', [
+    const result = mergeIntoChangelog(existing, { version: '0.2.0', date: '2026-10-14' }, [
       { type: 'changed', summary: 'New.' },
     ]);
 
@@ -53,13 +53,13 @@ describe('mergeIntoChangelog', () => {
         '',
         'All notable changes.',
         '',
-        '## 2026-10-14',
+        '## 0.2.0 — 2026-10-14',
         '',
         '### Changed',
         '',
         '- New.',
         '',
-        '## 2026-10-01',
+        '## 0.1.0 — 2026-10-01',
         '',
         '### Fixed',
         '',
@@ -68,11 +68,11 @@ describe('mergeIntoChangelog', () => {
     );
   });
 
-  it('merges into an existing section for the same date, keeping category order', () => {
+  it('merges into an existing section for the same version, dating it anew, keeping category order', () => {
     const existing = md(
       '# Changelog',
       '',
-      '## 2026-10-14',
+      '## 0.2.0 — 2026-10-10',
       '',
       '### Added',
       '',
@@ -82,14 +82,14 @@ describe('mergeIntoChangelog', () => {
       '',
       '- Earlier fix.',
       '',
-      '## 2026-10-01',
+      '## 0.1.0 — 2026-10-01',
       '',
       '### Fixed',
       '',
       '- Old.',
     );
 
-    const result = mergeIntoChangelog(existing, '2026-10-14', [
+    const result = mergeIntoChangelog(existing, { version: '0.2.0', date: '2026-10-14' }, [
       { type: 'removed', summary: 'Gone.' },
       { type: 'added', summary: 'Second.' },
     ]);
@@ -98,7 +98,7 @@ describe('mergeIntoChangelog', () => {
       md(
         '# Changelog',
         '',
-        '## 2026-10-14',
+        '## 0.2.0 — 2026-10-14',
         '',
         '### Added',
         '',
@@ -113,7 +113,7 @@ describe('mergeIntoChangelog', () => {
         '',
         '- Earlier fix.',
         '',
-        '## 2026-10-01',
+        '## 0.1.0 — 2026-10-01',
         '',
         '### Fixed',
         '',
@@ -126,7 +126,7 @@ describe('mergeIntoChangelog', () => {
     const existing = md(
       '# Changelog',
       '',
-      '## 2026-10-14',
+      '## 0.2.0 — 2026-10-14',
       '',
       'Big release.',
       '',
@@ -135,13 +135,15 @@ describe('mergeIntoChangelog', () => {
       '- Speed.',
     );
 
-    const result = mergeIntoChangelog(existing, '2026-10-14', [{ type: 'fixed', summary: 'Bug.' }]);
+    const result = mergeIntoChangelog(existing, { version: '0.2.0', date: '2026-10-14' }, [
+      { type: 'fixed', summary: 'Bug.' },
+    ]);
 
     expect(result).toBe(
       md(
         '# Changelog',
         '',
-        '## 2026-10-14',
+        '## 0.2.0 — 2026-10-14',
         '',
         'Big release.',
         '',
@@ -157,24 +159,41 @@ describe('mergeIntoChangelog', () => {
   });
 
   it('adds a title to a file that has none', () => {
-    const result = mergeIntoChangelog(md('## 2026-10-01', '', '- Old.'), '2026-10-14', [
-      { type: 'fixed', summary: 'New.' },
-    ]);
+    const result = mergeIntoChangelog(
+      md('## 0.1.0 — 2026-10-01', '', '- Old.'),
+      { version: '0.2.0', date: '2026-10-14' },
+      [{ type: 'fixed', summary: 'New.' }],
+    );
 
     expect(result).toBe(
       md(
         '# Changelog',
         '',
-        '## 2026-10-14',
+        '## 0.2.0 — 2026-10-14',
         '',
         '### Fixed',
         '',
         '- New.',
         '',
-        '## 2026-10-01',
+        '## 0.1.0 — 2026-10-01',
         '',
         '- Old.',
       ),
     );
+  });
+});
+
+describe('latestVersion', () => {
+  it('reads the version of the newest section', () => {
+    expect(
+      latestVersion(md('# Changelog', '', '## 0.3.1 — 2026-10-07', '', '## 0.3.0 — 2026-10-01')),
+    ).toBe('0.3.1');
+  });
+
+  it('finds none when the newest section is not a version', () => {
+    expect(
+      latestVersion(md('# Changelog', '', '## Unreleased', '', '## 0.3.0 — 2026-10-01')),
+    ).toBeUndefined();
+    expect(latestVersion(md('# Changelog'))).toBeUndefined();
   });
 });

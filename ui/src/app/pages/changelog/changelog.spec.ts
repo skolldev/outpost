@@ -14,15 +14,21 @@ async function renderPage(response: () => Response) {
 describe('ChangelogPage', () => {
   afterEach(() => localStorage.clear());
 
-  it('renders the releases and marks the latest one as seen', async () => {
-    localStorage.setItem(CHANGELOG_LAST_SEEN_KEY, '2026-10-01');
+  it('renders the Outpost Versions and marks the latest one as seen', async () => {
+    localStorage.setItem(CHANGELOG_LAST_SEEN_KEY, '0.1.0');
     await renderPage(() =>
-      HttpResponse.text('# Changelog\n\n## 2026-10-14\n\n### Fixed\n\n- Uptime retries.\n'),
+      HttpResponse.text(
+        '# Changelog\n\n## 0.2.0 — 2026-10-14\n\n### Fixed\n\n- Uptime retries.\n\n' +
+          '## 0.1.0 — 2026-10-01\n\n### Added\n\n- Everything.\n',
+      ),
     );
 
-    expect(await screen.findByRole('heading', { name: '14 October 2026' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: '0.2.0 — 14 October 2026' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '0.1.0 — 1 October 2026' })).toBeInTheDocument();
     expect(screen.getByText('Uptime retries.')).toBeInTheDocument();
-    expect(localStorage.getItem(CHANGELOG_LAST_SEEN_KEY)).toBe('2026-10-14');
+    expect(localStorage.getItem(CHANGELOG_LAST_SEEN_KEY)).toBe('0.2.0');
   });
 
   it('says so when nothing has been released yet', async () => {

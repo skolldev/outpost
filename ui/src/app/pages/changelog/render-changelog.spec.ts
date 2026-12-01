@@ -1,13 +1,13 @@
 import { renderChangelog } from './render-changelog';
 
 describe('renderChangelog', () => {
-  it('renders releases with spelled-out dates and drops the file title', () => {
+  it('renders a heading per Outpost Version with its spelled-out date and drops the file title', () => {
     const html = renderChangelog(
-      '# Changelog\n\n## 2026-10-14\n\n### Fixed\n\n- Uptime shows _why_ a check failed.\n',
+      '# Changelog\n\n## 0.2.0 — 2026-10-14\n\n### Fixed\n\n- Uptime shows _why_ a check failed.\n',
     );
 
     expect(html).not.toContain('<h1');
-    expect(html).toContain('<h2>14 October 2026</h2>');
+    expect(html).toContain('<h2>0.2.0 — 14 October 2026</h2>');
     expect(html).toContain('<h3>Fixed</h3>');
     expect(html).toContain('<li>Uptime shows <em>why</em> a check failed.</li>');
   });

@@ -7,8 +7,8 @@ commands below from `ui/`.
   Non-interactive: `pnpm changelog add --type fixed -m "Failed uptime checks now show why they failed."`
 - **No entry needed?** `pnpm changelog add --empty`. CI requires every PR to add a file here
   (Dependabot PRs are exempt).
-- **Release:** before building a new image, `pnpm changelog generate` merges all entries into
-  `ui/public/CHANGELOG.md` under today's date and deletes them. The app shows that file on its
+- **Release:** `pnpm changelog generate` merges all entries into `ui/public/CHANGELOG.md` under
+  the next Outpost Version and deletes them. The app shows that file on its
   "What's new" page. A release PR needs no entry of its own.
 
 Write the summary for Outpost users (developers and ops people reading issues, logs, traces and uptime),

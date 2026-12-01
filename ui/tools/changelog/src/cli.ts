@@ -6,6 +6,8 @@ import { check } from './check.ts';
 import { CHANGE_TYPES, CHANGELOG_PATH } from './config.ts';
 import { CliError } from './errors.ts';
 import { generate, today } from './generate.ts';
+import { isPublished } from './git.ts';
+import { BUILD_FILE, isVersion } from './version.ts';
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -19,6 +21,9 @@ Commands:
     Missing values are asked for interactively.
 
   generate            Merge pending entries into ${CHANGELOG_PATH} and delete them
+    --version <X.Y.Z>   Outpost Version of the section (default: the next version after
+                        ${BUILD_FILE}: minor if anything was added, changed, deprecated or
+                        removed, else patch). An unpublished previous version is folded in.
     --date <YYYY-MM-DD> Section date (default: today)
     --dry-run           Print the result without writing or deleting anything
 
@@ -52,6 +57,7 @@ async function main(argv: string[]): Promise<void> {
       const { values } = parseArgs({
         args: rest,
         options: {
+          version: { type: 'string' },
           date: { type: 'string', default: today() },
           'dry-run': { type: 'boolean', default: false },
           help: { type: 'boolean', short: 'h' },
@@ -61,13 +67,24 @@ async function main(argv: string[]): Promise<void> {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(values.date))
         throw new CliError(`--date must be YYYY-MM-DD, got "${values.date}".`);
 
+      if (values.version !== undefined && !isVersion(values.version))
+        throw new CliError(`--version must be X.Y.Z, got "${values.version}".`);
+
       const dryRun = values['dry-run'];
-      const result = await generate(ROOT, { date: values.date, dryRun });
+      const result = await generate(ROOT, {
+        date: values.date,
+        dryRun,
+        version: values.version,
+        isPublished: (version) => isPublished(ROOT, version),
+      });
       if (result.consumed.length === 0) return void console.log('No pending changelog entries.');
 
       if (result.changelog) {
         const { path, content } = result.changelog;
         console.log(dryRun ? `--- ${path} (dry run) ---\n${content}` : `Updated ${path}`);
+        if (result.folded)
+          console.log(`Folded unpublished ${result.folded} into ${result.version}.`);
+        console.log(`Version: ${result.version}`);
       }
       console.log(
         `${dryRun ? 'Would remove' : 'Removed'} ${result.consumed.length} entry file(s) from .changelog/.`,
