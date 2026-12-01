@@ -39,7 +39,7 @@ public class IngestAuthenticator {
 		}
 		if (envelopeHeader != null && envelopeHeader.hasNonNull("dsn")) {
 			try {
-				String userInfo = URI.create(envelopeHeader.get("dsn").asText()).getUserInfo();
+				String userInfo = URI.create(envelopeHeader.get("dsn").asString()).getUserInfo();
 				if (userInfo != null) {
 					int colon = userInfo.indexOf(':');
 					return colon < 0 ? userInfo : userInfo.substring(0, colon);

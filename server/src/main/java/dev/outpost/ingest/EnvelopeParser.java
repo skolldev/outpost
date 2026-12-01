@@ -48,7 +48,7 @@ public class EnvelopeParser {
 					throw new MalformedEnvelopeException("item length out of bounds");
 				}
 				if (payloadLength > MAX_ITEM_BYTES) {
-					if (!"attachment".equals(itemHeader.path("type").asText())) {
+					if (!"attachment".equals(itemHeader.path("type").asString())) {
 						throw new OversizeException("item exceeds " + MAX_ITEM_BYTES + " bytes");
 					}
 					skipExactly(in, payloadLength);

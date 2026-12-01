@@ -40,14 +40,14 @@ public class LogPipeline {
 		ObjectNode attributes = Attributes.flatten(item.path("attributes"));
 		String environment = Attributes.text(attributes, "sentry.environment");
 		String release = Attributes.text(attributes, "sentry.release");
-		String spanId = item.hasNonNull("span_id") ? item.get("span_id").asText()
+		String spanId = item.hasNonNull("span_id") ? item.get("span_id").asString()
 				: Attributes.text(attributes, "sentry.trace.parent_span_id");
 		Instant timestamp = Timestamps.clamp(Timestamps.parse(item.get("timestamp")), batch.receivedAt());
 		Integer severityNumber = item.hasNonNull("severity_number") && item.get("severity_number").isNumber()
 				? item.get("severity_number").asInt() : null;
 		return new ProcessedLog(UUID.randomUUID(), batch.projectId(),
 				environment != null ? environment : "production", release, timestamp,
-				item.hasNonNull("trace_id") ? item.get("trace_id").asText() : null, spanId,
-				item.path("level").asText("info"), severityNumber, item.path("body").asText(""), attributes);
+				item.hasNonNull("trace_id") ? item.get("trace_id").asString() : null, spanId,
+				item.path("level").asString("info"), severityNumber, item.path("body").asString(""), attributes);
 	}
 }

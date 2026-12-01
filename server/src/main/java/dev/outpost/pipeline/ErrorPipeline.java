@@ -34,17 +34,17 @@ public class ErrorPipeline {
 		String symbolicationStatus = symbolicator.symbolicate(event, item.projectId());
 		JsonNode data = withAttachments(event, item);
 
-		UUID id = parseEventId(event.path("event_id").asText(null));
-		String environment = event.hasNonNull("environment") && !event.get("environment").asText().isBlank()
-				? event.get("environment").asText() : "production";
-		String release = event.hasNonNull("release") ? event.get("release").asText() : null;
+		UUID id = parseEventId(event.path("event_id").asString(null));
+		String environment = event.hasNonNull("environment") && !event.get("environment").asString().isBlank()
+				? event.get("environment").asString() : "production";
+		String release = event.hasNonNull("release") ? event.get("release").asString() : null;
 		Instant timestamp = Timestamps.clamp(Timestamps.parse(event.get("timestamp")), item.receivedAt());
-		String traceId = event.path("contexts").path("trace").path("trace_id").asText(null);
-		String level = event.path("level").asText("error");
+		String traceId = event.path("contexts").path("trace").path("trace_id").asString(null);
+		String level = event.path("level").asString("error");
 		String message = EventFields.message(event);
 
 		JsonNode primary = EventFields.primaryException(event);
-		String exceptionType = primary != null ? primary.path("type").asText(null) : null;
+		String exceptionType = primary != null ? primary.path("type").asString(null) : null;
 		String title = title(primary, message, level);
 		String culprit = culprit(event, primary);
 		String fingerprint = Fingerprinter.fingerprint(event);
@@ -56,8 +56,8 @@ public class ErrorPipeline {
 
 	private String title(JsonNode primary, String message, String level) {
 		if (primary != null) {
-			String type = primary.path("type").asText("Error");
-			String value = primary.path("value").asText("");
+			String type = primary.path("type").asString("Error");
+			String value = primary.path("value").asString("");
 			return value.isBlank() ? type : type + ": " + prefix(value);
 		}
 		if (message != null && !message.isBlank()) {
@@ -74,7 +74,7 @@ public class ErrorPipeline {
 
 	private String culprit(JsonNode event, JsonNode primary) {
 		if (event.hasNonNull("transaction")) {
-			return event.get("transaction").asText();
+			return event.get("transaction").asString();
 		}
 		if (primary != null) {
 			JsonNode frames = primary.path("stacktrace").path("frames");
@@ -94,16 +94,16 @@ public class ErrorPipeline {
 	}
 
 	private String frameLabel(JsonNode frame) {
-		String location = frame.hasNonNull("module") ? frame.get("module").asText()
-				: frame.path("filename").asText("");
-		String function = frame.path("function").asText("");
+		String location = frame.hasNonNull("module") ? frame.get("module").asString()
+				: frame.path("filename").asString("");
+		String function = frame.path("function").asString("");
 		return function.isBlank() ? location : location + " in " + function;
 	}
 
 	private String userIdent(JsonNode user) {
 		for (String field : new String[] { "id", "email", "username", "ip_address" }) {
 			if (user.hasNonNull(field)) {
-				return user.get(field).asText();
+				return user.get(field).asString();
 			}
 		}
 		return null;

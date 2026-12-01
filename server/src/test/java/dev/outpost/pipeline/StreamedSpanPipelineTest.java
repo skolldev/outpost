@@ -67,7 +67,7 @@ class StreamedSpanPipelineTest {
 		assertThat(txn.startTs()).isEqualTo(Instant.ofEpochMilli(1783166399000L));
 		assertThat(txn.durationMs()).isEqualTo(500.0);
 		assertThat(txn.spans()).isEmpty();
-		assertThat(txn.data().path("data").path("sentry.sdk.name").asText()).isEqualTo("sentry.javascript.angular");
+		assertThat(txn.data().path("data").path("sentry.sdk.name").asString()).isEqualTo("sentry.javascript.angular");
 		assertThat(txn.data().path("data").path("sentry.sdk.integrations").isArray()).isTrue();
 	}
 

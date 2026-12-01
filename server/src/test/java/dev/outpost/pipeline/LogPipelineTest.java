@@ -45,7 +45,7 @@ class LogPipelineTest {
 		assertThat(record.timestamp()).isEqualTo(Instant.ofEpochMilli(1783166399500L));
 		assertThat(record.attributes().get("cart.size").asInt()).isEqualTo(3);
 		assertThat(record.attributes().get("cart.gift").asBoolean()).isTrue();
-		assertThat(record.attributes().get("sentry.environment").asText()).isEqualTo("prod");
+		assertThat(record.attributes().get("sentry.environment").asString()).isEqualTo("prod");
 	}
 
 	@Test

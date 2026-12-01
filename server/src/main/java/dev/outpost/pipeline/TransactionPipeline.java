@@ -33,7 +33,7 @@ public class TransactionPipeline {
 		}
 		String environment = text(payload, "environment");
 		String release = text(payload, "release");
-		String name = payload.path("transaction").asText("<unnamed>");
+		String name = payload.path("transaction").asString("<unnamed>");
 
 		UUID txnId = UUID.randomUUID();
 		ProcessedTransaction transaction = new ProcessedTransaction(txnId, event.projectId(),
@@ -105,6 +105,6 @@ public class TransactionPipeline {
 
 	private static String text(JsonNode node, String field) {
 		JsonNode value = node.get(field);
-		return value != null && !value.isNull() && !value.asText().isBlank() ? value.asText() : null;
+		return value != null && !value.isNull() && !value.asString().isBlank() ? value.asString() : null;
 	}
 }

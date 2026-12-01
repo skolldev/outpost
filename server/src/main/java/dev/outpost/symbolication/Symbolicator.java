@@ -30,7 +30,7 @@ public class Symbolicator {
 	public String symbolicate(ObjectNode event, long projectId) {
 		Map<String, String> debugIdByFile = debugImages(event);
 		JsonNode exceptions = event.path("exception").path("values");
-		String release = event.path("release").asText(null);
+		String release = event.path("release").asString(null);
 		if (!exceptions.isArray() || exceptions.isEmpty()) {
 			return STATUS_NONE;
 		}
@@ -53,7 +53,7 @@ public class Symbolicator {
 			boolean touched = false;
 			for (JsonNode frameNode : frames) {
 				ObjectNode frame = (ObjectNode) frameNode.deepCopy();
-				String absPath = frame.path("abs_path").asText(frame.path("filename").asText(null));
+				String absPath = frame.path("abs_path").asString(frame.path("filename").asString(null));
 				int lineno = frame.path("lineno").asInt(-1);
 				int colno = frame.path("colno").asInt(-1);
 				if (absPath == null || lineno < 1 || colno < 1 || !looksLikeJs(absPath)) {
@@ -154,9 +154,9 @@ public class Symbolicator {
 	private Map<String, String> debugImages(JsonNode event) {
 		Map<String, String> byFile = new HashMap<>();
 		for (JsonNode image : event.path("debug_meta").path("images")) {
-			if ("sourcemap".equals(image.path("type").asText(null)) && image.hasNonNull("code_file")
+			if ("sourcemap".equals(image.path("type").asString(null)) && image.hasNonNull("code_file")
 					&& image.hasNonNull("debug_id")) {
-				byFile.put(image.get("code_file").asText(), DebugId.normalize(image.get("debug_id").asText()));
+				byFile.put(image.get("code_file").asString(), DebugId.normalize(image.get("debug_id").asString()));
 			}
 		}
 		return byFile;

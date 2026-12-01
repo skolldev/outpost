@@ -107,7 +107,7 @@ public class ArtifactBundleService {
 			.single();
 		int inserted = insertArtifacts(bundleId, manifest, files);
 		if (release == null && manifest.hasNonNull("release")) {
-			release = manifest.get("release").asText();
+			release = manifest.get("release").asString();
 		}
 		associateReleases(bundleId, projectSlugs, release);
 		jdbc.sql("DELETE FROM upload_chunk WHERE sha1 = ANY(string_to_array(?, ','))")
@@ -123,7 +123,7 @@ public class ArtifactBundleService {
 		JsonNode manifestFiles = manifest.path("files");
 		for (Map.Entry<String, JsonNode> property : manifestFiles.properties()) {
 			JsonNode info = property.getValue();
-			String type = info.path("type").asText("");
+			String type = info.path("type").asString("");
 			if (!type.equals("source_map") && !type.equals("minified_source")) {
 				continue;
 			}
@@ -132,7 +132,7 @@ public class ArtifactBundleService {
 			if (debugId == null || content == null) {
 				continue;
 			}
-			String filePath = info.hasNonNull("url") ? info.get("url").asText() : property.getKey();
+			String filePath = info.hasNonNull("url") ? info.get("url").asString() : property.getKey();
 			inserted += jdbc.sql("""
 					INSERT INTO artifact (bundle_id, debug_id, artifact_type, file_path, headers, content)
 					VALUES (?, ?, ?, ?, ?::jsonb, ?)
@@ -180,7 +180,7 @@ public class ArtifactBundleService {
 	private static String header(JsonNode headers, String name) {
 		for (Map.Entry<String, JsonNode> property : headers.properties()) {
 			if (property.getKey().equalsIgnoreCase(name)) {
-				return property.getValue().asText(null);
+				return property.getValue().asString(null);
 			}
 		}
 		return null;

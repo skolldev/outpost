@@ -24,11 +24,11 @@ final class Timestamps {
 			return Instant.ofEpochMilli(Math.round(seconds * 1000));
 		}
 		try {
-			return Instant.parse(timestamp.asText());
+			return Instant.parse(timestamp.asString());
 		}
 		catch (DateTimeParseException e) {
 			try {
-				return OffsetDateTime.parse(timestamp.asText()).toInstant();
+				return OffsetDateTime.parse(timestamp.asString()).toInstant();
 			}
 			catch (DateTimeParseException e2) {
 				return null;

@@ -159,7 +159,7 @@ public class EnvelopeController {
 
 	private String eventId(Inspection inspection) {
 		if (inspection.header().hasNonNull("event_id")) {
-			return inspection.header().get("event_id").asText();
+			return inspection.header().get("event_id").asString();
 		}
 		if (inspection.itemEventId() != null) {
 			return inspection.itemEventId();
@@ -211,7 +211,7 @@ public class EnvelopeController {
 			JsonNode payload = signalItem.payload();
 			if (signalItem.signal() == IngestMetrics.Signal.ERROR && itemEventId == null
 					&& payload.hasNonNull("event_id")) {
-				itemEventId = payload.get("event_id").asText();
+				itemEventId = payload.get("event_id").asString();
 			}
 		}
 

@@ -47,8 +47,8 @@ class TransactionPipelineTest {
 		ProcessedTransaction txn = process(PAYLOAD);
 
 		assertThat(txn.data().has("spans")).isFalse();
-		assertThat(txn.data().path("transaction").asText()).isEqualTo("GET /api/tree/{id}");
-		assertThat(txn.data().path("contexts").path("trace").path("op").asText()).isEqualTo("http.server");
+		assertThat(txn.data().path("transaction").asString()).isEqualTo("GET /api/tree/{id}");
+		assertThat(txn.data().path("contexts").path("trace").path("op").asString()).isEqualTo("http.server");
 		assertThat(txn.spans()).hasSize(1);
 	}
 
@@ -60,8 +60,8 @@ class TransactionPipelineTest {
 				"timestamp", "start_timestamp" }) {
 			assertThat(span.data().has(promoted)).as("promoted key %s", promoted).isFalse();
 		}
-		assertThat(span.data().path("origin").asText()).isEqualTo("auto.http.browser");
-		assertThat(span.data().path("data").path("http.method").asText()).isEqualTo("GET");
+		assertThat(span.data().path("origin").asString()).isEqualTo("auto.http.browser");
+		assertThat(span.data().path("data").path("http.method").asString()).isEqualTo("GET");
 
 		assertThat(span.spanId()).isEqualTo("aaaa000011112222");
 		assertThat(span.op()).isEqualTo("http.client");

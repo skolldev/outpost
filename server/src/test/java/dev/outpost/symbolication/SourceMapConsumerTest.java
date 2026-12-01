@@ -44,10 +44,10 @@ class SourceMapConsumerTest {
 			}
 			else {
 				assertThat(position).as("mapping expected" + at).isNotNull();
-				assertThat(position.source()).as("source" + at).isEqualTo(probe.get("originalSource").asText());
+				assertThat(position.source()).as("source" + at).isEqualTo(probe.get("originalSource").asString());
 				assertThat(position.line()).as("line" + at).isEqualTo(probe.get("originalLine").asInt());
 				assertThat(position.column()).as("column" + at).isEqualTo(probe.get("originalColumn").asInt());
-				assertThat(position.name()).as("name" + at).isEqualTo(probe.get("name").asText(null));
+				assertThat(position.name()).as("name" + at).isEqualTo(probe.get("name").asString(null));
 			}
 		}
 	}
