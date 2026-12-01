@@ -209,14 +209,24 @@ def seed_uptime():
             VALUES ({project.id}, {quote(env)}, {quote(url)}, {interval}, 10, now() + interval '30 days', now() - interval '120 days')
             RETURNING id
         ), outage (a, b, code, error) AS (VALUES {values})
-        INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error)
+        INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error,
+                                  failure_kind, requested_url, final_url, response_excerpt, response_headers)
         SELECT monitor.id, ts, o.a IS NULL,
                CASE WHEN o.a IS NULL THEN 200 ELSE o.code END,
                CASE WHEN o.a IS NULL
                     THEN ({latency} * (0.85 + 0.3 * random() + 0.25 * sin(extract(hour FROM ts) / 24 * 6.28)))::int
                          + CASE WHEN random() < 0.01 THEN (random() * {latency} * 6)::int ELSE 0 END
                     WHEN o.code IS NULL THEN 10000 ELSE ({latency} * 3 * (1 + random()))::int END,
-               o.error
+               o.error,
+               CASE WHEN o.a IS NULL THEN NULL WHEN o.code IS NOT NULL THEN 'http_status'
+                    WHEN o.error LIKE '%Timeout%' THEN 'timeout' ELSE 'connection_refused' END,
+               CASE WHEN o.a IS NOT NULL THEN {quote(url)} END,
+               CASE WHEN o.code IS NOT NULL THEN {quote(url)} END,
+               CASE WHEN o.code IS NOT NULL
+                    THEN '<html><head><title>' || o.code || '</title></head><body><h1>' || o.error
+                         || '</h1><p>The upstream is not responding. Retry later.</p></body></html>' END,
+               CASE WHEN o.code IS NOT NULL
+                    THEN '{{"content-type": "text/html", "server": "nginx", "retry-after": "30"}}'::jsonb END
         FROM monitor, generate_series(now() - interval '89 days', now(), make_interval(secs => {interval})) ts
         LEFT JOIN outage o ON ts >= o.a AND ts < o.b;
         """)
@@ -227,6 +237,13 @@ def seed_uptime():
             SELECT id, {at(a + 2 * interval)}, {closed}, {quote(error)} FROM uptime_monitor WHERE url = {quote(url)};
             """)
     statements.append("""
+    UPDATE uptime_check c SET incident_id = i.id
+    FROM uptime_incident i
+    WHERE c.monitor_id = i.monitor_id AND NOT c.success
+      AND c.checked_at < coalesce(i.closed_at, 'infinity')
+      AND c.checked_at > coalesce((SELECT max(s.checked_at) FROM uptime_check s
+                                   WHERE s.monitor_id = i.monitor_id AND s.success AND s.checked_at < i.opened_at),
+                                  '-infinity');
     UPDATE uptime_monitor m SET consecutive_failures = sub.n
     FROM (SELECT c.monitor_id, count(*) AS n FROM uptime_check c JOIN uptime_incident i
           ON i.monitor_id = c.monitor_id AND i.closed_at IS NULL AND c.checked_at >= i.opened_at GROUP BY 1) sub
@@ -301,9 +318,11 @@ def go_live():
             if now - last_uptime >= UPTIME_TICK:
                 last_uptime = now
                 psql("""
-                INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error)
+                INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error,
+                                          failure_kind, requested_url, incident_id)
                 SELECT m.id, now(), i.id IS NULL, CASE WHEN i.id IS NULL THEN 200 END,
-                       CASE WHEN i.id IS NULL THEN 40 + (random() * 160)::int ELSE 10000 END, i.last_error
+                       CASE WHEN i.id IS NULL THEN 40 + (random() * 160)::int ELSE 10000 END, i.last_error,
+                       CASE WHEN i.id IS NOT NULL THEN 'timeout' END, CASE WHEN i.id IS NOT NULL THEN m.url END, i.id
                 FROM uptime_monitor m
                 LEFT JOIN uptime_incident i ON i.monitor_id = m.id AND i.closed_at IS NULL;
                 UPDATE uptime_monitor m SET consecutive_failures = consecutive_failures + 1

@@ -128,14 +128,13 @@
         </span>
       } @else {
         <span class="text-destructive">
-          Failed{{ result.status_code !== null ? ' — HTTP ' + result.status_code : '' }} ·
-          {{ result.latency_ms }} ms
-          @if (result.error) {
-            <span class="font-mono text-xs">({{ result.error }})</span>
-          }
+          Failed — {{ failureHeadline(result) }} · {{ result.latency_ms }} ms
         </span>
       }
     </p>
+    @if (!result.success) {
+      <app-failure-details class="mb-4 block" [details]="result" [notCapturedHint]="false" />
+    }
   }
 }
 

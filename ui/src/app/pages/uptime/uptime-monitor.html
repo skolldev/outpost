@@ -1,0 +1,199 @@
+<div class="mx-auto flex max-w-[96rem] flex-col gap-6">
+  <div class="flex flex-wrap items-center gap-3">
+    <a
+      hlmBtn
+      variant="outline"
+      size="sm"
+      routerLink="/uptime"
+      [queryParams]="{ day: null }"
+      queryParamsHandling="merge"
+    >
+      ← Uptime
+    </a>
+    @if (loading()) {
+      <hlm-spinner class="size-4 text-muted-foreground" aria-label="Loading" />
+    }
+  </div>
+
+  @if (notFound()) {
+    <div hlmEmpty class="rounded-lg border border-border">
+      <div hlmEmptyHeader>
+        <h3 hlmEmptyTitle>No such Uptime Monitor.</h3>
+        <p hlmEmptyDescription>It may have been deleted. Pick one from the Uptime page.</p>
+      </div>
+    </div>
+  } @else if (error()) {
+    <div hlmAlert variant="destructive" role="alert" class="mx-auto w-full max-w-xl">
+      <p hlmAlertTitle>Uptime Monitor unavailable</p>
+      <p hlmAlertDescription>Its failed checks could not be loaded. Try loading the page again.</p>
+    </div>
+  } @else if (monitor(); as m) {
+    <section hlmCard class="p-4">
+      <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <span
+          class="inline-block size-2 shrink-0 rounded-full"
+          [style.background-color]="statusColor(m.status)"
+        ></span>
+        <span class="font-medium">{{ statusLabel(m.status) }}</span>
+        <h1 class="font-mono font-medium text-foreground">{{ m.url }}</h1>
+        <span class="text-muted-foreground">{{ m.project_slug }} · {{ m.environment }}</span>
+        <span class="ml-auto text-xs text-muted-foreground">
+          every {{ intervalLabel(m.interval_seconds) }}
+        </span>
+      </div>
+      <app-uptime-stripes [monitorId]="m.id" [days]="m.days" [selectedDay]="selectedDay()" />
+    </section>
+
+    @if (selectedDayLabel(); as dayLabel) {
+      <div class="flex flex-wrap items-center gap-3 text-sm">
+        <span>Showing {{ dayLabel }} (UTC)</span>
+        <a
+          hlmBtn
+          variant="link"
+          size="sm"
+          class="h-auto p-0"
+          [routerLink]="['/uptime', m.id]"
+          [queryParams]="{ day: null }"
+          queryParamsHandling="merge"
+        >
+          Show all 90 days
+        </a>
+      </div>
+    }
+
+    <section class="flex flex-col gap-2">
+      <h2 class="text-sm font-semibold">Incidents</h2>
+      @if (incidents().length === 0) {
+        <p class="text-sm text-muted-foreground">
+          No incidents {{ selectedDay() ? 'on this day' : 'in the last 90 days' }}.
+        </p>
+      } @else {
+        <ul class="flex flex-col gap-2" aria-label="Incidents">
+          @for (incident of incidents(); track incident.id) {
+            <li hlmCard class="p-3 text-sm">
+              <div class="flex flex-wrap items-center gap-2">
+                @if (incident.closed_at === null) {
+                  <span hlmBadge variant="destructive">Ongoing</span>
+                } @else {
+                  <span hlmBadge variant="secondary">Resolved</span>
+                }
+                <span>{{ incident.opened_at | date: 'medium' }}</span>
+                @if (incident.closed_at !== null) {
+                  <span class="text-muted-foreground">
+                    → {{ incident.closed_at | date: 'medium' }}
+                  </span>
+                }
+                <span class="font-medium">
+                  down {{ downtime(incident) }}{{ incident.closed_at === null ? ' so far' : '' }}
+                </span>
+                @if (leadUp(incident); as lead) {
+                  <span class="text-xs text-muted-foreground"
+                    >first failure {{ lead }} earlier</span
+                  >
+                }
+              </div>
+              @if (incident.last_error) {
+                <p class="mt-1 font-mono text-xs text-muted-foreground">
+                  {{ incident.last_error }}
+                </p>
+              }
+              @if (incident.failed_checks > 0) {
+                <button
+                  hlmBtn
+                  variant="link"
+                  size="sm"
+                  type="button"
+                  class="mt-1 h-auto p-0"
+                  [attr.aria-expanded]="!!expanded()[incident.id]"
+                  (click)="toggleIncident(incident)"
+                >
+                  {{
+                    expanded()[incident.id]
+                      ? 'Hide failed checks'
+                      : 'Show ' + incident.failed_checks + ' failed checks'
+                  }}
+                </button>
+              }
+              @if (expanded()[incident.id]; as list) {
+                <ul class="mt-2 flex flex-col gap-2" aria-label="Failed checks in this incident">
+                  @for (check of list.checks; track check.id) {
+                    <li class="rounded border border-border p-2">
+                      <ng-container
+                        [ngTemplateOutlet]="checkRow"
+                        [ngTemplateOutletContext]="{ $implicit: check, grouped: true }"
+                      />
+                    </li>
+                  }
+                </ul>
+                @if (list.loadingMore) {
+                  <hlm-spinner class="mt-2 size-4 text-muted-foreground" aria-label="Loading" />
+                } @else if (list.nextCursor) {
+                  <button
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    class="mt-2"
+                    (click)="loadMoreForIncident(incident.id)"
+                  >
+                    Load more
+                  </button>
+                }
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="flex flex-col gap-2">
+      <h2 class="text-sm font-semibold">Failed checks</h2>
+      @if (failed().checks.length === 0) {
+        <p class="text-sm text-muted-foreground">
+          No failed checks {{ selectedDay() ? 'on this day' : 'in the last 90 days' }}.
+        </p>
+      } @else {
+        <ul class="flex flex-col gap-2" aria-label="Failed checks">
+          @for (check of failed().checks; track check.id) {
+            <li hlmCard class="p-3">
+              <ng-container
+                [ngTemplateOutlet]="checkRow"
+                [ngTemplateOutletContext]="{ $implicit: check, grouped: false }"
+              />
+            </li>
+          }
+        </ul>
+        @if (failed().loadingMore) {
+          <hlm-spinner class="size-4 text-muted-foreground" aria-label="Loading" />
+        } @else if (failed().nextCursor) {
+          <button
+            hlmBtn
+            variant="outline"
+            size="sm"
+            type="button"
+            class="self-start"
+            (click)="loadMore()"
+          >
+            Load more
+          </button>
+        }
+      }
+    </section>
+  }
+</div>
+
+<ng-template #checkRow let-check let-grouped="grouped">
+  <div class="mb-1 flex flex-wrap items-center gap-2 text-sm">
+    <span class="font-medium text-destructive">{{ failureHeadline(check) }}</span>
+    <span class="text-muted-foreground">{{ check.checked_at | date: 'medium' }}</span>
+    <span class="text-xs text-muted-foreground">{{ check.latency_ms }} ms</span>
+    @if (!grouped) {
+      @if (check.incident_id === null) {
+        <span hlmBadge variant="outline" class="ml-auto">Lone failure</span>
+      } @else {
+        <span hlmBadge variant="outline" class="ml-auto">Part of an incident</span>
+      }
+    }
+  </div>
+  <app-failure-details [details]="check" />
+</ng-template>

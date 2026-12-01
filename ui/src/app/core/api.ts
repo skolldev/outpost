@@ -28,7 +28,10 @@ import {
   TracePage,
   TransactionGroupFilters,
   TransactionGroupPage,
+  UptimeFailedCheckPage,
+  UptimeIncidentHistory,
   UptimeMonitor,
+  UptimeMonitorOverview,
   UptimeOverview,
   UptimeTestResult,
 } from './models';
@@ -214,6 +217,33 @@ export class Api {
 
   uptimeOverview(): Observable<UptimeOverview> {
     return this.http.get<UptimeOverview>(`${this.base}/uptime/overview`);
+  }
+
+  uptimeMonitorOverview(id: number): Observable<UptimeMonitorOverview> {
+    return this.http.get<UptimeMonitorOverview>(`${this.base}/uptime/monitors/${id}/overview`);
+  }
+
+  uptimeIncidents(id: number, day: string | null): Observable<UptimeIncidentHistory> {
+    const params = day ? new HttpParams().set('day', day) : undefined;
+    return this.http.get<UptimeIncidentHistory>(`${this.base}/uptime/monitors/${id}/incidents`, {
+      params,
+    });
+  }
+
+  uptimeFailedChecks(
+    id: number,
+    filter: { day?: string | null; incidentId?: number; cursor?: string | null },
+  ): Observable<UptimeFailedCheckPage> {
+    let params = new HttpParams();
+    if (filter.day) params = params.set('day', filter.day);
+    if (filter.incidentId !== undefined) params = params.set('incident_id', filter.incidentId);
+    if (filter.cursor) params = params.set('cursor', filter.cursor);
+    return this.http.get<UptimeFailedCheckPage>(
+      `${this.base}/uptime/monitors/${id}/failed-checks`,
+      {
+        params,
+      },
+    );
   }
 
   // Notification channels (admin-only)

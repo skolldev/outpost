@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.uptime.FailureKind;
 import dev.outpost.uptime.UptimeCheckService;
 import dev.outpost.uptime.UptimeProber.ProbeResult;
 import java.io.IOException;
@@ -181,11 +182,11 @@ class UptimeNotificationIntegrationTest {
 	}
 
 	private ProbeResult failure(String error) {
-		return new ProbeResult(false, null, 5, error);
+		return new ProbeResult(false, null, 5, error, FailureKind.OTHER, "http://x", null, null, null);
 	}
 
 	private ProbeResult success() {
-		return new ProbeResult(true, 200, 5, null);
+		return ProbeResult.succeeded(200, 5);
 	}
 
 	/** Seeded one hour out so the live scheduler never probes it; the test drives checks. */

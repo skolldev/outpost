@@ -464,9 +464,9 @@ public final class TelemetrySeeder {
 				""").param(project).param(UPTIME_MONITORS).query(Long.class).list();
 		for (long monitor : monitors) {
 			jdbc.sql("""
-					INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error)
+					INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error, failure_kind)
 					SELECT ?, now() - make_interval(mins => g * %d), g %% 97 <> 0, 200,
-					       40 + floor(random() * 60)::int, NULL
+					       40 + floor(random() * 60)::int, NULL, CASE WHEN g %% 97 = 0 THEN 'timeout' END
 					FROM generate_series(1, ?) g
 					""".formatted(UPTIME_CHECK_INTERVAL_MINUTES))
 				.param(monitor)

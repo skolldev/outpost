@@ -1,11 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { provideRouter } from '@angular/router';
+import { render, screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../../../mocks/node';
 import { UptimeMonitorOverview } from '../../core/models';
 import { UptimePage } from './uptime';
+import { formatUtcDay } from './uptime-stripes';
 
 const BASE = '*/api/internal';
 
@@ -39,7 +41,7 @@ function seedOverview(monitors: UptimeMonitorOverview[]) {
 }
 
 async function renderUptime() {
-  return render(UptimePage, { providers: [provideHttpClient()] });
+  return render(UptimePage, { providers: [provideHttpClient(), provideRouter([])] });
 }
 
 describe('UptimePage', () => {
@@ -78,8 +80,16 @@ describe('UptimePage', () => {
 
     expect(await screen.findByText('https://shop.example.com/health')).toBeInTheDocument();
     expect(screen.getByText('https://api.example.com/health')).toBeInTheDocument();
-    const stripes = screen.getAllByRole('button', { name: /^Uptime \d{4}-\d{2}-\d{2}$/ });
+    const stripes = screen.getAllByRole('link', { name: /: (no checks|[\d.]+% uptime)/ });
     expect(stripes).toHaveLength(180);
+  });
+
+  it("links a Monitor's URL to its page", async () => {
+    seedOverview([monitor()]);
+    await renderUptime();
+
+    const link = await screen.findByRole('link', { name: 'https://shop.example.com/health' });
+    expect(link).toHaveAttribute('href', '/uptime/1');
   });
 
   it('shows an open incident card', async () => {
@@ -101,25 +111,23 @@ describe('UptimePage', () => {
     expect(screen.getByText(/since/)).toBeInTheDocument();
   });
 
-  it('opens a popover with day details on stripe click', async () => {
+  it("names each stripe by its day's summary and links it to that day", async () => {
     seedOverview([monitor()]);
     await renderUptime();
-    const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: `Uptime ${utcDaysAgo(0)}` }));
-
-    await waitFor(() => expect(screen.getByText('75% uptime')).toBeInTheDocument());
-    expect(screen.getByText('180 failed / 720 checks')).toBeInTheDocument();
-    expect(screen.getByText('avg 120 ms')).toBeInTheDocument();
+    const today = utcDaysAgo(0);
+    const stripe = await screen.findByRole('link', {
+      name: `${formatUtcDay(today)}: 75% uptime, 180 failed / 720 checks, avg 120 ms`,
+    });
+    expect(stripe).toHaveAttribute('href', `/uptime/1?day=${today}`);
   });
 
-  it('shows "No checks" for days without data', async () => {
+  it('names days without data as having no checks', async () => {
     seedOverview([monitor()]);
     await renderUptime();
-    const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: `Uptime ${utcDaysAgo(45)}` }));
-
-    await waitFor(() => expect(screen.getByText('No checks')).toBeInTheDocument());
+    expect(
+      await screen.findByRole('link', { name: `${formatUtcDay(utcDaysAgo(45))}: no checks` }),
+    ).toBeInTheDocument();
   });
 });

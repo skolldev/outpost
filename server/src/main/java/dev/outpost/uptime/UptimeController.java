@@ -1,11 +1,16 @@
 package dev.outpost.uptime;
 
 import dev.outpost.uptime.UptimeProber.ProbeResult;
+import dev.outpost.uptime.UptimeStatusService.IncidentHistory;
+import dev.outpost.uptime.UptimeStatusService.InvalidCursorException;
 import dev.outpost.uptime.UptimeStatusService.Monitor;
+import dev.outpost.uptime.UptimeStatusService.MonitorOverview;
 import dev.outpost.uptime.UptimeStatusService.Overview;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -17,6 +22,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -37,7 +43,8 @@ public class UptimeController {
 	public record TestRequest(String url, Integer timeoutSeconds) {
 	}
 
-	public record TestResult(boolean success, Integer statusCode, int latencyMs, String error) {
+	public record TestResult(boolean success, Integer statusCode, int latencyMs, String error, FailureKind failureKind,
+			String requestedUrl, String finalUrl, String responseExcerpt, Map<String, String> responseHeaders) {
 	}
 
 	private final JdbcClient jdbc;
@@ -133,13 +140,45 @@ public class UptimeController {
 			return ResponseEntity.badRequest().body(Map.of("detail", "timeout_seconds must be between 1 and 30"));
 		}
 		ProbeResult result = prober.probe(request.url().trim(), timeout);
-		return ResponseEntity
-			.ok(new TestResult(result.success(), result.statusCode(), result.latencyMs(), result.error()));
+		return ResponseEntity.ok(new TestResult(result.success(), result.statusCode(), result.latencyMs(),
+				result.error(), result.failureKind(), result.requestedUrl(), result.finalUrl(),
+				result.responseExcerpt(), result.responseHeaders()));
 	}
 
 	@GetMapping("/overview")
 	public Overview overview() {
 		return status.overview();
+	}
+
+	/** One Monitor's state and daily stripes, for its detail page. */
+	@GetMapping("/monitors/{id}/overview")
+	public ResponseEntity<MonitorOverview> monitorOverview(@PathVariable long id) {
+		return ResponseEntity.of(status.monitorOverview(id));
+	}
+
+	@GetMapping("/monitors/{id}/incidents")
+	public ResponseEntity<IncidentHistory> incidents(@PathVariable long id,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day) {
+		if (status.monitor(id).isEmpty()) {
+			return ResponseEntity.notFound().build();
+		}
+		return ResponseEntity.ok(status.incidents(id, day));
+	}
+
+	@GetMapping("/monitors/{id}/failed-checks")
+	public ResponseEntity<?> failedChecks(@PathVariable long id,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate day,
+			@RequestParam(name = "incident_id", required = false) Long incidentId,
+			@RequestParam(required = false) String cursor) {
+		if (status.monitor(id).isEmpty()) {
+			return ResponseEntity.notFound().build();
+		}
+		try {
+			return ResponseEntity.ok(status.failedChecks(id, day, incidentId, cursor));
+		}
+		catch (InvalidCursorException e) {
+			return ResponseEntity.badRequest().body(Map.of("detail", "invalid cursor"));
+		}
 	}
 
 	private Monitor get(long id) {

@@ -37,7 +37,8 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   `src/styles.css`.
 - No charting library: sparklines/stripes are hand-rolled SVG or %-positioned
   divs (`shared/sparkline.ts`, trace waterfall + `hlm-popover` hover pattern
-  in `pages/trace-detail.html`, stripe row in `pages/uptime.html`).
+  in `pages/trace-detail.html`, linked stripe row with `hlmTooltip` in
+  `pages/uptime/uptime-stripes.ts`).
 
 ## Wallaby and `Denied ID …?raw` errors
 

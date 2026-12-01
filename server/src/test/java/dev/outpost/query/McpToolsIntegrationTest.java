@@ -756,10 +756,10 @@ class McpToolsIntegrationTest {
 		for (int i = 0; i < 10; i++) {
 			boolean success = i < 7;
 			jdbc.sql("""
-					INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error)
+					INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error, failure_kind)
 					VALUES (?, greatest(now() - make_interval(mins => ?),
 						date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + make_interval(secs => ?)),
-						?, ?, 42, ?)
+						?, ?, 42, ?, ?)
 					""")
 				.param(monitorId)
 				.param(10 - i)
@@ -767,6 +767,7 @@ class McpToolsIntegrationTest {
 				.param(success)
 				.param(success ? 200 : null)
 				.param(success ? null : "connect timed out")
+				.param(success ? null : "timeout")
 				.update();
 		}
 		jdbc.sql("INSERT INTO uptime_incident (monitor_id, last_error) VALUES (?, 'connect timed out')")
