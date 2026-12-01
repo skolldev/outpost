@@ -20,6 +20,6 @@ ADR-0013 rejected an Admin-minted one-time link for password recovery, on the gr
 
 ## Consequences
 
-- **ADR-0013's precondition is already broken.** It held delete-and-recreate to be lossless only while nothing referenced `app_user`. Since ADR-0017, `api_token.owner_user_id` does, with `ON DELETE CASCADE`, so recovering a forgotten password now silently destroys that person's Personal Tokens. The planned remedy is an Admin-minted Password Reset that reuses this mechanism: a single-use, expiring, hashed link whose holder sets a new password. That is a separate decision and should be recorded as one.
+- **ADR-0013's precondition is already broken.** It held delete-and-recreate to be lossless only while nothing referenced `app_user`. Since ADR-0017, `api_token.owner_user_id` does, with `ON DELETE CASCADE`, so recovering a forgotten password now silently destroys that person's Personal Tokens. ADR-0041 replaces it with an Admin-minted [[Password Reset]] that reuses this mechanism.
 - **Outpost now has unauthenticated endpoints beyond sign-in.** These are looking up an Invitation's validity and role, and redeeming it. Secrets are random and long enough that guessing is not a concern, consistent with the absence of login rate limiting (ADR-0012).
 - **Links depend on `OUTPOST_PUBLIC_URL`.** An Installation with the default `http://localhost:8080` hands out links that work only on the Admin's own machine.

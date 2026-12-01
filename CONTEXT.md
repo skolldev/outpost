@@ -84,6 +84,10 @@ _Avoid_: Invite link, signup token, registration code, pending user
 A period of authenticated access granted to an Outpost User at sign-in. It expires on its own schedule and outlives changes to the account it was granted to.
 _Avoid_: Login, cookie, token
 
+**Password Reset**:
+A single-use grant, valid for 24 hours, that an Admin mints for one existing Outpost User and that lets whoever holds it set that user's password. Redeeming it is recorded on the account, and it leaves existing Sessions working.
+_Avoid_: Reset token, recovery link, forgot-password link
+
 ### Agent Access
 
 **MCP Surface**:
