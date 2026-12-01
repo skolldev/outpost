@@ -68,6 +68,14 @@ class McpToolPerformanceTest {
 	 */
 	private static final long MAX_PERFORMANCE_BLOCKS = 2_000;
 
+	/**
+	 * Healthy is ~131 blocks: one {@code LIMIT 1} probe of
+	 * {@code idx_uptime_check_monitor_ts} per Monitor. The {@code DISTINCT ON}
+	 * form this replaced measured 3,552 on the same data, and a full scan of
+	 * {@code uptime_check} 1,620.
+	 */
+	private static final long MAX_UPTIME_LAST_CHECK_BLOCKS = 1_300;
+
 	@Autowired
 	JdbcClient jdbc;
 
@@ -303,11 +311,38 @@ class McpToolPerformanceTest {
 	}
 
 	/**
-	 * No buffer ceiling: {@code uptime_check} isn't a partitioned telemetry table,
-	 * so there's no full-scan cost to validate one against, and what can fail
-	 * instead is a spill in the rollup's grouping or {@code DISTINCT ON} sort, both
-	 * bounded by the window and Project filter. Asserted at the widest history the
-	 * Tool will read, not just the default.
+	 * The daily buckets come from {@code uptime_check_daily}, never from the Uptime
+	 * Checks behind it. Aggregating {@code uptime_check} per request is what made
+	 * the status page take seconds: the window is the whole retention, so no index
+	 * narrows it and every Check of every Monitor is read and grouped. Asserted on
+	 * the relations the plan read, at the widest history the Tool will ask for.
+	 */
+	@Test
+	void uptimeDailyRollupNeverReadsTheChecksBehindIt() {
+		PlanFacts facts = QueryPlans.uptimeDailyRollup(List.of(), QueryPlans.uptimeMaxDays()).explain(jdbc);
+
+		assertThat(facts.relationsScanned()).as("relations read by the uptime daily rollup%n%s", facts.plan())
+			.contains("uptime_check_daily")
+			.doesNotContain("uptime_check");
+	}
+
+	/**
+	 * One index probe per Monitor, not a walk of every Check. The statement has no
+	 * time bound, so the only thing keeping it cheap is its shape; the
+	 * {@code DISTINCT ON} it replaced read all of {@code uptime_check} through the
+	 * index to keep one row per Monitor.
+	 */
+	@Test
+	void uptimeLastCheckProbesOncePerMonitor() {
+		PlanFacts facts = QueryPlans.uptimeLastCheck(List.of()).explain(jdbc);
+
+		QueryGuard.assertUnderCeiling(facts, MAX_UPTIME_LAST_CHECK_BLOCKS, "the uptime last-check statement");
+		QueryGuard.assertCeilingCanFail(jdbc, MAX_UPTIME_LAST_CHECK_BLOCKS, "uptime_check");
+	}
+
+	/**
+	 * Nothing sorts or hashes its way into a temp file. Asserted at the widest
+	 * history the Tool will read, not just the default.
 	 */
 	@Test
 	void noUptimeStatusStatementSpillsAtTheWidestHistoryItWillRead() {

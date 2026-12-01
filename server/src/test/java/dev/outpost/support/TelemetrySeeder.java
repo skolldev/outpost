@@ -100,8 +100,13 @@ public final class TelemetrySeeder {
 
 	private static final int UPTIME_MONITORS = 8;
 
-	/** Sparser than any real monitor: the overview buckets by day, so per-minute rows only cost time. */
-	private static final int UPTIME_CHECK_INTERVAL_MINUTES = 15;
+	/**
+	 * Sparser than a busy monitor, since the overview reads the daily rollup and one
+	 * newest Check per Monitor, but dense enough that reading every Check costs
+	 * visibly more than that — the gap {@code McpToolPerformanceTest}'s last-check
+	 * ceiling has to fit inside.
+	 */
+	private static final int UPTIME_CHECK_INTERVAL_MINUTES = 5;
 
 	/**
 	 * Postgres settings that decide whether a run is measuring cache or disk;
@@ -170,7 +175,7 @@ public final class TelemetrySeeder {
 	public void clear() {
 		jdbc.sql("""
 				TRUNCATE event, log_record, txn, span, issue_env_stats, issue_release_stats, issue_user_stats, issue,
-				         uptime_check, uptime_incident, uptime_monitor,
+				         uptime_check, uptime_check_daily, uptime_incident, uptime_monitor,
 				         release, environment, project_key, project CASCADE
 				""").update();
 	}
@@ -473,6 +478,7 @@ public final class TelemetrySeeder {
 				.param(scale.windowDays() * (24 * 60 / UPTIME_CHECK_INTERVAL_MINUTES))
 				.update();
 		}
+		UptimeDailyRollup.rebuild(jdbc);
 	}
 
 	/**
@@ -518,7 +524,8 @@ public final class TelemetrySeeder {
 
 	private void analyze() {
 		jdbc.sql("VACUUM ANALYZE " + String.join(", ", PartitionManager.TABLES)
-				+ ", issue, issue_env_stats, issue_release_stats, issue_user_stats, release, uptime_check").update();
+				+ ", issue, issue_env_stats, issue_release_stats, issue_user_stats, release, uptime_check, uptime_check_daily")
+			.update();
 	}
 
 	private interface Chunk {
