@@ -9,6 +9,13 @@ Three processes: Postgres in Docker, the backend on :8080, the UI dev server on
 :4200 (it proxies `/api` to :8080). Note which of them were already running, so
 step 6 stops only what you started.
 
+If :8080 or :4200 already answers, find its holder with
+`lsof -iTCP:<port> -sTCP:LISTEN`, and its folder with
+`lsof -p <pid> | awk '$4=="cwd"'`. Reuse a backend whose `/healthz` returns
+`200`, including one in Docker. If :4200 belongs to another checkout, start
+`outpost-ui-alt` (:4201) in step 3 and use :4201 for the rest of this skill —
+don't edit `.claude/launch.json`.
+
 1. **Database.** `docker compose up -d db`. Done when
    `docker inspect -f '{{.State.Health.Status}}' outpost-db-1` prints `healthy`.
 
@@ -28,8 +35,9 @@ step 6 stops only what you started.
    - Startup applies pending Flyway migrations to the developer's database. Say
      so in your report.
 
-3. **UI.** Start `outpost-ui` from `.claude/launch.json`, or without a preview
-   tool `cd ui && npx ng serve`. Done when `http://localhost:4200` serves the
+3. **UI.** Start `outpost-ui` from `.claude/launch.json` (`outpost-ui-alt` if
+   :4200 is taken), or without a preview tool `cd ui && npx ng serve` (add
+   `--port 4201`). Done when `http://localhost:4200` (or :4201) serves the
    login page.
 
 4. **Sign in** at `http://localhost:4200`. A natively started backend creates no
