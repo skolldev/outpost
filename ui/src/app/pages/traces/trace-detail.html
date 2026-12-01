@@ -112,7 +112,7 @@
               ></div>
               @if (row.endPct > 88) {
                 <span
-                  class="pointer-events-none absolute top-0.5 whitespace-nowrap pr-1 text-[10px] leading-4 text-muted-foreground"
+                  class="pointer-events-none absolute top-0.5 mr-0.5 whitespace-nowrap rounded-sm bg-card/80 px-1 text-[10px] leading-4 text-foreground"
                   [style.right]="'calc(' + (100 - row.endPct) + '%)'"
                 >
                   {{ formatDuration(row.durationMs) }}

@@ -67,7 +67,32 @@
           }
         </a>
       </nav>
-      <div class="ml-auto flex items-center text-sm text-muted-foreground">
+      <div class="ml-auto flex items-center gap-1 text-sm text-muted-foreground">
+        <button
+          hlmBtn
+          variant="ghost"
+          size="icon-sm"
+          [attr.aria-label]="'Theme: ' + currentThemeOption().label"
+          [hlmDropdownMenuTrigger]="themeMenu"
+        >
+          <ng-icon [name]="currentThemeOption().icon" />
+        </button>
+        <ng-template #themeMenu>
+          <hlm-dropdown-menu class="w-32">
+            @for (choice of themeChoices; track choice) {
+              <button
+                hlmDropdownMenuRadio
+                [keepOpen]="false"
+                [checked]="choice === theme.choice()"
+                (triggered)="theme.choose(choice)"
+              >
+                <ng-icon [name]="themeOptions[choice].icon" />
+                {{ themeOptions[choice].label }}
+                <hlm-dropdown-menu-radio-indicator />
+              </button>
+            }
+          </hlm-dropdown-menu>
+        </ng-template>
         <button hlmBtn variant="ghost" size="sm" [hlmDropdownMenuTrigger]="accountMenu">
           {{ session.user()?.email }}
         </button>
