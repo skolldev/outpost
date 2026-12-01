@@ -27,12 +27,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * The publisher seam end to end (issue #43): a real Sentry envelope through the
- * ingest HTTP boundary produces a new Issue and an HTTP POST to a matching
- * Generic JSON channel, plus the persisted history row. Asserts external
- * behavior only (POST arrives, row recorded), never notify internals.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50", "outpost.notifications.retry-backoff-millis=1",
@@ -80,7 +74,6 @@ class NotificationDeliveryIntegrationTest {
 			exchange.sendResponseHeaders(200, -1);
 			exchange.close();
 		});
-		// Always fails, to exercise retries into a failed row.
 		stub.createContext("/dead", exchange -> {
 			received.add(new Received(exchange.getRequestURI().getPath(), ""));
 			exchange.sendResponseHeaders(500, -1);
@@ -121,7 +114,6 @@ class NotificationDeliveryIntegrationTest {
 
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 		awaitDelivery("/hook");
-		// Same fingerprint again: an update, not an insert — no second notification.
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 
 		sleep(500);
@@ -182,7 +174,6 @@ class NotificationDeliveryIntegrationTest {
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 		awaitHistoryStatus(channelId, "failed");
 
-		// Three configured attempts all hit the dead receiver.
 		assertThat(received.stream().filter(r -> r.path().equals("/dead")).count()).isEqualTo(3);
 		String error = jdbc.sql("SELECT error_detail FROM notification_history WHERE channel_id = ?")
 			.param(channelId)
@@ -195,13 +186,11 @@ class NotificationDeliveryIntegrationTest {
 	void floodBeyondTheCapDeliversTenAndSuppressesTheRest() {
 		long channelId = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
 
-		// 15 never-seen fingerprints in a burst: each is a new Issue, one publish each.
 		int flood = 15;
 		for (int i = 0; i < flood; i++) {
 			postEnvelope(jsEventEnvelope("prod", "flood.fn" + i));
 		}
 
-		// The cap is a fixed 10/minute: 10 delivered, the remaining 5 suppressed.
 		awaitStatusCount(channelId, "suppressed", flood - 10);
 		awaitStatusCount(channelId, "sent", 10);
 		assertThat(statusCount(channelId, "pending")).isZero();
@@ -220,7 +209,6 @@ class NotificationDeliveryIntegrationTest {
 		long channelA = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
 		long channelB = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
 
-		// Every new Issue matches both channels; each channel has its own cap.
 		int flood = 15;
 		for (int i = 0; i < flood; i++) {
 			postEnvelope(jsEventEnvelope("prod", "flood.fn" + i));
@@ -232,8 +220,6 @@ class NotificationDeliveryIntegrationTest {
 			assertThat(statusCount(channelId, "pending")).isZero();
 		}
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private long createChannel(String type, String url, boolean enabled, String triggers, String projectFilter,
 			String environmentFilter) {
@@ -298,7 +284,6 @@ class NotificationDeliveryIntegrationTest {
 			.single();
 	}
 
-	/** Waits until a channel has exactly {@code expected} rows in {@code status}, failing if it overshoots. */
 	private void awaitStatusCount(long channelId, String status, int expected) {
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
 		int actual = 0;

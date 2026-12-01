@@ -25,13 +25,6 @@
 1	src/test/java/dev/outpost/db/PartitionManagerTest.java
 8	src/test/java/dev/outpost/db/UptimeFailureDetailsBackfillMigrationTest.java
 9	src/test/java/dev/outpost/db/UsersAffectedBackfillMigrationTest.java
-5	src/test/java/dev/outpost/notifications/GenericJsonFormatterTest.java
-14	src/test/java/dev/outpost/notifications/NotificationChannelIntegrationTest.java
-14	src/test/java/dev/outpost/notifications/NotificationDeliveryIntegrationTest.java
-14	src/test/java/dev/outpost/notifications/TeamsAdaptiveCardFormatterTest.java
-10	src/test/java/dev/outpost/notifications/TeamsDeliveryIntegrationTest.java
-7	src/test/java/dev/outpost/notifications/TestSendIntegrationTest.java
-13	src/test/java/dev/outpost/notifications/UptimeNotificationIntegrationTest.java
 5	src/test/java/dev/outpost/pipeline/EventStoreTest.java
 6	src/test/java/dev/outpost/pipeline/LogStoreTest.java
 7	src/test/java/dev/outpost/pipeline/PoisonIsolationTest.java

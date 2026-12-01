@@ -28,13 +28,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * The Teams channel type end to end (issue #46): a real Sentry envelope through
- * the ingest HTTP boundary produces a new Issue and an HTTP POST to a matching
- * teams channel carrying an Adaptive Card in the Teams Workflows envelope, plus
- * the persisted history row. Asserts external behavior only, never notify
- * internals.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50", "outpost.notifications.retry-backoff-millis=1",
@@ -99,7 +92,6 @@ class TeamsDeliveryIntegrationTest {
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 		Received delivery = awaitDelivery("/teams");
 
-		// The Teams Workflows envelope: a message wrapping an Adaptive Card.
 		Map<String, Object> payload = json(delivery.body());
 		assertThat(payload.get("type")).isEqualTo("message");
 		Map<String, Object> attachment = cast(list(payload.get("attachments")).get(0));
@@ -107,7 +99,6 @@ class TeamsDeliveryIntegrationTest {
 		Map<String, Object> card = cast(attachment.get("content"));
 		assertThat(card.get("type")).isEqualTo("AdaptiveCard");
 
-		// The same summary facts the generic payload carries, plus a deep link.
 		String cardJson = delivery.body();
 		assertThat(cardJson).contains("TypeError").contains("prod").contains("Demo");
 		assertThat(cardJson).contains("/issues/");
@@ -118,8 +109,6 @@ class TeamsDeliveryIntegrationTest {
 			.query(String.class)
 			.single()).isEqualTo("new_issue");
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private long createTeamsChannel(String url) {
 		return jdbc.sql("""
