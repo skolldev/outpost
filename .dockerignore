@@ -22,5 +22,4 @@ server/src/main/resources/static
 # Not part of the product.
 demo
 docs
-scripts
 *.md

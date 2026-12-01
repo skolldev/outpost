@@ -10,7 +10,6 @@ logs, traces, releases, uptime monitoring.
 - `demo/seed/` — Python seeder that fills a local instance with realistic
   telemetry; **not part of the product** — don't model conventions on it
 - `docker-compose.yml` — local Postgres
-- `scripts/` — dev helper scripts
 
 ## Verify
 

@@ -24,9 +24,8 @@ leave `.claude/launch.json` as it is.
 1. **Database.** `docker compose up -d db`. Done when
    `docker inspect -f '{{.State.Health.Status}}' outpost-db-1` prints `healthy`.
 
-   The volume is the developer's own data. `scripts/seed.sql` and
-   `demo/seed/seed.py` each wipe Projects — run
-   one only when the user asks for fresh data.
+   The volume is the developer's own data. `demo/seed/seed.py` wipes every
+   Project — run it only when the user asks for fresh data.
 
 2. **Backend.** `cd server && TZ=UTC ./gradlew bootRun` as a background shell
    command, with output to a log file. Done when
