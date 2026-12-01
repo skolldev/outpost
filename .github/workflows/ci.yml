@@ -116,7 +116,12 @@ jobs:
   # build context is the repo root rather than a component directory.
   #
   # Independent of ui and server. A PR only proves the image builds; main also
-  # pushes it under its commit SHA, and `publish` decides what `latest` is.
+  # pushes it under its commit SHA with provenance and SBOM attestations
+  # (unsigned, ADR-0042), and `publish` decides what `edge` is.
+  #
+  # Both architectures build on the amd64 runner without QEMU: the Dockerfile
+  # runs its build stages on the build platform and the runtime stage only
+  # copies the jar.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -147,13 +152,18 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
+          platforms: linux/amd64,linux/arm64
           push: ${{ github.ref == 'refs/heads/main' }}
           tags: ${{ env.IMAGE }}:${{ github.sha }}
+          annotations: ${{ github.ref == 'refs/heads/main' && 'index:org.opencontainers.image.source=https://github.com/skolldev/outpost' || '' }}
+          provenance: ${{ github.ref == 'refs/heads/main' && 'mode=max' || 'false' }}
+          sbom: ${{ github.ref == 'refs/heads/main' }}
           build-args: OUTPOST_VERSION=${{ steps.version.outputs.outpost }}
           cache-from: type=gha,scope=outpost
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=outpost' || '' }}
 
-  # `latest` is the newest commit on main whose required checks are green. Each
+  # `edge` is the newest commit on main whose required checks are green.
+  # `latest` is reserved for the newest Outpost Version (ADR-0042). Each
   # run works that commit out afresh instead of assuming it is its own: runs
   # finish in any order, a later run replaces the one waiting in this
   # concurrency group, and the tip of main may be red.
@@ -162,7 +172,7 @@ jobs:
     needs: [ui, server, image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    concurrency: publish-latest
+    concurrency: publish-edge
     permissions:
       contents: read
       checks: read
@@ -176,7 +186,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Point latest at the newest green commit
+      - name: Point edge at the newest green commit
         run: |
           green() {
             gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?per_page=100" --jq '
@@ -192,5 +202,5 @@ jobs:
             fi
           done
 
-          echo "latest is $newest_green"
-          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$newest_green"
+          echo "edge is $newest_green"
+          docker buildx imagetools create --tag "$IMAGE:edge" "$IMAGE:$newest_green"
