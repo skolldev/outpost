@@ -67,7 +67,7 @@ class AgentApiController {
 		McpSchema.CallToolResult refused = ToolInputValidator.validate(spec.tool(), supplied, true,
 				McpJsonDefaults.getSchemaValidator());
 		McpSchema.CallToolResult result = refused != null ? refused
-				: spec.callHandler().apply(null, new McpSchema.CallToolRequest(name, supplied));
+				: spec.callHandler().apply(null, McpSchema.CallToolRequest.builder(name).arguments(supplied).build());
 		if (Boolean.TRUE.equals(result.isError())) {
 			String error = text(result);
 			HttpStatus status = error.contains(ToolSupport.QUERY_CANCELLED) ? HttpStatus.SERVICE_UNAVAILABLE
