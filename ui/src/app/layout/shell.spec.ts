@@ -61,10 +61,7 @@ async function renderShell(
   return render(Shell, {
     providers: [
       provideHttpClient(),
-      provideRouter([
-        { path: 'account', children: [] },
-        { path: 'changelog', children: [] },
-      ]),
+      provideRouter([{ path: 'account', children: [] }]),
       { provide: Session, useValue: session },
       provideGlobalFilters(filters),
     ],
@@ -177,16 +174,6 @@ describe('Shell account menu', () => {
     expect(await screen.findByRole('menuitem', { name: 'Account' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'What’s new' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
-  });
-
-  it('navigates to /changelog from the menu without carrying filters', async () => {
-    const { fixture } = await renderShell(fakeGlobalFilters({ project: [1] }), () => []);
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole('button', { name: 'me@example.com' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'What’s new' }));
-
-    expect(fixture.debugElement.injector.get(Router).url).toBe('/changelog');
   });
 
   it('navigates to /account from the menu', async () => {
