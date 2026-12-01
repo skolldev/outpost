@@ -4,7 +4,15 @@
 
 import { DestroyRef, Signal, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Params, Router } from '@angular/router';
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  PRIMARY_OUTLET,
+  Params,
+  Router,
+  UrlTree,
+} from '@angular/router';
+import { filter, map } from 'rxjs';
 
 /**
  * How one query param is read from the URL and written back to it.
@@ -177,6 +185,28 @@ export function urlState<S extends UrlSchema>(schema: S): UrlState<S> {
 
 function sameValue(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * The current page's path — the primary outlet's segments, without query, fragment
+ * or matrix params — updated when a navigation completes. For a value that should
+ * follow the page but not the page's filters.
+ */
+export function urlPath(): Signal<string> {
+  const router = inject(Router);
+  const read = () => pathOf(router.parseUrl(router.url));
+  return toSignal(
+    router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(read),
+    ),
+    { initialValue: read() },
+  );
+}
+
+function pathOf(tree: UrlTree): string {
+  const segments = tree.root.children[PRIMARY_OUTLET]?.segments ?? [];
+  return '/' + segments.map((segment) => segment.path).join('/');
 }
 
 export interface UrlSearch {

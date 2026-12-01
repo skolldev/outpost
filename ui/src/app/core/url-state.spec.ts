@@ -1,7 +1,8 @@
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
-import { param, urlSearch, urlState } from './url-state';
+import { param, urlPath, urlSearch, urlState } from './url-state';
 
 const SCHEMA = {
   status: param.oneOf(['unresolved', 'resolved', ''], 'unresolved'),
@@ -225,5 +226,38 @@ describe('urlSearch', () => {
 
     expect(box.text()).toBe('half');
     await vi.waitFor(() => expect(router.url).toBe('/x?status=resolved&query=half'));
+  });
+});
+
+describe('urlPath', () => {
+  const path = () => TestBed.runInInjectionContext(() => urlPath());
+
+  it('reads the page path without query, fragment or matrix params', async () => {
+    await at('/issues/42;tab=events?status=resolved#latest');
+
+    expect(path()()).toBe('/issues/42');
+  });
+
+  it('follows a navigation to another page', async () => {
+    const router = await at('/issues');
+    const current = path();
+
+    await router.navigateByUrl('/logs?level=error');
+
+    expect(current()).toBe('/logs');
+  });
+
+  /** A dependent must not recompute on a query change, or a Logs brush drag would refetch the chart. */
+  it('notifies no dependent when only the query changes', async () => {
+    const router = await at('/logs');
+    const current = path();
+    let runs = 0;
+    const dependent = computed(() => (runs++, current()));
+    dependent();
+
+    await router.navigateByUrl('/logs?window=2026-10-30T00:00:00Z..2026-10-31T00:00:00Z');
+    dependent();
+
+    expect(runs).toBe(1);
   });
 });

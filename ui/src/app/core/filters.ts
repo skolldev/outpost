@@ -1,7 +1,7 @@
 import { Injectable, computed } from '@angular/core';
 import { Params } from '@angular/router';
 
-import { param, urlState } from './url-state';
+import { param, urlPath, urlState } from './url-state';
 
 /** The time ranges the picker offers; `all` has no lower bound. */
 export const RANGES = [
@@ -35,6 +35,9 @@ export const GLOBAL_FILTERS = {
 export class GlobalFilters {
   private readonly url = urlState(GLOBAL_FILTERS);
 
+  /** What `from` re-anchors on: the page, not its query. */
+  private readonly path = urlPath();
+
   /** In-scope Project ids; empty = all Projects (the `project` param is omitted). */
   readonly project = this.url.select('project');
 
@@ -43,8 +46,15 @@ export class GlobalFilters {
   /** Time range key; a value the picker does not offer reads as the default. */
   readonly range = this.url.select('range');
 
-  /** ISO "from" instant for the current range, or undefined for "all". */
+  /**
+   * ISO "from" instant for the current range, or undefined for "all". "Now" is
+   * re-read when the range or the route path changes, so moving to another page
+   * slides the window forward. A query-only change keeps it: a Logs brush drag or a
+   * page filter must not move `from`, or every such change would refetch the chart
+   * (ADR 0011). A tab left on one page stays anchored until the next page change.
+   */
   readonly from = computed<string | undefined>(() => {
+    this.path();
     const hours = RANGES.find((range) => range.value === this.range())?.hours;
     return hours ? new Date(Date.now() - hours * 3600_000).toISOString() : undefined;
   });
