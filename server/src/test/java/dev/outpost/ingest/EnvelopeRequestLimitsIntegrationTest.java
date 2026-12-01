@@ -30,10 +30,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Request-size limits are enforced at the public envelope endpoint. The small
- * limits make it practical to exercise both layers without large test heaps.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.ingest.max-envelope-wire-bytes=65536",
 		"outpost.ingest.max-envelope-decompressed-bytes=8388608" })
@@ -76,7 +72,6 @@ class EnvelopeRequestLimitsIntegrationTest {
 		if (!threads.isThreadAllocatedMemoryEnabled()) {
 			threads.setThreadAllocatedMemoryEnabled(true);
 		}
-		// Warm class loading and the exception path outside the measurement.
 		assertThatThrownBy(() -> controller.envelope(999999, null, chunkedGzipRequest(ZIP_BOMB)))
 			.isInstanceOf(EnvelopeParser.OversizeException.class);
 

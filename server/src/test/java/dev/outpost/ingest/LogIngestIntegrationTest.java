@@ -31,11 +31,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Log envelope items from both SDK shapes go through ingest → pipeline → storage
- * and come back out of {@code GET /logs} filterable; event↔log correlation works
- * with and without a trace_id; the SSE live tail streams newly stored records.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50" })
@@ -76,43 +71,35 @@ class LogIngestIntegrationTest {
 
 	@Test
 	void logsFromBothSdkShapesAreIngestedAndFilterable() {
-		// Angular SDK shape: batched log item with typed attributes, prod, traced.
 		postEnvelope(jsLogEnvelope());
-		// Java SDK shape: separate envelope, dev environment, no trace.
 		postEnvelope(javaLogEnvelope());
 
 		List<Map<String, Object>> logs = awaitLogs("", 3);
 		assertThat(logs).hasSize(3);
-		// Newest first (keyset descending).
 		assertThat(instant(logs.get(0))).isAfterOrEqualTo(instant(logs.get(1)));
 
 		List<Map<String, Object>> errors = getLogs("&level=error");
 		assertThat(errors).hasSize(1);
 		assertThat(errors.get(0).get("body")).isEqualTo("Checkout failed for order 42");
 
-		// Environment filter (from the sentry.environment attribute).
 		assertThat(getLogs("&environment=dev")).hasSize(1);
 		assertThat(getLogs("&environment=prod")).hasSize(2);
 
-		// Body substring search (ILIKE).
 		List<Map<String, Object>> search = getLogs("&query=checkout");
 		assertThat(search).extracting(row -> row.get("body")).containsExactlyInAnyOrder("Checkout failed for order 42",
 				"User clicked checkout");
 
 		assertThat(getLogs("&trace_id=" + TRACE_ID)).hasSize(2);
 
-		// Attribute key=value and bare-key filters; attributes are flattened.
 		List<Map<String, Object>> byAttr = getLogs("&attr=cart.size=3");
 		assertThat(byAttr).hasSize(1);
 		Map<String, Object> attributes = cast(byAttr.get(0).get("attributes"));
 		assertThat(attributes.get("cart.size")).isEqualTo(3);
 		assertThat(getLogs("&attr=logger.name")).hasSize(1);
 
-		// span_id extracted from the sentry.trace.parent_span_id attribute.
 		assertThat(getLogs("&trace_id=" + TRACE_ID)).anySatisfy(row ->
 				assertThat(row.get("span_id")).isEqualTo("b0e6f15b45c36285"));
 
-		// Environments were auto-upserted for the filter bar.
 		List<String> environments = jdbc.sql("SELECT name FROM environment WHERE project_id = ? ORDER BY name")
 			.param(projectId)
 			.query(String.class)
@@ -126,10 +113,8 @@ class LogIngestIntegrationTest {
 		postEnvelope(javaLogEnvelope());
 		awaitLogs("", 3);
 
-		// With a trace: the issue-detail "logs around this event" query by trace_id.
 		assertThat(getLogs("&trace_id=" + TRACE_ID)).hasSize(2);
 
-		// Without a trace: ±60 s project window around the event timestamp.
 		Instant now = Instant.now();
 		String window = "&from=" + now.minusSeconds(60) + "&to=" + now.plusSeconds(60);
 		assertThat(getLogs(window)).hasSize(3);
@@ -149,7 +134,6 @@ class LogIngestIntegrationTest {
 			.get(10, TimeUnit.SECONDS);
 		assertThat(response.statusCode()).isEqualTo(200);
 
-		// Reader first so the subscription is live, then ingest.
 		CompletableFuture<String> firstData = CompletableFuture.supplyAsync(() -> {
 			try (BufferedReader reader = new BufferedReader(
 					new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
@@ -168,7 +152,6 @@ class LogIngestIntegrationTest {
 		postEnvelope(jsLogEnvelope());
 
 		String data = firstData.get(15, TimeUnit.SECONDS);
-		// The level=error filter must let only the error record through.
 		assertThat(data).contains("Checkout failed for order 42");
 		assertThat(data).contains("\"project_id\":" + projectId);
 	}
@@ -180,9 +163,6 @@ class LogIngestIntegrationTest {
 		assertThat(unauthorized.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 	}
 
-	// ------------------------------------------------------------------ helpers
-
-	/** Angular SDK shape: one log item, two records, typed attributes, traced. */
 	private String jsLogEnvelope() {
 		double now = System.currentTimeMillis() / 1000.0;
 		String payload = """
@@ -201,7 +181,6 @@ class LogIngestIntegrationTest {
 				+ payload.getBytes(StandardCharsets.UTF_8).length + "}\n" + payload + "\n";
 	}
 
-	/** Java SDK (sentry-logback) shape: dev environment, logger attribute, no trace. */
 	private String javaLogEnvelope() {
 		double now = System.currentTimeMillis() / 1000.0;
 		String payload = """

@@ -8,10 +8,6 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Pure shape tests for the Generic JSON payload: the {@code version}
- * discriminator, snake_case keys, and the new-issue fields.
- */
 class GenericJsonFormatterTest {
 
 	private final ObjectMapper mapper = new ObjectMapper();
@@ -97,7 +93,6 @@ class GenericJsonFormatterTest {
 		JsonNode incident = payload.get("incident");
 		assertThat(incident.get("failure_reason").asString()).isEqualTo("HTTP 503");
 		assertThat(incident.get("opened_at").asString()).isEqualTo("2026-07-20T10:00:00Z");
-		// Resolved-only fields are absent on a started payload.
 		assertThat(incident.has("downtime_seconds")).isFalse();
 	}
 

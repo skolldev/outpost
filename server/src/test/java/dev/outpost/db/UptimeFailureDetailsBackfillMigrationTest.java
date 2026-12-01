@@ -13,11 +13,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * V20's backfill against Uptime Checks recorded before failure details were
- * captured: replays the migrations into a scratch schema, stops at V19,
- * seeds, and only then applies V20.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -69,13 +64,13 @@ class UptimeFailureDetailsBackfillMigrationTest {
 	void incidentsClaimTheirRunOfFailures() {
 		migrateTo("19");
 		long monitor = monitor();
-		check(monitor, "2026-06-01T00:00:00Z", false, 503, "HTTP 503"); // lone, healed below
+		check(monitor, "2026-06-01T00:00:00Z", false, 503, "HTTP 503");
 		check(monitor, "2026-06-01T00:01:00Z", true, 200, null);
 		check(monitor, "2026-06-01T00:02:00Z", false, 503, "HTTP 503");
 		check(monitor, "2026-06-01T00:03:00Z", false, 503, "HTTP 503");
 		check(monitor, "2026-06-01T00:04:00Z", false, 503, "HTTP 503");
 		check(monitor, "2026-06-01T00:05:00Z", true, 200, null);
-		check(monitor, "2026-06-01T00:06:00Z", false, 503, "HTTP 503"); // still-open Incident
+		check(monitor, "2026-06-01T00:06:00Z", false, 503, "HTTP 503");
 		check(monitor, "2026-06-01T00:07:00Z", false, 503, "HTTP 503");
 		check(monitor, "2026-06-01T00:08:00Z", false, 503, "HTTP 503");
 		long closed = incident(monitor, "2026-06-01T00:04:00Z", "2026-06-01T00:05:00Z");
@@ -96,7 +91,6 @@ class UptimeFailureDetailsBackfillMigrationTest {
 		Flyway.configure()
 			.dataSource(dataSource)
 			.schemas(SCHEMA)
-			// pg_trgm's operator classes live in public, where the application's own migration installed it.
 			.initSql("SET search_path TO " + SCHEMA + ", public")
 			.target(version)
 			.load()

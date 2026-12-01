@@ -46,7 +46,6 @@ class TransactionPipelineTest {
 	void stripsRedundantSpansArrayFromTransactionData() {
 		ProcessedTransaction txn = process(PAYLOAD);
 
-		// Spans are stored as their own rows, so re-embedding spans[] here would duplicate storage.
 		assertThat(txn.data().has("spans")).isFalse();
 		assertThat(txn.data().path("transaction").asText()).isEqualTo("GET /api/tree/{id}");
 		assertThat(txn.data().path("contexts").path("trace").path("op").asText()).isEqualTo("http.server");

@@ -13,4 +13,5 @@ These decisions cover how Uptime Monitors are probed, how Incidents open and clo
 - **The last check uses one `LIMIT 1` probe per monitor**, not `DISTINCT ON`. Postgres has no skip scan, so `DISTINCT ON` would read every check. Open Incidents come from the partial unique index. Failed checks come from the partial `idx_uptime_check_failed`, so a healthy monitor's successes are never read. A monitor with no checks reads `unknown`, not `up`.
 - **The read side is a public `UptimeStatusService`** with two consumers: the controller and the `uptime_status` Tool. Each passes its own `JdbcClient`, so the MCP timeout can't leak into UI queries. `UptimeQuery` mirrors `SearchQuery` as a separate type (ADR-0016).
 - **The MCP field is `successful_checks_pct`, not `uptime_pct`** (ADR-0014): it measures probe success, not availability. It is null, not 0, when nothing was probed.
+- **`uptime_status` counts history in UTC days, bound into the statement.** `days=1` means "since UTC midnight", not "the last 24 hours", because the history comes from the daily rollup, whose rows are UTC days.
 - **Test probes are synchronous** and never recorded or counted toward Incidents.

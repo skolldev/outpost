@@ -16,7 +16,6 @@ class StreamedSpanPipelineTest {
 
 	private final Instant receivedAt = Instant.parse("2026-07-04T12:00:00Z");
 
-	/** Shaped like @sentry/angular 11.8.0 output: a pageload segment, one child, one INP span. */
 	private static final String PAYLOAD = """
 			{"version": 2,
 			 "ingest_settings": {"infer_ip": "auto", "infer_user_agent": "auto"},
@@ -169,7 +168,6 @@ class StreamedSpanPipelineTest {
 		assertThat(txn.environment()).isEqualTo("production");
 		assertThat(txn.name()).isEqualTo("GET /health");
 		assertThat(txn.op()).isNull();
-		// End before start (clock skew within a span) collapses to zero duration.
 		assertThat(txn.durationMs()).isZero();
 	}
 

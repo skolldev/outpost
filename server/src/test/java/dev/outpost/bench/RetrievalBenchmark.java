@@ -32,13 +32,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * Answers "how does the read path behave at production scale, and which query
- * gives out first" over real HTTP. Opt-in ({@code ./gradlew retrievalBenchmark},
- * excluded from {@code test}): it asserts run validity (status, page size,
- * well-formed cursors, no row id repeating across adjacent pages) rather than a
- * latency threshold, and scales row counts via {@code -Pbench.scale}.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(BenchContainerConfiguration.class)
@@ -48,44 +41,20 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Tag("retrieval")
 class RetrievalBenchmark {
 
-	/** Plateau duration for latency scenarios; the saturation ladder is the only one asking a throughput question. */
 	private static final Duration STEP_DURATION = Duration.ofSeconds(10);
 
 	private static final int MAX_SCENARIO_RATE = 20;
 
-	/**
-	 * Requests a scenario may have outstanding at once; the offered rate is derived
-	 * from this and the endpoint's own measured latency, since a fixed rate would
-	 * bury a slow endpoint like the releases page under a backlog and fail the run
-	 * for a reason unrelated to the query.
-	 */
 	private static final double TARGET_CONCURRENCY = 4;
 
-	/** Below this a percentile is noise, so a slow scenario buys samples with wall clock. */
 	private static final int MIN_SAMPLES = 20;
 
-	/**
-	 * An endpoint slower than half the driver's timeout can't be driven — every
-	 * request would time out — so it's measured once and reported as a single,
-	 * loudly-marked sample.
-	 */
 	private static final long DRIVABLE_MILLIS = LoadDriver.REQUEST_TIMEOUT.toMillis() / 2;
 
-	/** Long enough that an endpoint's own slowness is reported rather than thrown. */
 	private static final Duration PROBE_TIMEOUT = Duration.ofMinutes(3);
 
-	/** How long to let the server work off a saturated step before giving up and saying so. */
 	private static final Duration QUIESCE_TIMEOUT = Duration.ofMinutes(3);
 
-	/**
-	 * The one throughput question worth asking, as multiples of what a single
-	 * connection sustains — Spring Boot's default pool is 10 connections and one
-	 * issue-list request issues four queries, so the knee should land inside this
-	 * ladder whatever the dataset. Multiples rather than absolute rates because the
-	 * endpoint's speed moves by an order of magnitude with the dataset; a ladder
-	 * fixed at tenth-scale rates would just build a backlog against a full-scale
-	 * server instead of finding a knee.
-	 */
 	private static final int[] SATURATION_MULTIPLES = { 1, 2, 4, 8, 16 };
 
 	private static final int ISSUE_PAGE_SIZE = 50;
@@ -94,21 +63,14 @@ class RetrievalBenchmark {
 
 	private static final int TRACE_PAGE_SIZE = 50;
 
-	/** Deep enough that O(offset) and O(page) are unmistakably different journeys. */
 	private static final int DEEP_ISSUE_PAGE = 50;
 
 	private static final int DEEP_LOG_PAGE = 50;
 
 	private static final int DEEP_TRACE_PAGE = 20;
 
-	/** The range picker's default, from {@code ui/src/app/core/filters.ts}. */
 	private static final int UI_WINDOW_DAYS = 14;
 
-	/**
-	 * A page whose size the endpoint does not promise — only "not empty" is
-	 * meaningful for a filtered result, unlike page 1 of an unfiltered list, which
-	 * is always full.
-	 */
 	private static final int ANY_SIZE = -1;
 
 	private static final RetrievalReport REPORT = new RetrievalReport("Outpost retrieval benchmark");
@@ -135,10 +97,6 @@ class RetrievalBenchmark {
 
 	long datasetRows;
 
-	/**
-	 * Seeded once for the whole class: here the dataset is the fixture, unlike the
-	 * ingest benchmark, which clears telemetry between tests.
-	 */
 	@BeforeAll
 	void seedOnce() {
 		double scale = Double.parseDouble(System.getProperty("outpost.bench.scale", "1.0"));
@@ -167,8 +125,6 @@ class RetrievalBenchmark {
 		REPORT.write();
 	}
 
-	// ------------------------------------------------------------------ issues
-
 	@Test
 	@Order(1)
 	void issueList() throws Exception {
@@ -188,22 +144,13 @@ class RetrievalBenchmark {
 						"last_seen", null)));
 	}
 
-	/**
-	 * An issue-list page load is three queries — the list (which carries the
-	 * distinct-user count), a 14-day sparkline, and the environment rollup — so
-	 * all three are summed rather than just the list query's plan. Ids come from
-	 * {@code list} itself (not an unfiltered stand-in), since a filtered scenario
-	 * returns different issues.
-	 */
 	private PlanFacts issuePagePlan(QueryPlans.Built list) {
 		List<Long> ids = QueryPlans.issueIdsOnPage(jdbc, list);
-		// The aggregates take an IN list, so an empty page has no plan to report.
 		assertThat(ids).as("issues matched by the scenario's own list query").isNotEmpty();
 		return sum(List.of(list, QueryPlans.sparkline(ids, QueryPlans.sparklineSince()),
 				QueryPlans.environmentRollup(ids)));
 	}
 
-	/** The direct test of {@code KeysetPage}'s O(page) claim against the missing sort indexes. */
 	@Test
 	@Order(2)
 	void issueDeepPagination() throws Exception {
@@ -213,14 +160,6 @@ class RetrievalBenchmark {
 						QueryPlans.issueList(null, null, null, null, null, null, null, "last_seen", walk.cursor())));
 	}
 
-	// -------------------------------------------------------------------- logs
-
-	/**
-	 * The unfiltered rows below are the "All time" end of the range picker, not the
-	 * default; the default 14-day window and its project-scoped variant are also
-	 * measured here since only this tier has the rows to price their plan shape
-	 * (#128).
-	 */
 	@Test
 	void logStream() throws Exception {
 		measure("logs", "page 1", "/logs", "logs", LOG_PAGE_SIZE,
@@ -246,7 +185,6 @@ class RetrievalBenchmark {
 				pageSizeReached(walk, LOG_PAGE_SIZE),
 				QueryPlans.logs(null, null, null, null, null, null, null, null, null, walk.cursor()));
 
-		// A project-scoped stream gets deep over a different span of time, so the global walk's cursor doesn't apply here.
 		Instant from = uiWindowStart();
 		CursorWalk scoped = walk(logsInWindow(from), "logs", DEEP_LOG_PAGE);
 		measure("logs", "page " + scoped.depth() + ", 14d, project=",
@@ -255,17 +193,13 @@ class RetrievalBenchmark {
 						scoped.cursor()));
 	}
 
-	/** The default logs request the UI sends: one project, the 14-day window. */
 	private String logsInWindow(Instant from) {
 		return "/logs?project=" + seeded.projectId() + "&from=" + encode(from.toString());
 	}
 
-	/** `ui/src/app/core/filters.ts` defaults the global range to 14 days and sends it as `from`. */
 	private static Instant uiWindowStart() {
 		return Instant.now().minus(UI_WINDOW_DAYS, ChronoUnit.DAYS);
 	}
-
-	// ------------------------------------------------------------------ traces
 
 	@Test
 	void traceSearch() throws Exception {
@@ -283,14 +217,11 @@ class RetrievalBenchmark {
 				QueryPlans.traceSearch(null, null, null, null, null, null, null, null, null, walk.cursor()));
 	}
 
-	/** The four-table fan-out by {@code trace_id}, with no time predicate on any of them. */
 	@Test
 	void traceDetail() throws Exception {
 		measure("trace detail", "4-table fan-out", "/traces/" + seeded.traceId(), "transactions", ANY_SIZE,
 				sum(QueryPlans.traceDetail(seeded.traceId())), "spans", "errors", "logs");
 	}
-
-	// ------------------------------------------------------------------- pages
 
 	@Test
 	void otherPages() throws Exception {
@@ -301,17 +232,9 @@ class RetrievalBenchmark {
 				sum(QueryPlans.eventDetail(seeded.eventId(), seeded.issueId(), seeded.eventTimestamp())));
 	}
 
-	// -------------------------------------------------------------- saturation
-
-	/**
-	 * The one throughput ladder: each issue-list request issues four queries
-	 * against a ten-connection pool, so the knee is about the pool and the
-	 * aggregates, not any single query.
-	 */
 	@Test
 	@Order(Integer.MAX_VALUE)
 	void issueListSaturationLadder() throws Exception {
-		// The whole page load, as every other issue row reports it — the ladder drives /issues, not just the list query.
 		PlanFacts plan = issuePagePlan(QueryPlans.issueList(null, null, null, null, null, null, null, "last_seen", null));
 		Probe probe = validate("issues saturation", "/issues", "issues", ISSUE_PAGE_SIZE);
 		int base = Math.max(1, (int) Math.round(1000.0 / Math.max(probe.millis(), 1)));
@@ -319,7 +242,6 @@ class RetrievalBenchmark {
 		for (int multiple : SATURATION_MULTIPLES) {
 			int rate = base * multiple;
 			LoadDriver.Result result = driver.run(new LoadDriver.Step(rate, STEP_DURATION), () -> request("/issues"));
-			// Reported, not asserted: past the knee, a saturated step is the finding, not a failure.
 			System.out.printf("issue list @ %4d/s → p50 %8.1f ms, p99 %8.1f ms, %d non-200%n", rate, result.p50Millis(),
 					result.p99Millis(), result.offered() - result.status(200));
 			REPORT.add(new RetrievalReport.Row("issues saturation", rate + "/s", result, datasetRows, ISSUE_PAGE_SIZE,
@@ -328,12 +250,6 @@ class RetrievalBenchmark {
 		}
 	}
 
-	/**
-	 * Waits for the server to finish whatever the last step left it holding, so a
-	 * saturated step's backlog isn't measured by the next scenario. There's no
-	 * queue to poll here (unlike the ingest benchmark), so responsiveness is the
-	 * signal.
-	 */
 	private void quiesce(Probe reference) throws Exception {
 		long deadline = System.nanoTime() + QUIESCE_TIMEOUT.toNanos();
 		while (System.nanoTime() < deadline) {
@@ -348,13 +264,6 @@ class RetrievalBenchmark {
 				QUIESCE_TIMEOUT);
 	}
 
-	// ----------------------------------------------------------------- harness
-
-	/**
-	 * The combined facts of every statement one endpoint issues. Trace detail fans
-	 * out into four and event detail into three; reporting one of them would be a
-	 * number nobody actually waits for.
-	 */
 	private PlanFacts sum(List<QueryPlans.Built> queries) {
 		PlanFacts total = PlanFacts.NONE;
 		for (QueryPlans.Built query : queries) {
@@ -363,11 +272,6 @@ class RetrievalBenchmark {
 		return total;
 	}
 
-	/**
-	 * Validates the scenario, times it, and pairs the timing with the plan facts of
-	 * the same query. Validation runs first: a scenario that is not returning what
-	 * it claims should fail before it produces a number somebody quotes.
-	 */
 	private void measure(String scenario, String step, String path, String listKey, int expectedRows,
 			QueryPlans.Built plan) throws Exception {
 		measure(scenario, step, path, listKey, expectedRows, plan.explain(jdbc));
@@ -394,10 +298,6 @@ class RetrievalBenchmark {
 		REPORT.add(new RetrievalReport.Row(scenario, step, result, datasetRows, probe.rows(), plan));
 	}
 
-	/**
-	 * A rate this endpoint can actually absorb, and long enough at that rate for the
-	 * percentiles to mean something.
-	 */
 	private static LoadDriver.Step stepFor(Probe probe) {
 		double seconds = Math.max(probe.millis(), 1) / 1000.0;
 		int rate = (int) Math.clamp(Math.round(TARGET_CONCURRENCY / seconds), 1, MAX_SCENARIO_RATE);
@@ -405,21 +305,13 @@ class RetrievalBenchmark {
 		return new LoadDriver.Step(rate, Duration.ofSeconds(duration));
 	}
 
-	/** What one unhurried request returned, and how long it took. */
 	private record Probe(long rows, long millis) {
 
-		/** The probe as a one-sample result, for an endpoint too slow to drive. */
 		LoadDriver.Result asResult() {
 			return new LoadDriver.Result(1, 1, 1, 1, Map.of(200, 1L), Map.of(), 0, millis, millis, millis, millis);
 		}
 	}
 
-	/**
-	 * One unhurried request, checked before it is timed. {@code alsoNonEmpty} names
-	 * the other lists a response must have filled in — trace detail fans into four,
-	 * and one coming back empty would silently measure nothing as if it were the
-	 * cost of a trace.
-	 */
 	private Probe validate(String what, String path, String listKey, int expectedRows, String... alsoNonEmpty)
 			throws Exception {
 		long startedAt = System.nanoTime();
@@ -453,10 +345,6 @@ class RetrievalBenchmark {
 		return list;
 	}
 
-	/**
-	 * Walks {@code path} to page {@code target} over real HTTP. The arithmetic lives
-	 * in {@link CursorWalk}, which is unit-tested; this supplies the transport.
-	 */
 	private CursorWalk walk(String path, String listKey, int target) throws Exception {
 		CursorWalk walk = CursorWalk.to(target, cursor -> {
 			String url = cursor == null ? path : path + (path.contains("?") ? "&" : "?") + "cursor=" + cursor;
@@ -475,10 +363,6 @@ class RetrievalBenchmark {
 		return walk;
 	}
 
-	/**
-	 * The page size to hold a walked page to, or {@link #ANY_SIZE} if the walk ran
-	 * out of rows and landed on a legitimately short last page.
-	 */
 	private static int pageSizeReached(CursorWalk walk, int pageSize) {
 		return walk.pageIsFull() ? pageSize : ANY_SIZE;
 	}
@@ -491,18 +375,10 @@ class RetrievalBenchmark {
 		return ids;
 	}
 
-	// -------------------------------------------------------------------- http
-
-	/** A request for the timed step, bounded by the driver's per-request timeout. */
 	private HttpRequest request(String path) {
 		return requestWithin(path, LoadDriver.REQUEST_TIMEOUT);
 	}
 
-	/**
-	 * A request for a probe or a cursor walk, with room to be slow. The driver's
-	 * timeout is the wrong bound here — a probe taking thirty seconds is the
-	 * finding, not a stall — so {@link #DRIVABLE_MILLIS} is what acts on it instead.
-	 */
 	private HttpRequest probeRequest(String path) {
 		return requestWithin(path, PROBE_TIMEOUT);
 	}

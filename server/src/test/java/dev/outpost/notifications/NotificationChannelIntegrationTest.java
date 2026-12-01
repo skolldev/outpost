@@ -19,11 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Notification Channel management end to end: CRUD with validation and
- * admin-only gating, and the empty-filter-means-all default. Configuration
- * only — no delivery is exercised.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -44,7 +39,6 @@ class NotificationChannelIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		// The default HttpURLConnection factory can't send PATCH.
 		rest.setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
 		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM notification_channel").update();
@@ -55,8 +49,6 @@ class NotificationChannelIntegrationTest {
 			.single();
 		adminCookie = login("admin@test.local", "test-password");
 	}
-
-	// ------------------------------------------------------------------ validation
 
 	@Test
 	void createRejectsInvalidInput() {
@@ -69,7 +61,6 @@ class NotificationChannelIntegrationTest {
 		assertThat(post(CHANNELS, body(Map.of("name", "n", "type", "teams", "url", "not-a-url",
 				"triggers", List.of("new_issue"))), adminCookie).getStatusCode())
 			.isEqualTo(HttpStatus.BAD_REQUEST);
-		// ftp is well-formed but not http(s).
 		assertThat(post(CHANNELS, body(Map.of("name", "n", "type", "teams", "url", "ftp://example.com/x",
 				"triggers", List.of("new_issue"))), adminCookie).getStatusCode())
 			.isEqualTo(HttpStatus.BAD_REQUEST);
@@ -81,12 +72,9 @@ class NotificationChannelIntegrationTest {
 			.isEqualTo(HttpStatus.BAD_REQUEST);
 	}
 
-	// ------------------------------------------------------------------ CRUD
-
 	@Test
 	@SuppressWarnings("unchecked")
 	void crudRoundTrip() {
-		// localhost URL is accepted (ADR 0006 — no egress filtering).
 		ResponseEntity<Map> created = post(CHANNELS, body(Map.of("name", "Team alerts", "type", "teams",
 				"url", "http://localhost:8080/hook", "triggers", List.of("new_issue", "incident_started"),
 				"project_filter", List.of(projectId), "environment_filter", List.of("prod"))), adminCookie);
@@ -118,7 +106,6 @@ class NotificationChannelIntegrationTest {
 		assertThat(u.get("type")).isEqualTo("generic_json");
 		assertThat(u.get("enabled")).isEqualTo(false);
 		assertThat((List<String>) u.get("triggers")).containsExactly("incident_resolved");
-		// Empty filters mean "all" — persisted as empty arrays.
 		assertThat((List<Object>) u.get("project_filter")).isEmpty();
 		assertThat((List<Object>) u.get("environment_filter")).isEmpty();
 
@@ -133,8 +120,6 @@ class NotificationChannelIntegrationTest {
 			.isEqualTo(HttpStatus.NOT_FOUND);
 	}
 
-	// ------------------------------------------------------------------ authorization
-
 	@Test
 	void managementRequiresAdmin() {
 		post("/api/internal/users", Map.of("email", "member@test.local", "password", "member-password", "role",
@@ -143,7 +128,6 @@ class NotificationChannelIntegrationTest {
 
 		Map<String, Object> valid = body(Map.of("name", "n", "type", "teams", "url", "https://example.com",
 				"triggers", List.of("new_issue")));
-		// Even listing is admin-only — URLs are bearer credentials (ADR 0006).
 		assertThat(exchange(HttpMethod.GET, CHANNELS, null, memberCookie).getStatusCode())
 			.isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(post(CHANNELS, valid, memberCookie).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -152,8 +136,6 @@ class NotificationChannelIntegrationTest {
 		assertThat(exchange(HttpMethod.DELETE, CHANNELS + "/1", null, memberCookie).getStatusCode())
 			.isEqualTo(HttpStatus.FORBIDDEN);
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private Map<String, Object> body(Map<String, Object> fields) {
 		return new java.util.HashMap<>(fields);

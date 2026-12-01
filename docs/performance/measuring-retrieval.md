@@ -95,6 +95,49 @@ so the harness cannot even compute the honest comparison for `issue` — the
 absence is a real limitation, not a gap someone forgot to fill, and the reason the
 ceiling was deleted rather than fixed.
 
+### Keeping a shape assertion honest
+
+Plan-shape assertions carry the guards where ceilings can't, and each one has a
+way to pass for the wrong reason. The test comments that used to explain these
+were removed under ADR-0031. The rules live here instead:
+
+- **Name the index.** "Some index was used" or "no Sort ran" stays green when
+  Postgres falls back to a global index filtered by `project_id`, or walks
+  `idx_log_ts_id` and fetches the rest from the heap. `QueryGuard.assertWalksIndex`
+  takes the index family (the parent plus its `pg_inherits` children) and
+  rejects any other.
+- **Price a sort out instead of forbidding sequential scans.** At guard scale a
+  table scan can beat an index walk, so the issue-list guards raise the cost of
+  sorting with `SET LOCAL` inside a rolled-back transaction. Disabling seq scans
+  would just give a bitmap scan that still sorts. Rolling back keeps the
+  setting off the next test's pooled connection.
+- **Assert on the SQL text where the plan can't differ.** Two hundred issues fit
+  in ten blocks, and Postgres reads them end to end whatever the predicates, so
+  `find_issues` and `uptime_status` guards check that the index-leading
+  predicates are in the statement rather than in the plan.
+- **A "read nothing" assertion needs a non-empty result beside it.** A plan over
+  a key matching nothing, or a grouping that produced no buckets, passes every
+  pruning and no-spill assertion. The guards read rows back, or assert the
+  fixture has the shape they need, before trusting the plan.
+- **Compute a window once and pass it in.** Two `windowStart()` evaluations can
+  straddle a week boundary and assert pruning against a different window than
+  the query ran.
+- **Read inputs from the code that owns them.** Default windows, sort
+  whitelists and sample floors come from the controller or Tool through
+  `QueryPlans`, so a new ranking is guarded on the commit that adds it and a
+  widened default can't keep passing. The one exception is the
+  Transaction Group integration test's sample floor, which is restated
+  deliberately so a changed floor fails it.
+- **Explain twice when the plan has several branches.** `PlanFacts` counts the
+  planning buffers too, and planning a four-branch statement cold pulls catalog
+  pages that stay cached afterwards. The releases guard keeps the second
+  `EXPLAIN`.
+- **Some shapes are deliberately unguarded.** Body-substring search has two
+  near-equal plans at guard scale and the planner flips between them across
+  runs, so a guard on it would flake without any regression. A non-selective
+  attribute value is correctly served by the ordering index and isn't guarded
+  either.
+
 ## Running the benchmark
 
 ```bash

@@ -27,18 +27,11 @@ import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The issue list's "Users" value, end to end: events stored through the real
- * {@link EventStore} and read back through {@code GET /api/internal/issues}.
- * Distinct users are not additive, so each case here is one a counter would
- * get wrong.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
 class IssueUsersAffectedIntegrationTest {
 
-	/** Recent enough to fall inside any range the list is asked for. */
 	private static final Instant DAY_ONE = Instant.now().minus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
 
 	@LocalServerPort
@@ -119,11 +112,6 @@ class IssueUsersAffectedIntegrationTest {
 		assertThat(usersAffected()).containsExactlyEntriesOf(Map.of("checkout", 2L));
 	}
 
-	/**
-	 * {@code user.id} arrives from the SDK unbounded. Keyed on the raw text, one
-	 * past the btree entry limit (~2.7 KB) would fail the membership insert and
-	 * drop an event that stored fine before.
-	 */
 	@Test
 	void anOversizedUserIdStoresAndCountsOnce() {
 		String huge = incompressible(10_000);
@@ -134,9 +122,6 @@ class IssueUsersAffectedIntegrationTest {
 		assertThat(usersAffected()).containsExactlyEntriesOf(Map.of("checkout", 2L));
 	}
 
-	// ------------------------------------------------------------------ helpers
-
-	/** users_affected per issue title, from the page the UI loads. */
 	private Map<String, Long> usersAffected() {
 		Map<String, Object> body = getJson("/api/internal/issues?project=" + projectId);
 		List<Map<String, Object>> rows = cast(body.get("issues"));
@@ -179,7 +164,6 @@ class IssueUsersAffectedIntegrationTest {
 		return "http://localhost:" + port + path;
 	}
 
-	/** Random hex, so neither TOAST nor index compression can shrink it under the btree entry limit. */
 	private static String incompressible(int length) {
 		StringBuilder text = new StringBuilder(length + 36);
 		while (text.length() < length) {

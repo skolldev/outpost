@@ -29,13 +29,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * A redelivered event (same {@code event_id}) must not inflate {@code issue.event_count},
- * {@code issue_env_stats.event_count}, or {@code issue_release_stats.event_count}; every
- * envelope here carries a {@link #RELEASE} so all three counters are exercised.
- * The single-event path goes over HTTP; the batched path calls {@link EventStore#store}
- * directly, since same-batch delivery is a timing accident, not the invariant under test.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50" })
@@ -72,7 +65,6 @@ class DuplicateEventIngestIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		baselineDuplicates = duplicates();
-		// Fixed, recent (unclamped) timestamp with nanos, so redelivery is byte-identical and exercises Postgres's microsecond precision.
 		eventTimestamp = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS).plusNanos(123_456_789).toString();
 		jdbc.sql("DELETE FROM event").update();
 		jdbc.sql("DELETE FROM issue").update();
@@ -94,7 +86,6 @@ class DuplicateEventIngestIntegrationTest {
 		assertThat(postEnvelope(envelope).getStatusCode()).isEqualTo(HttpStatus.OK);
 		awaitEvents(1);
 		assertThat(postEnvelope(envelope).getStatusCode()).isEqualTo(HttpStatus.OK);
-		// The duplicates counter is the only proof the redelivery was processed, not just still queued.
 		awaitDuplicates(1);
 
 		assertThat(eventRows()).isEqualTo(1);
@@ -210,7 +201,6 @@ class DuplicateEventIngestIntegrationTest {
 		assertThat(duplicates() - baselineDuplicates).isEqualTo(expected);
 	}
 
-	/** The registry outlives a single test, so counts are read as a delta. */
 	private double duplicates() {
 		return registry.get("outpost.ingest.duplicates").counter().count();
 	}

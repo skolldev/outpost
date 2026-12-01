@@ -176,18 +176,18 @@ class UptimeProberTest {
 
 	@Test
 	void httpsAgainstPlainHttpIsTls() throws Exception {
-		// A server that answers the TLS ClientHello with plain HTTP, as a misconfigured port would.
 		try (java.net.ServerSocket plain = new java.net.ServerSocket(0, 1,
 				java.net.InetAddress.getLoopbackAddress())) {
 			Thread.ofVirtual().start(() -> {
 				try (java.net.Socket socket = plain.accept()) {
-					socket.getInputStream().read(new byte[4096]); // the ClientHello, as a real server would read a request first
+					byte[] clientHello = new byte[4096];
+					socket.getInputStream().read(clientHello);
 					socket.getOutputStream()
 						.write("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.UTF_8));
 					socket.getOutputStream().flush();
 					Thread.sleep(500);
 				}
-				catch (IOException | InterruptedException ignored) {
+				catch (IOException | InterruptedException proberHungUpFirst) {
 				}
 			});
 

@@ -17,36 +17,15 @@ import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Supplier;
 import java.util.concurrent.locks.LockSupport;
 
-/**
- * An open-loop HTTP load generator: offers requests at a fixed rate regardless
- * of how fast the server answers, and times each request from the instant it was
- * <em>due to be sent</em> rather than when it was actually sent — otherwise a
- * server stall would look fast because the driver simply stopped asking
- * (coordinated omission). {@link #MAX_IN_FLIGHT} caps the backlog so a wedged
- * server exhausts the driver's patience rather than its heap; anything shed past
- * the cap is reported rather than hidden.
- */
 public final class LoadDriver implements AutoCloseable {
 
-	/** Enough backlog to expose a real stall, small enough not to OOM the driver. */
 	private static final int MAX_IN_FLIGHT = 20_000;
 
-	/**
-	 * Bounds a stall per request rather than per run: without it a wedged server
-	 * holds an in-flight permit until the latch gives up at the end of the step,
-	 * by which point that plateau's shed count and percentiles are already wrong.
-	 * Callers must apply it to the requests they build.
-	 */
 	public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(20);
 
-	/** One rate plateau: offer {@code ratePerSecond} for {@code duration}. */
 	public record Step(int ratePerSecond, Duration duration) {
 	}
 
-	/**
-	 * What one plateau produced. {@code statusCounts} is keyed by HTTP status;
-	 * the interesting keys are 200 (queued) and 429 (buffer full).
-	 */
 	public record Result(int targetRate, long offered, long responses, double achievedOfferRate,
 			Map<Integer, Long> statusCounts, Map<String, Long> failureCounts, long shed, double p50Millis,
 			double p95Millis, double p99Millis, double maxMillis) {
@@ -70,19 +49,11 @@ public final class LoadDriver implements AutoCloseable {
 	}
 
 	private final HttpClient http = HttpClient.newBuilder()
-		// HTTP/1.1 with connection pooling matches what the Sentry SDKs actually do.
 		.version(HttpClient.Version.HTTP_1_1)
 		.connectTimeout(Duration.ofSeconds(5))
 		.executor(Executors.newVirtualThreadPerTaskExecutor())
 		.build();
 
-	/**
-	 * Offers requests from {@code requests} at the step's rate for its duration,
-	 * then waits out the in-flight tail.
-	 *
-	 * @param requests called once per request, on the sending virtual thread — it
-	 * must be thread-safe and should return a fresh envelope each time
-	 */
 	public Result run(Step step, Supplier<HttpRequest> requests) throws InterruptedException {
 		int offered = Math.toIntExact(step.ratePerSecond() * step.duration().toMillis() / 1000);
 		long intervalNanos = TimeUnit.SECONDS.toNanos(1) / step.ratePerSecond();
@@ -111,7 +82,6 @@ public final class LoadDriver implements AutoCloseable {
 					latencies[latencyIndex.getAndIncrement()] = System.nanoTime() - dueAt;
 				}
 				catch (Exception e) {
-					// Classified by cause: a connection reset and a timeout point at different bottlenecks.
 					failures.computeIfAbsent(describe(e), key -> new LongAdder()).increment();
 				}
 				finally {
@@ -122,7 +92,6 @@ public final class LoadDriver implements AutoCloseable {
 		}
 		long offerNanos = System.nanoTime() - startNanos;
 		if (!done.await(2, TimeUnit.MINUTES)) {
-			// Still in flight would race the array read below, so report it instead of sorting a half-written buffer.
 			failures.computeIfAbsent("still in flight after 2m", key -> new LongAdder()).add(done.getCount());
 		}
 
@@ -138,7 +107,6 @@ public final class LoadDriver implements AutoCloseable {
 				percentileMillis(samples, 1.0));
 	}
 
-	/** Exception type plus message, trimmed to something that fits a table cell. */
 	private static String describe(Exception e) {
 		Throwable root = e;
 		while (root.getCause() != null) {
@@ -148,7 +116,6 @@ public final class LoadDriver implements AutoCloseable {
 		if (message == null) {
 			return root.getClass().getSimpleName();
 		}
-		// Collapse ports, addresses and counts, or every ephemeral port becomes its own bucket.
 		return root.getClass().getSimpleName() + ": " + message.split("\\R")[0].replaceAll("\\d+", "N");
 	}
 

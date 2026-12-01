@@ -24,12 +24,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.NoOpResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Guards {@link IngestQueue#outstanding()}: every path that removes work must
- * decrement it, or {@code IngestWorkers.stop()} reports phantom residual work at
- * shutdown. One test per outcome the ingest endpoint can produce, each ending at
- * zero, driven directly through {@link IngestWorkers} for determinism.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 				"outpost.ingest.workers=1", "outpost.ingest.linger-millis=10",
@@ -66,7 +60,6 @@ class IngestAccountingIntegrationTest {
 	@BeforeEach
 	void setUp() throws IOException {
 		rest.setErrorHandler(new NoOpResponseErrorHandler());
-		// Stop first: draining avoids racing a worker against the project deleted below.
 		workers.stop();
 		SpoolTestFiles.clear(SPOOL_DIRECTORY);
 		jdbc.sql("DELETE FROM event").update();
@@ -105,7 +98,6 @@ class IngestAccountingIntegrationTest {
 		ResponseEntity<String> rejected = post(envelopes.error("prod"));
 
 		assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-		// The rejected envelope's own increment must roll back, not just cancel against an accepted one.
 		assertThat(queue.outstanding()).isEqualTo(CAPACITY);
 		assertThat(SpoolTestFiles.count(SPOOL_DIRECTORY)).isEqualTo(CAPACITY);
 
@@ -117,7 +109,6 @@ class IngestAccountingIntegrationTest {
 
 	@Test
 	void envelopesThatNeverReachTheBufferLeaveAccountingUntouched() throws IOException {
-		// Non-queued outcomes only; each deletes its spool file synchronously, so no polling is needed.
 		assertThat(postRaw(envelopes.error("prod").getBytes(StandardCharsets.UTF_8), "ffffffffffffffffffffffffffffffff")
 			.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(postRaw("not json\n{}".getBytes(StandardCharsets.UTF_8), publicKey).getStatusCode())
@@ -147,14 +138,11 @@ class IngestAccountingIntegrationTest {
 		}
 		assertThat(queue.outstanding()).isEqualTo(CAPACITY);
 
-		// A second stop() with a non-empty queue mimics the drain-timeout path without a real timeout.
 		workers.stop();
 
 		assertThat(queue.outstanding()).isZero();
 		assertThat(SpoolTestFiles.count(SPOOL_DIRECTORY)).isZero();
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private ResponseEntity<String> post(String envelope) {
 		return postRaw(envelope.getBytes(StandardCharsets.UTF_8), publicKey);

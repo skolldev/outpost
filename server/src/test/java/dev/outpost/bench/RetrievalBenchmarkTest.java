@@ -13,12 +13,6 @@ import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-/**
- * Self-tests for the retrieval harness. Runs in CI: a broken harness reports
- * confident nonsense — a plan parser that silently returns zero, or a
- * page-walk check that never fires, would let a deep-pagination scenario
- * measure page 1 fifty times and call it fast.
- */
 class RetrievalBenchmarkTest {
 
 	@Nested
@@ -31,8 +25,6 @@ class RetrievalBenchmarkTest {
 			assertThat(tenth.events()).isEqualTo(TelemetrySeeder.Scale.DEFAULT.events() / 10);
 			assertThat(tenth.logs()).isEqualTo(TelemetrySeeder.Scale.DEFAULT.logs() / 10);
 			assertThat(tenth.txns()).isEqualTo(TelemetrySeeder.Scale.DEFAULT.txns() / 10);
-			// Cardinalities and window make the dataset production-shaped; `users` and `issues` also gate
-			// correctness elsewhere (the distinct-user divisor, and deep-pagination depth).
 			assertThat(tenth.users()).isEqualTo(TelemetrySeeder.Scale.DEFAULT.users());
 			assertThat(tenth.issues()).isEqualTo(TelemetrySeeder.Scale.DEFAULT.issues());
 			assertThat(tenth.windowDays()).isEqualTo(TelemetrySeeder.Scale.DEFAULT.windowDays());
@@ -56,7 +48,6 @@ class RetrievalBenchmarkTest {
 				.isEqualTo(TelemetrySeeder.Scale.DEFAULT.txns() * TelemetrySeeder.Scale.DEFAULT.spansPerTxn());
 		}
 
-		/** Must span several weekly partitions, or partition-pruning checks have nothing to prune. */
 		@Test
 		void guardScaleStillSpansSeveralWeeks() {
 			assertThat(TelemetrySeeder.Scale.GUARD.windowDays()).isGreaterThan(28);
@@ -74,7 +65,6 @@ class RetrievalBenchmarkTest {
 			assertThat(walk.advanced()).isTrue();
 		}
 
-		/** The exact failure a broken cursor predicate produces: the same page, forever. */
 		@Test
 		void rejectsAPageThatRepeatsTheOneBeforeIt() {
 			PageWalk walk = PageWalk.inspect(List.of("a", "b"), List.of("a", "b"));
@@ -92,7 +82,6 @@ class RetrievalBenchmarkTest {
 			assertThat(walk.sharedWithPreviousPage()).containsExactly("b");
 		}
 
-		/** An unstable sort order can hand the same row back twice inside one page. */
 		@Test
 		void rejectsAPageThatRepeatsARowWithinItself() {
 			PageWalk walk = PageWalk.inspect(List.of(), List.of("a", "a", "b"));
@@ -108,10 +97,6 @@ class RetrievalBenchmarkTest {
 
 	}
 
-	/**
-	 * The arithmetic that decides whether "page 50" is page 50 — a walk one page
-	 * short reports page 49 under that label and nothing says so.
-	 */
 	@Nested
 	class CursorWalking {
 
@@ -126,14 +111,12 @@ class RetrievalBenchmarkTest {
 			assertThat(walk.pageIsFull()).isTrue();
 		}
 
-		/** Off by one in either direction is a different page, so both neighbours are pinned. */
 		@Test
 		void doesNotStopAPageEarlyOrRunAPageLate() throws Exception {
 			assertThat(CursorWalk.to(2, pagesOf(200)).cursor()).isEqualTo(cursorFor(2));
 			assertThat(CursorWalk.to(20, pagesOf(200)).cursor()).isEqualTo(cursorFor(20));
 		}
 
-		/** A smoke run at a tenth scale runs out of rows; measuring what it reached beats failing. */
 		@Test
 		void stopsAtTheLastPageWhenTheDataRunsOut() throws Exception {
 			CursorWalk walk = CursorWalk.to(50, pagesOf(35));
@@ -143,10 +126,6 @@ class RetrievalBenchmarkTest {
 			assertThat(walk.pageIsFull()).isFalse();
 		}
 
-		/**
-		 * {@code pageIsFull} is read from the cursor, not the depth reached: a dataset
-		 * ending on a page boundary returns a full page with no cursor after it.
-		 */
 		@Test
 		void reportsAnExactlyFullFinalPageAsNotGuaranteedFull() throws Exception {
 			CursorWalk walk = CursorWalk.to(50, pagesOf(40));
@@ -162,7 +141,6 @@ class RetrievalBenchmarkTest {
 				.hasMessageContaining("needs somewhere to go");
 		}
 
-		/** The failure a broken cursor predicate produces, seen through the walk. */
 		@Test
 		void failsWhenTheCursorStopsAdvancing() {
 			CursorWalk.Pages stuck = cursor -> new CursorWalk.Page(List.of("a", "b"), "always-page-1");
@@ -171,7 +149,6 @@ class RetrievalBenchmarkTest {
 				.hasMessageContaining("really page 1");
 		}
 
-		/** A page of {@code PAGE_SIZE} ids per page, over a dataset of {@code rows}. */
 		private static CursorWalk.Pages pagesOf(int rows) {
 			return cursor -> {
 				int page = cursor == null ? 1 : Integer.parseInt(cursor.substring("page-".length()));
@@ -180,7 +157,6 @@ class RetrievalBenchmarkTest {
 				for (int row = firstRow; row < Math.min(firstRow + PAGE_SIZE, rows); row++) {
 					ids.add("row-" + row);
 				}
-				// KeysetPage emits a cursor only when a full page was returned and more rows exist behind it.
 				boolean more = firstRow + PAGE_SIZE < rows;
 				return new CursorWalk.Page(ids, more ? cursorFor(page + 1) : null);
 			};
@@ -192,17 +168,11 @@ class RetrievalBenchmarkTest {
 
 	}
 
-	/**
-	 * Against a real recorded {@code EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)} plan
-	 * ({@code src/test/resources/plans/log-page-bounded.json}); the expectations
-	 * below are the exact numbers in that file.
-	 */
 	@Nested
 	class PlanParsing {
 
 		private final PlanFacts facts = PlanFacts.parse(fixture("plans/log-page-bounded.json"));
 
-		/** 58 blocks on each of Limit/Sort/Append, 11 + 16 on two partitions, 31 on a third, 93 planning. */
 		@Test
 		void sumsBufferCountsAcrossEveryNodeAndPlanning() {
 			assertThat(facts.sharedHits()).isEqualTo(325);
@@ -237,11 +207,6 @@ class RetrievalBenchmarkTest {
 
 	}
 
-	/**
-	 * Two things a healthy recorded plan can't demonstrate, so they're constructed
-	 * here: a partition eliminated by runtime pruning ({@code "Actual Loops": 0})
-	 * and a sort that spilled.
-	 */
 	@Nested
 	class PlanParsingEdgeCases {
 
@@ -298,13 +263,11 @@ class RetrievalBenchmarkTest {
 
 		@Test
 		void countsBlocksReadFromDiskAlongsideBlocksFoundInCache() {
-			// Postgres reports buffers cumulatively up the tree, so 100 counts on Sort, Append and the Seq Scan alike.
 			assertThat(facts.sharedHits()).isEqualTo(300);
 			assertThat(facts.sharedReads()).isEqualTo(7);
 			assertThat(facts.logicalIo()).isEqualTo(307);
 		}
 
-		/** Trace detail issues four statements; reporting them apart would hide the page's real cost. */
 		@Test
 		void mergesTheFactsOfSeveralStatements() {
 			PlanFacts merged = PlanFacts.NONE.merge(facts).merge(facts);
