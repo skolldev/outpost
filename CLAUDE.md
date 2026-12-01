@@ -54,6 +54,8 @@ reading issues, logs, traces and uptime) on the "What's new" page:
   second sentence where a colon or trailing clause would go.
 - Pin a general change to one concrete case ("such as from Issues to Logs").
 - Claim only what you have seen the app do.
+- Give every sentence a difference the user will notice; behaviour that stays
+  the same gets no sentence.
 
 `pnpm changelog generate` writes `ui/public/CHANGELOG.md` and is a manual
 release step; leave it out of feature PRs. The tool lives in

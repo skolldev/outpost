@@ -3,7 +3,7 @@
     <h2 hlmCardTitle>Data retention</h2>
     <p hlmCardDescription>Automatically remove telemetry after a fixed retention period.</p>
   </div>
-  <form [formRoot]="retentionForm">
+  <form [formRoot]="retentionForm" class="flex flex-col gap-(--card-spacing)">
     <div hlmCardContent class="flex flex-col gap-6">
       @if (retentionLoading()) {
         <div class="flex items-center gap-2 text-sm text-muted-foreground">
