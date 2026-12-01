@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.ProcessedEvent;
+import dev.outpost.support.HttpTestClient;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -23,8 +24,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.NoOpResponseErrorHandler;
-import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -46,14 +45,13 @@ class IssueUsersAffectedIntegrationTest {
 	@Autowired
 	ObjectMapper mapper;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	long projectId;
 	String sessionCookie;
 
 	@BeforeEach
 	void setUp() {
-		rest.setErrorHandler(new NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM event").update();
 		jdbc.sql("DELETE FROM issue").update();
 		jdbc.sql("DELETE FROM project").update();

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.support.HttpTestClient;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -23,7 +24,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -41,7 +41,7 @@ class TestSendIntegrationTest {
 	@Autowired
 	JdbcClient jdbc;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	String adminCookie;
 	HttpServer stub;
@@ -49,8 +49,6 @@ class TestSendIntegrationTest {
 
 	@BeforeEach
 	void setUp() throws IOException {
-		rest.setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
-		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM notification_history").update();
 		jdbc.sql("DELETE FROM notification_channel").update();
 		jdbc.sql("DELETE FROM app_user WHERE email <> 'admin@test.local'").update();

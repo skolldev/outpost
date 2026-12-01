@@ -3,6 +3,7 @@ package dev.outpost.ingest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.support.HttpTestClient;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -25,7 +26,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -38,7 +38,7 @@ class EnvelopeIngestIntegrationTest {
 	@Autowired
 	JdbcClient jdbc;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	long projectId;
 	String publicKey;
@@ -46,8 +46,6 @@ class EnvelopeIngestIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		rest.setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
-		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM event").update();
 		jdbc.sql("DELETE FROM issue").update();
 		jdbc.sql("DELETE FROM project").update();

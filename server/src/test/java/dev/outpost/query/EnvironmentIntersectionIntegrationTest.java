@@ -3,6 +3,7 @@ package dev.outpost.query;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.support.HttpTestClient;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,7 +18,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -30,7 +30,7 @@ class EnvironmentIntersectionIntegrationTest {
 	@Autowired
 	JdbcClient jdbc;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	long frontend;
 	long backend;
@@ -39,7 +39,6 @@ class EnvironmentIntersectionIntegrationTest {
 
 	@BeforeEach
 	void setUp() {
-		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM issue").update();
 		jdbc.sql("DELETE FROM environment").update();
 		jdbc.sql("DELETE FROM project").update();

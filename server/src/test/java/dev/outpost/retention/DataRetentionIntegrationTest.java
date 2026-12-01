@@ -7,6 +7,7 @@ import dev.outpost.db.PartitionManager;
 import dev.outpost.pipeline.EventIssueLock;
 import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.ProcessedEvent;
+import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.UptimeDailyRollup;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -37,7 +38,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -76,12 +76,11 @@ class DataRetentionIntegrationTest {
 	@Autowired
 	PlatformTransactionManager transactionManager;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 	String adminCookie;
 
 	@BeforeEach
 	void setUp() {
-		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM notification_history").update();
 		jdbc.sql("DELETE FROM notification_channel").update();
 		jdbc.sql("DELETE FROM span").update();

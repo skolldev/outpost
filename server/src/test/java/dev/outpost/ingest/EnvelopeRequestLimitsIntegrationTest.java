@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.support.HttpTestClient;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -28,7 +29,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.ingest.max-envelope-wire-bytes=65536",
@@ -47,11 +47,10 @@ class EnvelopeRequestLimitsIntegrationTest {
 	@Autowired
 	EnvelopeController controller;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	@BeforeEach
 	void setUp() {
-		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 	}
 
 	@Test

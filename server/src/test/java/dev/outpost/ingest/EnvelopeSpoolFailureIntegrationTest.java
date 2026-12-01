@@ -3,6 +3,7 @@ package dev.outpost.ingest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.support.HttpTestClient;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -21,8 +22,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.NoOpResponseErrorHandler;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.ingest.spool-directory=build/test-spool/not-a-directory" })
@@ -35,11 +34,10 @@ class EnvelopeSpoolFailureIntegrationTest {
 	@LocalServerPort
 	int port;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	@BeforeEach
 	void setUp() throws IOException {
-		rest.setErrorHandler(new NoOpResponseErrorHandler());
 		Files.createDirectories(SPOOL_DIRECTORY.getParent());
 		Files.deleteIfExists(SPOOL_DIRECTORY);
 		Files.writeString(SPOOL_DIRECTORY, "this path is deliberately a file");

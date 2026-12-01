@@ -66,8 +66,8 @@ Validation**; SQL is written inline with `JdbcClient`.
   has written to the database since the last seed. A test that writes pays for
   the next class's reseed, so keep `*PerformanceTest` classes read-only.
 - Gotchas learned the hard way:
-  - `RestTemplate`'s default request factory cannot send PATCH — set
-    `JdkClientHttpRequestFactory`.
+  - Call the app over HTTP with `support/HttpTestClient`: it sends PATCH and
+    returns 4xx/5xx responses instead of throwing.
   - Endpoints returning JSON arrays can't be read into `Map.class`.
   - Background schedulers run during tests: seed rows so they aren't "due"
     (e.g. future `next_check_at`) unless the test targets the scheduler.

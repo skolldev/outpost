@@ -11,9 +11,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.web.client.NoOpResponseErrorHandler;
-import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -21,7 +18,7 @@ public final class McpTestClient {
 
 	public static final String PROTOCOL_VERSION = "2025-06-18";
 
-	private final RestTemplate rest = new RestTemplate(new JdkClientHttpRequestFactory());
+	private final HttpTestClient rest = new HttpTestClient();
 
 	private final String baseUrl;
 
@@ -32,10 +29,9 @@ public final class McpTestClient {
 	public McpTestClient(int port, ObjectMapper mapper) {
 		this.baseUrl = "http://localhost:" + port;
 		this.mapper = mapper;
-		this.rest.setErrorHandler(new NoOpResponseErrorHandler());
 	}
 
-	public RestTemplate rest() {
+	public HttpTestClient rest() {
 		return rest;
 	}
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.EnvelopeFactory;
+import dev.outpost.support.HttpTestClient;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -21,8 +22,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.NoOpResponseErrorHandler;
-import org.springframework.web.client.RestTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
@@ -49,7 +48,7 @@ class IngestAccountingIntegrationTest {
 	@Autowired
 	IngestWorkers workers;
 
-	final RestTemplate rest = new RestTemplate();
+	final HttpTestClient rest = new HttpTestClient();
 
 	final EnvelopeFactory envelopes = new EnvelopeFactory();
 
@@ -59,7 +58,6 @@ class IngestAccountingIntegrationTest {
 
 	@BeforeEach
 	void setUp() throws IOException {
-		rest.setErrorHandler(new NoOpResponseErrorHandler());
 		workers.stop();
 		SpoolTestFiles.clear(SPOOL_DIRECTORY);
 		jdbc.sql("DELETE FROM event").update();
