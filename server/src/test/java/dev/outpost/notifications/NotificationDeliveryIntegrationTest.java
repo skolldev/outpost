@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
@@ -34,6 +35,11 @@ class NotificationDeliveryIntegrationTest {
 
 	private record Received(String path, String body) {
 	}
+
+	private record HistoryRow(String status, String errorDetail) {
+	}
+
+	private static final Set<String> TERMINAL_STATUSES = Set.of("sent", "failed", "suppressed");
 
 	private static final Duration ASYNC_DEADLINE_UNDER_PARALLEL_FORKS = Duration.ofSeconds(30);
 
@@ -70,6 +76,11 @@ class NotificationDeliveryIntegrationTest {
 		stub.createContext("/hook", exchange -> {
 			String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 			received.add(new Received(exchange.getRequestURI().getPath(), body));
+			exchange.sendResponseHeaders(200, -1);
+			exchange.close();
+		});
+		stub.createContext("/control", exchange -> {
+			received.add(new Received(exchange.getRequestURI().getPath(), ""));
 			exchange.sendResponseHeaders(200, -1);
 			exchange.close();
 		});
@@ -114,7 +125,7 @@ class NotificationDeliveryIntegrationTest {
 		awaitHistoryStatus(channelId, "sent");
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 
-		sleep(500);
+		awaitIssueEventCount(2);
 		assertThat(received.stream().filter(r -> r.path().equals("/hook"))).hasSize(1);
 		assertThat(historyCount()).isEqualTo(1);
 	}
@@ -124,24 +135,27 @@ class NotificationDeliveryIntegrationTest {
 		long otherProject = jdbc.sql("INSERT INTO project (slug, name) VALUES ('other', 'Other') RETURNING id")
 			.query(Long.class)
 			.single();
-		createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{" + otherProject + "}", "{}");
+		long channelId = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{" + otherProject + "}",
+				"{}");
 
+		long controlId = createControlChannel();
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 
-		sleep(500);
-		assertThat(received).isEmpty();
-		assertThat(historyCount()).isZero();
+		awaitHistoryStatus(controlId, "sent");
+		assertThat(received.stream().filter(r -> r.path().equals("/hook"))).isEmpty();
+		assertThat(historyCount(channelId)).isZero();
 	}
 
 	@Test
 	void environmentFilterExcludesOtherEnvironments() {
-		createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{staging}");
+		long channelId = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{staging}");
 
+		long controlId = createControlChannel();
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 
-		sleep(500);
-		assertThat(received).isEmpty();
-		assertThat(historyCount()).isZero();
+		awaitHistoryStatus(controlId, "sent");
+		assertThat(received.stream().filter(r -> r.path().equals("/hook"))).isEmpty();
+		assertThat(historyCount(channelId)).isZero();
 	}
 
 	@Test
@@ -156,13 +170,14 @@ class NotificationDeliveryIntegrationTest {
 
 	@Test
 	void disabledChannelDoesNotFire() {
-		createChannel("generic_json", hookUrl("/hook"), false, "{new_issue}", "{}", "{}");
+		long channelId = createChannel("generic_json", hookUrl("/hook"), false, "{new_issue}", "{}", "{}");
 
+		long controlId = createControlChannel();
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
 
-		sleep(500);
-		assertThat(received).isEmpty();
-		assertThat(historyCount()).isZero();
+		awaitHistoryStatus(controlId, "sent");
+		assertThat(received.stream().filter(r -> r.path().equals("/hook"))).isEmpty();
+		assertThat(historyCount(channelId)).isZero();
 	}
 
 	@Test
@@ -237,6 +252,10 @@ class NotificationDeliveryIntegrationTest {
 			.single();
 	}
 
+	private long createControlChannel() {
+		return createChannel("generic_json", hookUrl("/control"), true, "{new_issue}", "{}", "{}");
+	}
+
 	private String hookUrl(String path) {
 		return "http://localhost:" + stub.getAddress().getPort() + path;
 	}
@@ -251,17 +270,46 @@ class NotificationDeliveryIntegrationTest {
 	private void awaitHistoryStatus(long channelId, String status) {
 		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
 		while (Instant.now().isBefore(deadline)) {
-			String actual = jdbc.sql("SELECT status FROM notification_history WHERE channel_id = ? ORDER BY id DESC LIMIT 1")
+			HistoryRow latest = jdbc
+				.sql("SELECT status, error_detail FROM notification_history WHERE channel_id = ? ORDER BY id DESC LIMIT 1")
 				.param(channelId)
-				.query(String.class)
+				.query((rs, i) -> new HistoryRow(rs.getString("status"), rs.getString("error_detail")))
 				.optional()
 				.orElse(null);
-			if (status.equals(actual)) {
+			if (latest != null && status.equals(latest.status())) {
 				return;
+			}
+			if (latest != null && TERMINAL_STATUSES.contains(latest.status())) {
+				throw new AssertionError("history row for channel " + channelId + " ended " + latest.status()
+						+ " instead of " + status + ": " + latest.errorDetail());
 			}
 			sleep(100);
 		}
 		throw new AssertionError("history row for channel " + channelId + " never reached " + status);
+	}
+
+	private void awaitIssueEventCount(int expected) {
+		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
+		int actual = 0;
+		while (Instant.now().isBefore(deadline)) {
+			actual = jdbc.sql("SELECT coalesce(sum(event_count), 0) FROM issue WHERE project_id = ?")
+				.param(projectId)
+				.query(Integer.class)
+				.single();
+			if (actual >= expected) {
+				return;
+			}
+			sleep(100);
+		}
+		throw new AssertionError("issues of project " + projectId + " counted only " + actual + " events, expected "
+				+ expected);
+	}
+
+	private int historyCount(long channelId) {
+		return jdbc.sql("SELECT count(*) FROM notification_history WHERE channel_id = ?")
+			.param(channelId)
+			.query(Integer.class)
+			.single();
 	}
 
 	private int historyCount() {
