@@ -35,17 +35,29 @@ Every PR must add a file under `.changelog/` (CI checks it; Dependabot PRs are
 exempt). Agents have no TTY, so pass all flags, from `ui/`:
 
 ```sh
-pnpm changelog add --type fixed -m "One line, for Outpost users."
+pnpm changelog add --type fixed -m "Outpost now starts correctly when the server's time zone is not UTC."
 pnpm changelog add --empty   # refactors, tests, tooling, deps: nothing user-facing
 ```
 
 Add one entry per distinct user-visible change, each with its own `--type`
-(`added`, `changed`, `deprecated`, `removed`, `fixed`, `security`). Readers are
-Outpost users (developers and ops people reading issues, logs, traces and uptime),
-so describe the visible effect, not the implementation. Server changes count too.
-`pnpm changelog generate` writes `ui/public/CHANGELOG.md` (shown on the "What's
-new" page) and is a manual release step; don't run it in a feature PR. The tool
-lives in `ui/tools/changelog` (`pnpm test:changelog`).
+(`added`, `changed`, `deprecated`, `removed`, `fixed`, `security`). Server
+changes count too.
+
+Each summary is a release note read by Outpost users (developers and ops people
+reading issues, logs, traces and uptime) on the "What's new" page:
+
+- Say what they will notice in the app, using the names on screen (Issues,
+  Last hour, uptime monitor).
+- Write a full present-tense sentence whose subject is the thing that changed.
+  "now" marks new behaviour, "no longer" marks a fix.
+- Make it land on the first read: everyday words, one idea per sentence, a
+  second sentence where a colon or trailing clause would go.
+- Pin a general change to one concrete case ("such as from Issues to Logs").
+- Claim only what you have seen the app do.
+
+`pnpm changelog generate` writes `ui/public/CHANGELOG.md` and is a manual
+release step; leave it out of feature PRs. The tool lives in
+`ui/tools/changelog` (`pnpm test:changelog`).
 
 ## Agent skills
 
