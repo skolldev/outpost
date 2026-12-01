@@ -1,11 +1,11 @@
 # Authentication surfaces, sessions and tokens
 
-Outpost has three authenticated surfaces: ingest, the UI's internal API, and the bearer-token surfaces `/api/0/**` and `/mcp`. Each surface has exactly one credential type, and no credential works across surfaces.
+Outpost has three authenticated surfaces: ingest, the UI's internal API, and the bearer-token surfaces `/api/0/**`, `/mcp` and `/api/agent/**` (ADR-0039). Each surface has exactly one credential type, and no credential works across surfaces.
 
 ## Decisions
 
-- **The security chain splits by surface.** Ingest is open at the filter level and authenticates itself by DSN key. `/api/internal/**` requires the session cookie. `/api/0/**` and `/mcp` require a bearer token with the matching Scope. Admin endpoints use `@PreAuthorize`. CSRF is covered by `SameSite=Lax` on the session cookie plus a JSON-only API.
-- **The token filter is scoped to its two surfaces**, so a token can't authenticate `/api/internal/**`. A surface is matched as "this path or a path below it", not as a bare prefix: `startsWith("/mcp")` would also match `/mcp-anything`, which the SPA fallback serves.
+- **The security chain splits by surface.** Ingest is open at the filter level and authenticates itself by DSN key. `/api/internal/**` requires the session cookie. `/api/0/**`, `/mcp` and `/api/agent/**` require a bearer token with the matching Scope. Admin endpoints use `@PreAuthorize`. CSRF is covered by `SameSite=Lax` on the session cookie plus a JSON-only API.
+- **The token filter is scoped to its three surfaces**, so a token can't authenticate `/api/internal/**`. `/api/agent/**` takes the same `telemetry:read` Scope as `/mcp`. A surface is matched as "this path or a path below it", not as a bare prefix: `startsWith("/mcp")` would also match `/mcp-anything`, which the SPA fallback serves.
 - **The token filter re-authenticates on async dispatch**, which `OncePerRequestFilter` skips by default. `/mcp`'s streamable transport goes async after committing headers, and an empty security context on re-dispatch shows up as a torn stream rather than a clean 401.
 - **A missing Scope gets 403, except on `/mcp`.** There it gets a 401 with an RFC 6750 `insufficient_scope` challenge, so an MCP client re-prompts for a token instead of treating the failure as permanent.
 - **Ingest CORS is open**, because browser SDKs post envelopes cross-origin.
