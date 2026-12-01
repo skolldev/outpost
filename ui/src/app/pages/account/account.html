@@ -1,6 +1,11 @@
 <div class="max-w-md">
   <h1 class="text-lg font-semibold text-foreground">Account</h1>
   <p class="mt-1 text-sm text-muted-foreground">Signed in as {{ session.user()?.email }}.</p>
+  @if (lastReset(); as reset) {
+    <p class="mt-1 text-sm text-muted-foreground">
+      Your password was last reset by {{ reset.reset_by }} on {{ reset.reset_at | date: 'medium' }}.
+    </p>
+  }
 
   <form [formRoot]="passwordForm" class="mt-6">
     <h2 class="mb-4 text-sm font-medium text-foreground">Change password</h2>

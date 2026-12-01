@@ -177,3 +177,36 @@ describe('AccountPage reachability', () => {
     expect(await screen.findByRole('button', { name: 'Change password' })).toBeInTheDocument();
   });
 });
+
+describe('AccountPage password reset record', () => {
+  it('shows who last reset the password', async () => {
+    server.use(
+      http.get(`${BASE}/auth/password-reset-notice`, () =>
+        HttpResponse.json({
+          reset_at: '2026-12-01T10:00:00Z',
+          reset_by: 'alice@example.com',
+          after_session_began: false,
+        }),
+      ),
+    );
+    renderAccount();
+
+    expect(
+      await screen.findByText(/Your password was last reset by alice@example\.com on/),
+    ).toBeInTheDocument();
+  });
+
+  it('says nothing when the password was never reset', async () => {
+    let asked = false;
+    server.use(
+      http.get(`${BASE}/auth/password-reset-notice`, () => {
+        asked = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderAccount();
+
+    await waitFor(() => expect(asked).toBe(true));
+    expect(screen.queryByText(/last reset by/)).not.toBeInTheDocument();
+  });
+});

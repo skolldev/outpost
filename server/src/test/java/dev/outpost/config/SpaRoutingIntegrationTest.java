@@ -51,6 +51,15 @@ class SpaRoutingIntegrationTest {
 	}
 
 	@Test
+	void theResetPageServesTheShellWithoutSendingItsUrlAsAReferrer() {
+		ResponseEntity<String> response = get("/reset/some-secret");
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getBody()).contains("<app-root>");
+		assertThat(response.getHeaders().getFirst("Referrer-Policy")).isEqualTo("no-referrer");
+	}
+
+	@Test
 	void theInvitePageServesTheShellWithoutSendingItsUrlAsAReferrer() {
 		ResponseEntity<String> response = get("/invite/some-secret");
 

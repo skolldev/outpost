@@ -12,6 +12,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/invite/invite').then((m) => m.InvitePage),
   },
   {
+    path: 'reset/:secret',
+    loadComponent: () =>
+      import('./pages/reset-password/reset-password').then((m) => m.ResetPasswordPage),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./layout/shell').then((m) => m.Shell),

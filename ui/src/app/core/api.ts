@@ -7,6 +7,7 @@ import {
   ApiToken,
   AppUser,
   CreatedInvitation,
+  CreatedPasswordReset,
   DataRetentionSetting,
   EventDetail,
   EventPage,
@@ -53,6 +54,10 @@ export class Api {
       email,
       password,
     });
+  }
+
+  redeemPasswordReset(secret: string, password: string): Observable<SessionUser> {
+    return this.http.post<SessionUser>(`${this.base}/auth/reset/redeem`, { secret, password });
   }
 
   me(): Observable<SessionUser> {
@@ -249,6 +254,14 @@ export class Api {
 
   revokeInvitation(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/invitations/${id}`);
+  }
+
+  createPasswordReset(userId: number): Observable<CreatedPasswordReset> {
+    return this.http.post<CreatedPasswordReset>(`${this.base}/users/${userId}/password-reset`, {});
+  }
+
+  revokePasswordReset(userId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/users/${userId}/password-reset`);
   }
 
   deleteUser(id: number): Observable<void> {

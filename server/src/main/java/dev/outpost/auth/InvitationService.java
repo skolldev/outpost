@@ -1,15 +1,9 @@
 package dev.outpost.auth;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -34,7 +28,6 @@ public class InvitationService {
 
 	private final JdbcClient jdbc;
 	private final UserService users;
-	private final SecureRandom random = new SecureRandom();
 
 	public InvitationService(JdbcClient jdbc, UserService users) {
 		this.jdbc = jdbc;
@@ -42,22 +35,20 @@ public class InvitationService {
 	}
 
 	public CreatedInvitation create(String role, @Nullable String note, long createdBy) {
-		byte[] bytes = new byte[32];
-		random.nextBytes(bytes);
-		String secret = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+		OneTimeSecret secret = OneTimeSecret.generate();
 		Invitation invitation = jdbc.sql("""
 				INSERT INTO invitation (secret_hash, role, note, created_by, expires_at)
 				VALUES (?, ?, ?, ?, now() + make_interval(secs => ?))
 				RETURNING id, role, note, created_at, expires_at
 				""")
-			.param(hash(secret))
+			.param(secret.hash())
 			.param(role)
 			.param(note)
 			.param(createdBy)
 			.param(LIFETIME.toSeconds())
 			.query(InvitationService::mapInvitation)
 			.single();
-		return new CreatedInvitation(invitation, secret);
+		return new CreatedInvitation(invitation, secret.secret());
 	}
 
 	public List<Invitation> listUsable() {
@@ -72,7 +63,7 @@ public class InvitationService {
 	public Optional<Invitation> findUsable(String secret) {
 		deleteExpired();
 		return jdbc.sql(SELECT_USABLE + "AND secret_hash = ?")
-			.param(hash(secret))
+			.param(OneTimeSecret.hash(secret))
 			.query(InvitationService::mapInvitation)
 			.optional();
 	}
@@ -81,7 +72,7 @@ public class InvitationService {
 	public Optional<UserService.User> redeem(String secret, String email, String password) {
 		Optional<String> role = jdbc
 			.sql("DELETE FROM invitation WHERE secret_hash = ? AND expires_at > now() RETURNING role")
-			.param(hash(secret))
+			.param(OneTimeSecret.hash(secret))
 			.query(String.class)
 			.optional();
 		return role.map(r -> users.create(email, password, r));
@@ -94,15 +85,5 @@ public class InvitationService {
 	private static Invitation mapInvitation(ResultSet rs, int rowNum) throws SQLException {
 		return new Invitation(rs.getLong("id"), rs.getString("role"), rs.getString("note"),
 				rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("expires_at").toInstant());
-	}
-
-	private static String hash(String secret) {
-		try {
-			return HexFormat.of()
-				.formatHex(MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.UTF_8)));
-		}
-		catch (NoSuchAlgorithmException e) {
-			throw new IllegalStateException(e);
-		}
 	}
 }

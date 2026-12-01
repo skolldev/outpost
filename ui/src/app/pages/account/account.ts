@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { form, FormField, FormRoot, minLength, required, validate } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -7,13 +8,15 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 
 import { Api } from '../../core/api';
+import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
+import { PasswordResetNotice } from '../../core/models';
 import { MIN_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH_MESSAGE } from '../../core/password-policy';
 import { Session } from '../../core/session';
 
 @Component({
   selector: 'app-account',
-  imports: [FormRoot, FormField, HlmButton, HlmInput, HlmFieldImports],
+  imports: [DatePipe, FormRoot, FormField, HlmButton, HlmInput, HlmFieldImports],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './account.html',
 })
@@ -21,6 +24,13 @@ export class AccountPage {
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   readonly session = inject(Session);
+
+  private readonly lastResetResource = httpResource<PasswordResetNotice | null>(
+    () => `${API_BASE}/auth/password-reset-notice`,
+  );
+  readonly lastReset = computed(() =>
+    this.lastResetResource.hasValue() ? this.lastResetResource.value() : null,
+  );
 
   private readonly empty = { currentPassword: '', newPassword: '', confirmPassword: '' };
 

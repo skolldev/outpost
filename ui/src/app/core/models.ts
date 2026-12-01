@@ -196,6 +196,9 @@ export interface AppUser {
   email: string;
   role: 'admin' | 'member';
   created_at: string;
+  password_reset_at: string | null;
+  password_reset_by: string | null;
+  password_reset_expires_at: string | null;
 }
 
 export type RetentionDays = 30 | 60 | 90 | 180;
@@ -523,4 +526,19 @@ export interface CreatedInvitation extends Invitation {
 
 export interface InvitationLookup {
   role: 'admin' | 'member';
+}
+
+export interface CreatedPasswordReset {
+  expires_at: string;
+  url: string;
+}
+
+export interface PasswordResetLookup {
+  email: string;
+}
+
+export interface PasswordResetNotice {
+  reset_at: string;
+  reset_by: string;
+  after_session_began: boolean;
 }

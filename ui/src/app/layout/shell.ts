@@ -4,8 +4,10 @@ import {
   computed,
   effect,
   inject,
+  signal,
   untracked,
 } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -17,6 +19,7 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { API_BASE } from '../core/api-base';
 import { ChangelogSeen } from '../core/changelog-seen';
 import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
+import { PasswordResetNotice } from '../core/models';
 import { ProjectsStore } from '../core/projects';
 import { Session } from '../core/session';
 import { urlPath } from '../core/url-state';
@@ -26,6 +29,7 @@ import { lucideTowerControl } from '@ng-icons/lucide';
 @Component({
   selector: 'app-shell',
   imports: [
+    DatePipe,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
@@ -58,6 +62,21 @@ export class Shell {
   );
 
   readonly environments = this.environmentsResource.value;
+
+  private readonly resetNoticeResource = httpResource<PasswordResetNotice | null>(
+    () => `${API_BASE}/auth/password-reset-notice`,
+  );
+  private readonly resetNoticeDismissed = signal(false);
+
+  readonly resetNotice = computed(() => {
+    if (this.resetNoticeDismissed() || !this.resetNoticeResource.hasValue()) return null;
+    const notice = this.resetNoticeResource.value();
+    return notice?.after_session_began ? notice : null;
+  });
+
+  dismissResetNotice(): void {
+    this.resetNoticeDismissed.set(true);
+  }
 
   private selectionChanged = false;
 

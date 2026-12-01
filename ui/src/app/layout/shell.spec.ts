@@ -295,3 +295,47 @@ describe('Shell environment pruning', () => {
     expect(filters.setEnvironments).not.toHaveBeenCalled();
   });
 });
+
+describe('Shell password reset notice', () => {
+  function notice(afterSessionBegan: boolean) {
+    return http.get(`${BASE}/auth/password-reset-notice`, () =>
+      HttpResponse.json({
+        reset_at: '2026-12-01T10:00:00Z',
+        reset_by: 'alice@example.com',
+        after_session_began: afterSessionBegan,
+      }),
+    );
+  }
+
+  it('tells a session that began before the reset who reset the password', async () => {
+    server.use(notice(true));
+    await renderShell(fakeGlobalFilters(), () => []);
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText(/Your password was reset by alice@example\.com on/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    expect(screen.queryByText(/Your password was reset by/)).not.toBeInTheDocument();
+  });
+
+  it('says nothing to the session that the reset itself started', async () => {
+    let asked = false;
+    server.use(
+      http.get(`${BASE}/auth/password-reset-notice`, () => {
+        asked = true;
+        return HttpResponse.json({
+          reset_at: '2026-12-01T10:00:00Z',
+          reset_by: 'alice@example.com',
+          after_session_began: false,
+        });
+      }),
+    );
+    await renderShell(fakeGlobalFilters(), () => []);
+
+    await waitFor(() => expect(asked).toBe(true));
+    expect(screen.queryByText(/Your password was reset by/)).not.toBeInTheDocument();
+  });
+});

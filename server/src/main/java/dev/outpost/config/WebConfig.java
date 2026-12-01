@@ -29,7 +29,7 @@ class WebConfig implements WebMvcConfigurer {
 				response.setHeader("Referrer-Policy", "no-referrer");
 				return true;
 			}
-		}).addPathPatterns("/invite/**");
+		}).addPathPatterns("/invite/**", "/reset/**");
 	}
 
 	@Override

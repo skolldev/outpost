@@ -35,6 +35,11 @@ export class Session {
     this.loaded = true;
   }
 
+  async redeemPasswordReset(secret: string, password: string): Promise<void> {
+    this.user.set(await firstValueFrom(this.api.redeemPasswordReset(secret, password)));
+    this.loaded = true;
+  }
+
   async logout(): Promise<void> {
     try {
       await firstValueFrom(this.api.logout());

@@ -1,4 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -6,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { AppUser, Invitation } from '../../../core/models';
+import { Session } from '../../../core/session';
 import { OutpostUsersSettings } from './outpost-users';
 
 const BASE = '*/api/internal';
@@ -15,7 +17,12 @@ const USER: AppUser = {
   email: 'member@example.com',
   role: 'member',
   created_at: '2026-01-01T00:00:00Z',
+  password_reset_at: null,
+  password_reset_by: null,
+  password_reset_expires_at: null,
 };
+
+const SELF: AppUser = { ...USER, id: 1, email: 'admin@example.com', role: 'admin' };
 
 const INVITATION: Invitation = {
   id: 9,
@@ -30,7 +37,14 @@ let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.f
 function renderUsers() {
   feedback = { success: vi.fn(), error: vi.fn() };
   return render(OutpostUsersSettings, {
-    providers: [provideHttpClient(), { provide: Feedback, useValue: feedback }],
+    providers: [
+      provideHttpClient(),
+      { provide: Feedback, useValue: feedback },
+      {
+        provide: Session,
+        useValue: { user: signal({ email: 'admin@example.com', role: 'admin' }) },
+      },
+    ],
   });
 }
 
@@ -238,5 +252,72 @@ describe('OutpostUsersSettings', () => {
     expect(
       within(screen.getByRole('table', { name: 'Outpost users' })).getByText('member@example.com'),
     ).toBeInTheDocument();
+  });
+  it('mints a password reset for another user and shows its link once', async () => {
+    let users = [SELF, USER];
+    let mintedFor: string | null = null;
+    server.use(
+      http.get(`${BASE}/users`, () => HttpResponse.json(users)),
+      http.post(`${BASE}/users/:id/password-reset`, ({ params }) => {
+        mintedFor = params['id'] as string;
+        users = [SELF, { ...USER, password_reset_expires_at: '2026-12-02T00:00:00Z' }];
+        return HttpResponse.json(
+          { expires_at: '2026-12-02T00:00:00Z', url: 'https://outpost.example/reset/s3cret' },
+          { status: 201 },
+        );
+      }),
+    );
+    await renderUsers();
+    const user = userEvent.setup();
+    const table = within(await screen.findByRole('table', { name: 'Outpost users' }));
+    await table.findByText('member@example.com');
+
+    expect(table.getAllByRole('button', { name: 'Reset password' })).toHaveLength(1);
+    await user.click(table.getByRole('button', { name: 'Reset password' }));
+
+    expect(await screen.findByText('https://outpost.example/reset/s3cret')).toBeInTheDocument();
+    expect(screen.getByText(/member@example\.com.*shown only once.*24 hours/)).toBeInTheDocument();
+    expect(mintedFor).toBe('5');
+    expect(await table.findByText(/Reset link expires/)).toBeInTheDocument();
+  });
+
+  it('revokes an outstanding password reset', async () => {
+    let users: AppUser[] = [{ ...USER, password_reset_expires_at: '2026-12-02T00:00:00Z' }];
+    let revoked: string | null = null;
+    server.use(
+      http.get(`${BASE}/users`, () => HttpResponse.json(users)),
+      http.delete(`${BASE}/users/:id/password-reset`, ({ params }) => {
+        revoked = params['id'] as string;
+        users = [USER];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await renderUsers();
+    const user = userEvent.setup();
+    const table = within(await screen.findByRole('table', { name: 'Outpost users' }));
+
+    await user.click(await table.findByRole('button', { name: 'Revoke reset' }));
+
+    await waitFor(() => expect(revoked).toBe('5'));
+    await waitFor(() => expect(table.queryByText(/Reset link expires/)).not.toBeInTheDocument());
+    expect(feedback.success).toHaveBeenCalledWith('Password reset revoked.');
+  });
+
+  it('shows who last reset a password', async () => {
+    server.use(
+      http.get(`${BASE}/users`, () =>
+        HttpResponse.json([
+          {
+            ...USER,
+            password_reset_at: '2026-12-01T10:00:00Z',
+            password_reset_by: 'admin@example.com',
+          },
+        ]),
+      ),
+    );
+    await renderUsers();
+    const table = within(await screen.findByRole('table', { name: 'Outpost users' }));
+
+    expect(await table.findByText(/Password reset by admin@example\.com on/)).toBeInTheDocument();
   });
 });

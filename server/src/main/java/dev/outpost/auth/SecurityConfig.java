@@ -38,7 +38,8 @@ public class SecurityConfig {
 			.requestCache(cache -> cache.disable())
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/api/internal/auth/login", InvitationRedemptionController.PATH,
-						InvitationRedemptionController.PATH + "/redeem")
+						InvitationRedemptionController.PATH + "/redeem", PasswordResetRedemptionController.PATH,
+						PasswordResetRedemptionController.PATH + "/redeem")
 				.permitAll()
 				.requestMatchers("/api/internal/**").authenticated()
 				.requestMatchers("/api/0/**").hasAuthority("SCOPE_" + ApiTokenService.SCOPE_ARTIFACTS_WRITE)

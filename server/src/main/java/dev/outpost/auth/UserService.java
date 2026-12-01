@@ -1,8 +1,10 @@
 package dev.outpost.auth;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,6 +17,11 @@ public class UserService {
 	public static final int MIN_PASSWORD_LENGTH = 8;
 
 	public record User(long id, String email, String role, Instant createdAt) {
+	}
+
+	public record ListedUser(long id, String email, String role, Instant createdAt,
+			@Nullable Instant passwordResetAt, @Nullable String passwordResetBy,
+			@Nullable Instant passwordResetExpiresAt) {
 	}
 
 	public static boolean isAcceptablePassword(String password) {
@@ -45,8 +52,22 @@ public class UserService {
 			.map(UserWithHash::user);
 	}
 
-	public List<User> list() {
-		return jdbc.sql("SELECT id, email, role, created_at FROM app_user ORDER BY id").query(this::mapUser).list();
+	public List<ListedUser> list() {
+		return jdbc.sql("""
+				SELECT u.id, u.email, u.role, u.created_at, u.password_reset_at, u.password_reset_by,
+					r.expires_at AS password_reset_expires_at
+				FROM app_user u
+				LEFT JOIN password_reset r ON r.user_id = u.id AND r.expires_at > now()
+				ORDER BY u.id
+				""")
+			.query((rs, i) -> new ListedUser(rs.getLong("id"), rs.getString("email"), rs.getString("role"),
+					rs.getTimestamp("created_at").toInstant(), instant(rs.getTimestamp("password_reset_at")),
+					rs.getString("password_reset_by"), instant(rs.getTimestamp("password_reset_expires_at"))))
+			.list();
+	}
+
+	private static @Nullable Instant instant(@Nullable Timestamp timestamp) {
+		return timestamp == null ? null : timestamp.toInstant();
 	}
 
 	public User create(String email, String password, String role) {
@@ -75,7 +96,38 @@ public class UserService {
 			.param(passwordEncoder.encode(newPassword))
 			.param(email)
 			.update();
+		jdbc.sql("DELETE FROM password_reset WHERE user_id = (SELECT id FROM app_user WHERE lower(email) = lower(?))")
+			.param(email)
+			.update();
 		return true;
+	}
+
+	public User resetPassword(long id, String newPassword, String resetBy) {
+		return jdbc.sql("""
+				UPDATE app_user SET password_hash = ?, password_reset_at = ?, password_reset_by = ?
+				WHERE id = ?
+				RETURNING id, email, role, created_at
+				""")
+			.param(passwordEncoder.encode(newPassword))
+			.param(Timestamp.from(Instant.now()))
+			.param(resetBy)
+			.param(id)
+			.query(this::mapUser)
+			.single();
+	}
+
+	public record LastPasswordReset(Instant resetAt, String resetBy) {
+	}
+
+	public Optional<LastPasswordReset> lastPasswordReset(String email) {
+		return jdbc.sql("""
+				SELECT password_reset_at, password_reset_by FROM app_user
+				WHERE lower(email) = lower(?) AND password_reset_at IS NOT NULL
+				""")
+			.param(email)
+			.query((rs, i) -> new LastPasswordReset(rs.getTimestamp("password_reset_at").toInstant(),
+					rs.getString("password_reset_by")))
+			.optional();
 	}
 
 	public Optional<User> findByEmail(String email) {

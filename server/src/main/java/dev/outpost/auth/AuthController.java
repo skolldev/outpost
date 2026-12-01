@@ -3,6 +3,7 @@ package dev.outpost.auth;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.security.Principal;
+import java.time.Instant;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,9 @@ public class AuthController {
 	}
 
 	public record PasswordChange(String currentPassword, String newPassword) {
+	}
+
+	public record PasswordResetNotice(Instant resetAt, String resetBy, boolean afterSessionBegan) {
 	}
 
 	private final UserService users;
@@ -74,5 +78,17 @@ public class AuthController {
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 		}
 		return ResponseEntity.ok(Map.of("email", session.email(), "role", session.role()));
+	}
+
+	@GetMapping("/password-reset-notice")
+	public ResponseEntity<PasswordResetNotice> passwordResetNotice(HttpServletRequest request) {
+		SessionCookieService.Session session = sessions.verify(request);
+		if (session == null) {
+			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+		}
+		return users.lastPasswordReset(session.email())
+			.map(reset -> ResponseEntity.ok(new PasswordResetNotice(reset.resetAt(), reset.resetBy(),
+					session.beganBefore(reset.resetAt()))))
+			.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 }
