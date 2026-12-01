@@ -1,0 +1,64 @@
+<div class="flex min-h-screen items-center justify-center bg-background">
+  <div hlmCard class="w-full max-w-sm p-8">
+    <h1 class="mb-6 flex items-center gap-2 text-xl font-semibold text-foreground">
+      <ng-icon class="text-primary text-3xl" name="lucideTowerControl" /> Outpost
+    </h1>
+
+    @if (noLongerValid()) {
+      <p class="text-sm text-muted-foreground">This invitation is no longer valid.</p>
+      <p class="mt-2 text-sm text-muted-foreground">Ask an admin for a new link.</p>
+    } @else if (checkFailed()) {
+      <p class="text-sm text-muted-foreground">
+        Could not check this invitation. Try again in a moment.
+      </p>
+    } @else if (role(); as role) {
+      <p class="mb-6 text-sm text-muted-foreground">
+        You've been invited to Outpost as {{ role === 'admin' ? 'an admin' : 'a member' }}. Choose
+        the email and password you'll sign in with.
+      </p>
+
+      <form [formRoot]="accountForm">
+        <div hlmField class="mb-1">
+          <label hlmFieldLabel for="email">Email</label>
+          <input
+            hlmInput
+            id="email"
+            type="email"
+            autocomplete="email"
+            [formField]="accountForm.email"
+          />
+          <div class="min-h-5">
+            @if (accountForm.email().errors()[0]; as error) {
+              <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
+            }
+          </div>
+        </div>
+
+        <div hlmField class="mb-4">
+          <label hlmFieldLabel for="password">Password</label>
+          <input
+            hlmInput
+            id="password"
+            type="password"
+            autocomplete="new-password"
+            [formField]="accountForm.password"
+          />
+          <div class="min-h-5">
+            @if (accountForm.password().errors()[0]; as error) {
+              <hlm-field-error [validator]="error.kind">{{ error.message }}</hlm-field-error>
+            }
+          </div>
+        </div>
+
+        <button
+          hlmBtn
+          type="submit"
+          class="w-full"
+          [disabled]="accountForm().invalid() || accountForm().submitting()"
+        >
+          Create account
+        </button>
+      </form>
+    }
+  </div>
+</div>

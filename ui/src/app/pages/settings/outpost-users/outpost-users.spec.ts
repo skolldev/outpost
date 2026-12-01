@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw';
 
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
-import { AppUser } from '../../../core/models';
+import { AppUser, Invitation } from '../../../core/models';
 import { OutpostUsersSettings } from './outpost-users';
 
 const BASE = '*/api/internal';
@@ -15,6 +15,14 @@ const USER: AppUser = {
   email: 'member@example.com',
   role: 'member',
   created_at: '2026-01-01T00:00:00Z',
+};
+
+const INVITATION: Invitation = {
+  id: 9,
+  role: 'admin',
+  note: 'for Sam',
+  created_at: '2026-12-01T00:00:00Z',
+  expires_at: '2026-12-08T00:00:00Z',
 };
 
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
@@ -27,6 +35,10 @@ function renderUsers() {
 }
 
 describe('OutpostUsersSettings', () => {
+  beforeEach(() => {
+    server.use(http.get(`${BASE}/invitations`, () => HttpResponse.json([])));
+  });
+
   it('lists existing users', async () => {
     server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
     await renderUsers();
@@ -34,8 +46,8 @@ describe('OutpostUsersSettings', () => {
     expect(await screen.findByText('member@example.com')).toBeInTheDocument();
   });
 
-  async function openAddUser(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByRole('button', { name: 'Add user' }));
+  async function openInvite(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'Invite user' }));
     await screen.findByRole('dialog');
   }
 
@@ -44,85 +56,121 @@ describe('OutpostUsersSettings', () => {
     await user.click(await screen.findByRole('option', { name }));
   }
 
-  it('creates a user and reloads the list', async () => {
-    let created: { email: string; password: string; role: string } | null = null;
-    const users = [USER];
+  it('creates an invitation and shows its link once', async () => {
+    let created: { role: string; note: string | null } | null = null;
     server.use(
-      http.get(`${BASE}/users`, () => HttpResponse.json(users)),
-      http.post(`${BASE}/users`, async ({ request }) => {
+      http.get(`${BASE}/users`, () => HttpResponse.json([USER])),
+      http.get(`${BASE}/invitations`, () => HttpResponse.json([])),
+      http.post(`${BASE}/invitations`, async ({ request }) => {
         created = (await request.json()) as typeof created;
-        const next: AppUser = {
-          id: 6,
-          email: 'new@example.com',
-          role: 'admin',
-          created_at: '2026-02-01T00:00:00Z',
-        };
-        users.push(next);
-        return HttpResponse.json(next);
+        return HttpResponse.json(
+          { ...INVITATION, url: 'https://outpost.example/invite/s3cret' },
+          { status: 201 },
+        );
       }),
     );
     await renderUsers();
     const user = userEvent.setup();
-    await openAddUser(user);
+    await openInvite(user);
 
-    await user.type(screen.getByLabelText('Email'), 'new@example.com');
-    await user.type(screen.getByLabelText('Password'), 'password123');
     await selectRole(user, 'admin');
-    await user.click(screen.getByRole('button', { name: 'Create user' }));
+    await user.type(screen.getByLabelText('Note (optional)'), 'for Sam');
+    await user.click(screen.getByRole('button', { name: 'Create invitation' }));
 
-    await waitFor(() =>
-      expect(within(screen.getByRole('table')).getByText('new@example.com')).toBeInTheDocument(),
-    );
-    expect(created).toMatchObject({
-      email: 'new@example.com',
-      password: 'password123',
-      role: 'admin',
-    });
+    expect(await screen.findByText('https://outpost.example/invite/s3cret')).toBeInTheDocument();
+    expect(screen.getByText(/shown only once/)).toBeInTheDocument();
+    expect(created).toEqual({ role: 'admin', note: 'for Sam' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(feedback.success).toHaveBeenCalledWith('User created.');
   });
 
-  it('keeps the submit disabled until email, password, and role are all valid', async () => {
+  it('lists pending invitations and revokes one', async () => {
+    let invitations = [INVITATION];
+    let revoked: string | null = null;
+    server.use(
+      http.get(`${BASE}/users`, () => HttpResponse.json([USER])),
+      http.get(`${BASE}/invitations`, () => HttpResponse.json(invitations)),
+      http.delete(`${BASE}/invitations/:id`, ({ params }) => {
+        revoked = params['id'] as string;
+        invitations = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await renderUsers();
+    const user = userEvent.setup();
+    const pending = await screen.findByRole('table', { name: 'Pending invitations' });
+
+    expect(within(pending).getByText('for Sam')).toBeInTheDocument();
+    expect(within(pending).getByText('admin')).toBeInTheDocument();
+
+    await user.click(within(pending).getByRole('button', { name: 'Revoke' }));
+
+    await waitFor(() => expect(revoked).toBe('9'));
+    await waitFor(() =>
+      expect(screen.queryByRole('table', { name: 'Pending invitations' })).not.toBeInTheDocument(),
+    );
+    expect(feedback.success).toHaveBeenCalledWith('Invitation revoked.');
+  });
+
+  it('hides the link of an invitation once it is revoked', async () => {
+    let invitations: Invitation[] = [];
+    server.use(
+      http.get(`${BASE}/users`, () => HttpResponse.json([USER])),
+      http.get(`${BASE}/invitations`, () => HttpResponse.json(invitations)),
+      http.post(`${BASE}/invitations`, () => {
+        invitations = [INVITATION];
+        return HttpResponse.json(
+          { ...INVITATION, url: 'https://outpost.example/invite/s3cret' },
+          { status: 201 },
+        );
+      }),
+      http.delete(`${BASE}/invitations/:id`, () => {
+        invitations = [];
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await renderUsers();
+    const user = userEvent.setup();
+    await openInvite(user);
+    await selectRole(user, 'admin');
+    await user.click(screen.getByRole('button', { name: 'Create invitation' }));
+    expect(await screen.findByText('https://outpost.example/invite/s3cret')).toBeInTheDocument();
+
+    const pending = await screen.findByRole('table', { name: 'Pending invitations' });
+    await user.click(within(pending).getByRole('button', { name: 'Revoke' }));
+
+    await waitFor(() =>
+      expect(screen.queryByText('https://outpost.example/invite/s3cret')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('keeps Create invitation disabled until a role is chosen', async () => {
     server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
     await renderUsers();
     const user = userEvent.setup();
-    await openAddUser(user);
+    await openInvite(user);
 
-    const submit = screen.getByRole('button', { name: 'Create user' });
-    expect(submit).toBeDisabled();
-
-    await user.type(screen.getByLabelText('Email'), 'new@example.com');
-    expect(submit).toBeDisabled();
-
-    await user.type(screen.getByLabelText('Password'), 'password123');
+    const submit = screen.getByRole('button', { name: 'Create invitation' });
     expect(submit).toBeDisabled();
 
     await selectRole(user, 'member');
     expect(submit).toBeEnabled();
   });
 
-  it('shows an inline error for an invalid email', async () => {
-    server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
+  it('surfaces an error when creating an invitation fails', async () => {
+    server.use(
+      http.get(`${BASE}/users`, () => HttpResponse.json([USER])),
+      http.post(`${BASE}/invitations`, () => new HttpResponse(null, { status: 400 })),
+    );
     await renderUsers();
     const user = userEvent.setup();
-    await openAddUser(user);
+    await openInvite(user);
 
-    await user.type(screen.getByLabelText('Email'), 'not-an-email');
-    await user.tab();
+    await selectRole(user, 'member');
+    await user.click(screen.getByRole('button', { name: 'Create invitation' }));
 
-    expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument();
-  });
-
-  it('shows an inline error for a too-short password', async () => {
-    server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
-    await renderUsers();
-    const user = userEvent.setup();
-    await openAddUser(user);
-
-    await user.type(screen.getByLabelText('Password'), 'short');
-    await user.tab();
-
-    expect(await screen.findByText('Password must be at least 8 characters.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith('Could not create invitation.'),
+    );
   });
 
   it('deletes a user behind a two-step confirm and reloads the list', async () => {
@@ -138,7 +186,7 @@ describe('OutpostUsersSettings', () => {
     );
     await renderUsers();
     const user = userEvent.setup();
-    const table = () => within(screen.getByRole('table'));
+    const table = () => within(screen.getByRole('table', { name: 'Outpost users' }));
 
     await user.click(await table().findByRole('button', { name: 'Delete' }));
     expect(deleted).toBeNull();
@@ -161,7 +209,7 @@ describe('OutpostUsersSettings', () => {
     );
     await renderUsers();
     const user = userEvent.setup();
-    const table = () => within(screen.getByRole('table'));
+    const table = () => within(screen.getByRole('table', { name: 'Outpost users' }));
 
     await user.click(await table().findByRole('button', { name: 'Delete' }));
     await user.click(table().getByRole('button', { name: 'Cancel' }));
@@ -179,7 +227,7 @@ describe('OutpostUsersSettings', () => {
     );
     await renderUsers();
     const user = userEvent.setup();
-    const table = () => within(screen.getByRole('table'));
+    const table = () => within(screen.getByRole('table', { name: 'Outpost users' }));
 
     await user.click(await table().findByRole('button', { name: 'Delete' }));
     await user.click(table().getByRole('button', { name: 'Confirm' }));
@@ -187,37 +235,8 @@ describe('OutpostUsersSettings', () => {
     await waitFor(() =>
       expect(feedback.error).toHaveBeenCalledWith('You cannot delete your own account.'),
     );
-    expect(within(screen.getByRole('table')).getByText('member@example.com')).toBeInTheDocument();
-  });
-
-  it('surfaces an error when user creation fails', async () => {
-    server.use(
-      http.get(`${BASE}/users`, () => HttpResponse.json([USER])),
-      http.post(`${BASE}/users`, () => new HttpResponse(null, { status: 400 })),
-    );
-    await renderUsers();
-    const user = userEvent.setup();
-    await openAddUser(user);
-
-    await user.type(screen.getByLabelText('Email'), 'new@example.com');
-    await user.type(screen.getByLabelText('Password'), 'password123');
-    await selectRole(user, 'admin');
-    await user.click(screen.getByRole('button', { name: 'Create user' }));
-
-    await waitFor(() => expect(feedback.error).toHaveBeenCalledWith('Could not create user.'));
-  });
-
-  it('closes the dialog on Cancel and reopens it empty', async () => {
-    server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
-    await renderUsers();
-    const user = userEvent.setup();
-    await openAddUser(user);
-
-    await user.type(screen.getByLabelText('Email'), 'half@typed');
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-
-    await openAddUser(user);
-    expect(screen.getByLabelText('Email')).toHaveValue('');
+    expect(
+      within(screen.getByRole('table', { name: 'Outpost users' })).getByText('member@example.com'),
+    ).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@ package dev.outpost.notifications;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.support.HttpTestClient;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,9 @@ class NotificationChannelIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -120,8 +124,7 @@ class NotificationChannelIntegrationTest {
 
 	@Test
 	void managementRequiresAdmin() {
-		post("/api/internal/users", Map.of("email", "member@test.local", "password", "member-password", "role",
-				"member"), adminCookie);
+		users.create("member@test.local", "member-password", "member");
 		String memberCookie = login("member@test.local", "member-password");
 
 		Map<String, Object> valid = body(Map.of("name", "n", "type", "teams", "url", "https://example.com",

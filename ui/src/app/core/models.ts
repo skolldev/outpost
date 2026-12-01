@@ -508,3 +508,19 @@ export interface NotificationChannelInput {
   project_filter: number[];
   environment_filter: string[];
 }
+
+export interface Invitation {
+  id: number;
+  role: 'admin' | 'member';
+  note: string | null;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface CreatedInvitation extends Invitation {
+  url: string;
+}
+
+export interface InvitationLookup {
+  role: 'admin' | 'member';
+}

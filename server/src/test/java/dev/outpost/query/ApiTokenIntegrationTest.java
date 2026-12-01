@@ -3,6 +3,7 @@ package dev.outpost.query;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.UserService;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.support.HttpTestClient;
 import java.util.List;
@@ -38,6 +39,9 @@ class ApiTokenIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	UserService users;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -215,10 +219,7 @@ class ApiTokenIntegrationTest {
 	}
 
 	private long createUser(String email, String password, String role) {
-		ResponseEntity<Map> response = post(USERS, adminCookie,
-				Map.of("email", email, "password", password, "role", role));
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-		return ((Number) response.getBody().get("id")).longValue();
+		return users.create(email, password, role).id();
 	}
 
 	private String login(String email, String password) {
