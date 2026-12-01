@@ -37,6 +37,7 @@ public class UserController {
 
 	@GetMapping
 	public List<UserService.ListedUser> list() {
+		resets.deleteExpired();
 		return users.list();
 	}
 

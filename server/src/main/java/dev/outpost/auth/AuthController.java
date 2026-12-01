@@ -4,7 +4,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.security.Principal;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -89,7 +88,7 @@ public class AuthController {
 		}
 		return users.lastPasswordReset(session.email())
 			.map(reset -> ResponseEntity.ok(new PasswordResetNotice(reset.resetAt(), reset.resetBy(),
-					reset.resetAt().truncatedTo(ChronoUnit.SECONDS).isAfter(session.issuedAt()))))
+					session.beganBefore(reset.resetAt()))))
 			.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 }

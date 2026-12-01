@@ -1,5 +1,6 @@
 package dev.outpost.auth;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -65,7 +66,7 @@ public class UserService {
 			.list();
 	}
 
-	private static @Nullable Instant instant(java.sql.@Nullable Timestamp timestamp) {
+	private static @Nullable Instant instant(@Nullable Timestamp timestamp) {
 		return timestamp == null ? null : timestamp.toInstant();
 	}
 
@@ -103,11 +104,12 @@ public class UserService {
 
 	public User resetPassword(long id, String newPassword, String resetBy) {
 		return jdbc.sql("""
-				UPDATE app_user SET password_hash = ?, password_reset_at = now(), password_reset_by = ?
+				UPDATE app_user SET password_hash = ?, password_reset_at = ?, password_reset_by = ?
 				WHERE id = ?
 				RETURNING id, email, role, created_at
 				""")
 			.param(passwordEncoder.encode(newPassword))
+			.param(Timestamp.from(Instant.now()))
 			.param(resetBy)
 			.param(id)
 			.query(this::mapUser)

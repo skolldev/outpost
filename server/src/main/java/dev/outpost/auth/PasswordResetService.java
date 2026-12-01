@@ -26,13 +26,13 @@ public class PasswordResetService {
 		this.users = users;
 	}
 
-	@Transactional
 	public CreatedPasswordReset create(long userId, long createdBy) {
 		OneTimeSecret secret = OneTimeSecret.generate();
-		jdbc.sql("DELETE FROM password_reset WHERE user_id = ?").param(userId).update();
 		Instant expiresAt = jdbc.sql("""
 				INSERT INTO password_reset (secret_hash, user_id, created_by, expires_at)
 				VALUES (?, ?, ?, now() + make_interval(secs => ?))
+				ON CONFLICT (user_id) DO UPDATE SET secret_hash = EXCLUDED.secret_hash,
+					created_by = EXCLUDED.created_by, created_at = now(), expires_at = EXCLUDED.expires_at
 				RETURNING expires_at
 				""")
 			.param(secret.hash())
@@ -45,6 +45,7 @@ public class PasswordResetService {
 	}
 
 	public boolean revoke(long userId) {
+		deleteExpired();
 		return jdbc.sql("DELETE FROM password_reset WHERE user_id = ?").param(userId).update() > 0;
 	}
 

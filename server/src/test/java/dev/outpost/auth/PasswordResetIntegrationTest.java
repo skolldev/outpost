@@ -124,6 +124,8 @@ class PasswordResetIntegrationTest {
 		assertThat(lookup(secret).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 		assertThat(redeem(secret, "brand-new-password").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 		assertThat(listed("bob@test.local")).containsEntry("password_reset_expires_at", null);
+		assertThat(delete(USERS + "/" + bobId + "/password-reset", adminCookie).getStatusCode())
+			.isEqualTo(HttpStatus.NOT_FOUND);
 	}
 
 	@Test
