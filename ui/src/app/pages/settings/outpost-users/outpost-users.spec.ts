@@ -34,6 +34,12 @@ describe('OutpostUsersSettings', () => {
     expect(await screen.findByText('member@example.com')).toBeInTheDocument();
   });
 
+  /** The user form lives in a dialog opened from the page header. */
+  async function openAddUser(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'Add user' }));
+    await screen.findByRole('dialog');
+  }
+
   async function selectRole(user: ReturnType<typeof userEvent.setup>, name: string) {
     await user.click(screen.getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name }));
@@ -58,11 +64,12 @@ describe('OutpostUsersSettings', () => {
     );
     await renderUsers();
     const user = userEvent.setup();
+    await openAddUser(user);
 
     await user.type(screen.getByLabelText('Email'), 'new@example.com');
     await user.type(screen.getByLabelText('Password'), 'password123');
     await selectRole(user, 'admin');
-    await user.click(screen.getByRole('button', { name: 'Add user' }));
+    await user.click(screen.getByRole('button', { name: 'Create user' }));
 
     await waitFor(() =>
       expect(within(screen.getByRole('table')).getByText('new@example.com')).toBeInTheDocument(),
@@ -72,6 +79,7 @@ describe('OutpostUsersSettings', () => {
       password: 'password123',
       role: 'admin',
     });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(feedback.success).toHaveBeenCalledWith('User created.');
   });
 
@@ -79,8 +87,9 @@ describe('OutpostUsersSettings', () => {
     server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
     await renderUsers();
     const user = userEvent.setup();
+    await openAddUser(user);
 
-    const submit = screen.getByRole('button', { name: 'Add user' });
+    const submit = screen.getByRole('button', { name: 'Create user' });
     expect(submit).toBeDisabled();
 
     await user.type(screen.getByLabelText('Email'), 'new@example.com');
@@ -97,6 +106,7 @@ describe('OutpostUsersSettings', () => {
     server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
     await renderUsers();
     const user = userEvent.setup();
+    await openAddUser(user);
 
     await user.type(screen.getByLabelText('Email'), 'not-an-email');
     await user.tab();
@@ -108,6 +118,7 @@ describe('OutpostUsersSettings', () => {
     server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
     await renderUsers();
     const user = userEvent.setup();
+    await openAddUser(user);
 
     await user.type(screen.getByLabelText('Password'), 'short');
     await user.tab();
@@ -188,12 +199,27 @@ describe('OutpostUsersSettings', () => {
     );
     await renderUsers();
     const user = userEvent.setup();
+    await openAddUser(user);
 
     await user.type(screen.getByLabelText('Email'), 'new@example.com');
     await user.type(screen.getByLabelText('Password'), 'password123');
     await selectRole(user, 'admin');
-    await user.click(screen.getByRole('button', { name: 'Add user' }));
+    await user.click(screen.getByRole('button', { name: 'Create user' }));
 
     await waitFor(() => expect(feedback.error).toHaveBeenCalledWith('Could not create user.'));
+  });
+
+  it('closes the dialog on Cancel and reopens it empty', async () => {
+    server.use(http.get(`${BASE}/users`, () => HttpResponse.json([USER])));
+    await renderUsers();
+    const user = userEvent.setup();
+    await openAddUser(user);
+
+    await user.type(screen.getByLabelText('Email'), 'half@typed');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await openAddUser(user);
+    expect(screen.getByLabelText('Email')).toHaveValue('');
   });
 });

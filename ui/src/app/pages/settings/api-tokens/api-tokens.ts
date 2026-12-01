@@ -4,6 +4,7 @@ import { DatePipe } from '@angular/common';
 import { form, FormField, FormRoot, required, validateTree } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
@@ -26,6 +27,7 @@ type Ownership = 'personal' | 'installation';
     FormRoot,
     FormField,
     HlmButton,
+    HlmDialogImports,
     HlmInput,
     HlmLabel,
     HlmCheckbox,
@@ -49,6 +51,8 @@ export class ApiTokensSettings {
   });
   readonly tokens = this.tokensResource.value;
 
+  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
+  readonly dialogOpen = signal(false);
   readonly createdToken = signal<ApiToken | null>(null);
   readonly copied = signal<string | null>(null);
 
@@ -96,7 +100,7 @@ export class ApiTokensSettings {
               }),
             );
             this.createdToken.set(created);
-            this.tokenForm().reset(blankToken());
+            this.closeDialog();
             this.tokensResource.reload();
           } catch {
             this.feedback.error('Could not create token.');
@@ -105,6 +109,15 @@ export class ApiTokensSettings {
       },
     },
   );
+
+  newToken(): void {
+    this.tokenForm().reset(blankToken());
+    this.dialogOpen.set(true);
+  }
+
+  closeDialog(): void {
+    this.dialogOpen.set(false);
+  }
 
   async deleteToken(token: ApiToken): Promise<void> {
     try {

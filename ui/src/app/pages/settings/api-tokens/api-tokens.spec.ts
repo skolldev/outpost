@@ -42,6 +42,12 @@ function renderTokens(role: 'admin' | 'member' = 'admin') {
   });
 }
 
+/** The token form lives in a dialog opened from the page header. */
+async function openNewToken(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: 'New token' }));
+  await screen.findByRole('dialog');
+}
+
 /** hlm-select renders an ARIA combobox; open it by its label, then pick an option. */
 async function pickOption(
   user: ReturnType<typeof userEvent.setup>,
@@ -104,11 +110,13 @@ describe('ApiTokensSettings', () => {
     });
     await renderTokens();
     const user = userEvent.setup();
+    await openNewToken(user);
 
     await user.type(screen.getByLabelText('Name'), 'ci-new');
     await user.click(screen.getByRole('button', { name: 'Create token' }));
 
     expect(await screen.findByText('secret-xyz')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(captured.body).toEqual({
       name: 'ci-new',
       scopes: ['telemetry:read'],
@@ -125,6 +133,7 @@ describe('ApiTokensSettings', () => {
     captureCreate({ mcp_url: 'https://outpost.example.test/o/mcp' });
     await renderTokens();
     const user = userEvent.setup();
+    await openNewToken(user);
 
     await user.type(screen.getByLabelText('Name'), 'agent');
     await user.click(screen.getByRole('button', { name: 'Create token' }));
@@ -139,6 +148,7 @@ describe('ApiTokensSettings', () => {
     const captured = captureCreate({ owner_user_id: null, owner_email: null });
     await renderTokens();
     const user = userEvent.setup();
+    await openNewToken(user);
 
     await user.type(screen.getByLabelText('Name'), 'ci');
     await user.click(screen.getByLabelText(/telemetry:read/));
@@ -161,6 +171,7 @@ describe('ApiTokensSettings', () => {
   it('offers a member only the scope they may grant, and no ownership choice', async () => {
     server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
     await renderTokens('member');
+    await openNewToken(userEvent.setup());
 
     expect(await screen.findByLabelText(/telemetry:read/)).toBeInTheDocument();
     expect(screen.queryByLabelText(/artifacts:write/)).not.toBeInTheDocument();
@@ -171,6 +182,7 @@ describe('ApiTokensSettings', () => {
     server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
     await renderTokens();
     const user = userEvent.setup();
+    await openNewToken(user);
 
     expect(screen.getByRole('button', { name: 'Create token' })).toBeDisabled();
 
@@ -183,6 +195,7 @@ describe('ApiTokensSettings', () => {
     server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
     await renderTokens();
     const user = userEvent.setup();
+    await openNewToken(user);
 
     await user.type(screen.getByLabelText('Name'), 'ci-new');
     await user.click(screen.getByLabelText(/telemetry:read/));
@@ -195,6 +208,7 @@ describe('ApiTokensSettings', () => {
     server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
     await renderTokens();
     const user = userEvent.setup();
+    await openNewToken(user);
 
     await user.click(screen.getByLabelText('Name'));
     await user.tab();
@@ -209,10 +223,27 @@ describe('ApiTokensSettings', () => {
     );
     await renderTokens();
     const user = userEvent.setup();
+    await openNewToken(user);
 
     await user.type(screen.getByLabelText('Name'), 'ci-new');
     await user.click(screen.getByRole('button', { name: 'Create token' }));
 
     await waitFor(() => expect(feedback.error).toHaveBeenCalledWith('Could not create token.'));
+  });
+
+  it('closes the dialog on Cancel and reopens it with the defaults', async () => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    await renderTokens();
+    const user = userEvent.setup();
+    await openNewToken(user);
+
+    await user.type(screen.getByLabelText('Name'), 'half typed');
+    await user.click(screen.getByLabelText(/artifacts:write/));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await openNewToken(user);
+    expect(screen.getByLabelText('Name')).toHaveValue('');
+    expect(screen.getByLabelText(/artifacts:write/)).not.toBeChecked();
   });
 });

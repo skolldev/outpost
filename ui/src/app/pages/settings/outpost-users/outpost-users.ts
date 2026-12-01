@@ -3,6 +3,7 @@ import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { email, form, FormField, FormRoot, minLength, required } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
@@ -15,7 +16,15 @@ import { MIN_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH_MESSAGE } from '../../../core/
 
 @Component({
   selector: 'app-outpost-user-settings',
-  imports: [FormRoot, FormField, HlmButton, HlmInput, HlmFieldImports, HlmSelectImports],
+  imports: [
+    FormRoot,
+    FormField,
+    HlmButton,
+    HlmDialogImports,
+    HlmInput,
+    HlmFieldImports,
+    HlmSelectImports,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './outpost-users.html',
 })
@@ -28,7 +37,10 @@ export class OutpostUsersSettings {
   });
   readonly users = this.usersResource.value;
 
-  private readonly model = signal({ email: '', password: '', role: '' });
+  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
+  readonly dialogOpen = signal(false);
+
+  private readonly model = signal(blankUser());
 
   readonly userForm = form(
     this.model,
@@ -45,7 +57,7 @@ export class OutpostUsersSettings {
           const { email, password, role } = this.model();
           try {
             await firstValueFrom(this.api.createUser(email, password, role));
-            this.userForm().reset({ email: '', password: '', role: '' });
+            this.closeDialog();
             this.usersResource.reload();
             this.feedback.success('User created.');
           } catch {
@@ -55,6 +67,15 @@ export class OutpostUsersSettings {
       },
     },
   );
+
+  newUser(): void {
+    this.userForm().reset(blankUser());
+    this.dialogOpen.set(true);
+  }
+
+  closeDialog(): void {
+    this.dialogOpen.set(false);
+  }
 
   readonly confirmDeleteUserId = signal<number | null>(null);
 
@@ -87,4 +108,8 @@ export class OutpostUsersSettings {
 
   readonly roleLabel = (value: string): string =>
     this.roles.find((role) => role.value === value)?.label ?? value;
+}
+
+function blankUser(): { email: string; password: string; role: string } {
+  return { email: '', password: '', role: '' };
 }
