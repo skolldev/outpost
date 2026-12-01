@@ -4,6 +4,7 @@ import { DatePipe } from '@angular/common';
 import { form, FormField, FormRoot, pattern, required, validateTree } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
@@ -32,6 +33,7 @@ import { ProjectsStore } from '../../../core/projects';
     FormRoot,
     FormField,
     HlmButton,
+    HlmDialogImports,
     HlmInput,
     HlmLabel,
     HlmSelectImports,
@@ -53,6 +55,8 @@ export class NotificationChannelsSettings {
   readonly channels = this.channelsResource.value;
 
   readonly editingChannelId = signal<number | null>(null);
+  // Escape and backdrop clicks close the dialog on their own; its (closed) output calls closeDialog() to sync this back.
+  readonly dialogOpen = signal(false);
   readonly confirmDeleteChannelId = signal<number | null>(null);
   // Per-channel test outcome, cleared on the next test or edit; 'pending' while in flight.
   readonly channelTestResult = signal<Record<number, NotificationTestResult | 'pending'>>({});
@@ -115,7 +119,7 @@ export class NotificationChannelsSettings {
             } else {
               await firstValueFrom(this.api.updateNotificationChannel(editing, body));
             }
-            this.resetChannelForm();
+            this.closeDialog();
             this.channelsResource.reload();
             this.feedback.success(editing === null ? 'Channel created.' : 'Channel updated.');
           } catch {
@@ -195,6 +199,11 @@ export class NotificationChannelsSettings {
       : channel.environment_filter.join(', ');
   }
 
+  newChannel(): void {
+    this.resetChannelForm();
+    this.dialogOpen.set(true);
+  }
+
   editChannel(channel: NotificationChannel): void {
     this.editingChannelId.set(channel.id);
     this.confirmDeleteChannelId.set(null);
@@ -223,10 +232,11 @@ export class NotificationChannelsSettings {
       environments: channel.environment_filter.join(', '),
       projectSelected,
     });
+    this.dialogOpen.set(true);
   }
 
-  cancelChannelEdit(): void {
-    this.resetChannelForm();
+  closeDialog(): void {
+    this.dialogOpen.set(false);
   }
 
   async toggleChannel(channel: NotificationChannel): Promise<void> {
@@ -242,10 +252,6 @@ export class NotificationChannelsSettings {
           environment_filter: channel.environment_filter,
         }),
       );
-      // Keeps the form's enabled flag in sync if this channel is open for edit, so a later save doesn't revert the toggle.
-      if (this.editingChannelId() === channel.id) {
-        this.model.update((m) => ({ ...m, enabled: !channel.enabled }));
-      }
       this.channelsResource.reload();
     } catch {
       this.feedback.error('Could not update notification channel.');
@@ -263,7 +269,6 @@ export class NotificationChannelsSettings {
   async deleteChannel(channel: NotificationChannel): Promise<void> {
     try {
       await firstValueFrom(this.api.deleteNotificationChannel(channel.id));
-      if (this.editingChannelId() === channel.id) this.resetChannelForm();
       this.confirmDeleteChannelId.set(null);
       this.channelsResource.reload();
       this.feedback.success('Channel deleted.');
