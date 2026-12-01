@@ -187,7 +187,7 @@ describe('TraceDetailPage', () => {
     expect(within(aside).getByText('shop-backend')).toBeInTheDocument();
   });
 
-  /** An Issue belongs to another section, so the Traces list's own filters stay behind (ADR 0019). */
+  /** An Issue belongs to another section, so the Traces list's own filters stay behind (ADR 0032). */
   it('links to the pinned error issue with the global filters only', async () => {
     await renderTrace(TRACE, '/?project=2&environment=prod&has_errors=true&min_duration=310');
     const user = userEvent.setup();

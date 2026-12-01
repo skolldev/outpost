@@ -97,7 +97,7 @@ describe('IssueDetailPage', () => {
 
   /**
    * A trace belongs to another section: the global filters go with the link, the
-   * Issues list's own status, sort and search do not (ADR 0019).
+   * Issues list's own status, sort and search do not (ADR 0032).
    */
   it('links to the event’s trace with the global filters only', async () => {
     seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });

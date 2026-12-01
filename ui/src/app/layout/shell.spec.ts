@@ -86,7 +86,7 @@ describe('Shell project multi-select', () => {
 
 /**
  * Against the real GlobalFilters, since the rule under test is which of the URL's
- * params a nav link takes along (ADR 0019).
+ * params a nav link takes along (ADR 0032).
  */
 describe('Shell navigation', () => {
   async function renderShellAt(initialRoute: string) {
