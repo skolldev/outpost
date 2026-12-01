@@ -76,8 +76,8 @@ class McpSurfaceIntegrationTest {
 			.param(projectId)
 			.param(projectKey)
 			.update();
-		readToken = insertToken("agent", ApiTokenService.SCOPE_TELEMETRY_READ);
-		writeOnlyToken = insertToken("ci", ApiTokenService.SCOPE_ARTIFACTS_WRITE);
+		readToken = insertTokenRowByHand("agent", ApiTokenService.SCOPE_TELEMETRY_READ);
+		writeOnlyToken = insertTokenRowByHand("ci", ApiTokenService.SCOPE_ARTIFACTS_WRITE);
 		base = Instant.now();
 	}
 
@@ -309,17 +309,17 @@ class McpSurfaceIntegrationTest {
 		return client.initialize();
 	}
 
-	private String insertToken(String name, String scope) {
+	private String insertTokenRowByHand(String name, String scope) {
 		String secret = "outpost_" + UUID.randomUUID().toString().replace("-", "");
 		jdbc.sql("INSERT INTO api_token (name, token_hash, scopes) VALUES (?, ?, string_to_array(?, ','))")
 			.param(name)
-			.param(sha256(secret))
+			.param(sha256AsApiTokenServiceStoresIt(secret))
 			.param(scope)
 			.update();
 		return secret;
 	}
 
-	private static String sha256(String value) {
+	private static String sha256AsApiTokenServiceStoresIt(String value) {
 		try {
 			return HexFormat.of()
 				.formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
