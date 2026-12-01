@@ -1,5 +1,7 @@
-import { Injectable, computed } from '@angular/core';
-import { Params } from '@angular/router';
+import { Injectable, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Params, Router } from '@angular/router';
+import { filter, map } from 'rxjs';
 
 import { param, urlState } from './url-state';
 
@@ -33,7 +35,17 @@ export const GLOBAL_FILTERS = {
 /** Global filter context (project + environments + time range), URL-addressable. */
 @Injectable({ providedIn: 'root' })
 export class GlobalFilters {
+  private readonly router = inject(Router);
   private readonly url = urlState(GLOBAL_FILTERS);
+
+  /** The current route path, without query or fragment; what `from` re-anchors on. */
+  private readonly path = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => pathOf(this.router.url)),
+    ),
+    { initialValue: pathOf(this.router.url) },
+  );
 
   /** In-scope Project ids; empty = all Projects (the `project` param is omitted). */
   readonly project = this.url.select('project');
@@ -43,8 +55,15 @@ export class GlobalFilters {
   /** Time range key; a value the picker does not offer reads as the default. */
   readonly range = this.url.select('range');
 
-  /** ISO "from" instant for the current range, or undefined for "all". */
+  /**
+   * ISO "from" instant for the current range, or undefined for "all". "Now" is
+   * re-read when the range or the route path changes, so moving to another page
+   * slides the window forward. A query-only change keeps it: a Logs brush drag or a
+   * page filter must not move `from`, or every such change would refetch the chart
+   * (ADR 0011). A tab left on one page stays anchored until the next page change.
+   */
   readonly from = computed<string | undefined>(() => {
+    this.path();
     const hours = RANGES.find((range) => range.value === this.range())?.hours;
     return hours ? new Date(Date.now() - hours * 3600_000).toISOString() : undefined;
   });
@@ -73,4 +92,8 @@ export class GlobalFilters {
   setRange(range: RangeKey): void {
     this.url.set({ range });
   }
+}
+
+function pathOf(url: string): string {
+  return url.split(/[?#]/, 1)[0];
 }
