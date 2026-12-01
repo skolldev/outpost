@@ -70,7 +70,7 @@ public class LogSearchTool {
 					read everything logged during one Trace. Results are paged: pass the returned next_cursor back \
 					as cursor for the next page. Any of project_slug, environment and release that every returned \
 					record shared is reported once in `common` and omitted from the records themselves. Read the \
-					`caveats` array — it names the window that was applied, any body or attribute truncation, and \
+					`caveats` array. It names the window that was applied, any body or attribute truncation, and \
 					any attributes withheld.""")
 	public LogSearchResult searchLogs(
 			@McpToolParam(required = false,
@@ -78,11 +78,11 @@ public class LogSearchTool {
 			@McpToolParam(required = false, description = "Environment Names from list_projects. Matched exactly. "
 					+ "Omit for every Environment.") List<String> environments,
 			@McpToolParam(required = false, description = "Severity levels, e.g. error, warn, info. Matched exactly "
-					+ "against the level text the SDK sent — an SDK that logs 'warning' does not match 'warn'. Omit "
+					+ "against the level text the SDK sent, so an SDK that logs 'warning' does not match 'warn'. Omit "
 					+ "for every level.") List<String> levels,
 			@McpToolParam(required = false,
 					description = "32-character hex Trace ID; returns only Log Records correlated with that Trace.") String trace_id,
-			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2 — list_projects "
+			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
 					+ "shows each Project's recent versions.") String release,
 			@McpToolParam(required = false,
 					description = "Case-insensitive substring of the Log Record body.") String query,
@@ -174,8 +174,8 @@ public class LogSearchTool {
 		if (records.isEmpty()) {
 			caveats.add("No Log Record matched between " + window.from() + " and " + window.to() + "."
 					+ (levels == null || levels.isEmpty() ? ""
-							: " Levels are matched exactly against the text the SDK sent — 'warn' and 'warning' are "
-									+ "different levels — so a level filter that misses may be spelled differently "
+							: " Levels are matched exactly against the text the SDK sent, and 'warn' and 'warning' are "
+									+ "different levels, so a level filter that misses may be spelled differently "
 									+ "than the records are; the level field is visible on any unfiltered result."));
 		}
 		return new LogSearchResult(window, common, records, page.nextCursor(), caveats);

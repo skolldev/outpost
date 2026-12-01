@@ -86,8 +86,12 @@ _Avoid_: Login, cookie, token
 The endpoint through which Outpost offers its telemetry to AI agents as a set of Tools, reached with an API Token carrying the read Scope.
 _Avoid_: MCP server (which implies a separate deployable), AI integration
 
+**Agent API**:
+The plain-HTTP endpoints through which Outpost offers the same Tools as the MCP Surface, for agents that cannot use MCP. Reached with the same API Token and Scope. It is not a stable public API for scripts.
+_Avoid_: Public API, REST API
+
 **Tool**:
-One operation an agent may invoke over the MCP Surface, such as retrieving an Issue together with its Event, stack, surrounding Log Records and Trace. A Tool reports received telemetry; the calling agent draws the conclusions.
+One operation an agent may invoke over the MCP Surface or the Agent API, such as retrieving an Issue together with its Event, stack, surrounding Log Records and Trace. A Tool reports received telemetry; the calling agent draws the conclusions.
 _Avoid_: Endpoint, function, command
 
 ### Operations

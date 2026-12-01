@@ -66,7 +66,7 @@ public class TraceTool {
 					One Trace: every Transaction, Span, error Event and Log Record sharing its Trace ID, across all \
 					Projects. Spans nest by parent_span_id and are ordered by start_ts, so the waterfall can be \
 					rebuilt from them. Trace IDs appear on get_issue_context's Event and Trace, on search_logs \
-					records, and on find_transactions results. Long Traces are truncated — compare each list's \
+					records, and on find_transactions results. Long Traces are truncated: compare each list's \
 					length with the matching `*_received` count, and read the `caveats` array.""")
 	public TraceResult getTrace(
 			@McpToolParam(description = "32-character hex Trace ID.") String trace_id) {
@@ -110,7 +110,7 @@ public class TraceTool {
 
 		if (transactions.isEmpty() && spans.isEmpty() && errors.isEmpty() && logs.isEmpty()) {
 			throw new IllegalArgumentException("no Trace with trace_id " + traceId
-					+ " — nothing has been received carrying it. Trace IDs are 32 hex characters and Traces age "
+					+ "; nothing has been received carrying it. Trace IDs are 32 hex characters and Traces age "
 					+ "out with the retention policy.");
 		}
 

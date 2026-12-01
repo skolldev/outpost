@@ -20,7 +20,7 @@ spring:
           These Tools report the telemetry it received; they never summarize, infer a
           root cause or suggest a fix. Call list_projects first: the other Tools name
           Projects, Environments and releases by the exact values it returns. Read the
-          `caveats` array on every response — it names what was truncated, defaulted or
+          `caveats` array on every response. It names what was truncated, defaulted or
           omitted. Timestamps are ISO-8601 instants in UTC; a windowed response echoes
           the window it answered, whose end is the current time when you passed no `to`,
           and `from` parameters also accept an ISO-8601 duration such as PT1H meaning

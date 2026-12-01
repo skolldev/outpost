@@ -2,6 +2,8 @@
 name: delete-comment
 description: Sweep code comments out of part of server/ or ui/. Sort each one into tautology, stale, excuse or decision record, move decisions into ADRs, file issues for excuses, delete them all, and lower the comment baseline. Use when the user runs /delete-comment, asks to remove or audit comments, or when commentRatchet (server) or outpost/no-comments (ui lint) fails because a file gained comments.
 argument-hint: "[path under server/ or ui/, e.g. server/src/test/java/dev/outpost/query or ui/src/app/pages/logs]"
+metadata:
+  internal: true
 ---
 
 # /delete-comment

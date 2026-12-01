@@ -2,6 +2,7 @@ package dev.outpost.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpEntity;
@@ -80,7 +81,9 @@ public final class McpTestClient {
 	public String callToolExpectingError(String token, String name, Map<String, Object> arguments) {
 		JsonNode result = rpc(token, "tools/call", Map.of("name", name, "arguments", arguments));
 		assertThat(result.path("isError").asBoolean()).as("%s was expected to fail: %s", name, result).isTrue();
-		return result.path("content").get(0).path("text").asString();
+		String text = result.path("content").get(0).path("text").asString();
+		assertThat(text.lines()).as("%s repeated a line of its error: %s", name, text).doesNotHaveDuplicates();
+		return text;
 	}
 
 	public ResponseEntity<String> post(Map<String, Object> body, String token) {
@@ -93,8 +96,10 @@ public final class McpTestClient {
 		if (sessionId != null) {
 			headers.set("Mcp-Session-Id", sessionId);
 		}
-		return rest.exchange(url("/mcp"), HttpMethod.POST,
-				new HttpEntity<>(mapper.writeValueAsString(body), headers), String.class);
+		ResponseEntity<byte[]> response = rest.exchange(url("/mcp"), HttpMethod.POST,
+				new HttpEntity<>(mapper.writeValueAsString(body), headers), byte[].class);
+		String text = response.getBody() == null ? null : new String(response.getBody(), StandardCharsets.UTF_8);
+		return new ResponseEntity<>(text, response.getHeaders(), response.getStatusCode());
 	}
 
 	public JsonNode unwrap(String body) {

@@ -4,13 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
+import dev.outpost.support.ApiTokenRows;
 import dev.outpost.support.McpTestClient;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -75,8 +73,8 @@ class McpSurfaceIntegrationTest {
 			.param(projectId)
 			.param(projectKey)
 			.update();
-		readToken = insertTokenRowByHand("agent", ApiTokenService.SCOPE_TELEMETRY_READ);
-		writeOnlyToken = insertTokenRowByHand("ci", ApiTokenService.SCOPE_ARTIFACTS_WRITE);
+		readToken = ApiTokenRows.insert(jdbc, "agent", ApiTokenService.SCOPE_TELEMETRY_READ);
+		writeOnlyToken = ApiTokenRows.insert(jdbc, "ci", ApiTokenService.SCOPE_ARTIFACTS_WRITE);
 		base = Instant.now();
 	}
 
@@ -306,26 +304,6 @@ class McpSurfaceIntegrationTest {
 
 	private Map<String, Object> initialize() {
 		return client.initialize();
-	}
-
-	private String insertTokenRowByHand(String name, String scope) {
-		String secret = "outpost_" + UUID.randomUUID().toString().replace("-", "");
-		jdbc.sql("INSERT INTO api_token (name, token_hash, scopes) VALUES (?, ?, string_to_array(?, ','))")
-			.param(name)
-			.param(sha256AsApiTokenServiceStoresIt(secret))
-			.param(scope)
-			.update();
-		return secret;
-	}
-
-	private static String sha256AsApiTokenServiceStoresIt(String value) {
-		try {
-			return HexFormat.of()
-				.formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-		}
-		catch (NoSuchAlgorithmException e) {
-			throw new IllegalStateException(e);
-		}
 	}
 
 	private String errorEnvelope() {

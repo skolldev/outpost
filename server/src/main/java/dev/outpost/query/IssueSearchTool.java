@@ -66,7 +66,7 @@ public class IssueSearchTool {
 					fingerprint. Use this to find an issue_id, then call get_issue_context for its Event, stack, \
 					Log Records and Trace. Filters are combined with AND. Results are paged: pass the returned \
 					next_cursor back as cursor for the next page. Every Issue returned has the status reported as \
-					applied_status, so the Issues themselves do not repeat it. Read the `caveats` array — it names \
+					applied_status, so the Issues themselves do not repeat it. Read the `caveats` array. It names \
 					the defaults that were applied when you omitted a parameter.""")
 	public IssueSearchResult findIssues(
 			@McpToolParam(required = false,
@@ -75,7 +75,7 @@ public class IssueSearchTool {
 					+ "Matched exactly. Omit for every Environment.") List<String> environments,
 			@McpToolParam(required = false, description = "unresolved (the default) or resolved. There is no value "
 					+ "for both: call twice.") Status status,
-			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2 — list_projects "
+			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
 					+ "shows each Project's recent versions.") String release,
 			@McpToolParam(required = false,
 					description = "Case-insensitive substring of the Issue title or culprit.") String query,
@@ -118,7 +118,7 @@ public class IssueSearchTool {
 		KeysetPage.Page page = IssueController.issuePage(SORTS.get(appliedSort)).paginate(rows, size);
 		if (page.nextCursor() != null) {
 			caveats.add("More Issues matched than the " + size + " returned. Pass next_cursor back as cursor to read "
-					+ "the rest, raise limit to at most " + MAX_LIMIT + ", or narrow the filter — this page is not "
+					+ "the rest, raise limit to at most " + MAX_LIMIT + ", or narrow the filter. This page is not "
 					+ "the whole answer.");
 		}
 		List<IssuePayload> issues = page.rows()
@@ -151,7 +151,7 @@ public class IssueSearchTool {
 	private static String status(@Nullable Status requested, List<String> caveats) {
 		if (requested == null) {
 			caveats.add("status was not supplied, so the default of '" + DEFAULT_STATUS
-					+ "' was applied — resolved Issues are not in this result. Call again with status=resolved "
+					+ "' was applied, so resolved Issues are not in this result. Call again with status=resolved "
 					+ "to see those.");
 			return DEFAULT_STATUS;
 		}

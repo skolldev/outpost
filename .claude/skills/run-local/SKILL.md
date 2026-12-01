@@ -1,6 +1,8 @@
 ---
 name: run-local
 description: Start Outpost locally — Postgres, backend, UI dev server — and sign in. Use to run or screenshot the app, or to check a change in the browser.
+metadata:
+  internal: true
 ---
 
 # Run Outpost locally

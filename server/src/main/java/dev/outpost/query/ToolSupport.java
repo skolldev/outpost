@@ -12,8 +12,10 @@ import java.util.Set;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SQLExceptionTranslator;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,11 +23,21 @@ class ToolSupport {
 
 	static final int DEFAULT_WINDOW_DAYS = 14;
 
+	static final String QUERY_CANCELLED = "the query was cancelled after running for ";
+
+	private static final String POSTGRES_QUERY_CANCELED = "57014";
+
 	private final JdbcTemplate jdbc;
 
 	ToolSupport(DataSource dataSource, @Value("${outpost.mcp.query-timeout-seconds:15}") int queryTimeoutSeconds) {
 		this.jdbc = new JdbcTemplate(dataSource);
 		this.jdbc.setQueryTimeout(queryTimeoutSeconds);
+		SQLExceptionTranslator translator = jdbc.getExceptionTranslator();
+		this.jdbc.setExceptionTranslator((task, sql, e) -> POSTGRES_QUERY_CANCELED.equals(e.getSQLState())
+				? new QueryTimeoutException(QUERY_CANCELLED + queryTimeoutSeconds + " seconds, the limit for Tools, "
+						+ "because they share the database that receives telemetry. Narrow the request, for example "
+						+ "with a shorter window or fewer Projects, and call again.")
+				: translator.translate(task, sql, e));
 	}
 
 	JdbcTemplate jdbc() {

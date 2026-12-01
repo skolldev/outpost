@@ -104,9 +104,9 @@ public class IssueContextTool {
 					destructiveHint = false, idempotentHint = true, openWorldHint = false),
 			description = """
 					Everything needed to reason about one Outpost Issue in a single call: the Issue itself, its \
-					latest Event — optionally the latest within one Environment — that Event's exception and stack \
+					latest Event (optionally the latest within one Environment), that Event's exception and stack \
 					frames, the breadcrumbs leading up to it, the Log Records recorded around it, and a summary of \
-					its Trace. Reports received telemetry only — no root cause, no suggested fix. Read the `caveats` \
+					its Trace. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
 					array: it names what was truncated, defaulted, or omitted, including which parts of the raw \
 					event payload are not returned here.""")
 	public IssueContextResult getIssueContext(
@@ -134,7 +134,7 @@ public class IssueContextTool {
 			caveats.add(scopedEnvironment == null
 					? "This Issue has no Event left in retention, so no Event, stack, breadcrumbs, Log Records or "
 							+ "Trace are returned. The Issue's own counters are cumulative and still stand."
-					: "This Issue has no Event in retention for Environment '" + scopedEnvironment + "' — it may "
+					: "This Issue has no Event in retention for Environment '" + scopedEnvironment + "'. It may "
 							+ "never have occurred there, or those Events may have aged out. Omit environment for "
 							+ "the Issue's latest Event overall.");
 			return new IssueContextResult(context.issue(), null, null, List.of(), null, List.of(), null, caveats);
