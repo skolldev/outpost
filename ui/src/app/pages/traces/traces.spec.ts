@@ -113,4 +113,20 @@ describe('TracesPage', () => {
 
     await waitFor(() => expect(seen).toContainEqual({ min: '42', max: '310' }));
   });
+
+  /** A hand-edited URL is input; a bound that is not a number must not reach the server. */
+  it('ignores a duration bound that is not a number', async () => {
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/traces`, ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get('min_duration'));
+        return HttpResponse.json(page([TRACE]));
+      }),
+    );
+
+    await renderTraces({ min_duration: 'fast' });
+
+    await screen.findByText('/checkout');
+    expect(seen).toEqual([null]);
+  });
 });

@@ -16,8 +16,8 @@
     type="search"
     placeholder="Search log body…"
     class="h-8 w-72"
-    [ngModel]="search()"
-    (ngModelChange)="search.set($event)"
+    [ngModel]="search.text()"
+    (ngModelChange)="search.type($event)"
   />
   @if (loading()) {
     <hlm-spinner class="size-4 text-muted-foreground" aria-label="Loading" />

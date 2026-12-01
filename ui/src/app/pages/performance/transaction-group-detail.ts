@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
-import { ActivatedRoute, Params, RouterLink } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Params, RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -23,6 +22,7 @@ import {
 } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { transactionGroupDetailParams } from '../../core/query-params';
+import { param, urlState } from '../../core/url-state';
 import { DurationTrendChart } from '../../shared/duration-trend';
 import { formatDuration, formatTotalDuration, projectColor } from '../../shared/ui';
 import { RangeClampNotice } from './range-clamp-notice';
@@ -64,20 +64,24 @@ interface Statistic {
   templateUrl: './transaction-group-detail.html',
 })
 export class TransactionGroupDetailPage {
-  private readonly route = inject(ActivatedRoute);
   readonly filters = inject(GlobalFilters);
   readonly projects = inject(ProjectsStore);
 
   readonly projectColor = projectColor;
 
-  private readonly queryParams = toSignal(this.route.queryParams, {
-    initialValue: this.route.snapshot.queryParams,
+  private readonly url = urlState({
+    group_project: param.number(),
+    // Not the global filter here: links made before `group_project` existed name the group's Project in it.
+    project: param.numbers(),
+    name: param.string(),
+    op: param.string(),
+    release: param.string(),
   });
 
-  readonly name = computed<string>(() => this.first(this.queryParams()['name']) ?? '');
+  readonly name = this.url.select('name');
 
   /** Absent, blank and missing all mean the same group: the one whose op is null. */
-  readonly op = computed<string | null>(() => this.first(this.queryParams()['op']) || null);
+  readonly op = computed<string | null>(() => this.url.select('op')() || null);
 
   /**
    * The Project the group belongs to. It has its own param rather than borrowing the
@@ -85,16 +89,11 @@ export class TransactionGroupDetailPage {
    * editing, and this is an identity. Links made before the param existed carry the
    * identity in `project`, so that is read when `group_project` is absent.
    */
-  readonly project = computed<number | undefined>(() => {
-    const params = this.queryParams();
-    const raw = this.first(params['group_project']) ?? this.first(params['project']);
-    const id = raw == null || raw === '' ? NaN : Number(raw);
-    return Number.isNaN(id) ? undefined : id;
-  });
-
-  private readonly release = computed<string>(
-    () => this.first(this.queryParams()['release']) ?? '',
+  readonly project = computed<number | undefined>(
+    () => this.url.select('group_project')() ?? this.url.select('project')()[0],
   );
+
+  private readonly release = this.url.select('release');
 
   private readonly detail = httpResource<TransactionGroupDetail>(() => {
     const project = this.project();
@@ -219,10 +218,5 @@ export class TransactionGroupDetailPage {
     const error = this.detail.error() as HttpErrorResponse | undefined;
     if (error?.status !== 404 || !error.error || typeof error.error !== 'object') return null;
     return error.error as TransactionGroupDetailNotFound;
-  }
-
-  private first(raw: unknown): string | undefined {
-    if (Array.isArray(raw)) return raw[0] as string | undefined;
-    return raw as string | undefined;
   }
 }

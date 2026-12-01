@@ -14,10 +14,13 @@ export interface FieldFilter {
  * The first-class fields a chip can name, each with how to read it off a record —
  * the one place that knows a filter key may be a column rather than an Attribute.
  */
-const RECORD_FIELDS: Record<string, (record: LogRecord) => unknown> = {
+const RECORD_FIELDS = {
   trace_id: (record) => record.trace_id,
   release: (record) => record.release,
-};
+} satisfies Record<string, (record: LogRecord) => unknown>;
+
+/** A filter key that is a column of a Log Record. */
+export type RecordField = keyof typeof RECORD_FIELDS;
 
 /**
  * Attributes the SDK sets that restate a first-class field. Filtering on one would be
@@ -35,7 +38,7 @@ const SDK_PREFIX = 'sentry.';
 const MAX_VALUE_SUGGESTIONS = 50;
 
 /** Whether `key` is a column of a Log Record, which travels as its own param rather than as `attr`. */
-export function isRecordField(key: string): boolean {
+export function isRecordField(key: string): key is RecordField {
   return Object.hasOwn(RECORD_FIELDS, key);
 }
 

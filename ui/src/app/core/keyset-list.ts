@@ -28,8 +28,6 @@ export interface KeysetList<T> {
   /** The cursor of the next page, or `null` on the last one. */
   readonly nextCursor: Signal<string | null>;
   loadMore(): void;
-  /** Back to page one of the current request. */
-  restart(): void;
 }
 
 /**
@@ -81,9 +79,6 @@ export function keysetList<P extends { next_cursor: string | null }, T>(options:
     loadMore() {
       const next = loaded()?.next_cursor;
       if (next) cursor.set(next);
-    },
-    restart() {
-      cursor.set(undefined);
     },
   };
 }
