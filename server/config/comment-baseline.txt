@@ -48,12 +48,6 @@
 1	src/test/java/dev/outpost/pipeline/TransactionPipelineTest.java
 3	src/test/java/dev/outpost/pipeline/TransactionStoreTest.java
 33	src/test/java/dev/outpost/retention/DataRetentionIntegrationTest.java
-28	src/test/java/dev/outpost/support/EnvelopeFactory.java
-20	src/test/java/dev/outpost/support/McpTestClient.java
-28	src/test/java/dev/outpost/support/PlanFacts.java
-126	src/test/java/dev/outpost/support/TelemetrySeeder.java
-25	src/test/java/dev/outpost/support/TelemetrySeederTest.java
-10	src/test/java/dev/outpost/support/UptimeDailyRollup.java
 6	src/test/java/dev/outpost/symbolication/SourceMapConsumerTest.java
 34	src/test/java/dev/outpost/uptime/UptimeIntegrationTest.java
 2	src/test/java/dev/outpost/uptime/UptimeProberTest.java
