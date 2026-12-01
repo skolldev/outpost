@@ -29,6 +29,24 @@ global Jackson `SNAKE_CASE` strategy, and `ui/src/app/core/models.ts` mirrors
 the JSON field names verbatim. When adding an endpoint, the record DTO on the
 server and the interface in `models.ts` must line up field for field.
 
+## Changelog entries
+
+Every PR must add a file under `.changelog/` (CI checks it; Dependabot PRs are
+exempt). Agents have no TTY, so pass all flags, from `ui/`:
+
+```sh
+pnpm changelog add --type fixed -m "One line, for Outpost users."
+pnpm changelog add --empty   # refactors, tests, tooling, deps: nothing user-facing
+```
+
+Add one entry per distinct user-visible change, each with its own `--type`
+(`added`, `changed`, `deprecated`, `removed`, `fixed`, `security`). Readers are
+Outpost users (developers and ops people reading issues, logs, traces and uptime),
+so describe the visible effect, not the implementation. Server changes count too.
+`pnpm changelog generate` writes `ui/public/CHANGELOG.md` (shown on the "What's
+new" page) and is a manual release step; don't run it in a feature PR. The tool
+lives in `ui/tools/changelog` (`pnpm test:changelog`).
+
 ## Agent skills
 
 ### Issue tracker

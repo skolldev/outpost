@@ -9,6 +9,15 @@ if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
 }
 
+// Node 25+ defines its own localStorage global, undefined without --localstorage-file, and it
+// shadows jsdom's. Fall back to jsdom's so specs get a working Storage on any Node version.
+if (globalThis.localStorage === undefined) {
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: (globalThis as unknown as { jsdom: { window: Window } }).jsdom.window.localStorage,
+  });
+}
+
 beforeAll(() => server.listen());
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());

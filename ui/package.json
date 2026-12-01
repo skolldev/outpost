@@ -9,7 +9,9 @@
     "prettier:check": "prettier --check .",
     "prettier:fix": "prettier --write .",
     "lint": "ng lint",
-    "knip": "knip"
+    "knip": "knip",
+    "changelog": "node tools/changelog/src/cli.ts",
+    "test:changelog": "vitest run --config tools/changelog/vitest.config.ts && tsc -p tools/changelog/tsconfig.json"
   },
   "private": true,
   "packageManager": "pnpm@11.9.0",
@@ -28,6 +30,7 @@
     "clsx": "2.1.1",
     "embla-carousel": ">=8.0.0 <9.0.0",
     "embla-carousel-angular": "22.0.0",
+    "marked": "18.3.0",
     "ngx-scrollbar": "19.1.5",
     "rxjs": "7.8.2",
     "tailwind-merge": "3.6.0",
@@ -38,6 +41,7 @@
     "@angular/build": "22.3.0",
     "@angular/cli": "22.3.0",
     "@angular/compiler-cli": "22.3.0",
+    "@clack/prompts": "1.9.0",
     "@eslint/js": "10.0.1",
     "@spartan-ng/cli": "1.8.2",
     "@tailwindcss/postcss": "4.3.3",

@@ -1,0 +1,16 @@
+<div class="max-w-3xl">
+  <h1 class="text-lg font-semibold text-foreground">What’s new</h1>
+
+  @if (source.error()) {
+    <p class="mt-4 text-sm text-destructive">The changelog could not be loaded.</p>
+  } @else if (source.hasValue()) {
+    @if (html()) {
+      <article
+        class="mt-2 text-sm text-foreground [&_a]:text-primary [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_h2]:mt-8 [&_h2]:border-b [&_h2]:border-border [&_h2]:pb-1 [&_h2]:text-base [&_h2]:font-semibold [&_h2:first-child]:mt-2 [&_h3]:mt-4 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:uppercase [&_h3]:tracking-wide [&_h3]:text-muted-foreground [&_li]:mt-1 [&_p]:mt-2 [&_ul]:mt-1 [&_ul]:list-disc [&_ul]:pl-5"
+        [innerHTML]="html()"
+      ></article>
+    } @else {
+      <p class="mt-4 text-sm text-muted-foreground">No releases yet.</p>
+    }
+  }
+</div>
