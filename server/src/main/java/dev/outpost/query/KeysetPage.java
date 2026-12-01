@@ -17,7 +17,7 @@ import java.util.function.Function;
  * {@code WHERE}, so the statement stays {@code EXPLAIN}-able without this class owning the
  * whole query.
  */
-final class KeysetPage {
+public final class KeysetPage {
 
 	/**
 	 * One column of a keyset, paired with the codec that moves its value across
@@ -29,34 +29,34 @@ final class KeysetPage {
 	 * cursor. Differs from {@code column} only when the SQL name needs quoting,
 	 * hence the explicit-{@code key} factory overloads.
 	 */
-	record KeyColumn(String column, String key, Function<String, Object> bind, Function<Object, String> format) {
+	public record KeyColumn(String column, String key, Function<String, Object> bind, Function<Object, String> format) {
 
 		/** A {@code timestamptz} column: cursor holds the ISO instant, bound as a {@link Timestamp}. */
-		static KeyColumn instant(String column) {
+		public static KeyColumn instant(String column) {
 			return instant(column, column);
 		}
 
 		/** A {@code timestamptz} column whose SQL identifier differs from the result-map key. */
-		static KeyColumn instant(String column, String key) {
+		public static KeyColumn instant(String column, String key) {
 			return new KeyColumn(column, key, part -> Timestamp.from(Instant.parse(part)), Object::toString);
 		}
 
 		/** A {@code bigint} column (an identity id or an event count). */
-		static KeyColumn longs(String column) {
+		public static KeyColumn longs(String column) {
 			return new KeyColumn(column, column, Long::parseLong, String::valueOf);
 		}
 
-		static KeyColumn uuid(String column) {
+		public static KeyColumn uuid(String column) {
 			return new KeyColumn(column, column, UUID::fromString, Object::toString);
 		}
 	}
 
 	/** The pagination SQL tail (predicate + order + limit) and its ordered bind params. */
-	record Tail(String sql, List<Object> params) {
+	public record Tail(String sql, List<Object> params) {
 	}
 
 	/** A trimmed page of rows and the cursor for the next page ({@code null} when exhausted). */
-	record Page(List<Map<String, Object>> rows, String nextCursor) {
+	public record Page(List<Map<String, Object>> rows, String nextCursor) {
 	}
 
 	private final KeyColumn sort;
@@ -70,7 +70,7 @@ final class KeysetPage {
 	}
 
 	/** Ordering is always descending — the only direction these endpoints use. */
-	static KeysetPage of(KeyColumn sort, KeyColumn id, int pageSize) {
+	public static KeysetPage of(KeyColumn sort, KeyColumn id, int pageSize) {
 		return new KeysetPage(sort, id, pageSize);
 	}
 
@@ -79,7 +79,7 @@ final class KeysetPage {
 	 * 1} — the extra row is how {@link #paginate} detects a next page — and orders its bind params
 	 * to follow the caller's filter params.
 	 */
-	Tail build(String cursor) {
+	public Tail build(String cursor) {
 		StringBuilder sql = new StringBuilder();
 		List<Object> params = new ArrayList<>();
 		if (cursor != null && !cursor.isBlank()) {
@@ -94,7 +94,7 @@ final class KeysetPage {
 	}
 
 	/** Trims the raw {@code pageSize + 1} rows to a page and encodes the next cursor. */
-	Page paginate(List<Map<String, Object>> rows) {
+	public Page paginate(List<Map<String, Object>> rows) {
 		return paginate(rows, pageSize);
 	}
 
@@ -104,7 +104,7 @@ final class KeysetPage {
 	 * encoded from the last row actually returned, so paging from a trimmed page resumes where the
 	 * caller stopped reading.
 	 */
-	Page paginate(List<Map<String, Object>> rows, int size) {
+	public Page paginate(List<Map<String, Object>> rows, int size) {
 		int trim = Math.max(1, Math.min(size, pageSize));
 		boolean hasMore = rows.size() > trim;
 		List<Map<String, Object>> pageRows = hasMore ? rows.subList(0, trim) : rows;

@@ -354,22 +354,22 @@ public final class QueryPlans {
 	public static List<Built> uptimeStatus(List<Long> project, int days) {
 		return Stream
 			.of(UptimeStatusService.buildMonitorQuery(project, null),
-					UptimeStatusService.buildOpenIncidentQuery(project),
-					UptimeStatusService.buildDailyRollupQuery(project, days),
-					UptimeStatusService.buildLastCheckQuery(project))
+					UptimeStatusService.buildOpenIncidentQuery(project, null),
+					UptimeStatusService.buildDailyRollupQuery(project, days, null),
+					UptimeStatusService.buildLastCheckQuery(project, null))
 			.map(query -> new Built(query.sql(), query.params()))
 			.toList();
 	}
 
 	/** The daily rollup statement alone: the one whose cost used to grow with every Uptime Check. */
 	public static Built uptimeDailyRollup(List<Long> project, int days) {
-		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildDailyRollupQuery(project, days);
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildDailyRollupQuery(project, days, null);
 		return new Built(query.sql(), query.params());
 	}
 
 	/** The newest-Check-per-Monitor statement alone. */
 	public static Built uptimeLastCheck(List<Long> project) {
-		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildLastCheckQuery(project);
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildLastCheckQuery(project, null);
 		return new Built(query.sql(), query.params());
 	}
 

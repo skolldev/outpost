@@ -446,11 +446,57 @@ export interface UptimeMonitor {
   created_at: string;
 }
 
-export interface UptimeTestResult {
-  success: boolean;
+/** Why an Uptime Check failed — the glossary's Failure Kind. */
+export type UptimeFailureKind =
+  'dns' | 'connection_refused' | 'tls' | 'timeout' | 'http_status' | 'other';
+
+/**
+ * What a failed Uptime Check recorded about the request. `requested_url` and the
+ * rest are null on Checks recorded before failure details were captured;
+ * `response_excerpt` and `response_headers` only exist for an HTTP error status.
+ */
+export interface UptimeFailureDetails {
   status_code: number | null;
-  latency_ms: number;
   error: string | null;
+  failure_kind: UptimeFailureKind | null;
+  requested_url: string | null;
+  final_url: string | null;
+  response_excerpt: string | null;
+  response_headers: Record<string, string> | null;
+}
+
+export interface UptimeTestResult extends UptimeFailureDetails {
+  success: boolean;
+  latency_ms: number;
+}
+
+export interface UptimeFailedCheck extends UptimeFailureDetails {
+  id: number;
+  checked_at: string;
+  latency_ms: number;
+  incident_id: number | null;
+}
+
+export interface UptimeFailedCheckPage {
+  failed_checks: UptimeFailedCheck[];
+  next_cursor: string | null;
+}
+
+/**
+ * One Incident in a Monitor's timeline. Downtime runs from `opened_at` (when it was
+ * recognised); `first_failed_at` is its earliest retained failed Check, which precedes it.
+ */
+export interface UptimeIncidentEntry {
+  id: number;
+  opened_at: string;
+  closed_at: string | null;
+  first_failed_at: string | null;
+  last_error: string | null;
+  failed_checks: number;
+}
+
+export interface UptimeIncidentHistory {
+  incidents: UptimeIncidentEntry[];
 }
 
 export interface UptimeDay {

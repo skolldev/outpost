@@ -1,0 +1,236 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import { render, screen, waitFor, within } from '@testing-library/angular';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+
+import { server } from '../../../mocks/node';
+import { Feedback } from '../../core/feedback';
+import { UptimeFailedCheck, UptimeIncidentEntry, UptimeMonitorOverview } from '../../core/models';
+import { UptimeMonitorPage } from './uptime-monitor';
+
+const BASE = '*/api/internal';
+
+const MONITOR: UptimeMonitorOverview = {
+  id: 7,
+  project_id: 1,
+  project_slug: 'shop-backend',
+  environment: 'prod',
+  url: 'https://shop.example.com/health',
+  interval_seconds: 60,
+  status: 'up',
+  open_incident: null,
+  days: [],
+};
+
+const INCIDENT: UptimeIncidentEntry = {
+  id: 40,
+  opened_at: '2026-11-30T10:02:00Z',
+  closed_at: '2026-11-30T10:12:00Z',
+  first_failed_at: '2026-11-30T10:00:00Z',
+  last_error: 'HTTP 503',
+  failed_checks: 12,
+};
+
+function failedCheck(overrides: Partial<UptimeFailedCheck> = {}): UptimeFailedCheck {
+  return {
+    id: 1,
+    checked_at: '2026-11-30T10:05:00Z',
+    status_code: 503,
+    latency_ms: 230,
+    error: 'HTTP 503',
+    failure_kind: 'http_status',
+    requested_url: 'https://shop.example.com/health',
+    final_url: 'https://shop.example.com/maintenance',
+    response_excerpt: '<h1>Down for maintenance</h1>',
+    response_headers: { 'content-type': 'text/html', 'retry-after': '120' },
+    incident_id: 40,
+    ...overrides,
+  };
+}
+
+interface Seed {
+  incidents?: UptimeIncidentEntry[];
+  pages?: Record<string, { failed_checks: UptimeFailedCheck[]; next_cursor: string | null }>;
+}
+
+/** Records every failed-checks request's query string; `pages` is keyed by that query string. */
+function seed({ incidents = [INCIDENT], pages = {} }: Seed = {}): string[] {
+  const requests: string[] = [];
+  server.use(
+    http.get(`${BASE}/uptime/monitors/:id/overview`, () => HttpResponse.json(MONITOR)),
+    http.get(`${BASE}/uptime/monitors/:id/incidents`, () => HttpResponse.json({ incidents })),
+    http.get(`${BASE}/uptime/monitors/:id/failed-checks`, ({ request }) => {
+      const query = new URL(request.url).search;
+      requests.push(query);
+      return HttpResponse.json(
+        pages[query] ?? { failed_checks: [failedCheck()], next_cursor: null },
+      );
+    }),
+  );
+  return requests;
+}
+
+let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+
+async function renderPage(inputs: { id: string; day?: string } = { id: '7' }) {
+  feedback = { success: vi.fn(), error: vi.fn() };
+  return render(UptimeMonitorPage, {
+    providers: [provideHttpClient(), provideRouter([]), { provide: Feedback, useValue: feedback }],
+    inputs,
+  });
+}
+
+describe('UptimeMonitorPage', () => {
+  it('shows the Monitor and a failed Check with what the URL answered', async () => {
+    seed();
+    await renderPage();
+
+    expect(
+      await screen.findByRole('heading', { name: 'https://shop.example.com/health' }),
+    ).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Failed checks' });
+    const check = within(list).getByRole('listitem');
+    expect(within(check).getByText('HTTP 503')).toBeInTheDocument();
+    expect(within(check).getByText('https://shop.example.com/maintenance')).toBeInTheDocument();
+    expect(within(check).getByText('retry-after')).toBeInTheDocument();
+  });
+
+  it('shows the response excerpt as text, never as markup', async () => {
+    seed();
+    await renderPage();
+
+    expect(await screen.findByText('<h1>Down for maintenance</h1>')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Down for maintenance' })).toBeNull();
+  });
+
+  it('says when a Check was recorded before details were captured', async () => {
+    seed({
+      pages: {
+        '': {
+          failed_checks: [
+            failedCheck({
+              failure_kind: 'connection_refused',
+              status_code: null,
+              error: 'java.net.ConnectException: Connection refused',
+              requested_url: null,
+              final_url: null,
+              response_excerpt: null,
+              response_headers: null,
+              incident_id: null,
+            }),
+          ],
+          next_cursor: null,
+        },
+      },
+    });
+    await renderPage();
+
+    const list = await screen.findByRole('list', { name: 'Failed checks' });
+    expect(within(list).getByText('Connection refused')).toBeInTheDocument();
+    expect(within(list).getByText(/not captured/i)).toBeInTheDocument();
+    expect(within(list).getByText(/lone failure/i)).toBeInTheDocument();
+  });
+
+  it('shows the Incident timeline with downtime measured from recognition', async () => {
+    seed();
+    await renderPage();
+
+    const timeline = await screen.findByRole('list', { name: 'Incidents' });
+    const incident = within(timeline).getByRole('listitem');
+    expect(within(incident).getByText('Resolved')).toBeInTheDocument();
+    expect(within(incident).getByText(/down 10m/i)).toBeInTheDocument();
+    expect(within(incident).getByText(/first failure 2m earlier/i)).toBeInTheDocument();
+  });
+
+  it('expands an Incident to list the failed Checks that make it up', async () => {
+    const requests = seed({
+      pages: {
+        '?incident_id=40': {
+          failed_checks: [failedCheck({ id: 9, error: 'HTTP 502', status_code: 502 })],
+          next_cursor: null,
+        },
+      },
+    });
+    await renderPage();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
+
+    const members = await screen.findByRole('list', { name: 'Failed checks in this incident' });
+    expect(within(members).getByText('HTTP 502')).toBeInTheDocument();
+    expect(requests).toContain('?incident_id=40');
+  });
+
+  it('narrows to the day it was opened for', async () => {
+    const requests = seed();
+    await renderPage({ id: '7', day: '2026-11-30' });
+
+    expect(await screen.findByText(/showing nov 30, 2026/i)).toBeInTheDocument();
+    await waitFor(() => expect(requests).toContain('?day=2026-11-30'));
+    expect(screen.getByRole('link', { name: /all 90 days/i })).toBeInTheDocument();
+  });
+
+  it('loads the next page of failed Checks', async () => {
+    seed({
+      pages: {
+        '': { failed_checks: [failedCheck({ id: 1 })], next_cursor: 'abc' },
+        '?cursor=abc': {
+          failed_checks: [failedCheck({ id: 2, error: 'HTTP 500', status_code: 500 })],
+          next_cursor: null,
+        },
+      },
+    });
+    await renderPage();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    const list = screen.getByRole('list', { name: 'Failed checks' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2));
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+  });
+
+  it('reports a failed Load more and keeps what is shown', async () => {
+    server.use(
+      http.get(`${BASE}/uptime/monitors/:id/overview`, () => HttpResponse.json(MONITOR)),
+      http.get(`${BASE}/uptime/monitors/:id/incidents`, () => HttpResponse.json({ incidents: [] })),
+      http.get(`${BASE}/uptime/monitors/:id/failed-checks`, ({ request }) =>
+        new URL(request.url).searchParams.has('cursor')
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json({ failed_checks: [failedCheck({ id: 1 })], next_cursor: 'abc' }),
+      ),
+    );
+    await renderPage();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith('Could not load more failed checks. Try again.'),
+    );
+    const list = screen.getByRole('list', { name: 'Failed checks' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+  });
+
+  it('says so when the Monitor does not exist', async () => {
+    server.use(
+      http.get(
+        `${BASE}/uptime/monitors/:id/overview`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get(
+        `${BASE}/uptime/monitors/:id/incidents`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+      http.get(
+        `${BASE}/uptime/monitors/:id/failed-checks`,
+        () => new HttpResponse(null, { status: 404 }),
+      ),
+    );
+    await renderPage();
+
+    expect(await screen.findByText(/no such uptime monitor/i)).toBeInTheDocument();
+  });
+});

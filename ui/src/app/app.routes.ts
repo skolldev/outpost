@@ -55,6 +55,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/uptime/uptime').then((m) => m.UptimePage),
       },
       {
+        path: 'uptime/:id',
+        loadComponent: () =>
+          import('./pages/uptime/uptime-monitor').then((m) => m.UptimeMonitorPage),
+      },
+      {
         // Deliberately not Admin-guarded or under Settings: this is the user's own account, not an Installation setting.
         path: 'account',
         loadComponent: () => import('./pages/account/account').then((m) => m.AccountPage),

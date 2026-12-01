@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Records a completed probe — the Uptime Check row and its increment of the
@@ -29,27 +30,37 @@ public class UptimeCheckService {
 	private final TransactionTemplate transaction;
 	private final NotificationPublisher notifications;
 
+	private final ObjectMapper json;
+
 	public UptimeCheckService(JdbcClient jdbc, PlatformTransactionManager transactionManager,
-			NotificationPublisher notifications) {
+			NotificationPublisher notifications, ObjectMapper json) {
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.notifications = notifications;
+		this.json = json;
 	}
 
 	public void recordResult(long monitorId, int intervalSeconds, ProbeResult result) {
 		// Collected inside the transaction, published only after it commits.
 		AtomicReference<NotificationOccurrence> occurrence = new AtomicReference<>();
 		transaction.executeWithoutResult(status -> {
-			jdbc.sql("""
-					INSERT INTO uptime_check (monitor_id, success, status_code, latency_ms, error)
-					VALUES (?, ?, ?, ?, ?)
+			long checkId = jdbc.sql("""
+					INSERT INTO uptime_check (monitor_id, success, status_code, latency_ms, error, failure_kind,
+						requested_url, final_url, response_excerpt, response_headers)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb) RETURNING id
 					""")
 				.param(monitorId)
 				.param(result.success())
 				.param(result.statusCode())
 				.param(result.latencyMs())
 				.param(result.error())
-				.update();
+				.param(result.failureKind() == null ? null : result.failureKind().wire())
+				.param(result.requestedUrl())
+				.param(result.finalUrl())
+				.param(result.responseExcerpt())
+				.param(result.responseHeaders() == null ? null : json.writeValueAsString(result.responseHeaders()))
+				.query(Long.class)
+				.single();
 			// The status page reads this rollup instead of aggregating uptime_check. Same
 			// transaction as the insert above, so now() is that row's checked_at and the
 			// two can't disagree about the day or drift apart on a rollback.
@@ -76,7 +87,9 @@ public class UptimeCheckService {
 						WHERE id = ? RETURNING consecutive_failures
 						""").param(intervalSeconds).param(monitorId).query(Integer.class).single();
 				if (failures >= FAILURES_TO_OPEN_INCIDENT) {
-					occurrence.set(openIncident(monitorId, result.error()));
+					OpenedIncident opened = openIncident(monitorId, result.error());
+					tagFailures(monitorId, checkId, opened, failures);
+					occurrence.set(opened.occurrence());
 				}
 			}
 		});
@@ -92,31 +105,50 @@ public class UptimeCheckService {
 	}
 
 	/**
-	 * Opens (or, on the 4th+ failure, refreshes) the monitor's incident. Returns
+	 * Ties failed Checks to the Incident. On recognition the whole current run
+	 * joins it — the counter says how long it is, and every Check in it failed —
+	 * so the failures before the third belong to the Incident too; afterwards
+	 * only the new Check does.
+	 */
+	private void tagFailures(long monitorId, long checkId, OpenedIncident opened, int failures) {
+		if (opened.inserted()) {
+			jdbc.sql("""
+					UPDATE uptime_check SET incident_id = ?
+					WHERE id IN (SELECT id FROM uptime_check WHERE monitor_id = ?
+						ORDER BY checked_at DESC, id DESC LIMIT ?)
+					""").param(opened.id()).param(monitorId).param(failures).update();
+		}
+		else {
+			jdbc.sql("UPDATE uptime_check SET incident_id = ? WHERE id = ?").param(opened.id()).param(checkId).update();
+		}
+	}
+
+	/**
+	 * Opens (or, on the 4th+ failure, refreshes) the monitor's incident. Carries
 	 * an occurrence only when the row was actually inserted — {@code xmax = 0}
 	 * is true for the inserted tuple, false on the {@code DO UPDATE} path — so
 	 * notifications fire once per incident, not per failed check.
 	 */
-	private NotificationOccurrence openIncident(long monitorId, String failureReason) {
+	private OpenedIncident openIncident(long monitorId, String failureReason) {
 		Incident incident = jdbc.sql("""
 				INSERT INTO uptime_incident (monitor_id, last_error) VALUES (?, ?)
 				ON CONFLICT (monitor_id) WHERE closed_at IS NULL
 				DO UPDATE SET last_error = EXCLUDED.last_error
-				RETURNING opened_at, closed_at, (xmax = 0) AS inserted
+				RETURNING id, opened_at, closed_at, (xmax = 0) AS inserted
 				""")
 			.param(monitorId)
 			.param(failureReason)
-			.query((rs, i) -> new Incident(rs.getTimestamp("opened_at").toInstant(), null, rs.getBoolean("inserted")))
+			.query((rs, i) -> new Incident(rs.getLong("id"), rs.getTimestamp("opened_at").toInstant(), null,
+					rs.getBoolean("inserted")))
 			.single();
 		if (!incident.inserted()) {
-			return null;
+			return new OpenedIncident(incident.id(), false, null);
 		}
 		Monitor monitor = loadMonitor(monitorId);
-		if (monitor == null) {
-			return null;
-		}
-		return new NotificationOccurrence.IncidentStarted(monitor.projectId(), monitorId, monitor.url(),
-				monitor.environment(), failureReason, incident.openedAt());
+		NotificationOccurrence occurrence = monitor == null ? null
+				: new NotificationOccurrence.IncidentStarted(monitor.projectId(), monitorId, monitor.url(),
+						monitor.environment(), failureReason, incident.openedAt());
+		return new OpenedIncident(incident.id(), true, occurrence);
 	}
 
 	/**
@@ -128,10 +160,10 @@ public class UptimeCheckService {
 		Incident incident = jdbc.sql("""
 				UPDATE uptime_incident SET closed_at = now()
 				WHERE monitor_id = ? AND closed_at IS NULL
-				RETURNING opened_at, closed_at
+				RETURNING id, opened_at, closed_at
 				""")
 			.param(monitorId)
-			.query((rs, i) -> new Incident(rs.getTimestamp("opened_at").toInstant(),
+			.query((rs, i) -> new Incident(rs.getLong("id"), rs.getTimestamp("opened_at").toInstant(),
 					rs.getTimestamp("closed_at").toInstant(), false))
 			.optional()
 			.orElse(null);
@@ -156,7 +188,10 @@ public class UptimeCheckService {
 			.orElse(null);
 	}
 
-	private record Incident(Instant openedAt, Instant closedAt, boolean inserted) {
+	private record Incident(long id, Instant openedAt, Instant closedAt, boolean inserted) {
+	}
+
+	private record OpenedIncident(long id, boolean inserted, NotificationOccurrence occurrence) {
 	}
 
 	private record Monitor(long projectId, String url, String environment) {

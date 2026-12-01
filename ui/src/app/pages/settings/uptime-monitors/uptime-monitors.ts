@@ -12,11 +12,20 @@ import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
 import { UptimeMonitor, UptimeTestResult } from '../../../core/models';
 import { ProjectsStore } from '../../../core/projects';
+import { FailureDetailsView, failureHeadline } from '../../uptime/failure-details';
 
 /** Uptime monitors tab: configure the URLs Outpost polls for availability. */
 @Component({
   selector: 'app-uptime-monitor-settings',
-  imports: [FormRoot, FormField, HlmButton, HlmInput, HlmFieldImports, HlmSelectImports],
+  imports: [
+    FormRoot,
+    FormField,
+    HlmButton,
+    HlmInput,
+    HlmFieldImports,
+    HlmSelectImports,
+    FailureDetailsView,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './uptime-monitors.html',
 })
@@ -33,6 +42,7 @@ export class UptimeMonitorsSettings {
 
   // testResult stays inline (per-row data); other action outcomes go through the Feedback seam.
   readonly testResult = signal<UptimeTestResult | 'pending' | null>(null);
+  readonly failureHeadline = failureHeadline;
   readonly editingMonitorId = signal<number | null>(null);
 
   // projectId/interval are strings, coerced to numbers at the DTO boundary; timeout binds as a number so min/max validators apply.

@@ -184,4 +184,32 @@ describe('UptimeMonitorsSettings', () => {
       expect(feedback.error).toHaveBeenCalledWith('Could not save monitor — check the URL.'),
     );
   });
+  it('explains why a Test connection failed', async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/uptime/monitors`, () => HttpResponse.json([])),
+      http.post(`${BASE}/uptime/monitors/test`, () =>
+        HttpResponse.json({
+          success: false,
+          status_code: 502,
+          latency_ms: 31,
+          error: 'HTTP 502',
+          failure_kind: 'http_status',
+          requested_url: 'https://shop.example.com/health',
+          final_url: 'https://shop.example.com/login',
+          response_excerpt: 'Bad gateway: upstream "orders" unreachable',
+          response_headers: { server: 'nginx' },
+        }),
+      ),
+    );
+    await renderMonitors();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText('URL'), 'https://shop.example.com/health');
+    await user.click(screen.getByRole('button', { name: 'Test connection' }));
+
+    expect(await screen.findByText(/Failed — HTTP 502/)).toBeInTheDocument();
+    expect(screen.getByText('https://shop.example.com/login')).toBeInTheDocument();
+    expect(screen.getByText('Bad gateway: upstream "orders" unreachable')).toBeInTheDocument();
+  });
 });
