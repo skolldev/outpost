@@ -1,16 +1,26 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { form, FormField, FormRoot, pattern, required } from '@angular/forms/signals';
+import {
+  disabled,
+  form,
+  FormField,
+  FormRoot,
+  maxLength,
+  pattern,
+  required,
+} from '@angular/forms/signals';
 import { firstValueFrom, forkJoin, of, type Observable } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { HlmCardImports } from '@spartan-ng/helm/card';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 
 import { Api } from '../../../core/api';
 import { Feedback } from '../../../core/feedback';
-import { ProjectKey } from '../../../core/models';
+import { Project, ProjectKey } from '../../../core/models';
 import { ProjectsStore } from '../../../core/projects';
 
 @Component({
@@ -23,6 +33,7 @@ import { ProjectsStore } from '../../../core/projects';
     HlmFieldImports,
     HlmSelectImports,
     HlmCardImports,
+    HlmDialogImports,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './projects.html',
@@ -34,6 +45,8 @@ export class ProjectsSettings {
 
   readonly expandedProject = signal<number | null>(null);
   readonly copied = signal<string | null>(null);
+  readonly dialogOpen = signal(false);
+  readonly editingProjectId = signal<number | null>(null);
 
   private readonly keysResource = rxResource({
     params: () => this.projectsStore.projects().map((project) => project.id),
@@ -53,7 +66,7 @@ export class ProjectsSettings {
     return this.keysByProject()[id]?.find((key) => key.is_active)?.dsn ?? null;
   });
 
-  private readonly model = signal({ slug: '', platform: '' });
+  private readonly model = signal(blankProject());
 
   readonly projectForm = form(
     this.model,
@@ -62,26 +75,76 @@ export class ProjectsSettings {
       pattern(path.slug, /^[a-z0-9][a-z0-9-]*$/, {
         message: 'Lowercase letters, numbers, and dashes only.',
       });
-      required(path.platform, { message: 'Select a platform.' });
+      disabled(path.slug, () => this.editingProjectId() !== null);
+      required(path.name, {
+        message: 'Name is required.',
+        when: () => this.editingProjectId() !== null,
+      });
+      maxLength(path.name, MAX_NAME_LENGTH, {
+        message: `At most ${MAX_NAME_LENGTH} characters.`,
+      });
+      required(path.platform, {
+        message: 'Select a platform.',
+        when: () => this.editingProjectId() === null,
+      });
     },
     {
       submission: {
-        action: async () => {
-          const { slug, platform } = this.model();
+        action: async (field) => {
+          const { slug, name, platform } = this.model();
+          const editing = this.editingProjectId();
           try {
-            await firstValueFrom(
-              this.api.createProject(slug, slug, platform === 'other' ? null : platform),
-            );
-            this.projectForm().reset({ slug: '', platform: '' });
+            if (editing === null) {
+              const project = await firstValueFrom(
+                this.api.createProject(
+                  slug,
+                  name.trim() || slug,
+                  platform === 'other' ? null : platform,
+                ),
+              );
+              this.expandedProject.set(project.id);
+            } else {
+              await firstValueFrom(this.api.renameProject(editing, name.trim()));
+            }
+            this.closeDialog();
             this.projectsStore.reload();
-            this.feedback.success('Project created.');
-          } catch {
-            this.feedback.error('Could not create project — check the slug.');
+            this.feedback.success(editing === null ? 'Project created.' : 'Project updated.');
+          } catch (error) {
+            const conflict = conflictOn(error);
+            if (conflict) {
+              return {
+                kind: 'server',
+                message: conflict.detail,
+                fieldTree: field[conflict.field],
+              };
+            }
+            this.feedback.error(
+              editing === null
+                ? 'Could not create project — check the slug.'
+                : 'Could not update project.',
+            );
           }
+          return undefined;
         },
       },
     },
   );
+
+  newProject(): void {
+    this.editingProjectId.set(null);
+    this.projectForm().reset(blankProject());
+    this.dialogOpen.set(true);
+  }
+
+  editProject(project: Project): void {
+    this.editingProjectId.set(project.id);
+    this.projectForm().reset({ slug: project.slug, name: project.name, platform: '' });
+    this.dialogOpen.set(true);
+  }
+
+  closeDialog(): void {
+    this.dialogOpen.set(false);
+  }
 
   readonly platforms = [
     { value: 'javascript-angular', label: 'Angular' },
@@ -133,4 +196,19 @@ export class ProjectsSettings {
       setTimeout(() => this.copied.set(null), 1500);
     });
   }
+}
+
+const MAX_NAME_LENGTH = 64;
+
+function blankProject(): { slug: string; name: string; platform: string } {
+  return { slug: '', name: '', platform: '' };
+}
+
+function conflictOn(error: unknown): { field: 'slug' | 'name'; detail: string } | null {
+  if (!(error instanceof HttpErrorResponse) || error.status !== 409) return null;
+  const body = error.error as { field?: unknown; detail?: unknown } | null;
+  if ((body?.field !== 'slug' && body?.field !== 'name') || typeof body.detail !== 'string') {
+    return null;
+  }
+  return { field: body.field, detail: body.detail };
 }

@@ -14,6 +14,14 @@ _Avoid_: Organization, tenant, workspace
 One independently instrumented application component whose telemetry Outpost receives and organizes. A larger product may contain multiple Projects, such as a frontend and backend.
 _Avoid_: Application, service (when referring specifically to a Project)
 
+**Project Name**:
+The human-readable label Outpost shows wherever it presents a Project. It is unique within the Installation regardless of letter case, and an Admin may change it at any time.
+_Avoid_: Display label, display name, title
+
+**Project Slug**:
+The fixed, URL-safe identifier by which tools such as `sentry-cli` and the Agent API name a Project. It is chosen when the Project is created and never changes.
+_Avoid_: Project name, handle
+
 **Telemetry**:
 Operational data received by Outpost from Sentry SDKs in instrumented Projects.
 _Avoid_: Uptime check
