@@ -7,9 +7,12 @@ import dev.outpost.db.PartitionManager;
 import dev.outpost.pipeline.EventIssueLock;
 import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.ProcessedEvent;
+import dev.outpost.support.UptimeDailyRollup;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -156,6 +159,9 @@ class DataRetentionIntegrationTest {
 
 		assertThat(count("log_record")).isEqualTo(1);
 		assertThat(count("uptime_check")).isEqualTo(1);
+		// The rollup is pruned by whole UTC day alongside the Checks it was derived from.
+		assertThat(jdbc.sql("SELECT day FROM uptime_check_daily").query(LocalDate.class).list())
+			.containsExactly(LocalDate.ofInstant(withinDefault, ZoneOffset.UTC));
 		assertThat(count("uptime_incident")).isEqualTo(2);
 		assertThat(jdbc.sql("SELECT count(*) FROM uptime_incident WHERE closed_at IS NULL")
 			.query(Long.class).single()).isEqualTo(1);
@@ -254,6 +260,8 @@ class DataRetentionIntegrationTest {
 		assertThat(jdbc.sql("SELECT count(*) FROM span s WHERE NOT EXISTS (SELECT 1 FROM txn t WHERE t.id = s.txn_id)")
 			.query(Long.class).single()).isZero();
 		assertThat(count("uptime_check")).isEqualTo(2);
+		// All three Checks fall on the cutoff's own UTC day, which the rollup keeps whole.
+		assertThat(jdbc.sql("SELECT total FROM uptime_check_daily").query(Integer.class).list()).containsExactly(3);
 		assertThat(count("uptime_incident")).isEqualTo(2);
 		assertThat(jdbc.sql("SELECT count(*) FROM uptime_incident WHERE closed_at IS NULL")
 			.query(Long.class).single()).isEqualTo(1);
@@ -694,6 +702,7 @@ class DataRetentionIntegrationTest {
 				INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms)
 				VALUES (?, ?, true, 200, 10)
 				""").param(monitorId).param(timestamp(timestamp)).update();
+		UptimeDailyRollup.rebuild(jdbc);
 	}
 
 	private long insertChannel(long projectId) {

@@ -251,7 +251,7 @@ public class DataRetentionService {
 	}
 
 	/**
-	 * Prunes uptime checks and closed incidents. Runs standalone even when
+	 * Prunes uptime checks, their daily rollup and closed incidents. Runs standalone even when
 	 * retention is disabled — uptime history is capped unconditionally, unlike
 	 * the opt-in telemetry policy.
 	 */
@@ -259,6 +259,11 @@ public class DataRetentionService {
 		Timestamp timestamp = Timestamp.from(cutoff);
 		int checks = runStep("uptime_check delete", 0,
 				() -> boundaryDelete("DELETE FROM uptime_check WHERE checked_at < ?", timestamp));
+		// Whole UTC days only: the cutoff's own day keeps its row, complete, though the
+		// Checks behind its first hours are gone. Not counted in the result — these are
+		// derived rows, and a day of them is one row per Monitor.
+		runStep("uptime_check_daily delete", 0, () -> boundaryDelete(
+				"DELETE FROM uptime_check_daily WHERE day < (?::timestamptz AT TIME ZONE 'UTC')::date", timestamp));
 		int incidents = runStep("uptime_incident delete", 0, () -> boundaryDelete(
 				"DELETE FROM uptime_incident WHERE closed_at IS NOT NULL AND closed_at < ?", timestamp));
 		return new UptimeCleanup(checks, incidents);

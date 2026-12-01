@@ -75,8 +75,7 @@ public class UptimeStatusService {
 	/**
 	 * Every Uptime Monitor in scope, its current state, its open Incident if
 	 * any, and its daily Uptime Check rollup over the last {@code days} days.
-	 * Both narrowings are predicates, not post-filters, since
-	 * {@code uptime_check} grows with retention; a Monitor with no Check yet
+	 * Both narrowings are predicates, not post-filters; a Monitor with no Check yet
 	 * reads {@code unknown}, not {@code up}, and an Incident opened before the
 	 * window still shows.
 	 */
@@ -99,7 +98,7 @@ public class UptimeStatusService {
 			long failures = rs.getLong("failures");
 			double pct = total == 0 ? 0 : Math.round((total - failures) * 10_000.0 / total) / 100.0;
 			return Map.entry(rs.getLong("monitor_id"), new DayBucket(rs.getObject("day", LocalDate.class), total,
-					failures, pct, (Integer) rs.getObject("avg_latency_ms")));
+					failures, pct, rs.getInt("avg_latency_ms")));
 		}).list().forEach(entry -> days_.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).add(entry.getValue()));
 
 		Map<Long, Boolean> lastCheck = new HashMap<>();
@@ -163,40 +162,48 @@ public class UptimeStatusService {
 
 	/**
 	 * Uptime Checks rolled up per Monitor per UTC day over the last
-	 * {@code days} days. Cost is O(matching rows), not O(monitors) — an
-	 * aggregate can't stop early — which is why the window and Project filter
-	 * are predicates, not post-filters.
+	 * {@code days} days, read from {@code uptime_check_daily} — the rollup
+	 * {@link UptimeCheckService} maintains as it records each Check — rather
+	 * than aggregated from {@code uptime_check} per request. Cost is one row
+	 * per Monitor per day, independent of how often a Monitor probes; the
+	 * aggregate it replaces read every Check in the window (millions of rows
+	 * for a handful of 30-second Monitors).
 	 */
 	public static UptimeQuery buildDailyRollupQuery(List<Long> project, int days) {
 		StringBuilder sql = new StringBuilder("""
-				SELECT c.monitor_id, (c.checked_at AT TIME ZONE 'UTC')::date AS day,
-					count(*) AS total,
-					count(*) FILTER (WHERE NOT c.success) AS failures,
-					round(avg(c.latency_ms))::int AS avg_latency_ms
-				FROM uptime_check c JOIN uptime_monitor m ON m.id = c.monitor_id
-				WHERE c.checked_at >= (now() AT TIME ZONE 'UTC')::date - make_interval(days => ?)
+				SELECT d.monitor_id, d.day, d.total, d.failures,
+					round(d.latency_sum_ms::numeric / d.total)::int AS avg_latency_ms
+				FROM uptime_check_daily d JOIN uptime_monitor m ON m.id = d.monitor_id
+				WHERE d.day >= (now() AT TIME ZONE 'UTC')::date - ?
 				""");
 		List<Object> params = new ArrayList<>();
 		params.add(days - 1);
 		appendProjects(sql, "m.project_id", project, params);
-		sql.append(" GROUP BY c.monitor_id, day ORDER BY day");
+		sql.append(" ORDER BY d.day");
 		return new UptimeQuery(sql.toString(), params);
 	}
 
 	/**
 	 * The most recent Uptime Check per Monitor — the state reported when
-	 * there's no open Incident. {@code DISTINCT ON} walks
-	 * {@code idx_uptime_check_monitor_ts} backwards per Monitor and stops, so
-	 * it needs no time bound.
+	 * there's no open Incident. One {@code LIMIT 1} probe of
+	 * {@code idx_uptime_check_monitor_ts} per Monitor, so it needs no time
+	 * bound and costs O(monitors). Deliberately not {@code DISTINCT ON}:
+	 * Postgres has no skip scan for it, so that form reads every Check of
+	 * every Monitor to keep one each. A Monitor with no Check yet yields no
+	 * row.
 	 */
 	public static UptimeQuery buildLastCheckQuery(List<Long> project) {
 		StringBuilder sql = new StringBuilder("""
-				SELECT DISTINCT ON (c.monitor_id) c.monitor_id, c.success
-				FROM uptime_check c JOIN uptime_monitor m ON m.id = c.monitor_id WHERE 1=1
+				SELECT m.id AS monitor_id, c.success
+				FROM uptime_monitor m
+				CROSS JOIN LATERAL (
+					SELECT success FROM uptime_check
+					WHERE monitor_id = m.id ORDER BY checked_at DESC LIMIT 1
+				) c
+				WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
 		appendProjects(sql, "m.project_id", project, params);
-		sql.append(" ORDER BY c.monitor_id, c.checked_at DESC");
 		return new UptimeQuery(sql.toString(), params);
 	}
 
