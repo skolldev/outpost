@@ -9,11 +9,6 @@ import java.util.regex.Pattern;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/**
- * DSN-key authentication for the envelope endpoint. Looks up the key from
- * {@code X-Sentry-Auth}, then {@code sentry_key}, then the envelope's
- * {@code dsn} field, and requires it be an active key of the project.
- */
 @Component
 public class IngestAuthenticator {
 
@@ -21,7 +16,6 @@ public class IngestAuthenticator {
 	private static final int KEY_CACHE_SIZE = 1_024;
 
 	private final JdbcClient jdbc;
-	// Cache negative results too, but keep the map bounded against random-key traffic.
 	private final Map<ProjectKey, Boolean> keyValidityCache = new LinkedHashMap<>(KEY_CACHE_SIZE, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<ProjectKey, Boolean> eldest) {
@@ -51,8 +45,7 @@ public class IngestAuthenticator {
 					return colon < 0 ? userInfo : userInfo.substring(0, colon);
 				}
 			}
-			catch (IllegalArgumentException ignored) {
-				// unparseable dsn — treated as no key
+			catch (IllegalArgumentException unparseableDsnMeansNoKey) {
 			}
 		}
 		return null;

@@ -10,13 +10,6 @@ import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
-/**
- * The MCP Surface's {@code list_projects} Tool: the Projects this installation
- * holds, each with the Environment Names telemetry has arrived under and its
- * most recently created release versions. Call this first — every other Tool
- * names a Project by slug, an Environment by exact name and a release by exact
- * version, none of which can be guessed.
- */
 @Component
 public class ProjectListTool {
 
@@ -28,7 +21,6 @@ public class ProjectListTool {
 			List<String> environments, List<String> recent_releases) {
 	}
 
-	/** Release versions returned per Project, newest first; older versions remain valid filters. */
 	static final int MAX_RECENT_RELEASES = 10;
 
 	private final JdbcTemplate jdbc;
@@ -48,7 +40,6 @@ public class ProjectListTool {
 	public ProjectListResult listProjects() {
 		SearchQuery projects = ProjectController.buildProjectListQuery();
 		SearchQuery environments = ProjectController.buildEnvironmentsQuery(List.of());
-		// One row past the cap, so "were releases cut" is answered by the rows in hand.
 		SearchQuery releases = ReleaseController.buildRecentReleasesQuery(MAX_RECENT_RELEASES + 1);
 
 		Map<Long, List<String>> environmentsByProject = new LinkedHashMap<>();
@@ -76,7 +67,6 @@ public class ProjectListTool {
 					+ "Every other Tool will return nothing until one is created in the Outpost UI.");
 		}
 		else if (payloads.stream().anyMatch(project -> project.environments().isEmpty())) {
-			// An empty list could be misread as "no environments exist" rather than "none sent yet".
 			caveats.add("An empty environments list means no telemetry carrying an Environment Name has been "
 					+ "received for that Project yet, not that it has no environments.");
 		}
@@ -87,7 +77,6 @@ public class ProjectListTool {
 		return new ProjectListResult(payloads, caveats);
 	}
 
-	/** Cuts each Project's list to the cap, reporting whether anything was cut. */
 	private static boolean truncate(Map<Long, List<String>> releasesByProject) {
 		boolean truncated = false;
 		for (Map.Entry<Long, List<String>> entry : releasesByProject.entrySet()) {

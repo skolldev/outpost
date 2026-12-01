@@ -8,12 +8,6 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 
-/**
- * Computes the grouping fingerprint of an error event, in priority order:
- * SDK-provided {@code fingerprint} array (with {@code {{ default }}}
- * substitution), exception-based (in-app frames + type, message excluded),
- * message fallback with variable data replaced by placeholders.
- */
 final class Fingerprinter {
 
 	private Fingerprinter() {
@@ -60,8 +54,6 @@ final class Fingerprinter {
 			}
 		}
 		List<JsonNode> inApp = frames.stream().filter(f -> f.path("in_app").asBoolean(false)).toList();
-		// No in-app frames (fully vendored trace): fall back to all frames so the
-		// fingerprint isn't just the type.
 		for (JsonNode frame : inApp.isEmpty() ? frames : inApp) {
 			String module = frame.hasNonNull("module") ? frame.get("module").asText()
 					: frame.path("filename").asText("");
@@ -71,7 +63,6 @@ final class Fingerprinter {
 		return parts;
 	}
 
-	/** Masks variable data (ids, numbers, hex) so it doesn't fragment message-fallback grouping. */
 	static String normalizeMessage(String message) {
 		if (message == null) {
 			return "";

@@ -18,26 +18,14 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The MCP Surface's {@code search_logs} Tool: the Log Record stream, filtered the way the Logs
- * page filters it and paged by the same keyset ({@link LogController#buildLogQuery}, ADR-0016).
- * The payload trims what the page returns — a lower default limit, dropped fields, Sentry-
- * prefixed attributes withheld unless filtered on — since an agent spends a context window per
- * call where a human just scrolls.
- */
 @Component
 public class LogSearchTool {
 
-	// next_cursor and common must be absent, not null, when unset — schema validation rejects null where a value is declared.
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record LogSearchResult(ToolSupport.Window window, @Nullable Common common,
 			List<LogRecordPayload> log_records, @Nullable String next_cursor, List<String> caveats) {
 	}
 
-	/**
-	 * The fields every returned Log Record carried the same value for, reported once instead of on
-	 * each of them (ADR-0014).
-	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record Common(@Nullable String project_slug, @Nullable String environment, @Nullable String release) {
 
@@ -46,37 +34,20 @@ public class LogSearchTool {
 		}
 	}
 
-	/**
-	 * One Log Record. No {@code id} (no Tool here takes one — follow {@code trace_id} via {@code
-	 * get_trace} instead), and {@code project_slug}, {@code environment} and {@code release} are
-	 * omitted when they match {@link Common}.
-	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record LogRecordPayload(String timestamp, @Nullable String project_slug, @Nullable String environment,
 			String level, String body, @Nullable String trace_id, @Nullable String span_id, @Nullable String release,
 			Map<String, String> attributes) {
 	}
 
-	/** Characters of {@code body} kept. A body is often a stack trace; a page of them is a context window. */
 	static final int MAX_BODY_CHARS = 2_000;
 
-	/** Attribute keys kept per Log Record, in the order the SDK sent them. */
 	static final int MAX_ATTRIBUTES = 25;
 
-	/**
-	 * Log Records returned when the caller names no limit — far below the page size fetched, since
-	 * a body alone can run to {@link #MAX_BODY_CHARS} chars.
-	 */
 	static final int DEFAULT_LIMIT = 25;
 
-	/** The log page's own page size: the statement's {@code LIMIT}, and so the ceiling on this one. */
 	static final int MAX_LIMIT = LogController.PAGE_SIZE;
 
-	/**
-	 * Sentry-prefixed attributes withheld from the payload unless named in {@code
-	 * attribute_filters}. Withheld from the payload only — filtering still matches on them, so a
-	 * named key is returned even though it starts with this prefix.
-	 */
 	private static final String WITHHELD_ATTRIBUTE_PREFIX = "sentry";
 
 	private final JdbcTemplate jdbc;
@@ -130,7 +101,6 @@ public class LogSearchTool {
 		List<String> caveats = new ArrayList<>();
 		ToolSupport.Projects projects = support.projects();
 		List<Long> projectIds = projects.resolve(project_slugs);
-		// Refused rather than silently bound — an unknown value would otherwise return an empty result read as "nothing matched".
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
 		ToolSupport.Window window = ToolSupport.window(from, to, caveats);
@@ -160,7 +130,6 @@ public class LogSearchTool {
 					+ "limit to at most " + MAX_LIMIT + ".");
 		}
 
-		// Only hoisted with 2+ rows — a single record split across two objects saves nothing and costs a merge.
 		Common common = page.rows().size() < 2 ? null
 				: new Common(constant(page.rows(), row -> projects.slug((Long) row.get("project_id"))),
 						constant(page.rows(), row -> (String) row.get("environment")),
@@ -203,7 +172,6 @@ public class LogSearchTool {
 			caveats.add("Sentry-prefixed attributes were withheld. Name one in attribute_filters to return it.");
 		}
 		if (records.isEmpty()) {
-			// Levels aren't validated like environment/release — they're free text an SDK chose, so 'warning' vs 'warn' silently matches nothing.
 			caveats.add("No Log Record matched between " + window.from() + " and " + window.to() + "."
 					+ (levels == null || levels.isEmpty() ? ""
 							: " Levels are matched exactly against the text the SDK sent — 'warn' and 'warning' are "
@@ -213,17 +181,12 @@ public class LogSearchTool {
 		return new LogSearchResult(window, common, records, page.nextCursor(), caveats);
 	}
 
-	/**
-	 * The log stream, via the controller's own factory — kept as a named wrapper so {@code
-	 * McpToolQueryReuseTest} can assert this isn't a copy of the SQL.
-	 */
 	static SearchQuery buildLogSearchQuery(List<Long> project, List<String> environment, List<String> level,
 			String traceId, String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
 		return LogController.buildLogQuery(project, environment, level, traceId, release, query, attr, from, to,
 				cursor);
 	}
 
-	/** The one value {@code field} took on every row, or null if the rows disagreed or any was null. */
 	@Nullable
 	private static String constant(List<Map<String, Object>> rows, Function<Map<String, Object>, String> field) {
 		String first = field.apply(rows.get(0));
@@ -238,10 +201,6 @@ public class LogSearchTool {
 		return first;
 	}
 
-	/**
-	 * The attribute keys the caller filtered on; always returned even when otherwise withheld,
-	 * since a filter the caller can't see is not useful.
-	 */
 	private static Set<String> requestedAttributes(@Nullable List<String> filters) {
 		if (filters == null || filters.isEmpty()) {
 			return Set.of();
@@ -257,14 +216,9 @@ public class LogSearchTool {
 		return keys;
 	}
 
-	/** The attributes kept for one Log Record, and why the rest are not there. */
 	private record Attributes(Map<String, String> kept, boolean truncated, boolean withheld) {
 	}
 
-	/**
-	 * Attributes flattened to strings, in stored order, less Sentry-prefixed keys not asked for.
-	 * Rendered as text rather than typed, since an attribute may hold any JSON type.
-	 */
 	private static Attributes attributes(@Nullable JsonNode node, Set<String> requested) {
 		if (node == null || !node.isObject() || node.isEmpty()) {
 			return new Attributes(Map.of(), false, false);

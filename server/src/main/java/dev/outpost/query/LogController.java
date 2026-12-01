@@ -20,21 +20,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-/**
- * Log query API: keyset-paginated descending stream with level / env /
- * trace / attribute / body-substring filters; {@code ?live=true} upgrades to
- * an SSE tail fed by the ingest pipeline with the same filters applied.
- * Attribute filters come as {@code attr=key=value} (value optional — bare
- * {@code attr=key} matches presence).
- */
 @RestController
 @RequestMapping("/api/internal")
 public class LogController {
 
-	/** The list page size, and therefore the ceiling on any per-call limit built over this keyset. */
 	static final int PAGE_SIZE = 100;
 
-	/** Log list keyset by {@code (timestamp, id)}; the SQL column is quoted, the row key is not. */
 	private static final KeysetPage PAGE = KeysetPage.of(KeysetPage.KeyColumn.instant("\"timestamp\"", "timestamp"),
 			KeysetPage.KeyColumn.uuid("id"), PAGE_SIZE);
 
@@ -91,7 +82,6 @@ public class LogController {
 		return PAGE;
 	}
 
-	/** The log-list query the controller runs, extracted per {@link SearchQuery}. */
 	static SearchQuery buildLogQuery(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
 
@@ -110,10 +100,6 @@ public class LogController {
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	/**
-	 * Filters shared by the log list and timeline so both count the same rows.
-	 * Window is half-open (from <= t < to) so a record on a bucket boundary isn't counted twice.
-	 */
 	private static void appendFilters(StringBuilder sql, List<Object> params, List<Long> project,
 			List<String> environment, List<String> level, String traceId, String release, String query,
 			List<String> attr, Instant from, Instant to) {
@@ -146,26 +132,12 @@ public class LogController {
 		}
 	}
 
-	// ---------------------------------------------------------------- timeline
-
-	/** One bucket's per-level counts. Levels with no records are absent, not zero. */
 	record TimelineBucket(Instant start, Map<String, Long> counts) {
 	}
 
-	/**
-	 * The window the server resolved, the width it drew it at, and the non-empty
-	 * buckets in it. The window is echoed because the client cannot compute it: on
-	 * "All time" the left edge is a fact about this installation's retention.
-	 */
 	record Timeline(Instant from, Instant to, long bucketSeconds, List<TimelineBucket> buckets) {
 	}
 
-	/**
-	 * Log counts per bucket per level, under the same filters as {@code GET /logs}.
-	 * Kept as a separate endpoint — not accepting the list's cursor or brush
-	 * selection — so it isn't recomputed on every page scroll and a selection can't
-	 * collapse onto itself on every drag (ADR 0011).
-	 */
 	@GetMapping("/logs/timeline")
 	public Timeline timeline(@RequestParam(required = false) List<Long> project,
 			@RequestParam(required = false) List<String> environment,
@@ -176,13 +148,11 @@ public class LogController {
 			@RequestParam(required = false) Instant to) {
 
 		Instant upper = to != null ? to : Instant.now();
-		// No `from` means "All time": use the oldest retained week, not min("timestamp") (a full scan).
 		Instant lower = from != null ? from
 				: partitions.earliestPartitionStart(PartitionManager.LOG_RECORD).orElse(upper);
 		if (lower.isAfter(upper)) {
 			lower = upper;
 		}
-		// Snapped onto the bucket grid first, so the first bar may start slightly earlier than the requested window.
 		Duration bucket = TimeBuckets.width(lower, upper);
 		lower = TimeBuckets.alignDown(lower, bucket);
 
@@ -194,18 +164,10 @@ public class LogController {
 				.put(rs.getString("level"), rs.getLong("n"));
 		}, search.params().toArray());
 
-		// Reuses the width the query binned on; do not recompute it separately.
 		return new Timeline(lower, upper, bucket.toSeconds(),
 				buckets.entrySet().stream().map(entry -> new TimelineBucket(entry.getKey(), entry.getValue())).toList());
 	}
 
-	/**
-	 * Counts per bucket per level over {@code [from, to)}, under the same filters
-	 * the list runs; required here (unlike the list) since an aggregate can't stop
-	 * early. Deliberately unordered — the client places buckets by index arithmetic
-	 * on {@code from} and the bucket width, so an {@code ORDER BY} would sort rows
-	 * nothing reads.
-	 */
 	static SearchQuery buildTimelineQuery(List<Long> project, List<String> environment, List<String> level,
 			String traceId, String release, String query, List<String> attr, Instant from, Instant to) {
 
@@ -223,7 +185,6 @@ public class LogController {
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	/** SSE live tail — same filters, applied in-process to newly stored records. */
 	@GetMapping(value = "/logs", params = "live=true")
 	public SseEmitter tail(@RequestParam(required = false) List<Long> project,
 			@RequestParam(required = false) List<String> environment,

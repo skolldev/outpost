@@ -25,11 +25,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Uptime monitor management. Mutations are admin-only; reads are open to any
- * session user and delegate to {@link UptimeStatusService}, which the MCP
- * Surface's {@code uptime_status} Tool also reads through.
- */
 @RestController
 @RequestMapping("/api/internal/uptime")
 public class UptimeController {
@@ -104,7 +99,6 @@ public class UptimeController {
 		if (!projectExists) {
 			return ResponseEntity.badRequest().body(Map.of("detail", "project does not exist"));
 		}
-		// Any edit restarts an in-progress failure streak and re-checks immediately.
 		int updated = jdbc.sql("""
 				UPDATE uptime_monitor SET project_id = ?, environment = ?, url = ?, interval_seconds = ?, timeout_seconds = ?,
 					consecutive_failures = 0, next_check_at = now()
@@ -127,7 +121,6 @@ public class UptimeController {
 		return deleted > 0 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
 	}
 
-	/** One-shot synchronous probe; never recorded, never counts toward incidents. */
 	@PostMapping("/monitors/test")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<?> test(@RequestBody TestRequest request) {
@@ -150,7 +143,6 @@ public class UptimeController {
 		return status.overview();
 	}
 
-	/** One Monitor's state and daily stripes, for its detail page. */
 	@GetMapping("/monitors/{id}/overview")
 	public ResponseEntity<MonitorOverview> monitorOverview(@PathVariable long id) {
 		return ResponseEntity.of(status.monitorOverview(id));

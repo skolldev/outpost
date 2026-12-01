@@ -9,10 +9,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Release + uploaded-artifact inspection: the Releases page is primarily
- * a "why isn't my stack trace symbolicated" debugging aid.
- */
 @RestController
 @RequestMapping("/api/internal/releases")
 public class ReleaseController {
@@ -33,7 +29,6 @@ public class ReleaseController {
 		this.jdbc = jdbc;
 	}
 
-	/** How many Releases one page carries — the multiplier any per-row work pays. */
 	static int pageSize() {
 		return PAGE_SIZE;
 	}
@@ -49,15 +44,6 @@ public class ReleaseController {
 			.list();
 	}
 
-	/**
-	 * The release-list query the controller runs, extracted per {@link SearchQuery}.
-	 * {@code issue_count} counts distinct Issues with a retained Event on that
-	 * Release, from {@code issue_release_stats} rather than {@code event} (cost
-	 * tracks Issues/Releases, not Event retention, #130); the Project is bound
-	 * into each branch rather than joined out of the {@code page} CTE, since
-	 * joining it out turns the grouped passes into a per-Release nested loop
-	 * ({@code ReleaseQueryPerformanceTest} guards against this).
-	 */
 	static SearchQuery buildReleaseListQuery(long project) {
 		return new SearchQuery("""
 				WITH page AS (
@@ -95,13 +81,6 @@ public class ReleaseController {
 				""".formatted(PAGE_SIZE), List.of(project, project, project, project));
 	}
 
-	/**
-	 * The most recently created release versions of every Project at once, for the
-	 * MCP Surface's {@code list_projects}: an agent filters by exact version string
-	 * and cannot guess one, so the catalogue call hands out the recent ones the way
-	 * it hands out Environment Names. Capped per Project in SQL since a Project can
-	 * hold thousands of Releases and the caller wants the newest handful, not a page of each.
-	 */
 	static SearchQuery buildRecentReleasesQuery(int perProject) {
 		return new SearchQuery("""
 				SELECT project_id, version FROM (
@@ -113,12 +92,6 @@ public class ReleaseController {
 				""", List.of(perProject));
 	}
 
-	/**
-	 * Whether any Project has a Release of this exact version, for the MCP
-	 * Surface's release-filter validation. Installation-wide on purpose: a version
-	 * that exists on another Project than the one filtered is a legitimate empty
-	 * answer, where a version that exists nowhere is a typo worth refusing.
-	 */
 	static SearchQuery buildKnownReleaseQuery(String version) {
 		return new SearchQuery("SELECT count(*) FROM release WHERE version = ?", List.of(version));
 	}

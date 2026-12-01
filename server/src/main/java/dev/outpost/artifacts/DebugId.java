@@ -2,7 +2,6 @@ package dev.outpost.artifacts;
 
 import java.util.Locale;
 
-/** Debug-ID normalization shared by upload and symbolication: lowercase dashed UUID. */
 public final class DebugId {
 
 	private DebugId() {

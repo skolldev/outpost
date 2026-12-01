@@ -7,12 +7,6 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 
-/**
- * Parses the two wire timestamp formats (epoch seconds or ISO-8601) and clamps wildly
- * skewed client clocks to the server's received-at. Also truncates to microseconds —
- * Postgres {@code timestamptz}'s own resolution — so a redelivered event's timestamp
- * matches the one under which it was originally stored.
- */
 final class Timestamps {
 
 	private static final Duration MAX_PAST_SKEW = Duration.ofDays(30);

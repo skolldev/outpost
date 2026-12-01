@@ -1,0 +1,13 @@
+# Data retention mechanics
+
+The Data Retention Policy is opt-in and installation-wide. These decisions cover how expiry is carried out without hurting ingest.
+
+## Decisions
+
+- **Cleanup runs daily at 02:00 UTC** on a `SmartLifecycle`-owned executor, recreated on every `start()`.
+- **Expired telemetry is dropped by partition, not deleted by row.** Weekly partitions lying entirely before the cutoff are dropped, which reclaims disk immediately. Only the boundary partition is row-deleted. Eligibility compares a partition's *upper* bound, so current and future partitions are never eligible. `DROP TABLE`'s ACCESS EXCLUSIVE wait is bounded by a lock timeout. `onlyIfEmpty` checks for rows under the same lock, so a concurrent insert can't lose a committed row. Week boundaries must match `PartitionManager`'s Monday-UTC grid.
+- **Each step runs in its own timed transaction**, so no step pins the vacuum horizon, and a timeout just defers that step. Event cleanup is chunked per project under `EventIssueLock.tryAcquire`, so ingestion wins. Event partitions are dropped only if no project was deferred, because a deferred project may still own rows in those weeks.
+- **Aggregates are rebuilt from the surviving rows.** Users-affected is rebuilt as membership from surviving events, in exactly the same form as it is counted (`count(DISTINCT md5(user_ident))`), so the two agree.
+- **Orphaned txn/spans are found only in the boundary week.** A span can outlive its txn across the cutoff. Orphans are found by an anti-join scoped to the boundary week. That is sound because a span starts within a week of its txn, and fast because it stays a single-partition indexed scan.
+- **Uptime history is always capped**, at the 90-day default even when the policy is off, so check rows can't grow without bound. The daily rollup is pruned in whole UTC days: the cutoff's own day keeps its row.
+- **Notification history is pruned after 30 days**, always (#47). The table is low-volume, so this is a plain single-transaction delete.

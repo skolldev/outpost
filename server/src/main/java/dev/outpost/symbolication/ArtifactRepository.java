@@ -13,12 +13,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-/**
- * Parsed-source-map lookup for the symbolicator: by debug ID first,
- * release + minified-file name as the legacy fallback. Parsed maps (and
- * misses) are cached — a burst of errors from one release hits the same few
- * maps — and the cache is dropped whenever a new bundle is assembled.
- */
 @Repository
 public class ArtifactRepository {
 
@@ -46,7 +40,6 @@ public class ArtifactRepository {
 		}
 	}
 
-	/** Legacy fallback: a source_map artifact named {@code <minified file>.map} in a bundle of this project+release. */
 	public Optional<SourceMapConsumer> findByReleaseAndFileName(long projectId, String release, String fileName) {
 		String key = projectId + "\n" + release + "\n" + fileName;
 		synchronized (byReleasePath) {
@@ -67,7 +60,6 @@ public class ArtifactRepository {
 		}
 	}
 
-	// After commit, so a concurrent ingest worker can't re-cache a miss from the not-yet-visible bundle.
 	@TransactionalEventListener(fallbackExecution = true)
 	public void onBundleAssembled(BundleAssembledEvent event) {
 		synchronized (byDebugId) {
