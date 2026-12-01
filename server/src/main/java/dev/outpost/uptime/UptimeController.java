@@ -139,8 +139,9 @@ public class UptimeController {
 	}
 
 	@GetMapping("/overview")
-	public Overview overview() {
-		return status.overview();
+	public Overview overview(@RequestParam(required = false) List<Long> project,
+			@RequestParam(required = false) List<String> environment) {
+		return status.overview(project, environment);
 	}
 
 	@GetMapping("/monitors/{id}/overview")

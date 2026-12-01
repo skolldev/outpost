@@ -11,7 +11,11 @@
     </div>
   } @else if (monitors().length === 0) {
     <p class="py-12 text-center text-sm text-muted-foreground">
-      No uptime monitors configured yet. Admins can add monitors under Settings → Uptime.
+      @if (filtered()) {
+        No uptime monitors in the selected projects or environments.
+      } @else {
+        No uptime monitors configured yet. Admins can add monitors under Settings → Uptime.
+      }
     </p>
   } @else {
     @if (incidents().length > 0) {
