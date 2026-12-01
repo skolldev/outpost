@@ -19,7 +19,7 @@ const DEFAULT_RANGE: RangeKey = '14d';
 
 /**
  * The query params that make up the global filter context — the only ones a link
- * into another section carries (ADR 0019).
+ * into another section carries (ADR 0032).
  */
 export const GLOBAL_FILTERS = {
   project: param.numbers(),
@@ -55,7 +55,7 @@ export class GlobalFilters {
    * `queryParamsHandling="merge"`, which would drag this page's own filters along —
    * they mean something different, or nothing, where the link goes. Links between a
    * list and its own detail page still merge, so going back restores the list
-   * (ADR 0019).
+   * (ADR 0032).
    */
   linkParams(extra?: Params): Params {
     return extra ? { ...this.url.params(), ...extra } : this.url.params();

@@ -12,7 +12,7 @@ everywhere. spartan/ui: Brain primitives from npm, Helm components vendored in
   section binds `[queryParams]="filters.linkParams({...})"` — the global filters
   plus what the link names; only links within a section (list ↔ its detail)
   use `queryParamsHandling="merge"`, so page-local filters never leak across
-  sections (ADR 0019).
+  sections (ADR 0032).
 - URL state: declare a page's query params once with `urlState({...})` and the
   `param.*` codecs (`core/url-state.ts`) — it gives typed, validated signals
   and `set(patch)`; don't read `route.queryParams` or call `router.navigate`
