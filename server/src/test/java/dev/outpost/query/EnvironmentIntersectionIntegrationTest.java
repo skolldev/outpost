@@ -19,12 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * #82 / ADR-0009: repeated {@code project} params on telemetry list endpoints
- * ({@code project_id IN (...)}), and the {@code GET /projects/environments}
- * intersection endpoint, which intersects Environment names across Projects
- * that have at least one.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -38,9 +32,9 @@ class EnvironmentIntersectionIntegrationTest {
 
 	final RestTemplate rest = new RestTemplate();
 
-	long frontend; // envs: local, dev, qa
-	long backend; // envs: dev, qa
-	long empty; // no environments yet
+	long frontend;
+	long backend;
+	long empty;
 	String sessionCookie;
 
 	@BeforeEach
@@ -59,7 +53,6 @@ class EnvironmentIntersectionIntegrationTest {
 
 	@Test
 	void intersectionAcrossSelectedProjects() {
-		// frontend {local,dev,qa} ∩ backend {dev,qa} = dev, qa (sorted).
 		assertThat(environments("?project=" + frontend + "&project=" + backend)).containsExactly("dev", "qa");
 	}
 
@@ -70,13 +63,11 @@ class EnvironmentIntersectionIntegrationTest {
 
 	@Test
 	void envlessProjectIsIgnoredNotBlanking() {
-		// The env-less Project drops out rather than emptying the intersection.
 		assertThat(environments("?project=" + frontend + "&project=" + empty)).containsExactly("dev", "local", "qa");
 	}
 
 	@Test
 	void noProjectParamIntersectsAcrossAllProjects() {
-		// All Projects: frontend ∩ backend = dev, qa; `empty` is ignored, not counted.
 		assertThat(environments("")).containsExactly("dev", "qa");
 	}
 
@@ -102,8 +93,6 @@ class EnvironmentIntersectionIntegrationTest {
 		assertThat(issues).extracting(i -> ((Number) i.get("project_id")).longValue()).containsExactly(frontend);
 	}
 
-	// ------------------------------------------------------------------ seeding
-
 	private long newProject(String slug) {
 		return jdbc.sql("INSERT INTO project (slug, name) VALUES (?, ?) RETURNING id")
 			.param(slug)
@@ -124,8 +113,6 @@ class EnvironmentIntersectionIntegrationTest {
 				VALUES (?, ?, ?, now(), now())
 				""").param(projectId).param(fingerprint).param("boom").update();
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private List<String> environments(String queryString) {
 		ResponseEntity<String[]> response = exchange("/api/internal/projects/environments" + queryString,

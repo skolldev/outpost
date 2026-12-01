@@ -11,12 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * Everything a benchmark report needs that is not its columns: the conditions
- * block, UTC stamping, the directory, the Markdown/JSON pair, and number
- * formatting. Shared by {@link BenchReport} and {@link RetrievalReport}, which
- * own only their columns.
- */
 public final class ReportWriter {
 
 	private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
@@ -28,7 +22,6 @@ public final class ReportWriter {
 
 	private final Map<String, String> conditions = new LinkedHashMap<>();
 
-	/** @param directory the leaf under {@code build/reports/} this report's files land in */
 	public ReportWriter(String title, String directory) {
 		this.title = title;
 		this.directory = directory;
@@ -42,10 +35,6 @@ public final class ReportWriter {
 		return this;
 	}
 
-	/**
-	 * Title, generation stamp, the caller's caveats, and the conditions block —
-	 * everything above the results table.
-	 */
 	public StringBuilder markdownHeader(String caveats) {
 		StringBuilder out = new StringBuilder();
 		out.append("# ").append(title).append("\n\n");
@@ -56,7 +45,6 @@ public final class ReportWriter {
 		return out;
 	}
 
-	/** The JSON document up to and including the opening of the {@code rows} array. */
 	public StringBuilder jsonHeader() {
 		StringBuilder out = new StringBuilder("{\n  \"title\": ").append(quote(title));
 		out.append(",\n  \"generated_at\": ").append(quote(Instant.now().toString()));
@@ -74,12 +62,10 @@ public final class ReportWriter {
 		return out;
 	}
 
-	/** Where this report's files land, without writing any. */
 	public Path directory() {
 		return Path.of("build", "reports", directory);
 	}
 
-	/** Prints the table and writes it alongside a JSON copy; returns the Markdown path. */
 	public Path write(String markdown, String json) {
 		System.out.println();
 		System.out.println(markdown);
@@ -102,17 +88,10 @@ public final class ReportWriter {
 		return Double.isNaN(value) ? "—" : String.format(Locale.ROOT, "%.1f", value);
 	}
 
-	/** {@link Locale#ROOT}, or a comma-decimal default locale emits invalid JSON. */
 	public static String number(double value) {
 		return Double.isNaN(value) ? "null" : String.format(Locale.ROOT, "%.3f", value);
 	}
 
-	/**
-	 * Escapes control characters alongside the obvious two (quote, backslash):
-	 * condition values come from Postgres settings and scenario labels from
-	 * callers, and a stray newline in either would produce a report no JSON reader
-	 * can open.
-	 */
 	public static String quote(String value) {
 		StringBuilder quoted = new StringBuilder(value.length() + 2).append('"');
 		for (int i = 0; i < value.length(); i++) {

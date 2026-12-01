@@ -58,7 +58,6 @@ class UptimeIntegrationTest {
 
 	@BeforeEach
 	void setUp() throws IOException {
-		// The default HttpURLConnection factory can't send PATCH.
 		rest.setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
 		rest.setErrorHandler(new org.springframework.web.client.NoOpResponseErrorHandler());
 		jdbc.sql("DELETE FROM uptime_monitor").update();
@@ -74,7 +73,6 @@ class UptimeIntegrationTest {
 			exchange.sendResponseHeaders(stubStatus, -1);
 			exchange.close();
 		});
-		// Fails the first request only — a transient blip that a retry rides out.
 		stub.createContext("/flaky", exchange -> {
 			exchange.sendResponseHeaders(flakyRequests.incrementAndGet() == 1 ? 503 : 200, -1);
 			exchange.close();
@@ -138,7 +136,6 @@ class UptimeIntegrationTest {
 		assertThat(updated.getBody().get("timeout_seconds")).isEqualTo(5);
 		assertThat(updated.getBody().get("consecutive_failures")).isEqualTo(0);
 
-		// DELETE cascades check + incident rows.
 		checkService.recordResult(id, 900, failure());
 		jdbc.sql("INSERT INTO uptime_incident (monitor_id) VALUES (?)").param(id).update();
 		ResponseEntity<Map> deleted = exchange(HttpMethod.DELETE, "/api/internal/uptime/monitors/" + id, null,
@@ -159,7 +156,6 @@ class UptimeIntegrationTest {
 			.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(post("/api/internal/uptime/monitors/test", Map.of("url", stubUrl("/health")), memberCookie)
 			.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-		// Reads are open to members. (/monitors returns a JSON array — fetch as String.)
 		HttpHeaders headers = new HttpHeaders();
 		headers.set(HttpHeaders.COOKIE, memberCookie);
 		assertThat(rest.exchange(url("/api/internal/uptime/monitors"), HttpMethod.GET, new HttpEntity<>(headers),
@@ -196,7 +192,6 @@ class UptimeIntegrationTest {
 		assertThat(timeout.getBody().get("status_code")).isNull();
 		assertThat(timeout.getBody().get("failure_kind")).isEqualTo("timeout");
 
-		// Ad-hoc probes are never recorded.
 		assertThat(count("uptime_check")).isZero();
 	}
 
@@ -210,7 +205,6 @@ class UptimeIntegrationTest {
 
 		checkService.recordResult(id, 3600, failure());
 		assertThat(openIncidents(id)).isEqualTo(1);
-		// Further failures keep the same incident (and refresh last_error).
 		checkService.recordResult(id, 3600, new ProbeResult(false, 503, 12, "HTTP 503", FailureKind.HTTP_STATUS, "http://x", "http://x", null, null));
 		assertThat(openIncidents(id)).isEqualTo(1);
 		assertThat(jdbc.sql("SELECT last_error FROM uptime_incident WHERE monitor_id = ? AND closed_at IS NULL")
@@ -225,7 +219,6 @@ class UptimeIntegrationTest {
 			.query(Integer.class)
 			.single()).isZero();
 
-		// A fresh streak opens a second incident row.
 		checkService.recordResult(id, 3600, failure());
 		checkService.recordResult(id, 3600, failure());
 		checkService.recordResult(id, 3600, failure());
@@ -247,7 +240,6 @@ class UptimeIntegrationTest {
 			sleep();
 		}
 		assertThat(checkCount(id)).isGreaterThanOrEqualTo(1);
-		// Re-armed one interval out — not due again.
 		assertThat(jdbc.sql("SELECT next_check_at > now() + interval '30 minutes' FROM uptime_monitor WHERE id = ?")
 			.param(id)
 			.query(Boolean.class)
@@ -264,7 +256,6 @@ class UptimeIntegrationTest {
 			sleep();
 		}
 		assertThat(flakyRequests.get()).isEqualTo(2);
-		// One recorded check per scheduled probe, carrying the retry's outcome.
 		assertThat(jdbc.sql("SELECT success FROM uptime_check WHERE monitor_id = ?")
 			.param(id)
 			.query(Boolean.class)
@@ -296,7 +287,6 @@ class UptimeIntegrationTest {
 	void schedulerDefersMonitorWhenRecordingResultFails() {
 		stubStatus = 500;
 		long id = insertMonitor(stubUrl("/health"), 30);
-		// The failed probe overflows this counter, rolling back recordResult.
 		jdbc.sql("""
 				UPDATE uptime_monitor
 				SET consecutive_failures = 2147483647, next_check_at = now()
@@ -304,19 +294,16 @@ class UptimeIntegrationTest {
 				""").param(id).update();
 
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		// The probe and its one retry.
 		while (Instant.now().isBefore(deadline) && stubRequests.get() < 2) {
 			sleep();
 		}
 		assertThat(stubRequests.get()).isEqualTo(2);
 
-		// Several coordinator ticks must not issue another outbound request.
 		for (int i = 0; i < 5; i++) {
 			sleep();
 		}
 		assertThat(stubRequests.get()).isEqualTo(2);
 		assertThat(checkCount(id)).isZero();
-		// The rollup increment rolled back with the Check it counted.
 		assertThat(count("uptime_check_daily")).isZero();
 		assertThat(jdbc.sql("SELECT next_check_at > now() + interval '20 seconds' FROM uptime_monitor WHERE id = ?")
 			.param(id)
@@ -327,7 +314,6 @@ class UptimeIntegrationTest {
 	@Test
 	void overviewAggregatesDailyBuckets() {
 		long id = insertMonitor(stubUrl("/health"), 3600);
-		// Today: 3 ok + 1 fail; yesterday: 2 ok; 91 days ago: 1 fail (past retention).
 		insertCheck(id, Instant.now(), true, 200, 100);
 		insertCheck(id, Instant.now(), true, 200, 200);
 		insertCheck(id, Instant.now(), true, 200, 300);
@@ -340,11 +326,10 @@ class UptimeIntegrationTest {
 		List<Map<String, Object>> monitors = (List<Map<String, Object>>) overview.get("monitors");
 		assertThat(monitors).hasSize(1);
 		Map<String, Object> monitor = monitors.get(0);
-		assertThat(monitor.get("status")).isEqualTo("down"); // last check failed
+		assertThat(monitor.get("status")).isEqualTo("down");
 		assertThat(monitor.get("open_incident")).isNull();
 
 		List<Map<String, Object>> days = (List<Map<String, Object>>) monitor.get("days");
-		// Sparse: only the two days inside the window that have data.
 		assertThat(days).hasSize(2);
 		Map<String, Object> today = days.get(1);
 		assertThat(today.get("total")).isEqualTo(4);
@@ -352,7 +337,6 @@ class UptimeIntegrationTest {
 		assertThat((Double) today.get("uptime_pct")).isEqualTo(75.0);
 		assertThat(today.get("avg_latency_ms")).isEqualTo(160);
 
-		// Open incident flips status and appears in the payload.
 		jdbc.sql("INSERT INTO uptime_incident (monitor_id, last_error) VALUES (?, 'HTTP 503')").param(id).update();
 		Map<String, Object> withIncident = ((List<Map<String, Object>>) exchange(HttpMethod.GET,
 				"/api/internal/uptime/overview", null, adminCookie).getBody().get("monitors")).get(0);
@@ -393,11 +377,11 @@ class UptimeIntegrationTest {
 	@Test
 	void incidentClaimsTheFailuresBeforeItWasRecognised() {
 		long id = insertMonitor(stubUrl("/health"), 3600);
-		checkService.recordResult(id, 3600, failure()); // lone failure, healed by the next success
+		checkService.recordResult(id, 3600, failure());
 		checkService.recordResult(id, 3600, success());
 		checkService.recordResult(id, 3600, failure());
 		checkService.recordResult(id, 3600, failure());
-		checkService.recordResult(id, 3600, failure()); // recognised here
+		checkService.recordResult(id, 3600, failure());
 		checkService.recordResult(id, 3600, failure());
 		checkService.recordResult(id, 3600, success());
 
@@ -423,7 +407,6 @@ class UptimeIntegrationTest {
 		long id = insertMonitor(stubUrl("/health"), 3600);
 		checkService.recordResult(id, 3600, failure());
 		checkService.recordResult(id, 3600, failure());
-		// An edit resets the counter without a success; those two failures stay lone.
 		jdbc.sql("UPDATE uptime_monitor SET consecutive_failures = 0 WHERE id = ?").param(id).update();
 		checkService.recordResult(id, 3600, failure());
 		checkService.recordResult(id, 3600, failure());
@@ -441,7 +424,7 @@ class UptimeIntegrationTest {
 		Instant yesterday = Instant.now().minus(Duration.ofDays(1));
 		insertCheck(id, yesterday, false, 503, 10);
 		insertCheck(id, yesterday, true, 200, 10);
-		insertCheck(id, Instant.now().minus(Duration.ofDays(91)), false, 503, 10); // outside the window
+		insertCheck(id, Instant.now().minus(Duration.ofDays(91)), false, 503, 10);
 		for (int i = 0; i < 55; i++) {
 			insertCheck(id, Instant.now().minusSeconds(i), false, null, 10);
 		}
@@ -453,14 +436,14 @@ class UptimeIntegrationTest {
 		assertThat(cursor).isNotNull();
 		Map<String, Object> second = exchange(HttpMethod.GET,
 				"/api/internal/uptime/monitors/" + id + "/failed-checks?cursor=" + cursor, null, adminCookie).getBody();
-		assertThat((List<?>) second.get("failed_checks")).hasSize(6); // 5 of today's + yesterday's
+		assertThat((List<?>) second.get("failed_checks")).hasSize(6);
 		assertThat(second.get("next_cursor")).isNull();
 
 		String day = yesterday.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
 		List<Map<String, Object>> onDay = failedChecks(id, "?day=" + day);
 		assertThat(onDay).hasSize(1);
 		assertThat(onDay.get(0).get("status_code")).isEqualTo(503);
-		assertThat(onDay.get(0).get("requested_url")).isNull(); // recorded before capture
+		assertThat(onDay.get(0).get("requested_url")).isNull();
 
 		assertThat(exchange(HttpMethod.GET, "/api/internal/uptime/monitors/" + id + "/failed-checks?cursor=nonsense",
 				null, adminCookie).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -492,10 +475,6 @@ class UptimeIntegrationTest {
 			.get("failed_checks");
 	}
 
-	/**
-	 * The write path the status page depends on: every recorded Check lands in
-	 * today's rollup row, which is all the overview reads for its daily buckets.
-	 */
 	@Test
 	void recordedChecksAccumulateIntoTodaysOverviewBucket() {
 		long id = insertMonitor(stubUrl("/health"), 3600);
@@ -517,11 +496,6 @@ class UptimeIntegrationTest {
 		assertThat(days.get(0).get("avg_latency_ms")).isEqualTo(160);
 	}
 
-	/**
-	 * Status comes from each Monitor's own newest Check: an older failure doesn't
-	 * outlive a later success, one Monitor's Checks don't leak into another's, and
-	 * a Monitor never probed reads {@code unknown} rather than disappearing.
-	 */
 	@Test
 	void statusIsEachMonitorsOwnLatestCheck() {
 		long recovered = insertMonitor(stubUrl("/health?a"), 3600);
@@ -554,7 +528,6 @@ class UptimeIntegrationTest {
 		return ProbeResult.succeeded(200, 5);
 	}
 
-	/** First check is scheduled one interval out so the live scheduler doesn't interfere. */
 	private long insertMonitor(String url, int intervalSeconds) {
 		return jdbc.sql("""
 				INSERT INTO uptime_monitor (project_id, environment, url, interval_seconds, next_check_at)
@@ -580,7 +553,6 @@ class UptimeIntegrationTest {
 			.param(latencyMs)
 			.param(success ? null : status != null ? "http_status" : "timeout")
 			.update();
-		// recordResult only ever stamps "now"; a backdated Check needs its rollup row derived.
 		UptimeDailyRollup.rebuild(jdbc);
 	}
 

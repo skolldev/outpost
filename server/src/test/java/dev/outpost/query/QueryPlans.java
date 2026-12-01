@@ -14,29 +14,17 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-/**
- * Test-side access to the controllers' package-private query builders, so
- * production does not widen {@link SearchQuery} or {@link KeysetPage} for test
- * convenience. Also walks cursors by paginating for real rather than
- * synthesizing one, since {@code KeysetPage.encode} is private.
- */
 public final class QueryPlans {
 
 	private QueryPlans() {
 	}
 
-	/** A built statement, in types every package can see. */
 	public record Built(String sql, List<Object> params) {
 
 		public PlanFacts explain(JdbcClient jdbc) {
 			return PlanFacts.explain(jdbc, sql, params);
 		}
 
-		/**
-		 * Every column, mapped generically, since the caller wants the keyset columns
-		 * for {@link KeysetPage#paginate} and a per-endpoint mapper here would duplicate
-		 * code the controllers already have.
-		 */
 		public List<Map<String, Object>> rows(JdbcClient jdbc) {
 			return jdbc.sql(sql).params(params).query((rs, i) -> {
 				ResultSetMetaData metadata = rs.getMetaData();
@@ -55,8 +43,6 @@ public final class QueryPlans {
 		}
 	}
 
-	// ------------------------------------------------------------------ issues
-
 	public static Built issueList(List<Long> project, List<String> environment, String status, String release,
 			Instant from, Instant to, String query, String sort, String cursor) {
 		return Built.of(IssueController.buildIssueQuery(project, environment, status, release, from, to, query, sort,
@@ -71,32 +57,18 @@ public final class QueryPlans {
 		return Built.of(IssueController.buildEnvironmentRollupQuery(issueIds));
 	}
 
-	/**
-	 * The window the sparkline is bound by, read from the controller that owns it
-	 * rather than recomputed. It is a bind parameter that decides which partitions
-	 * the aggregate reads, so a caller's own copy would {@code EXPLAIN} a plan the
-	 * controller never runs.
-	 */
 	public static Instant sparklineSince() {
 		return IssueController.sparklineSince();
 	}
 
-	/**
-	 * The ids the aggregates would be handed for a page of {@code list} — the same
-	 * query, not an unfiltered stand-in, since a filtered list's aggregates are only
-	 * comparable to its own page.
-	 */
 	public static List<Long> issueIdsOnPage(JdbcClient jdbc, Built list) {
 		return list.rows(jdbc).stream().map(row -> (Long) row.get("id")).limit(IssueController.pageSize()).toList();
 	}
 
-	/** Walks real cursors to page {@code pages}, returning the cursor that opens it. */
 	public static String issueCursorAtPage(JdbcClient jdbc, String sort, int pages) {
 		return walk(jdbc, IssueController.issuePage(sort),
 				cursor -> issueList(null, null, null, null, null, null, null, sort, cursor), pages);
 	}
-
-	// -------------------------------------------------------------------- logs
 
 	public static Built logs(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
@@ -110,11 +82,6 @@ public final class QueryPlans {
 				from, to));
 	}
 
-	/**
-	 * The bucket width a window is binned at, from the shared ladder both the log
-	 * timeline and the Transaction Group trend bind. It is a bind parameter, so a
-	 * guard with its own copy would {@code EXPLAIN} a grouping no endpoint runs.
-	 */
 	public static Duration timelineBucket(Instant from, Instant to) {
 		return TimeBuckets.width(from, to);
 	}
@@ -123,17 +90,9 @@ public final class QueryPlans {
 		return logCursorAtPage(jdbc, pages, cursor -> logs(null, null, null, null, null, null, null, null, null, cursor));
 	}
 
-	/**
-	 * Walks to page {@code pages} of the log list <em>as {@code build} shapes it</em>.
-	 * A deep page reached through an unfiltered walk ends on a different row over a
-	 * different span of time, so explaining a filtered query at it would measure a
-	 * request nobody makes.
-	 */
 	public static String logCursorAtPage(JdbcClient jdbc, int pages, Function<String, Built> build) {
 		return walk(jdbc, LogController.logPage(), build, pages);
 	}
-
-	// ------------------------------------------------------- transaction groups
 
 	public static Built transactionGroups(List<Long> project, List<String> environment, String release, String query,
 			String sort, Instant from, Instant to) {
@@ -141,216 +100,117 @@ public final class QueryPlans {
 			.of(TransactionGroupController.buildLeaderboardQuery(project, environment, release, query, sort, from, to));
 	}
 
-	/** The sorts the leaderboard whitelists, so a guard covers every ranking the UI can ask for. */
 	public static List<String> transactionGroupSorts() {
 		return TransactionGroupController.sortKeys();
 	}
 
-	/**
-	 * The cardinality count the leaderboard endpoint issues alongside the list. It is
-	 * a second pass over the same window, so the page's cost is the two together and
-	 * guarding only the first would understate it by half.
-	 */
 	public static Built transactionGroupCardinality(List<Long> project, List<String> environment, String release,
 			String query, Instant from, Instant to) {
 		return Built
 			.of(TransactionGroupController.buildDistinctGroupQuery(project, environment, release, query, from, to));
 	}
 
-	/**
-	 * The statistics behind one Transaction Group's detail view (#162), guarded
-	 * alongside the leaderboard it is opened from. A detail view is one row of that
-	 * list, and nothing about the aggregate underneath is cheaper for having its key
-	 * bound unless the index says so.
-	 */
 	public static Built transactionGroupDetail(long project, String name, String op, List<String> environment,
 			String release, Instant from, Instant to) {
 		return Built.of(TransactionGroupController.buildDetailQuery(project, name, op, environment, release, from, to));
 	}
 
-	/**
-	 * The bucketed series the detail view returns alongside those statistics (#163) —
-	 * a second aggregate over the same rows, so the page's cost is the two together.
-	 * It is the one of the pair that groups, which is where a spill would come from.
-	 */
 	public static Built transactionGroupTrend(long project, String name, String op, List<String> environment,
 			String release, Instant from, Instant to) {
 		return Built.of(TransactionGroupController.buildTrendQuery(project, name, op, environment, release, from, to));
 	}
 
-	/**
-	 * The window the leaderboard would answer this request over, from the controller
-	 * that owns the 30-day cap. It decides the bind parameters that prune the
-	 * partitions, so a guard computing its own would {@code EXPLAIN} a window the
-	 * controller never runs.
-	 */
 	public static TransactionGroupController.Window transactionGroupWindow(Instant from, Instant to) {
 		return TransactionGroupController.window(from, to);
 	}
 
-	// --------------------------------------------------------------- mcp tools
-
-	/**
-	 * The Issue + Project + latest-Event join behind {@code get_issue_context}. Per
-	 * ADR-0016 the MCP Tools reuse controller factories wherever the UI already asks
-	 * the same question, which leaves only the statements below needing guards of
-	 * their own.
-	 */
 	public static Built issueContext(long issueId) {
 		return Built.of(IssueContextTool.buildIssueContextQuery(issueId, null));
 	}
 
-	/**
-	 * The same join with the {@code LATERAL} narrowed to one Environment — the
-	 * other shape the Tool can bind, guarded because the walk down
-	 * {@code idx_event_issue_ts} no longer stops at the first row but at the first
-	 * row <em>matching</em>, and how far that is depends on the data.
-	 */
 	public static Built issueContext(long issueId, String environment) {
 		return Built.of(IssueContextTool.buildIssueContextQuery(issueId, environment));
 	}
 
-	/**
-	 * The Trace summary the same Tool returns. Separate from {@link #traceDetail}
-	 * rather than derived from it: the detail endpoint reads every row of four
-	 * tables, and reducing a Trace to a root and three counts is a different
-	 * question with a different plan.
-	 */
 	public static Built traceSummary(String traceId) {
 		return Built.of(IssueContextTool.buildTraceSummaryQuery(traceId));
 	}
 
-	/**
-	 * The surrounding Log Records, as the Tool binds them — the log list's own
-	 * factory with a Project and a window and no cursor. Guarded separately because
-	 * the Tool's window is minutes wide rather than the UI's fourteen days, a
-	 * different shape arriving at the same index.
-	 */
 	public static Built surroundingLogs(long projectId, Instant from, Instant to) {
 		return Built.of(IssueContextTool.buildSurroundingLogQuery(projectId, from, to));
 	}
 
-	/**
-	 * The two widths the Tool can read Log Records over, from the Tool that owns
-	 * them: the default it applies when an agent names none, and the maximum it
-	 * clamps to. They are bind parameters that decide which partitions are pruned.
-	 */
 	public static List<Duration> surroundingLogWindows() {
 		return List.of(Duration.ofMinutes(IssueContextTool.DEFAULT_LOG_WINDOW_MINUTES),
 				Duration.ofMinutes(IssueContextTool.MAX_LOG_WINDOW_MINUTES));
 	}
 
-	/**
-	 * The window every list Tool applies when the caller supplies no {@code from},
-	 * read from the class that owns it — ADR-0016 warns that an agent omits what a
-	 * user never picks. A copy here would {@code EXPLAIN} a window no Tool binds and
-	 * would keep passing after the default widened.
-	 */
 	public static Duration toolWindow() {
 		return Duration.ofDays(ToolSupport.DEFAULT_WINDOW_DAYS);
 	}
 
-	/** The Issue list as {@code find_issues} binds it, through the Tool's own factory. */
 	public static Built findIssues(List<Long> project, List<String> environment, String status, String release,
 			Instant from, Instant to, String query, String sort, String cursor) {
 		return Built.of(IssueSearchTool.buildIssueSearchQuery(project, environment, status, release, from, to, query,
 				sort, cursor));
 	}
 
-	/**
-	 * Every ranking {@code find_issues} accepts, paired with the controller key it
-	 * resolves to — read from the Tool's own whitelist, so a ranking added there is
-	 * one the guards cover on the same commit. The Tool renames them:
-	 * {@code events_received} rather than the controller's {@code count}, because
-	 * ADR-0014 will not have a caller learn a second name for a number it can read
-	 * off a row.
-	 */
 	public static List<String> findIssuesSorts() {
 		return IssueSearchTool.sortKeys().stream().map(IssueSearchTool::controllerSort).toList();
 	}
 
-	/** The status {@code find_issues} applies when the caller names none. */
 	public static String toolIssueStatus() {
 		return IssueSearchTool.DEFAULT_STATUS;
 	}
 
-	/** Both statuses the Tool answers, so a guard covers each one (#126). */
 	public static List<String> toolIssueStatuses() {
 		return IssueSearchTool.STATUSES;
 	}
 
-	/** The log stream as {@code search_logs} binds it, through the Tool's own factory. */
 	public static Built searchLogs(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
 		return Built.of(LogSearchTool.buildLogSearchQuery(project, environment, level, traceId, release, query, attr,
 				from, to, cursor));
 	}
 
-	/**
-	 * The one statement {@code get_event_raw} issues: the event detail page's own row
-	 * lookup <em>without</em> the two neighbour probes that page also runs — a
-	 * different shape from {@link #eventDetail}, and the only one this Tool pays for.
-	 */
 	public static Built eventRaw(UUID id) {
 		return new Built(IssueController.EVENT_BY_ID, List.of(id));
 	}
 
-	/** The leaderboard as {@code performance_overview} binds it, through the Tool's own factory. */
 	public static Built performanceOverview(List<Long> project, List<String> environment, String release, String query,
 			String sort, Instant from, Instant to) {
 		return Built.of(PerformanceOverviewTool.buildPerformanceOverviewQuery(project, environment, release, query,
 				sort, from, to));
 	}
 
-	/** The cardinality count it issues alongside, likewise through the Tool's own factory. */
 	public static Built performanceCardinality(List<Long> project, List<String> environment, String release,
 			String query, Instant from, Instant to) {
 		return Built.of(PerformanceOverviewTool.buildPerformanceCardinalityQuery(project, environment, release, query,
 				from, to));
 	}
 
-	/**
-	 * Every ranking {@code performance_overview} accepts, paired with the controller
-	 * key it resolves to — read from the Tool's own whitelist so a ranking added
-	 * there is one the guards cover on the same commit.
-	 */
 	public static List<String> performanceSorts() {
 		return PerformanceOverviewTool.sortKeys().stream().map(PerformanceOverviewTool::controllerSort).toList();
 	}
 
-	/** The window the leaderboard is bound by once the Tool's default has been through the 30-day cap. */
 	public static TransactionGroupController.Window performanceWindow(Instant from, Instant to) {
 		return TransactionGroupController.window(from, to);
 	}
 
-	/**
-	 * The one statement {@code find_transactions} issues: a Transaction Group's
-	 * members over a window. It is the Tool's own SQL, since the UI's drill-down
-	 * aggregates the group and never lists its rows, so there was no factory to
-	 * reuse — new SQL gets a guard of its own (ADR-0016).
-	 */
 	public static Built findTransactions(long project, String name, String op, List<String> environment,
 			String release, String sort, Instant from, Instant to, int limit) {
 		return Built.of(TransactionSearchTool.buildTransactionSearchQuery(project, name, op, environment, release,
 				sort, from, to, limit));
 	}
 
-	/** Every ranking {@code find_transactions} accepts, from the Tool's own whitelist. */
 	public static List<String> findTransactionsSorts() {
 		return TransactionSearchTool.sortKeys();
 	}
 
-	/** The rows {@code find_transactions} asks for when the caller names no limit: the default plus its look-ahead row. */
 	public static int findTransactionsDefaultFetch() {
 		return TransactionSearchTool.DEFAULT_LIMIT + 1;
 	}
 
-	/**
-	 * The four statements {@code uptime_status} issues, as the Tool binds them,
-	 * scoped to the Projects and days of history asked for as predicates rather than
-	 * post-filters. Returned as a list because one Tool call is their sum; the
-	 * order is Monitors, open Incidents, daily rollup, last Check.
-	 */
 	public static List<Built> uptimeStatus(List<Long> project, int days) {
 		return Stream
 			.of(UptimeStatusService.buildMonitorQuery(project, null),
@@ -361,29 +221,23 @@ public final class QueryPlans {
 			.toList();
 	}
 
-	/** The daily rollup statement alone: the one whose cost used to grow with every Uptime Check. */
 	public static Built uptimeDailyRollup(List<Long> project, int days) {
 		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildDailyRollupQuery(project, days, null);
 		return new Built(query.sql(), query.params());
 	}
 
-	/** The newest-Check-per-Monitor statement alone. */
 	public static Built uptimeLastCheck(List<Long> project) {
 		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildLastCheckQuery(project, null);
 		return new Built(query.sql(), query.params());
 	}
 
-	/** The history {@code uptime_status} reads when the caller names none, from the Tool that owns it. */
 	public static int uptimeDefaultDays() {
 		return UptimeStatusTool.DEFAULT_DAYS;
 	}
 
-	/** The widest history it will read, which is the status page's own fixed span. */
 	public static int uptimeMaxDays() {
 		return UptimeStatusService.WINDOW_DAYS;
 	}
-
-	// ---------------------------------------------------------- traces/releases
 
 	public static Built traceSearch(List<Long> project, List<String> environment, String release, String query,
 			Double minDuration, Double maxDuration, Boolean hasErrors, Instant from, Instant to, String cursor) {
@@ -395,11 +249,6 @@ public final class QueryPlans {
 		return Built.of(ReleaseController.buildReleaseListQuery(project));
 	}
 
-	/**
-	 * The four statements {@code GET /traces/{id}} fans out into, as the controller
-	 * has them. Returned as a list because the page's cost is their sum — reporting
-	 * one of four would be a number nobody waits for.
-	 */
 	public static List<Built> traceDetail(String traceId) {
 		return TraceController.traceDetailQueries()
 			.stream()
@@ -407,10 +256,6 @@ public final class QueryPlans {
 			.toList();
 	}
 
-	/**
-	 * Event detail: the row itself plus the two neighbour lookups the endpoint
-	 * always issues alongside it, which is where its cost actually is.
-	 */
 	public static List<Built> eventDetail(UUID id, long issueId, Instant timestamp) {
 		List<Object> neighbour = List.of(issueId, Timestamp.from(timestamp), id);
 		return List.of(new Built(IssueController.EVENT_BY_ID, List.of(id)),
@@ -418,14 +263,6 @@ public final class QueryPlans {
 				new Built(IssueController.OLDER_EVENT_IN_ISSUE, neighbour));
 	}
 
-	// ----------------------------------------------------------------- walking
-
-	/**
-	 * Pages forward {@code pages - 1} times and returns the cursor for page
-	 * {@code pages}. Running out of rows early throws rather than returning
-	 * {@code null}: a "deep page" scenario that silently became page 3 would report
-	 * a fast number for a query nobody asked about.
-	 */
 	private static String walk(JdbcClient jdbc, KeysetPage page, Function<String, Built> build, int pages) {
 		String cursor = null;
 		for (int i = 1; i < pages; i++) {

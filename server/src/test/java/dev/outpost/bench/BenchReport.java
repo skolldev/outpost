@@ -10,23 +10,8 @@ import static dev.outpost.bench.ReportWriter.number;
 import static dev.outpost.bench.ReportWriter.quote;
 import static dev.outpost.bench.ReportWriter.round;
 
-/**
- * The <b>ingest</b> benchmark's columns: throughput, queue behaviour and
- * allocation. Stamping, the conditions block and file writing are shared with
- * {@link RetrievalReport} via {@link ReportWriter}.
- */
 public final class BenchReport {
 
-	/**
-	 * One rate plateau's outcome. Storage, queue and allocation figures are
-	 * {@link Double#NaN} / -1 when the run cannot see them (the remote driver has
-	 * no DB handle and cannot sample the target's threads).
-	 *
-	 * @param allocatedBytes bytes allocated by server-side threads over the
-	 * plateau <em>and its drain</em> — see {@link AllocationProbe}
-	 * @param store store calls over the same window, for the scenario's signal —
-	 * see {@link StoreLatencyProbe}
-	 */
 	public record Row(String scenario, String step, LoadDriver.Result load, double storedPerSecond, long queueDepthAtEnd,
 			double queueWaitAverageMillis, long allocatedBytes, StoreLatencyProbe.Window store) {
 	}
@@ -48,7 +33,6 @@ public final class BenchReport {
 		rows.add(row);
 	}
 
-	/** Prints the table and writes it alongside a JSON copy; returns the Markdown path. */
 	public Path write() {
 		return writer.write(markdown(), json());
 	}
@@ -135,10 +119,6 @@ public final class BenchReport {
 		return row.allocatedBytes() < 0 ? Double.NaN : row.allocatedBytes() / (1024.0 * 1024.0);
 	}
 
-	/**
-	 * Normalized by envelopes actually handled (200s and 429s): shedding happens
-	 * after parsing, so a rejected envelope already paid its allocation cost.
-	 */
 	private static double allocatedKilobytesPerEnvelope(Row row) {
 		long handled = row.load().status(200) + row.load().status(429);
 		return (row.allocatedBytes() < 0 || handled == 0) ? Double.NaN : row.allocatedBytes() / 1024.0 / handled;

@@ -13,28 +13,11 @@ import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The read side of uptime monitoring: Monitors, their current state, open
- * Incidents, and the daily rollup of Uptime Checks the status page is drawn
- * from. Public because it has two consumers — {@link UptimeController} and
- * the MCP Surface's {@code uptime_status} Tool — each passing its own
- * {@link JdbcClient} so the MCP path's statement timeout can't leak into UI
- * queries.
- */
 @Service
 public class UptimeStatusService {
 
-	/**
-	 * The rollup's span in whole UTC days including today; the status page
-	 * always requests this fixed window, independent of the global range filter.
-	 */
 	public static final int WINDOW_DAYS = 90;
 
-	/**
-	 * A built statement with its ordered bind params — the same shape as
-	 * {@code dev.outpost.query.SearchQuery}, kept as a separate type per
-	 * ADR-0016.
-	 */
 	public record UptimeQuery(String sql, List<Object> params) {
 	}
 
@@ -55,12 +38,6 @@ public class UptimeStatusService {
 	public record Overview(List<MonitorOverview> monitors) {
 	}
 
-	/**
-	 * One failed Uptime Check. Fields after {@code failureKind} are {@code null}
-	 * on Checks recorded before failure details were captured;
-	 * {@code responseExcerpt} and {@code responseHeaders} only exist for an
-	 * HTTP error status.
-	 */
 	public record FailedCheck(long id, Instant checkedAt, Integer statusCode, int latencyMs, String error,
 			FailureKind failureKind, String requestedUrl, String finalUrl, String responseExcerpt,
 			Map<String, String> responseHeaders, Long incidentId) {
@@ -69,11 +46,6 @@ public class UptimeStatusService {
 	public record FailedCheckPage(List<FailedCheck> failedChecks, String nextCursor) {
 	}
 
-	/**
-	 * One Incident in a Monitor's timeline. {@code openedAt} is when it was
-	 * recognised, which downtime is measured from; {@code firstFailedAt} is the
-	 * earliest of its failed Checks still retained, which precedes it.
-	 */
 	public record IncidentEntry(long id, Instant openedAt, Instant closedAt, Instant firstFailedAt, String lastError,
 			long failedChecks) {
 	}
@@ -81,7 +53,6 @@ public class UptimeStatusService {
 	public record IncidentHistory(List<IncidentEntry> incidents) {
 	}
 
-	/** A failed-Check cursor that doesn't decode — the caller's fault, not a server error. */
 	public static final class InvalidCursorException extends RuntimeException {
 
 		InvalidCursorException(Throwable cause) {
@@ -112,23 +83,14 @@ public class UptimeStatusService {
 		return jdbc.sql(query.sql()).params(query.params()).query(UptimeStatusService::mapMonitor).optional();
 	}
 
-	/** The status page's overview: every Monitor, over the full {@link #WINDOW_DAYS} span. */
 	public Overview overview() {
 		return overview(jdbc, List.of(), WINDOW_DAYS);
 	}
 
-	/** One Monitor's slice of the overview, for its detail page; empty when it doesn't exist. */
 	public Optional<MonitorOverview> monitorOverview(long id) {
 		return overview(jdbc, List.of(), WINDOW_DAYS, id).monitors().stream().findFirst();
 	}
 
-	/**
-	 * The Monitor's failed Uptime Checks inside the {@link #WINDOW_DAYS} span,
-	 * newest first and keyset-paged, optionally narrowed to one UTC day or one
-	 * Incident.
-	 *
-	 * @throws InvalidCursorException on a malformed cursor, before any statement runs
-	 */
 	public FailedCheckPage failedChecks(long monitorId, LocalDate day, Long incidentId, String cursor) {
 		UptimeQuery query;
 		try {
@@ -154,7 +116,6 @@ public class UptimeStatusService {
 				page.nextCursor());
 	}
 
-	/** The Monitor's Incidents that overlap the {@link #WINDOW_DAYS} span (or one UTC day), newest first. */
 	public IncidentHistory incidents(long monitorId, LocalDate day) {
 		UptimeQuery query = buildIncidentHistoryQuery(monitorId, day);
 		return new IncidentHistory(jdbc.sql(query.sql())
@@ -165,10 +126,6 @@ public class UptimeStatusService {
 			.list());
 	}
 
-	/**
-	 * Failed Checks only — served by the partial {@code idx_uptime_check_failed}
-	 * index, so a healthy Monitor's successes are never read.
-	 */
 	public static UptimeQuery buildFailedCheckQuery(long monitorId, LocalDate day, Long incidentId, String cursor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT c.id, c.checked_at, c.status_code, c.latency_ms, c.error, c.failure_kind, c.requested_url,
@@ -195,10 +152,6 @@ public class UptimeStatusService {
 		return new UptimeQuery(sql.toString(), params);
 	}
 
-	/**
-	 * Incidents still open, or closed inside the window; with a day, those whose
-	 * run of failures overlaps it. Few rows per Monitor, so unpaged.
-	 */
 	public static UptimeQuery buildIncidentHistoryQuery(long monitorId, LocalDate day) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT * FROM (
@@ -233,13 +186,6 @@ public class UptimeStatusService {
 		return timestamp == null ? null : timestamp.toInstant();
 	}
 
-	/**
-	 * Every Uptime Monitor in scope, its current state, its open Incident if
-	 * any, and its daily Uptime Check rollup over the last {@code days} days.
-	 * Both narrowings are predicates, not post-filters; a Monitor with no Check yet
-	 * reads {@code unknown}, not {@code up}, and an Incident opened before the
-	 * window still shows.
-	 */
 	public Overview overview(JdbcClient jdbc, List<Long> projectIds, int days) {
 		return overview(jdbc, projectIds, days, null);
 	}
@@ -293,10 +239,6 @@ public class UptimeStatusService {
 		return jdbc.sql(query.sql()).params(query.params()).query(UptimeStatusService::mapMonitor).list();
 	}
 
-	/**
-	 * The Monitors in scope, optionally narrowed to one by id. Extracted as a
-	 * factory so a guard can {@code EXPLAIN} this exact statement.
-	 */
 	public static UptimeQuery buildMonitorQuery(List<Long> project, Long id) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT m.id, m.project_id, p.slug, m.environment, m.url, m.interval_seconds, m.timeout_seconds,
@@ -313,11 +255,6 @@ public class UptimeStatusService {
 		return new UptimeQuery(sql.toString(), params);
 	}
 
-	/**
-	 * The still-open Incidents, which is what makes a Monitor read {@code down}.
-	 * Answered via the partial unique index on open Incidents, so it costs one
-	 * index scan regardless of history size.
-	 */
 	public static UptimeQuery buildOpenIncidentQuery(List<Long> project, Long monitor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT i.id, i.monitor_id, i.opened_at, i.last_error
@@ -330,15 +267,6 @@ public class UptimeStatusService {
 		return new UptimeQuery(sql.toString(), params);
 	}
 
-	/**
-	 * Uptime Checks rolled up per Monitor per UTC day over the last
-	 * {@code days} days, read from {@code uptime_check_daily} — the rollup
-	 * {@link UptimeCheckService} maintains as it records each Check — rather
-	 * than aggregated from {@code uptime_check} per request. Cost is one row
-	 * per Monitor per day, independent of how often a Monitor probes; the
-	 * aggregate it replaces read every Check in the window (millions of rows
-	 * for a handful of 30-second Monitors).
-	 */
 	public static UptimeQuery buildDailyRollupQuery(List<Long> project, int days, Long monitor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT d.monitor_id, d.day, d.total, d.failures,
@@ -354,15 +282,6 @@ public class UptimeStatusService {
 		return new UptimeQuery(sql.toString(), params);
 	}
 
-	/**
-	 * The most recent Uptime Check per Monitor — the state reported when
-	 * there's no open Incident. One {@code LIMIT 1} probe of
-	 * {@code idx_uptime_check_monitor_ts} per Monitor, so it needs no time
-	 * bound and costs O(monitors). Deliberately not {@code DISTINCT ON}:
-	 * Postgres has no skip scan for it, so that form reads every Check of
-	 * every Monitor to keep one each. A Monitor with no Check yet yields no
-	 * row.
-	 */
 	public static UptimeQuery buildLastCheckQuery(List<Long> project, Long monitor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT m.id AS monitor_id, c.success
@@ -386,7 +305,6 @@ public class UptimeStatusService {
 		}
 	}
 
-	/** Adds {@code AND <column> IN (…)} only when the filter is non-empty. */
 	private static void appendProjects(StringBuilder sql, String column, List<Long> project, List<Object> params) {
 		if (project == null || project.isEmpty()) {
 			return;

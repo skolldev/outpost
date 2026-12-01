@@ -159,7 +159,6 @@ class DataRetentionIntegrationTest {
 
 		assertThat(count("log_record")).isEqualTo(1);
 		assertThat(count("uptime_check")).isEqualTo(1);
-		// The rollup is pruned by whole UTC day alongside the Checks it was derived from.
 		assertThat(jdbc.sql("SELECT day FROM uptime_check_daily").query(LocalDate.class).list())
 			.containsExactly(LocalDate.ofInstant(withinDefault, ZoneOffset.UTC));
 		assertThat(count("uptime_incident")).isEqualTo(2);
@@ -260,7 +259,6 @@ class DataRetentionIntegrationTest {
 		assertThat(jdbc.sql("SELECT count(*) FROM span s WHERE NOT EXISTS (SELECT 1 FROM txn t WHERE t.id = s.txn_id)")
 			.query(Long.class).single()).isZero();
 		assertThat(count("uptime_check")).isEqualTo(2);
-		// All three Checks fall on the cutoff's own UTC day, which the rollup keeps whole.
 		assertThat(jdbc.sql("SELECT total FROM uptime_check_daily").query(Integer.class).list()).containsExactly(3);
 		assertThat(count("uptime_incident")).isEqualTo(2);
 		assertThat(jdbc.sql("SELECT count(*) FROM uptime_incident WHERE closed_at IS NULL")
@@ -392,12 +390,6 @@ class DataRetentionIntegrationTest {
 			.list()).containsExactly(Map.of("environment", "staging", "event_count", 1L));
 	}
 
-	/**
-	 * Users-affected is built on ingest, so retention must rebuild it from the
-	 * surviving events: a user seen only in expired events stops counting, one
-	 * seen on both sides of the cutoff still counts once, and a fully expired
-	 * issue takes its membership with it.
-	 */
 	@Test
 	void retentionRebuildsUsersAffectedFromSurvivingEvents() {
 		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
@@ -434,7 +426,7 @@ class DataRetentionIntegrationTest {
 	void retentionDefersBusyProjectAndContinuesOtherCleanup() throws Exception {
 		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
 		Instant expired = cutoff.minusSeconds(1);
-		Instant expiredOldWeek = Instant.parse("2026-05-06T12:00:00Z"); // week 05-04, entirely expired
+		Instant expiredOldWeek = Instant.parse("2026-05-06T12:00:00Z");
 		long busyProject = insertProject("busy");
 		long availableProject = insertProject("available");
 		for (String table : List.of(PartitionManager.EVENT, PartitionManager.LOG_RECORD)) {
@@ -468,7 +460,6 @@ class DataRetentionIntegrationTest {
 		assertThat(eventCount(busyProject)).isEqualTo(2);
 		assertThat(eventCount(availableProject)).isZero();
 		assertThat(count("log_record")).isZero();
-		// A deferred project may still own rows in an expired week, so its partition isn't dropped.
 		assertThat(partitionExists("event_p20260504")).isTrue();
 	}
 
@@ -512,11 +503,11 @@ class DataRetentionIntegrationTest {
 
 	@Test
 	void retentionDropsFullyExpiredPartitionsAndPrunesBoundary() {
-		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z"); // Wed; week Mon 2026-05-18..05-25
-		Instant old = Instant.parse("2026-05-06T12:00:00Z"); // week 05-04..05-11, entirely expired
-		Instant before = cutoff.minusSeconds(1); // boundary week, expired
-		Instant after = cutoff.plusSeconds(1); // boundary week, retained
-		Instant future = Instant.parse("2026-06-01T12:00:00Z"); // week 06-01.., retained
+		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
+		Instant old = Instant.parse("2026-05-06T12:00:00Z");
+		Instant before = cutoff.minusSeconds(1);
+		Instant after = cutoff.plusSeconds(1);
+		Instant future = Instant.parse("2026-06-01T12:00:00Z");
 		long projectId = insertProject();
 		for (Instant instant : List.of(old, before, after, future)) {
 			partitions.ensurePartition(PartitionManager.LOG_RECORD, instant);
@@ -540,7 +531,6 @@ class DataRetentionIntegrationTest {
 
 		DataRetentionService.CleanupResult result = cleanup.cleanup(cutoff);
 
-		// Whole expired weeks are dropped, not row-deleted; the event week is emptied by the per-project pass first.
 		assertThat(partitionExists("log_record_p20260504")).isFalse();
 		assertThat(partitionExists("txn_p20260504")).isFalse();
 		assertThat(partitionExists("span_p20260504")).isFalse();
@@ -549,10 +539,9 @@ class DataRetentionIntegrationTest {
 		assertThat(partitionExists("log_record_p20260601")).isTrue();
 		assertThat(partitionExists("event_p20260518")).isTrue();
 		assertThat(result.droppedPartitions()).isGreaterThanOrEqualTo(4);
-		assertThat(count("event")).isEqualTo(1); // the retained boundary-week event
+		assertThat(count("event")).isEqualTo(1);
 
-		// Boundary rows are pruned at the exact cutoff; retained/future rows stay.
-		assertThat(count("log_record")).isEqualTo(2); // after + future
+		assertThat(count("log_record")).isEqualTo(2);
 		assertThat(count("txn")).isEqualTo(1);
 		assertThat(count("span")).isEqualTo(1);
 		assertThat(jdbc.sql("SELECT count(*) FROM span s WHERE NOT EXISTS (SELECT 1 FROM txn t WHERE t.id = s.txn_id)")
@@ -561,14 +550,13 @@ class DataRetentionIntegrationTest {
 
 	@Test
 	void retentionDeletesRetainedSpanOrphanedByDroppedTxnPartition() {
-		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z"); // boundary week Mon 2026-05-18..05-25
-		Instant old = Instant.parse("2026-05-06T12:00:00Z"); // week 05-04..05-11, txn partition is dropped
-		Instant after = cutoff.plusSeconds(1); // boundary week, span is retained
+		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
+		Instant old = Instant.parse("2026-05-06T12:00:00Z");
+		Instant after = cutoff.plusSeconds(1);
 		long projectId = insertProject();
 		partitions.ensurePartition(PartitionManager.TXN, old);
 		partitions.ensurePartition(PartitionManager.TXN, after);
 		partitions.ensurePartition(PartitionManager.SPAN, after);
-		// The owning txn's week is dropped wholesale; the span's own week survives -> a cross-week orphan.
 		UUID droppedTxn = insertTransaction(projectId, old, "dropped");
 		UUID keptTxn = insertTransaction(projectId, after, "kept");
 		insertSpan(projectId, droppedTxn, after, "cross-week-orphan");
@@ -576,8 +564,8 @@ class DataRetentionIntegrationTest {
 
 		cleanup.cleanup(cutoff);
 
-		assertThat(partitionExists("txn_p20260504")).isFalse(); // droppedTxn gone with the partition
-		assertThat(count("span")).isEqualTo(1); // orphan removed, kept-span survives
+		assertThat(partitionExists("txn_p20260504")).isFalse();
+		assertThat(count("span")).isEqualTo(1);
 		assertThat(jdbc.sql("SELECT description FROM span").query(String.class).single()).isEqualTo("kept-span");
 		assertThat(jdbc.sql("SELECT count(*) FROM span s WHERE NOT EXISTS (SELECT 1 FROM txn t WHERE t.id = s.txn_id)")
 			.query(Long.class).single()).isZero();
@@ -585,9 +573,9 @@ class DataRetentionIntegrationTest {
 
 	@Test
 	void retentionDropsPartitionWhoseUpperBoundEqualsCutoffButKeepsTheNext() {
-		Instant cutoff = Instant.parse("2026-05-18T00:00:00Z"); // Monday midnight = a week boundary
-		Instant priorWeek = Instant.parse("2026-05-14T12:00:00Z"); // week 05-11..05-18, upper bound == cutoff
-		Instant atCutoff = cutoff; // first instant of the 05-18..05-25 week, retained
+		Instant cutoff = Instant.parse("2026-05-18T00:00:00Z");
+		Instant priorWeek = Instant.parse("2026-05-14T12:00:00Z");
+		Instant atCutoff = cutoff;
 		long projectId = insertProject();
 		partitions.ensurePartition(PartitionManager.LOG_RECORD, priorWeek);
 		partitions.ensurePartition(PartitionManager.LOG_RECORD, atCutoff);
@@ -596,20 +584,18 @@ class DataRetentionIntegrationTest {
 
 		cleanup.cleanup(cutoff);
 
-		// upper bound (2026-05-18T00:00Z) <= cutoff -> dropped; the next week is kept.
 		assertThat(partitionExists("log_record_p20260511")).isFalse();
 		assertThat(partitionExists("log_record_p20260518")).isTrue();
-		assertThat(count("log_record")).isEqualTo(1); // the at-cutoff row (>= cutoff) survives
+		assertThat(count("log_record")).isEqualTo(1);
 	}
 
 	@Test
 	void onlyIfEmptyDropKeepsExpiredEventPartitionHoldingALateArrival() {
 		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
-		Instant old = Instant.parse("2026-05-06T12:00:00Z"); // week 05-04..05-11, entirely expired
+		Instant old = Instant.parse("2026-05-06T12:00:00Z");
 		long projectId = insertProject();
 		partitions.ensurePartition(PartitionManager.EVENT, old);
 		long issueId = insertIssue(projectId, "late", "Late arrival", null, "unresolved", old);
-		// A stale-timestamped event lands after the per-project pass, so the expired partition isn't empty and survives.
 		insertEvent(projectId, issueId, old, "prod", "error");
 
 		assertThat(partitions.dropExpiredPartitions(PartitionManager.EVENT, cutoff, 5, true)).isZero();
@@ -617,7 +603,6 @@ class DataRetentionIntegrationTest {
 		assertThat(partitionExists("event_p20260504")).isTrue();
 		assertThat(count("event")).isEqualTo(1);
 
-		// Once the row is gone (next run's locked cleanup), the drop proceeds.
 		jdbc.sql("DELETE FROM event").update();
 		assertThat(partitions.dropExpiredPartitions(PartitionManager.EVENT, cutoff, 5, true)).isEqualTo(1);
 		assertThat(partitionExists("event_p20260504")).isFalse();

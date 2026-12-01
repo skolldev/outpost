@@ -56,7 +56,6 @@ class IngestWorkersTest {
 
 	private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 	private final IngestMetrics metrics = new IngestMetrics(registry);
-	// Field order matters: spool must be initialized before queue, which releases through it.
 	private final EnvelopeSpool spool = mock(EnvelopeSpool.class);
 	private final IngestQueue queue = new IngestQueue(10, metrics, spool);
 	private final ErrorPipeline pipeline = mock(ErrorPipeline.class);
@@ -66,7 +65,6 @@ class IngestWorkersTest {
 	private final TransactionStore transactionStore = mock(TransactionStore.class);
 	private final LogPipeline logPipeline = spy(new LogPipeline());
 	private final EnvelopeFactory envelopes = new EnvelopeFactory();
-	/** Every store call, in order, as the rows it was handed. */
 	private final List<StoreCall> storeCalls = new ArrayList<>();
 
 	private final List<ProcessedLog> storedLogs = new ArrayList<>();
@@ -111,10 +109,8 @@ class IngestWorkersTest {
 		budgeted(10).digest(queue.nextBatch(10, 0));
 
 		assertThat(storeCalls).extracting(StoreCall::rows).containsExactly(10, 10, 5);
-		// Every record exactly once, in order: no slice repeats or skips an entry.
 		assertThat(storedLogs).extracting(ProcessedLog::body)
 			.containsExactlyElementsOf(IntStream.range(0, 25).mapToObj(i -> "handling checkout step " + i).toList());
-		// The bound holds before storage too: the pipeline never sees more records than one batch may hold.
 		verify(logPipeline, times(3)).process(argThat(batch -> batch.payload().path("items").size() <= 10));
 	}
 
@@ -132,7 +128,6 @@ class IngestWorkersTest {
 
 		budgeted(10).digest(queue.nextBatch(10, 0));
 
-		// One event already pending leaves room for 9; after that flush each slice gets the full budget.
 		assertThat(sliceSizes).containsExactly(9, 10, 6);
 		assertThat(storeCalls).extracting(StoreCall::signal, StoreCall::rows)
 			.containsExactly(tuple("error", 1), tuple("log", 9), tuple("log", 10), tuple("log", 6));
@@ -154,11 +149,9 @@ class IngestWorkersTest {
 		assertThat(storeCalls).allSatisfy(call -> assertThat(call.rows()).isLessThanOrEqualTo(16));
 		Map<String, Integer> rows = storeCalls.stream()
 			.collect(Collectors.groupingBy(StoreCall::signal, Collectors.summingInt(StoreCall::rows)));
-		// 1 event; 37 log records; 1 txn + 40 spans and 1 streamed segment + 12 streamed spans.
 		assertThat(rows).containsEntry("error", 1).containsEntry("log", 37);
 		assertThat(rows.get("transaction") + rows.get("span")).isEqualTo(54);
 		assertThat(storeCalls.stream().flatMap(call -> call.projects().stream()).distinct()).containsOnly(1L, 2L);
-		// Each log keeps its own envelope's project: 30 from project 2, 7 from project 1.
 		assertThat(storedLogs.stream().collect(Collectors.groupingBy(ProcessedLog::projectId, Collectors.counting())))
 			.containsOnly(entry(2L, 30L), entry(1L, 7L));
 		assertThat(queue.outstanding()).isZero();
@@ -175,7 +168,6 @@ class IngestWorkersTest {
 		InOrder order = inOrder(spool, logStore);
 		order.verify(logStore).store(any());
 		order.verify(spool).delete(first);
-		// Each envelope is read twice (attachments first), so any read of the third will do.
 		order.verify(spool, atLeastOnce()).open(third);
 		assertThat(queue.outstanding()).isZero();
 	}
@@ -247,7 +239,6 @@ class IngestWorkersTest {
 				Duration.ZERO);
 	}
 
-	/** Real log, transaction and span pipelines, so the rows they produce are the ones budgeted. */
 	private IngestWorkers budgeted(int maxBatchRows) {
 		return new IngestWorkers(queue, spool, new EnvelopeParser(new ObjectMapper()), mock(ClientReportCounters.class),
 				pipeline, store, logPipeline, logStore, new TransactionPipeline(), new StreamedSpanPipeline(),

@@ -15,10 +15,6 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * The MCP Surface's {@code get_event_raw} Tool: one Event's stored payload, returned verbatim
- * and unredacted, including any request headers, cookies or user context the SDK sent.
- */
 @Component
 public class EventRawTool {
 
@@ -69,7 +65,6 @@ public class EventRawTool {
 			}
 			JsonNode stored = QuerySupport.parseJson(mapper, json);
 			if (!stored.isObject() && json != null && !json.isBlank()) {
-				// Valid JSON but not an object (rare); disclose it rather than silently returning empty data.
 				caveats.add("The stored payload is not a JSON object but a " + stored.getNodeType()
 						+ ", so data is empty even though data_bytes reports what the column holds. "
 						+ "Every Outpost SDK sends an object; this row is anomalous.");

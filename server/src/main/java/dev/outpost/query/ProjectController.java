@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Project + DSN key management. Mutations are admin-only. */
 @RestController
 @RequestMapping("/api/internal/projects")
 public class ProjectController {
@@ -64,12 +63,6 @@ public class ProjectController {
 		return jdbc.sql(search.sql()).params(search.params()).query(this::mapProject).list();
 	}
 
-	/**
-	 * Every Project, ordered by slug — extracted per {@link SearchQuery} so the MCP
-	 * Surface's {@code list_projects} Tool reads the same statement (ADR-0016). No
-	 * row limit: {@code project} is a small, unpartitioned catalogue table, so one
-	 * isn't needed here.
-	 */
 	static SearchQuery buildProjectListQuery() {
 		return new SearchQuery("SELECT id, slug, name, platform, created_at FROM project ORDER BY slug", List.of());
 	}
@@ -90,7 +83,7 @@ public class ProjectController {
 			.param(request.platform())
 			.query(this::mapProject)
 			.single();
-		createKey(project.id()); // every project needs at least one DSN key
+		createKey(project.id());
 		return ResponseEntity.status(HttpStatus.CREATED).body(project);
 	}
 
@@ -122,7 +115,6 @@ public class ProjectController {
 
 	private int deleteProject(long id) {
 		eventIssueLock.acquire(id);
-		// Events are partitioned and not FK-cascaded; delete them explicitly first.
 		jdbc.sql("DELETE FROM event WHERE project_id = ?").param(id).update();
 		return jdbc.sql("DELETE FROM project WHERE id = ?").param(id).update();
 	}
@@ -133,12 +125,6 @@ public class ProjectController {
 		return jdbc.sql(search.sql()).params(search.params()).query((rs, row) -> rs.getString("name")).list();
 	}
 
-	/**
-	 * The Environment Names of the given Projects, or of every Project when none are
-	 * given — extracted per {@link SearchQuery} so {@code list_projects} can answer
-	 * from the same statement, in one round trip. No row limit, same reasoning as
-	 * {@link #buildProjectListQuery()}: {@code environment} is unpartitioned and not telemetry.
-	 */
 	static SearchQuery buildEnvironmentsQuery(List<Long> project) {
 		StringBuilder sql = new StringBuilder("SELECT project_id, name FROM environment WHERE 1=1");
 		List<Object> params = new ArrayList<>();
@@ -147,12 +133,6 @@ public class ProjectController {
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	/**
-	 * Intersection of Environment Names across the in-scope Projects (the given
-	 * {@code project} ids, or every Project when none given), alphabetically sorted
-	 * (ADR 0009). A Project with no {@code environment} rows is excluded from the
-	 * denominator rather than emptying the result, so a new Project can't blank the list.
-	 */
 	@GetMapping("/environments")
 	public List<String> environmentIntersection(@RequestParam(required = false) List<Long> project) {
 		if (project == null || project.isEmpty()) {
@@ -164,7 +144,7 @@ public class ProjectController {
 		}
 		String ids = QuerySupport.placeholders(project.size());
 		List<Object> params = new ArrayList<>(project);
-		params.addAll(project); // bound twice: once in the outer scope, once in the denominator subquery
+		params.addAll(project);
 		return jdbc.sql("""
 				SELECT name FROM environment WHERE project_id IN (%s) GROUP BY name
 				HAVING count(DISTINCT project_id) =

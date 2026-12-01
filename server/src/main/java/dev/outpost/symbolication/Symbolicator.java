@@ -11,11 +11,6 @@ import java.util.Map;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
-/**
- * Ingest-time JS symbolication, synchronous within the worker: mutates the
- * event's exception stacktraces in place, preserving the originals as {@code raw_stacktrace}.
- * Lookup misses are recorded under {@code _outpost_symbolication.missing} for the UI warning banner.
- */
 @Component
 public class Symbolicator {
 
@@ -32,11 +27,6 @@ public class Symbolicator {
 		this.artifacts = artifacts;
 	}
 
-	/**
-	 * Symbolicates all exception stacktraces of the event; returns the status
-	 * to store. Events without sourcemap debug images (e.g. JVM events, which
-	 * arrive already symbolic) come back {@code none} untouched.
-	 */
 	public String symbolicate(ObjectNode event, long projectId) {
 		Map<String, String> debugIdByFile = debugImages(event);
 		JsonNode exceptions = event.path("exception").path("values");
@@ -48,7 +38,6 @@ public class Symbolicator {
 		int mapped = 0;
 		int missed = 0;
 		boolean sawJsFrame = false;
-		// debug_id (or file name when unknown) → example abs_path, for the UI banner
 		Map<String, String> missing = new LinkedHashMap<>();
 		Map<String, Optional<SourceMapConsumer>> consumers = new HashMap<>();
 
@@ -162,7 +151,6 @@ public class Symbolicator {
 		}
 	}
 
-	/** code_file → debug_id from debug_meta.images[] of type sourcemap. */
 	private Map<String, String> debugImages(JsonNode event) {
 		Map<String, String> byFile = new HashMap<>();
 		for (JsonNode image : event.path("debug_meta").path("images")) {
@@ -174,7 +162,6 @@ public class Symbolicator {
 		return byFile;
 	}
 
-	/** Strip bundler prefixes ({@code webpack://<project>/}) and leading {@code ./} for display and matching. */
 	static String normalizeSourcePath(String source) {
 		String path = source;
 		int scheme = path.indexOf("://");
@@ -189,11 +176,6 @@ public class Symbolicator {
 		return path;
 	}
 
-	/**
-	 * Heuristic: node_modules is never in-app; application sources are
-	 * {@code src/…} — plain for Angular's esbuild output, {@code webpack://…}
-	 * prefixes already stripped by {@link #normalizeSourcePath}.
-	 */
 	static boolean isInApp(String normalizedPath) {
 		if (normalizedPath.contains("node_modules")) {
 			return false;

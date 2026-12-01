@@ -31,13 +31,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Seeded once for the class in {@code @BeforeAll}, not this repo's usual
- * per-test delete-all — safe because every Tool here is read-only. Telemetry
- * is posted through the real ingest envelope rather than inserted, so these
- * Tools read what the pipeline actually writes; Uptime Checks have no ingest
- * path and are seeded directly.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 				"outpost.ingest.linger-millis=50" })
@@ -49,10 +42,8 @@ class McpToolsIntegrationTest {
 	private static final String ROOT_SPAN = "dddd000000000001";
 	private static final String CHILD_SPAN = "dddd000000000002";
 
-	/** The Transaction Group the leaderboard must rank: enough samples to clear the floor. */
 	private static final String CHECKOUT = "POST /api/checkout";
 
-	/** A second group, deliberately below the sample floor, so the floor's disclosure has something to hide. */
 	private static final String RARE = "GET /api/rare";
 
 	private static final int CHECKOUT_TRANSACTIONS = 6;
@@ -119,14 +110,11 @@ class McpToolsIntegrationTest {
 		await("log records", () -> jdbc.sql("SELECT id::text FROM log_record").query(String.class).list(), 2);
 		await("transactions", () -> jdbc.sql("SELECT id::text FROM txn").query(String.class).list(),
 				CHECKOUT_TRANSACTIONS + 1);
-		// A known Environment with no Events, so "nothing there" is distinguishable from "unknown".
 		jdbc.sql("INSERT INTO environment (project_id, name) VALUES (?, 'staging')").param(shopId).update();
 		seedUptime();
 
 		client.connect(token);
 	}
-
-	// ------------------------------------------------------------ list_projects
 
 	@Test
 	void listProjectsNamesEveryProjectBySlugWithItsEnvironments() {
@@ -143,11 +131,6 @@ class McpToolsIntegrationTest {
 		assertThat(shop.path("environments").valueStream().map(JsonNode::asString).toList()).contains("prod");
 	}
 
-	/**
-	 * Release versions are exact-match filters an agent can't guess, so recent
-	 * ones are handed out like Environment Names; the release here was
-	 * auto-created when its Event was ingested.
-	 */
 	@Test
 	void listProjectsNamesEachProjectsRecentReleases() {
 		JsonNode result = call("list_projects", Map.of());
@@ -157,10 +140,6 @@ class McpToolsIntegrationTest {
 		assertThat(project(result, "billing").path("recent_releases")).isEmpty();
 	}
 
-	/**
-	 * An empty Environment list is ambiguous — "none exist" vs "nothing has
-	 * arrived" — so the caveat must say which.
-	 */
 	@Test
 	void anEmptyEnvironmentListIsExplainedRatherThanLeftAmbiguous() {
 		JsonNode result = call("list_projects", Map.of());
@@ -170,8 +149,6 @@ class McpToolsIntegrationTest {
 			.contains("no telemetry carrying an Environment Name has been received"));
 	}
 
-	// -------------------------------------------------------------- find_issues
-
 	@Test
 	void findIssuesReturnsTheIssueUnderItsProjectSlug() {
 		JsonNode result = call("find_issues", Map.of("project_slugs", List.of("shop")));
@@ -179,24 +156,16 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("issues")).singleElement().satisfies(issue -> {
 			assertThat(issue.path("id").asLong()).isEqualTo(issueId);
 			assertThat(issue.path("project_slug").asString()).isEqualTo("shop");
-			// Named for what it counts, per ADR-0014 — not `event_count`.
 			assertThat(issue.path("events_received").asLong()).isEqualTo(1);
-			// status is the filter, not a per-Issue fact: every row here has the
-			// applied one, so it is reported once instead of on each of them.
 			assertThat(issue.has("status")).isFalse();
 		});
 		assertThat(result.path("applied_status").asString()).isEqualTo("unresolved");
 	}
 
-	/**
-	 * The limit here is the MCP Surface's own, not the Issues page's — an agent
-	 * spends a context window per call where a user spends a scroll.
-	 */
 	@Test
 	void findIssuesDefaultsToItsOwnLimitAndClampsAHigherOne() {
 		assertThat(IssueSearchTool.DEFAULT_LIMIT).isLessThan(IssueController.PAGE_SIZE);
 
-		// Only one Issue is seeded, so what's observable here is clamping, not count.
 		JsonNode clamped = call("find_issues", Map.of("limit", IssueController.PAGE_SIZE * 10));
 		assertThat(clamped.path("issues")).hasSize(1);
 		assertThat(caveats(clamped)).anySatisfy(
@@ -204,10 +173,6 @@ class McpToolsIntegrationTest {
 		assertThat(call("find_issues", Map.of("limit", 1)).path("issues")).hasSize(1);
 	}
 
-	/**
-	 * ADR-0016 requires these defaults applied server-side and disclosed, rather
-	 * than left as a silent narrowing.
-	 */
 	@Test
 	void findIssuesAppliesItsDefaultsServerSideAndSaysSo() {
 		JsonNode result = call("find_issues", Map.of());
@@ -227,14 +192,9 @@ class McpToolsIntegrationTest {
 	void findIssuesFiltersByStatusAndRejectsAStatusItCannotAnswer() {
 		assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
 
-		// Refused before dispatch against the advertised enum, never coerced to the default.
 		assertThat(error("find_issues", Map.of("status", "any"))).contains("/status", "unresolved", "resolved");
 	}
 
-	/**
-	 * An unknown slug is refused rather than dropped, because a silently widened
-	 * result reads exactly like one correctly scoped.
-	 */
 	@Test
 	void anUnknownProjectSlugIsRefusedRatherThanIgnored() {
 		String message = error("find_issues", Map.of("project_slugs", List.of("nope")));
@@ -242,11 +202,6 @@ class McpToolsIntegrationTest {
 		assertThat(message).contains("no Project has the slug 'nope'").contains("list_projects");
 	}
 
-	/**
-	 * Same rule for Environment Name and release: an unrecognized value is
-	 * treated as a typo rather than bound, since binding it would return an
-	 * empty result indistinguishable from "nothing happened there".
-	 */
 	@Test
 	void anUnknownEnvironmentOrReleaseIsRefusedRatherThanBound() {
 		assertThat(error("find_issues", Map.of("environments", List.of("production"))))
@@ -256,15 +211,10 @@ class McpToolsIntegrationTest {
 			.contains("no Project has received telemetry for a release 'shop-1.0.0'")
 			.contains("matched exactly");
 
-		// Exact values pass; a known-but-empty Environment (staging) answers empty rather than erroring.
 		assertThat(call("find_issues", Map.of("release", "shop@1.0.0")).path("issues")).hasSize(1);
 		assertThat(call("find_issues", Map.of("environments", List.of("staging"))).path("issues")).isEmpty();
 	}
 
-	/**
-	 * A relative window is stated as a duration (PT1H), not an instant — a model
-	 * has no reliable clock to compute "the last hour" against.
-	 */
 	@Test
 	void findIssuesAcceptsADurationAsTheStartOfTheWindow() {
 		JsonNode window = call("find_issues", Map.of("from", "PT1H")).path("window");
@@ -277,8 +227,6 @@ class McpToolsIntegrationTest {
 		assertThat(error("find_issues", Map.of("from", "PT0S"))).contains("must be positive");
 	}
 
-	// -------------------------------------------------------------- search_logs
-
 	@Test
 	void searchLogsReturnsRecordsNewestFirstWithTheirProjectAndAttributes() {
 		JsonNode result = call("search_logs", Map.of("project_slugs", List.of("shop")));
@@ -290,20 +238,13 @@ class McpToolsIntegrationTest {
 		assertThat(newest.path("trace_id").asString()).isEqualTo(TRACE_ID);
 		assertThat(newest.path("attributes").path("order.id").asString()).isEqualTo("4711");
 
-		// Both records share a Project, so the slug is stated once via `common` rather than per record.
 		assertThat(result.path("common").path("project_slug").asString()).isEqualTo("shop");
 		assertThat(newest.has("project_slug")).isFalse();
 
-		// Neither field is a parameter of any Tool here, so neither is returned.
 		assertThat(newest.has("id")).isFalse();
 		assertThat(newest.has("severity_number")).isFalse();
 	}
 
-	/**
-	 * A record that shares nothing with others keeps its own fields — hoisting a
-	 * single record's values into {@code common} would split it across two
-	 * objects for no savings.
-	 */
 	@Test
 	void searchLogsKeepsPerRecordFieldsWhenThereIsNothingToShare() {
 		JsonNode result = call("search_logs", Map.of("levels", List.of("error")));
@@ -313,10 +254,6 @@ class McpToolsIntegrationTest {
 		assertThat(result.has("common")).isFalse();
 	}
 
-	/**
-	 * Sentry-prefixed attributes are withheld from the payload, but still matched
-	 * by {@code attribute_filters} and returned when named there.
-	 */
 	@Test
 	void searchLogsWithholdsSentryAttributesUnlessTheCallerNamesOne() {
 		JsonNode withheld = call("search_logs", Map.of("levels", List.of("error"))).path("log_records").get(0);
@@ -351,11 +288,6 @@ class McpToolsIntegrationTest {
 			.anySatisfy(caveat -> assertThat(caveat).contains("clamped to " + LogController.PAGE_SIZE));
 	}
 
-	/**
-	 * The limit is this surface's own, well under the log page's; the cursor
-	 * resumes where the caller stopped reading, not where the statement stopped
-	 * fetching.
-	 */
 	@Test
 	void searchLogsHonoursItsLimitAndPagesFromWhereItStopped() {
 		assertThat(LogSearchTool.DEFAULT_LIMIT).isLessThan(LogController.PAGE_SIZE);
@@ -383,11 +315,6 @@ class McpToolsIntegrationTest {
 		assertThat(call("search_logs", Map.of("query", "nothing matches this")).path("log_records")).isEmpty();
 	}
 
-	/**
-	 * Levels are free text an SDK chose, so they can't be validated — a near-miss
-	 * returns empty, and the caveat is what keeps that from reading as "nothing
-	 * was logged". 'warning' here stands in for the classic 'warning'-vs-'warn' miss.
-	 */
 	@Test
 	void anEmptyLogResultUnderALevelFilterExplainsTheExactMatching() {
 		JsonNode result = call("search_logs", Map.of("levels", List.of("warning")));
@@ -398,13 +325,6 @@ class McpToolsIntegrationTest {
 			.anySatisfy(caveat -> assertThat(caveat).contains("'warn' and 'warning' are different levels"));
 	}
 
-	// -------------------------------------------------------- get_issue_context
-
-	/**
-	 * Log Records are one section of a larger result (stack, breadcrumbs, Trace
-	 * summary), so they're capped tighter than the log page — which would let this
-	 * one section run to a hundred records of up to {@link LogSearchTool#MAX_BODY_CHARS} each.
-	 */
 	@Test
 	void getIssueContextCapsItsLogRecordsTighterThanTheLogPage() {
 		assertThat(IssueContextTool.MAX_LOG_RECORDS).isLessThan(LogController.PAGE_SIZE);
@@ -412,17 +332,10 @@ class McpToolsIntegrationTest {
 		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId));
 
 		assertThat(result.path("log_records")).isNotEmpty().hasSizeLessThanOrEqualTo(IssueContextTool.MAX_LOG_RECORDS);
-		// A Log Record's id is a parameter of nothing on this surface.
 		assertThat(result.path("log_records").get(0).has("id")).isFalse();
 		assertThat(result.path("log_records").get(0).path("trace_id").asString()).isEqualTo(TRACE_ID);
 	}
 
-	// -------------------------------------------------- get_issue_context (env)
-
-	/**
-	 * An Issue spanning Environments has a latest Event per Environment, and the
-	 * overall latest may be from the wrong one — this tests the scoping.
-	 */
 	@Test
 	void getIssueContextScopesTheLatestEventToAnEnvironmentAndSaysSo() {
 		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId, "environment", "prod"));
@@ -432,11 +345,6 @@ class McpToolsIntegrationTest {
 				caveat -> assertThat(caveat).contains("latest Event received in Environment 'prod'"));
 	}
 
-	/**
-	 * A known Environment with no Events explains why — "no Event in retention",
-	 * covering both "never occurred" and "aged out" — while an unknown
-	 * Environment Name is refused outright, like everywhere else.
-	 */
 	@Test
 	void getIssueContextTellsAnEmptyEnvironmentApartFromAnUnknownOne() {
 		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId, "environment", "staging"));
@@ -449,8 +357,6 @@ class McpToolsIntegrationTest {
 		assertThat(error("get_issue_context", Map.of("issue_id", issueId, "environment", "production")))
 			.contains("no telemetry has arrived under an Environment named 'production'");
 	}
-
-	// ---------------------------------------------------------------- get_trace
 
 	@Test
 	void getTraceReturnsTheWholeTraceAcrossSignals() {
@@ -469,11 +375,6 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("log_records").get(0).path("body").asString()).isEqualTo("handling checkout");
 	}
 
-	/**
-	 * An identifier earns its bytes by leading somewhere: an error Event's id is
-	 * what {@code get_event_raw} takes, while a Log Record's id is a parameter of
-	 * nothing here and is dropped.
-	 */
 	@Test
 	void getTraceKeepsTheIdsThatLeadSomewhereAndDropsTheOnesThatDoNot() {
 		JsonNode result = call("get_trace", Map.of("trace_id", TRACE_ID));
@@ -482,11 +383,6 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("log_records").get(0).has("id")).isFalse();
 	}
 
-	/**
-	 * A Span's attribute bag (where a database Span keeps its statement) is
-	 * dropped from this projection, so the caveat says so explicitly rather than
-	 * leaving it to be noticed.
-	 */
 	@Test
 	void getTraceSaysThatSpanAttributesAreNotInIt() {
 		JsonNode result = call("get_trace", Map.of("trace_id", TRACE_ID));
@@ -503,8 +399,6 @@ class McpToolsIntegrationTest {
 		assertThat(message).contains("no Trace with trace_id").contains("retention");
 	}
 
-	// ------------------------------------------------------------ get_event_raw
-
 	@Test
 	void getEventRawReturnsTheStoredPayloadWholeAndSaysItIsUnredacted() {
 		JsonNode result = call("get_event_raw", Map.of("event_id", eventId));
@@ -512,7 +406,6 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("issue_id").asLong()).isEqualTo(issueId);
 		assertThat(result.path("project_slug").asString()).isEqualTo("shop");
 		assertThat(result.path("data_bytes").asInt()).isPositive();
-		// The keys get_issue_context names as omitted are exactly the ones here.
 		assertThat(result.path("data").path("tags").path("handled").asString()).isEqualTo("no");
 		assertThat(result.path("data").path("contexts").path("runtime").path("name").asString()).isEqualTo("OpenJDK");
 		assertThat(caveats(result))
@@ -525,8 +418,6 @@ class McpToolsIntegrationTest {
 		assertThat(error("get_event_raw", Map.of("event_id", UUID.randomUUID().toString())))
 			.contains("no Event with id");
 	}
-
-	// ------------------------------------------------------------ uptime_status
 
 	@Test
 	void uptimeStatusReportsTheOpenIncidentAndTheChecksBehindIt() {
@@ -544,11 +435,6 @@ class McpToolsIntegrationTest {
 		});
 	}
 
-	/**
-	 * A share of Uptime Checks that succeeded is not availability, so the field
-	 * is named {@code successful_checks_pct} rather than {@code uptime_pct},
-	 * which would invite the stronger claim.
-	 */
 	@Test
 	void uptimeStatusNamesThePercentageForWhatItActuallyMeasures() {
 		JsonNode result = call("uptime_status", Map.of());
@@ -568,13 +454,6 @@ class McpToolsIntegrationTest {
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("clamped from 10000"));
 	}
 
-	/**
-	 * {@code days} bounds the read, not just the rendering — the Uptime Checks
-	 * here all fall in the current UTC day so a 1-day window keeps them all, but
-	 * this pins that the parameter actually reaches the statement. A 1-day window
-	 * means "since UTC midnight", not "the last 24 hours", which is why
-	 * {@link #seedUptime()} never seeds a check before midnight.
-	 */
 	@Test
 	void uptimeStatusReadsOnlyTheHistoryItWasAskedFor() {
 		JsonNode result = call("uptime_status", Map.of("days", 1));
@@ -589,8 +468,6 @@ class McpToolsIntegrationTest {
 		assertThat(call("uptime_status", Map.of("project_slugs", List.of("billing"))).path("monitors")).isEmpty();
 	}
 
-	// ----------------------------------------------------- performance_overview
-
 	@Test
 	void performanceOverviewRanksTransactionGroupsByTheTimeTheyAccountFor() {
 		JsonNode result = call("performance_overview", Map.of("project_slugs", List.of("shop")));
@@ -599,7 +476,6 @@ class McpToolsIntegrationTest {
 			assertThat(group.path("name").asString()).isEqualTo(CHECKOUT);
 			assertThat(group.path("op").asString()).isEqualTo("http.server");
 			assertThat(group.path("project_slug").asString()).isEqualTo("shop");
-			// Never `count`, and never a bare `p95` — ADR-0014 puts the units in the name.
 			assertThat(group.path("transactions_received").asLong()).isEqualTo(CHECKOUT_TRANSACTIONS);
 			assertThat(group.path("p95_ms").asDouble()).isPositive();
 			assertThat(group.path("total_ms").asDouble()).isPositive();
@@ -608,11 +484,6 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("range_clamped").asBoolean()).isFalse();
 	}
 
-	/**
-	 * The group below the sample floor is missing from the ranking but present in
-	 * the cardinality count, so the caveat has to explain the mismatch rather
-	 * than let it look like a defect.
-	 */
 	@Test
 	void performanceOverviewDisclosesTheSampleFloorAndTheCardinalityBehindIt() {
 		JsonNode result = call("performance_overview", Map.of("project_slugs", List.of("shop")));
@@ -624,10 +495,6 @@ class McpToolsIntegrationTest {
 			.anySatisfy(caveat -> assertThat(caveat).contains("never normalized"));
 	}
 
-	/**
-	 * These are the Transactions Outpost received, not the requests served — the
-	 * UI shows this as a banner that a Tool call wouldn't otherwise carry.
-	 */
 	@Test
 	void performanceOverviewCarriesTheSamplingCaveatTheUiBannerCarries() {
 		JsonNode result = call("performance_overview", Map.of());
@@ -647,13 +514,6 @@ class McpToolsIntegrationTest {
 				"p50_ms", "transactions_received");
 	}
 
-	// -------------------------------------------------------- find_transactions
-
-	/**
-	 * The leaderboard names the group; this lists its members slowest-first with
-	 * the trace_id get_trace needs, connecting "what is slow" to "what did a
-	 * slow request do".
-	 */
 	@Test
 	void findTransactionsListsAGroupsMembersSlowestFirstWithTheirTraceIds() {
 		JsonNode result = call("find_transactions",
@@ -685,11 +545,6 @@ class McpToolsIntegrationTest {
 			.anySatisfy(caveat -> assertThat(caveat).contains("More Transactions matched").contains("slowest 2"));
 	}
 
-	/**
-	 * The group key (name, op) is matched exactly; a mistyped name or an omitted
-	 * op both answer empty with a caveat explaining why, since there's no group
-	 * catalogue to validate against like there is for slugs.
-	 */
 	@Test
 	void aNearMissOnTheGroupKeyAnswersEmptyWithTheExactMatchingExplained() {
 		for (Map<String, Object> arguments : List.of(
@@ -703,8 +558,6 @@ class McpToolsIntegrationTest {
 				.contains("character-for-character"));
 		}
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private JsonNode call(String tool, Map<String, Object> arguments) {
 		return client.callTool(token, tool, arguments);
@@ -726,8 +579,6 @@ class McpToolsIntegrationTest {
 			.orElseThrow(() -> new AssertionError("no Project " + slug + " in " + result));
 	}
 
-	// ------------------------------------------------------------------ fixture
-
 	private long project(String slug, String name, String platform) {
 		return jdbc.sql("INSERT INTO project (slug, name, platform) VALUES (?, ?, ?) RETURNING id")
 			.param(slug)
@@ -737,18 +588,6 @@ class McpToolsIntegrationTest {
 			.single();
 	}
 
-	/**
-	 * One Uptime Monitor that is down: ten Uptime Checks, the last three failed,
-	 * and the Incident they opened. {@code next_check_at} is pushed into the
-	 * future so {@code UptimeScheduler} (which runs during tests) doesn't probe
-	 * {@code example.invalid} for real.
-	 * <p>
-	 * The checks are a minute apart ending now, but clamped to no earlier than
-	 * the start of the current UTC day (plus {@code i} seconds, to keep them
-	 * strictly ordered): the rollup windows are whole UTC days, so a run in the
-	 * first ten minutes after UTC midnight would otherwise push some checks
-	 * out of a 1-day window.
-	 */
 	private void seedUptime() {
 		monitorId = jdbc.sql("""
 				INSERT INTO uptime_monitor (project_id, environment, url, interval_seconds, next_check_at)
@@ -852,7 +691,6 @@ class McpToolsIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 	}
 
-	/** Ingestion is asynchronous; wait for the pipeline to have stored {@code expected} rows. */
 	private <T> T await(String what, java.util.function.Supplier<List<T>> rows) {
 		return await(what, rows, 1).get(0);
 	}

@@ -9,11 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/**
- * The three stores share this fallback, so the semantics they all depend on —
- * one round trip when nothing is wrong, and one bad item costing only itself —
- * are pinned once here rather than three times over.
- */
 class PoisonIsolationTest {
 
 	private static final Logger LOG = LoggerFactory.getLogger(PoisonIsolationTest.class);
@@ -34,7 +29,6 @@ class PoisonIsolationTest {
 	void onePoisonItemCostsOnlyItself() {
 		run(List.of("a", "bad", "c"), "bad"::equals);
 
-		// The whole batch, then each item alone.
 		assertThat(attempts).containsExactly(List.of("a", "bad", "c"), List.of("a"), List.of("bad"), List.of("c"));
 		assertThat(poisoned).containsExactly("bad");
 	}
@@ -56,7 +50,6 @@ class PoisonIsolationTest {
 		assertThat(reported).containsExactly("only: constraint violated");
 	}
 
-	/** Attempts the batch, failing whenever it still contains a poison item. */
 	private void run(List<String> batch, Predicate<String> poison) {
 		PoisonIsolation.run(LOG, batch, items -> {
 			attempts.add(List.copyOf(items));

@@ -26,11 +26,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * See {@link LogStoreTest} — and here the round trips are spent under the
- * per-project advisory lock, which the benchmark shows is the error path's
- * ceiling (#107).
- */
 class EventStoreTest {
 
 	private static final Instant TIMESTAMP = Instant.parse("2026-07-27T12:00:00Z");

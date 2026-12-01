@@ -36,13 +36,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
-/**
- * What an attribute equality filter matches (ADR-0018): the filter text against
- * the value an SDK sent, whatever JSON type it arrived as, with the same answer
- * from the history query and the live tail. Records are ingested through a real
- * envelope rather than inserted directly, since the type is what the pipeline's
- * flattening produces, not what a hand-written jsonb literal would assume.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.ingest.linger-millis=50" })
@@ -51,10 +44,6 @@ class LogAttributeFilterIntegrationTest {
 
 	private static final String PUBLIC_KEY = "0123456789abcdef0123456789abcdef";
 
-	/**
-	 * Four records whose attributes disagree about type. Each body names the record so
-	 * a case can say which ones it expects back.
-	 */
 	private static final List<String> RECORDS = List.of(record("integer", """
 			"amount":{"value":3,"type":"integer"},"enabled":{"value":true,"type":"boolean"},\
 			"user.id":{"value":"42","type":"string"},"http.route":{"value":"/health","type":"string"}"""),
@@ -82,7 +71,6 @@ class LogAttributeFilterIntegrationTest {
 
 	String sessionCookie;
 
-	/** A filter set and the bodies of the records it must return. */
 	record Case(List<String> attr, List<String> bodies) {
 
 		@Override
@@ -98,7 +86,6 @@ class LogAttributeFilterIntegrationTest {
 				new Case(List.of("amount=03"), List.of()), new Case(List.of("http.route=/health"), List.of("integer")),
 				new Case(List.of("ctx={\"a\":1}"), List.of()), new Case(List.of("ctx={\"a\": 1}"), List.of()),
 				new Case(List.of("tags=[\"x\"]"), List.of()), new Case(List.of("nothing=null"), List.of()),
-				// Beyond what Postgres numeric/BigDecimal can hold, so these never match as numbers.
 				new Case(List.of("amount=1e200000"), List.of()), new Case(List.of("amount=1e9999999999"), List.of()),
 				new Case(List.of("amount=3", "enabled=true"), List.of("integer", "double")),
 				new Case(List.of("amount=3", "enabled=true", "user.id=42"), List.of("integer", "double")));
@@ -127,7 +114,6 @@ class LogAttributeFilterIntegrationTest {
 		assertThat(bodies(filter.attr())).containsExactlyInAnyOrderElementsOf(filter.bodies());
 	}
 
-	/** The chart counts the rows the list returns, so it has to apply the same rule. */
 	@Test
 	void theTimelineCountsWhatTheListReturns() {
 		ingest();
@@ -142,10 +128,6 @@ class LogAttributeFilterIntegrationTest {
 		assertThat(counted).isEqualTo(3);
 	}
 
-	/**
-	 * Runs every case at once, each against its own tail, because a record streamed
-	 * now and the same record read back later must be matched by the same rule (#132).
-	 */
 	@Test
 	void theLiveTailMatchesWhatTheHistoryQueryReturns() throws Exception {
 		List<Case> cases = cases();
@@ -161,15 +143,12 @@ class LogAttributeFilterIntegrationTest {
 		while (Instant.now().isBefore(deadline) && !allArrived(cases, streamed)) {
 			Thread.sleep(50);
 		}
-		// A last beat for a record the tail should not have sent, which would arrive with the rest.
 		Thread.sleep(500);
 		for (int i = 0; i < cases.size(); i++) {
 			assertThat(streamed.get(i)).as("streamed under %s", cases.get(i))
 				.containsExactlyInAnyOrderElementsOf(bodies(cases.get(i).attr()));
 		}
 	}
-
-	// ------------------------------------------------------------------ helpers
 
 	private static boolean allArrived(List<Case> cases, List<List<String>> streamed) {
 		for (int i = 0; i < cases.size(); i++) {
@@ -180,7 +159,6 @@ class LogAttributeFilterIntegrationTest {
 		return true;
 	}
 
-	/** Opens a live tail under the filters and collects the body of every record it streams. */
 	private void tail(HttpClient client, List<String> attr, List<String> into) throws Exception {
 		HttpRequest request = HttpRequest.newBuilder()
 			.uri(uri("/api/internal/logs", attr).queryParam("live", "true").build().encode().toUri())
@@ -207,17 +185,14 @@ class LogAttributeFilterIntegrationTest {
 				subscribed.completeExceptionally(e);
 			}
 		});
-		// Waits for the tail's "connected" comment so the subscription is registered before ingest.
 		subscribed.get(10, TimeUnit.SECONDS);
 	}
 
-	/** One Log Record whose body names it, carrying the given attribute JSON members. */
 	private static String record(String body, String attributes) {
 		return """
 				{"timestamp":%%s,"level":"info","body":"%s","attributes":{%s}}""".formatted(body, attributes);
 	}
 
-	/** Posts {@link #RECORDS} in one envelope and waits until all of them are queryable. */
 	private void ingest() {
 		double now = System.currentTimeMillis() / 1000.0;
 		String payload = "{\"items\":[" + String.join(",", RECORDS.stream().map(r -> r.formatted(now)).toList())
@@ -246,7 +221,6 @@ class LogAttributeFilterIntegrationTest {
 		assertThat(bodies(List.of())).hasSize(RECORDS.size());
 	}
 
-	/** The bodies of the records {@code GET /logs} returns under the given attribute filters. */
 	private List<String> bodies(List<String> attr) {
 		List<Map<String, Object>> logs = cast(get(uri("/api/internal/logs", attr)).get("logs"));
 		return logs.stream().map(row -> (String) row.get("body")).toList();

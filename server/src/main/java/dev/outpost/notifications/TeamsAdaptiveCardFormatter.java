@@ -6,18 +6,9 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/**
- * Renders an occurrence as a Microsoft Teams Adaptive Card, wrapped in the
- * envelope a Teams Workflows incoming webhook requires
- * ({@code {"type":"message","attachments":[{"contentType":
- * "application/vnd.microsoft.card.adaptive","content":<card>}]}}). Posting a bare
- * card, or the legacy MessageCard {@code {"text":...}}, gets a 400 from a
- * Workflows webhook.
- */
 @Component
 public class TeamsAdaptiveCardFormatter implements NotificationFormatter {
 
-	/** Adaptive Card schema version Teams Workflows renders; 1.4 is broadly supported. */
 	private static final String CARD_VERSION = "1.4";
 	private static final String CARD_SCHEMA = "http://adaptivecards.io/schemas/adaptive-card.json";
 
@@ -100,7 +91,6 @@ public class TeamsAdaptiveCardFormatter implements NotificationFormatter {
 		};
 	}
 
-	/** Small bold caption above the heading, naming the trigger. */
 	private void title(ArrayNode body, String text) {
 		ObjectNode block = body.addObject();
 		block.put("type", "TextBlock");
@@ -110,7 +100,6 @@ public class TeamsAdaptiveCardFormatter implements NotificationFormatter {
 		block.put("isSubtle", true);
 	}
 
-	/** The prominent line: the issue title or the monitor URL. */
 	private void heading(ArrayNode body, String text) {
 		ObjectNode block = body.addObject();
 		block.put("type", "TextBlock");
@@ -126,7 +115,6 @@ public class TeamsAdaptiveCardFormatter implements NotificationFormatter {
 		return set.putArray("facts");
 	}
 
-	/** Adds a fact only when it has a value — a null fact is omitted, not shown as "null". */
 	private void fact(ArrayNode facts, String title, String value) {
 		if (value == null || value.isBlank()) {
 			return;

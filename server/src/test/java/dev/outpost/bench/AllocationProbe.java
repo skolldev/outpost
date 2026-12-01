@@ -5,12 +5,6 @@ import java.lang.management.ThreadInfo;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Measures bytes allocated by server-side threads over a window, using
- * per-thread allocation counters. Only threads matching {@link #REQUEST_THREAD_PREFIX}
- * or {@link #WORKER_THREAD_PREFIX} are counted, excluding the load driver's own
- * allocation on virtual threads charged to {@code ForkJoinPool} carriers.
- */
 final class AllocationProbe {
 
 	private static final String REQUEST_THREAD_PREFIX = "http-nio-";
@@ -31,7 +25,6 @@ final class AllocationProbe {
 
 	private boolean matched;
 
-	/** Null on a JVM without the {@code com.sun.management} extension. */
 	private static com.sun.management.ThreadMXBean threadBean() {
 		if (ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean bean
 				&& bean.isThreadAllocatedMemorySupported()) {
@@ -41,7 +34,6 @@ final class AllocationProbe {
 		return null;
 	}
 
-	/** Cheap enough to sit inside a measured plateau. */
 	void start() {
 		if (this.threads == null) {
 			active = false;
@@ -56,11 +48,6 @@ final class AllocationProbe {
 		matched = !requestBaseline.isEmpty() || !workerBaseline.isEmpty();
 	}
 
-	/**
-	 * Captures accept-side allocation before request threads that timed out during a
-	 * deep-queue drain take their allocation counters with them. Worker allocation
-	 * continues to be counted until {@link #stop()}.
-	 */
 	void finishAcceptPhase() {
 		if (!active || requestPhaseFinished) {
 			return;
@@ -71,10 +58,6 @@ final class AllocationProbe {
 		requestPhaseFinished = true;
 	}
 
-	/**
-	 * Ends the window and returns bytes allocated by server-side threads, or -1 when
-	 * the JVM is unsupported or the thread filter matched nothing.
-	 */
 	long stop() {
 		if (!active) {
 			return -1;
@@ -96,12 +79,10 @@ final class AllocationProbe {
 		long total = 0;
 		for (Map.Entry<Long, Long> thread : end.entrySet()) {
 			Long before = baseline.get(thread.getKey());
-			// Missing from the baseline means the thread started mid-window (e.g. pool growth); count it all.
 			total += (before == null) ? thread.getValue() : thread.getValue() - before;
 		}
 		long vanished = baseline.keySet().stream().filter(id -> !end.containsKey(id)).count();
 		if (vanished > 0) {
-			// Their share since the baseline died with them, so the total is a floor.
 			System.out.printf("warning: %d sampled %s thread(s) exited mid-window; allocation is understated%n",
 					vanished, group);
 		}
@@ -110,13 +91,11 @@ final class AllocationProbe {
 
 	private Sample sample() {
 		long[] ids = this.threads.getAllThreadIds();
-		// maxDepth 0: names only. Walking stacks here would cost more than it tells us.
 		ThreadInfo[] infos = this.threads.getThreadInfo(ids, 0);
 		long[] allocated = this.threads.getThreadAllocatedBytes(ids);
 		Map<Long, Long> requests = new HashMap<>();
 		Map<Long, Long> workers = new HashMap<>();
 		for (int i = 0; i < ids.length; i++) {
-			// Null info (thread died between calls) or -1 bytes (JVM won't account for it): no delta possible.
 			if (infos[i] == null || allocated[i] < 0) {
 				continue;
 			}

@@ -22,10 +22,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The Sentry-compatible telemetry ingest endpoint. It validates and spools each
- * envelope, then responds as soon as the fixed-size spool reference is queued.
- */
 @RestController
 @RequestMapping("/api/{projectId:\\d+}")
 public class EnvelopeController {

@@ -21,12 +21,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestTemplate;
 
-/**
- * Keyset pagination for the issue list, end to end through {@link KeysetPage}:
- * the dual-mode sort switch across a real two-page walk, and that
- * {@code attachAggregates} rides along without disturbing it. event_count is
- * seeded inversely to last_seen so the two sort modes produce different orders.
- */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
@@ -57,10 +51,10 @@ class IssuePaginationIntegrationTest {
 			.single();
 
 		Instant base = Instant.parse("2026-07-01T00:00:00Z");
-		List<long[]> seeded = new ArrayList<>(); // [id, lastSeenSeconds, eventCount]
+		List<long[]> seeded = new ArrayList<>();
 		for (int i = 0; i < ISSUE_COUNT; i++) {
-			long lastSeenOffset = i; // higher i → more recent
-			long eventCount = ISSUE_COUNT - i; // higher i → fewer events (inverse of recency)
+			long lastSeenOffset = i;
+			long eventCount = ISSUE_COUNT - i;
 			Instant lastSeen = base.plusSeconds(lastSeenOffset);
 			long id = jdbc.sql("""
 					INSERT INTO issue (project_id, fingerprint, title, first_seen, last_seen, event_count)
@@ -76,7 +70,6 @@ class IssuePaginationIntegrationTest {
 				.single();
 			seeded.add(new long[] { id, lastSeenOffset, eventCount });
 		}
-		// Expected orders: last_seen DESC then id DESC; event_count DESC then id DESC.
 		idsByLastSeenDesc = seeded.stream()
 			.sorted((a, b) -> a[1] != b[1] ? Long.compare(b[1], a[1]) : Long.compare(b[0], a[0]))
 			.map(r -> r[0])
@@ -103,7 +96,6 @@ class IssuePaginationIntegrationTest {
 		assertThat(walk.firstPageSize).isEqualTo(PAGE_SIZE);
 		assertThat(walk.pages).isEqualTo(2);
 		assertThat(walk.ids).containsExactlyElementsOf(idsByCountDesc);
-		// The two sort modes must differ, or the dual-mode selection isn't exercised.
 		assertThat(walk.ids).isNotEqualTo(idsByLastSeenDesc);
 	}
 
@@ -111,7 +103,6 @@ class IssuePaginationIntegrationTest {
 	void pagesDoNotOverlapAndAggregatesRideAlong() {
 		Map<String, Object> page1 = getJson("/api/internal/issues?project=" + project);
 		List<Map<String, Object>> rows = cast(page1.get("issues"));
-		// attachAggregates ran between trim and cursor: its keys are present on every row.
 		assertThat(rows).allSatisfy(row -> {
 			assertThat(row).containsKeys("sparkline", "users_affected", "environments");
 		});
@@ -124,18 +115,15 @@ class IssuePaginationIntegrationTest {
 		assertThat(page2.get("next_cursor")).isNull();
 	}
 
-	// ------------------------------------------------------------------ helpers
-
 	private record Walk(List<Long> ids, int pages, int firstPageSize) {
 	}
 
-	/** Follows next_cursor to the end, collecting row ids across every page. */
 	private Walk walkAll(String path, String key) {
 		List<Long> ids = new ArrayList<>();
 		String cursor = null;
 		int pages = 0;
 		int firstPageSize = -1;
-		while (pages < 10) { // guard: our datasets are two pages
+		while (pages < 10) {
 			String url = cursor == null ? path : path + "&cursor=" + cursor;
 			Map<String, Object> body = getJson(url);
 			List<Map<String, Object>> rows = cast(body.get(key));

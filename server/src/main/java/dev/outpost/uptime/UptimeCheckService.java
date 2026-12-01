@@ -12,15 +12,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Records a completed probe — the Uptime Check row and its increment of the
- * {@code uptime_check_daily} rollup — and drives incident transitions: the 3rd
- * consecutive failure opens an incident (idempotent via a partial unique
- * index), the first success closes it — safe without locking because
- * {@link UptimeScheduler} already serializes per monitor. Notifications (#45)
- * publish only after commit and are fire-and-forget (ADR-0005), so a rollback
- * never notifies and a notification failure never fails the check.
- */
 @Service
 public class UptimeCheckService {
 
@@ -41,7 +32,6 @@ public class UptimeCheckService {
 	}
 
 	public void recordResult(long monitorId, int intervalSeconds, ProbeResult result) {
-		// Collected inside the transaction, published only after it commits.
 		AtomicReference<NotificationOccurrence> occurrence = new AtomicReference<>();
 		transaction.executeWithoutResult(status -> {
 			long checkId = jdbc.sql("""
@@ -61,9 +51,6 @@ public class UptimeCheckService {
 				.param(result.responseHeaders() == null ? null : json.writeValueAsString(result.responseHeaders()))
 				.query(Long.class)
 				.single();
-			// The status page reads this rollup instead of aggregating uptime_check. Same
-			// transaction as the insert above, so now() is that row's checked_at and the
-			// two can't disagree about the day or drift apart on a rollback.
 			jdbc.sql("""
 					INSERT INTO uptime_check_daily (monitor_id, day, total, failures, latency_sum_ms)
 					VALUES (?, (now() AT TIME ZONE 'UTC')::date, 1, ?, ?)
@@ -98,18 +85,11 @@ public class UptimeCheckService {
 			try {
 				notifications.publish(pending);
 			}
-			catch (RuntimeException e) {
-				// Swallowed by design — the notification failure must not fail the check.
+			catch (RuntimeException notificationFailureMustNotFailTheCheck) {
 			}
 		}
 	}
 
-	/**
-	 * Ties failed Checks to the Incident. On recognition the whole current run
-	 * joins it — the counter says how long it is, and every Check in it failed —
-	 * so the failures before the third belong to the Incident too; afterwards
-	 * only the new Check does.
-	 */
 	private void tagFailures(long monitorId, long checkId, OpenedIncident opened, int failures) {
 		if (opened.inserted()) {
 			jdbc.sql("""
@@ -123,12 +103,6 @@ public class UptimeCheckService {
 		}
 	}
 
-	/**
-	 * Opens (or, on the 4th+ failure, refreshes) the monitor's incident. Carries
-	 * an occurrence only when the row was actually inserted — {@code xmax = 0}
-	 * is true for the inserted tuple, false on the {@code DO UPDATE} path — so
-	 * notifications fire once per incident, not per failed check.
-	 */
 	private OpenedIncident openIncident(long monitorId, String failureReason) {
 		Incident incident = jdbc.sql("""
 				INSERT INTO uptime_incident (monitor_id, last_error) VALUES (?, ?)
@@ -151,11 +125,6 @@ public class UptimeCheckService {
 		return new OpenedIncident(incident.id(), true, occurrence);
 	}
 
-	/**
-	 * Closes the monitor's open incident, if any. {@code RETURNING} yields a row only
-	 * when this UPDATE actually transitioned an open incident, so an occurrence is
-	 * produced once per recovery — never on a success while already healthy.
-	 */
 	private NotificationOccurrence closeIncident(long monitorId) {
 		Incident incident = jdbc.sql("""
 				UPDATE uptime_incident SET closed_at = now()
@@ -179,7 +148,6 @@ public class UptimeCheckService {
 				monitor.environment(), incident.openedAt(), incident.closedAt(), downtime);
 	}
 
-	/** Null if the monitor is gone. */
 	private Monitor loadMonitor(long monitorId) {
 		return jdbc.sql("SELECT project_id, url, environment FROM uptime_monitor WHERE id = ?")
 			.param(monitorId)

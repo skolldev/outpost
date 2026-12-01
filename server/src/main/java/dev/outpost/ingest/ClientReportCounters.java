@@ -6,10 +6,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import org.springframework.stereotype.Component;
 
-/**
- * In-memory counters for SDK client reports: what the SDKs dropped
- * client-side, keyed by {@code reason:category}.
- */
 @Component
 public class ClientReportCounters {
 

@@ -21,7 +21,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Deletes expired telemetry and rebuilds aggregates affected by event expiry. */
 @Service
 public class DataRetentionService {
 
@@ -73,7 +72,6 @@ public class DataRetentionService {
 		this.chunkTimeoutSeconds = chunkTimeoutSeconds;
 	}
 
-	/** Runs bounded event cleanup per project, then cleans unrelated telemetry without the event lock. */
 	public CleanupResult cleanup(Instant cutoff) {
 		Timestamp timestamp = Timestamp.from(cutoff);
 		int events = 0;
@@ -109,7 +107,6 @@ public class DataRetentionService {
 			}
 		}
 
-		// Safe only if nothing was deferred — a deferred project may still own rows in these weeks.
 		int droppedEventPartitions = deferredProjects == 0
 				? runStep("event partition drop", 0,
 						() -> partitions.dropExpiredPartitions(PartitionManager.EVENT, cutoff, chunkTimeoutSeconds, true))
@@ -194,8 +191,6 @@ public class DataRetentionService {
 				JOIN issue i ON i.id = e.issue_id
 				GROUP BY e.issue_id, e.environment
 				""").update();
-		// Membership, not a count: rebuilt from the survivors exactly as
-		// count(DISTINCT md5(user_ident)) above counts them, so the two agree.
 		jdbc.sql("""
 				DELETE FROM issue_user_stats stats
 				USING retention_affected_issue affected
@@ -227,12 +222,6 @@ public class DataRetentionService {
 		return new ProjectChunk(events, issues, true);
 	}
 
-	/**
-	 * Retires expired telemetry: partitioned tables drop whole expired-week
-	 * partitions and row-delete only the boundary partition straddling the
-	 * cutoff. Each step runs in its own timed transaction so it can't pin the
-	 * vacuum horizon, and a timeout just defers that step.
-	 */
 	private TelemetryCleanup cleanupTelemetry(Instant cutoff, Timestamp timestamp) {
 		int droppedPartitions = dropExpiredPartitions(PartitionManager.LOG_RECORD, cutoff)
 				+ dropExpiredPartitions(PartitionManager.TXN, cutoff)
@@ -250,18 +239,10 @@ public class DataRetentionService {
 				uptime.incidents());
 	}
 
-	/**
-	 * Prunes uptime checks, their daily rollup and closed incidents. Runs standalone even when
-	 * retention is disabled — uptime history is capped unconditionally, unlike
-	 * the opt-in telemetry policy.
-	 */
 	public UptimeCleanup cleanupUptime(Instant cutoff) {
 		Timestamp timestamp = Timestamp.from(cutoff);
 		int checks = runStep("uptime_check delete", 0,
 				() -> boundaryDelete("DELETE FROM uptime_check WHERE checked_at < ?", timestamp));
-		// Whole UTC days only: the cutoff's own day keeps its row, complete, though the
-		// Checks behind its first hours are gone. Not counted in the result — these are
-		// derived rows, and a day of them is one row per Monitor.
 		runStep("uptime_check_daily delete", 0, () -> boundaryDelete(
 				"DELETE FROM uptime_check_daily WHERE day < (?::timestamptz AT TIME ZONE 'UTC')::date", timestamp));
 		int incidents = runStep("uptime_incident delete", 0, () -> boundaryDelete(
@@ -269,11 +250,6 @@ public class DataRetentionService {
 		return new UptimeCleanup(checks, incidents);
 	}
 
-	/**
-	 * Prunes notification history rows (#47), unconditionally and independent
-	 * of the opt-in Data Retention Policy. A plain single-transaction delete
-	 * suffices since the table is low-volume.
-	 */
 	public int cleanupNotificationHistory(Instant cutoff) {
 		return runStep("notification_history delete", 0,
 				() -> boundaryDelete("DELETE FROM notification_history WHERE created_at < ?", Timestamp.from(cutoff)));
@@ -288,13 +264,6 @@ public class DataRetentionService {
 		return Objects.requireNonNull(telemetryTransaction.execute(status -> jdbc.sql(sql).param(cutoff).update()));
 	}
 
-	/**
-	 * Prunes the boundary partition's orphaned txns/spans. A span can outlive
-	 * its txn across the cutoff, so orphans are found via an anti-join scoped
-	 * to the boundary week — sound because a span starts within one week of
-	 * its txn, and fast because it stays a single-partition indexed scan
-	 * instead of a full {@code NOT EXISTS} table scan.
-	 */
 	private TxnSpanCleanup cleanupBoundaryTxnAndSpans(Timestamp cutoff, Timestamp boundaryWeekEnd) {
 		int transactions = jdbc.sql("DELETE FROM txn WHERE start_ts < ?").param(cutoff).update();
 		int expiredSpans = jdbc.sql("DELETE FROM span WHERE start_ts < ?").param(cutoff).update();
@@ -306,7 +275,6 @@ public class DataRetentionService {
 		return new TxnSpanCleanup(transactions, expiredSpans + orphanSpans);
 	}
 
-	/** Must use the same Monday-UTC boundaries as {@link PartitionManager}. */
 	private static Timestamp weekAfter(Instant cutoff) {
 		LocalDate weekStart = cutoff.atZone(ZoneOffset.UTC).toLocalDate().with(DayOfWeek.MONDAY);
 		return Timestamp.from(weekStart.plusWeeks(1).atStartOfDay(ZoneOffset.UTC).toInstant());

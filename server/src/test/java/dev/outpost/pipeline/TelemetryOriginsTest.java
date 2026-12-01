@@ -17,7 +17,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class TelemetryOriginsTest {
 
-	/** Stands in for any processed signal — only the three origin fields matter. */
 	private record Origin(long projectId, String environment, String release) implements ProcessedTelemetry {
 	}
 
@@ -59,10 +58,6 @@ class TelemetryOriginsTest {
 		verifyNoMoreInteractions(jdbc);
 	}
 
-	/**
-	 * A blank release is not a Release. Upserting one would create a nameless
-	 * Release row that the UI lists with no Issues (#130).
-	 */
 	@Test
 	void skipsBlankReleases() {
 		origins.ensure(List.of(new Origin(1L, "prod", ""), new Origin(1L, "prod", "  "),

@@ -21,39 +21,20 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * API Tokens: create (secret shown once), list, revoke. Not Admin-only
- * (ADR-0017) — a Member may mint a Personal Token scoped to
- * {@code telemetry:read} for their own use; {@code artifacts:write} and
- * Installation Tokens remain Admin-only, and each role only lists/revokes its own tokens.
- */
 @RestController
 @RequestMapping("/api/internal/tokens")
 public class TokenController {
 
-	/**
-	 * {@code scopes} is required; a token with none authenticates nothing, so an
-	 * omitted list is rejected rather than defaulted. {@code personal} may be
-	 * omitted, meaning the only kind the caller can create: an Installation Token
-	 * for an Admin, a Personal Token for a Member.
-	 */
 	public record CreateToken(String name, List<String> scopes, @Nullable Boolean personal) {
 	}
 
-	/**
-	 * Creation response — the only time the secret is shown. {@code mcpUrl} is
-	 * included because the browser can't derive it itself: {@code location.origin}
-	 * loses a reverse-proxy sub-path.
-	 */
 	public record CreatedTokenResponse(long id, String name, List<String> scopes, Instant createdAt,
 			@Nullable Long ownerUserId, @Nullable String ownerEmail, String token, String mcpUrl) {
 	}
 
-	/** Every Scope this endpoint knows; anything else in a request is a typo. */
 	private static final Set<String> KNOWN_SCOPES = Set.of(ApiTokenService.SCOPE_TELEMETRY_READ,
 			ApiTokenService.SCOPE_ARTIFACTS_WRITE);
 
-	/** What a Member may grant. An Admin may grant everything in {@link #KNOWN_SCOPES}. */
 	private static final Set<String> MEMBER_SCOPES = Set.of(ApiTokenService.SCOPE_TELEMETRY_READ);
 
 	private final ApiTokenService tokens;
@@ -81,7 +62,6 @@ public class TokenController {
 		if (request.name() == null || request.name().isBlank()) {
 			return ResponseEntity.badRequest().body(Map.of("detail", "name required"));
 		}
-		// Shown to the user verbatim by the settings page, so written as sentences.
 		Set<String> scopes = new LinkedHashSet<>(request.scopes() == null ? List.<String>of() : request.scopes());
 		scopes.remove(null);
 		if (scopes.isEmpty()) {
@@ -103,7 +83,6 @@ public class TokenController {
 		}
 		Long ownerUserId = null;
 		if (personal) {
-			// Session can outlive its account (ADR-0012) — without this check a deleted user's request would silently mint an Installation Token.
 			UserService.User owner = caller(authentication).orElse(null);
 			if (owner == null) {
 				return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -118,11 +97,6 @@ public class TokenController {
 					token.ownerUserId(), token.ownerEmail(), created.secret(), properties.baseUrl() + "/mcp"));
 	}
 
-	/**
-	 * Revokes a token. A Member may only revoke their own, and someone else's
-	 * answers 404 exactly as a token that never existed does — a 403 would confirm
-	 * the id.
-	 */
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable long id, Authentication authentication) {
 		boolean deleted = isAdmin(authentication) ? tokens.delete(id)
@@ -130,11 +104,6 @@ public class TokenController {
 		return deleted ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
 	}
 
-	/**
-	 * The account behind the Session, which carries an email as its principal.
-	 * Empty when the account has been deleted out from under a live Session
-	 * (ADR-0012) — every caller here treats that as owning no tokens.
-	 */
 	private Optional<UserService.User> caller(Authentication authentication) {
 		return users.findByEmail(authentication.getName());
 	}

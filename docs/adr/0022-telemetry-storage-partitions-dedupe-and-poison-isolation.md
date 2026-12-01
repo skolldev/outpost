@@ -1,0 +1,18 @@
+# Telemetry storage: partitions, dedupe and poison isolation
+
+The four high-volume tables (`event`, `log_record`, `txn`, `span`) are weekly range partitions, written by append-only stores that tolerate redelivery and one bad row.
+
+## Decisions
+
+- **Partitions are weekly and created on demand.** `PartitionManager` creates `<table>_pYYYYMMDD` partitions named after their Monday (UTC) start. `PartitionManager.TABLES` is the single registry of partitioned tables. DDL runs in its own transaction under a dedicated Postgres advisory lock (key `727_572_057`, used for nothing else), before the insert transaction, so concurrent workers never race on DDL. A batch is deduped by *week*, not by instant: 50,000 distinct log timestamps still name one or two weeks (#107).
+- **Spans get their own partition check.** A span can fall in a different week from its root txn, so partitions are ensured for every span start too.
+- **Retries skip the partition check.** Each store's per-row fallback recurses into a `storeWithPreparedPartitions` that assumes partitions exist, not into the public `store`. Re-checking per row would cost a round trip each, on the path that's already degraded.
+- **Poison isolation.** A batch is attempted whole. Only on failure is it retried one item at a time, with each still-failing item handed to `onPoison`, so the normal path stays one round trip. Warnings go to the calling store's logger. Error events are stored per project, so unrelated projects can ingest concurrently.
+- **Error events are deduped before writing.** Under `EventIssueLock`, `firstDeliveries` drops events already stored and repeats within the batch, so no concurrent writer can land an event between the lookup and the insert. The probe uses exactly the key `EVENT_INSERT` conflicts on, and each probe prunes to one partition. Redeliveries are counted as duplicates, not raised as errors.
+- **`EventIssueLock` serializes event membership and issue aggregates** across ingestion, retention rebuilds and project deletion. It is transaction-scoped. Retention uses `tryAcquire`, so ingestion always wins.
+- **Issue upserts use `xmax = 0`** to tell a fresh insert (new issue → notify) from an `ON CONFLICT` update (repeat or regression → no notify). Notifications publish only after commit, and are guarded so a notification failure can't fail a stored batch (ADR-0005).
+- **Release stats are written one statement per row.** `ON CONFLICT` can't affect the same row twice in one statement, and a batch commonly repeats `(issue_id, release)`. `project_id` is denormalized onto those rows on insert only, because an Issue never changes Project.
+- **Users-affected is membership, not a counter.** The counter moves only for `(issue, user)` pairs that are new. Null users are excluded, matching `count(DISTINCT user_ident)`. It is one statement per batch, so each Issue row is updated at most once, with `DO NOTHING` tolerating pairs repeated within the batch. The key is a hash, because `user_ident` is unbounded (V18).
+- **Environments and releases are auto-created with the telemetry.** `TelemetryOrigins` upserts them inside the storing transaction (so a rollback creates nothing), with one round trip per distinct value, in a stable order so concurrent batches can't deadlock. A Release is a non-blank string; an absent environment is already defaulted to `production`.
+- **Timestamps are truncated to microseconds** (Postgres's resolution), so a redelivered event matches the key it was first stored under. Badly skewed client clocks are clamped to received-at.
+- **Partitioned tables are not FK-cascaded from `project`.** Project deletion deletes events explicitly first. Every project gets one DSN key on creation.
