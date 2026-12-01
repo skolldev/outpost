@@ -14,8 +14,10 @@ page loads data.
 
 Drive tests through Wallaby while iterating. `npx ng test --watch=false` runs
 the whole suite once in a few seconds: use it where Wallaby isn't connected,
-and for a whole-suite result before a PR. Bare `npx vitest` fails every file —
-the Angular builder behind `ng test` is the only CLI entry.
+and for a whole-suite result before a PR. Bare `npx vitest` fails every app
+spec under `src/`: the Angular builder behind `ng test` is their only CLI entry.
+Specs under `tools/` are plain Vitest; run one with
+`npx vitest run --config tools/vitest.config.ts <spec>`.
 
 In a `.claude/worktrees/*` session Wallaby is attached to the main checkout, so
 run specs with `cd ui && npx ng test --watch=false --include <spec>`.

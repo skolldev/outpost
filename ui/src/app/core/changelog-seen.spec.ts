@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { CHANGELOG_SAMPLE as sample } from '../../../tools/changelog/fixtures/changelog-sample';
 import { CHANGELOG_LAST_SEEN_KEY, CHANGELOG_URL, ChangelogSeen } from './changelog-seen';
 
 const source = (...versions: string[]) =>
@@ -25,6 +26,12 @@ function setup(stored: string | null) {
 
 describe('ChangelogSeen', () => {
   afterEach(() => localStorage.clear());
+
+  it('flags the newest version of a generated changelog', async () => {
+    const { seen, load } = setup('0.1.0');
+    await load(sample);
+    expect(seen.hasUnseen()).toBe(true);
+  });
 
   it('flags a version newer than the last seen one', async () => {
     const { seen, load } = setup('0.9.0');

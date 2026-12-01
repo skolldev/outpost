@@ -12,6 +12,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { CHANGELOG_SAMPLE } from '../fixtures/changelog-sample.ts';
 import { generate, today } from './generate.ts';
 
 describe('generate', () => {
@@ -62,6 +63,20 @@ describe('generate', () => {
       '.changelog/c-empty.md',
     ]);
     expect(pending()).toEqual(['README.md']);
+  });
+
+  it('writes the sample changelog the app specs read', async () => {
+    setVersion('0.1.0');
+    writeFileSync(
+      join(root, CHANGELOG),
+      '# Changelog\n\n## 0.1.0 — 2026-10-01\n\n### Added\n\n- First public release.\n',
+    );
+    writeEntry('a.md', '---\ntype: added\n---\n\nUptime monitors can check TCP ports.\n');
+    writeEntry('b.md', '---\ntype: fixed\n---\n\nUptime retries a failed check before alerting.\n');
+
+    await generate(root, options);
+
+    expect(read(CHANGELOG)).toBe(CHANGELOG_SAMPLE);
   });
 
   it('bumps the patch when only fixes and security changes are pending', async () => {

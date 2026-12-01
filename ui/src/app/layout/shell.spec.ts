@@ -12,13 +12,12 @@ import {
 } from '../../mocks/global-filters';
 import { server } from '../../mocks/node';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
+import { CHANGELOG_SAMPLE as changelogSample } from '../../../tools/changelog/fixtures/changelog-sample';
 import { OutpostVersion, Project, SessionUser } from '../core/models';
 import { Session } from '../core/session';
 import { Shell } from './shell';
 
 const BASE = '*/api/internal';
-
-const CHANGELOG = '# Changelog\n\n## 0.2.0 — 2026-10-28\n\n### Fixed\n\n- Change.\n';
 
 const OUTPOST_VERSION: OutpostVersion = { outpost_version: '0.1.0+abc1234' };
 
@@ -51,7 +50,7 @@ async function renderShell(
 ) {
   server.use(
     http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
-    http.get('*/CHANGELOG.md', () => HttpResponse.text(CHANGELOG)),
+    http.get('*/CHANGELOG.md', () => HttpResponse.text(changelogSample)),
     http.get(`${BASE}/outpost-version`, () => HttpResponse.json(OUTPOST_VERSION)),
     http.get(`${BASE}/projects/environments`, async ({ request }) => {
       const ids = new URL(request.url).searchParams.getAll('project');
@@ -89,7 +88,7 @@ describe('Shell project multi-select', () => {
 async function renderShellAt(initialRoute: string) {
   server.use(
     http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
-    http.get('*/CHANGELOG.md', () => HttpResponse.text(CHANGELOG)),
+    http.get('*/CHANGELOG.md', () => HttpResponse.text(changelogSample)),
     http.get(`${BASE}/outpost-version`, () => HttpResponse.json(OUTPOST_VERSION)),
     http.get(`${BASE}/projects/environments`, () => HttpResponse.json(['production'])),
   );

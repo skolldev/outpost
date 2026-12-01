@@ -57,7 +57,7 @@ release step; leave it out of feature PRs. The tool lives in
 
 ### Issue tracker
 
-Issues and PRDs are tracked in GitHub Issues using the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Before any `gh issue` command, read `docs/agents/issue-tracker.md`: plain `--comments` prints nothing.
 
 ### Triage labels
 
