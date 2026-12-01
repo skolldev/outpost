@@ -22,22 +22,7 @@
   @if (loading()) {
     <hlm-spinner class="size-4 text-muted-foreground" aria-label="Loading" />
   }
-  @for (chip of filterChips(); track chip.key) {
-    <button
-      hlmBadge
-      type="button"
-      variant="outline"
-      class="cursor-pointer font-mono"
-      [style.background-color]="'var(--level-info-bg)'"
-      [style.color]="'var(--level-info)'"
-      [style.border-color]="'color-mix(in oklch, var(--level-info) 40%, transparent)'"
-      (click)="removeFilter(chip.key)"
-      [attr.aria-label]="'Remove ' + chip.key + ' filter'"
-      [title]="'Remove ' + chip.key + ' filter'"
-    >
-      {{ chip.key }} = {{ chip.value }} <span aria-hidden="true">✕</span>
-    </button>
-  }
+  <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
   @if (builderOpen()) {
     <form
       class="flex items-center gap-2"
