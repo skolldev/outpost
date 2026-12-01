@@ -248,6 +248,11 @@ def seed_uptime():
     FROM (SELECT c.monitor_id, count(*) AS n FROM uptime_check c JOIN uptime_incident i
           ON i.monitor_id = c.monitor_id AND i.closed_at IS NULL AND c.checked_at >= i.opened_at GROUP BY 1) sub
     WHERE sub.monitor_id = m.id;
+    -- The stripes read this rollup, which only the backend's probe path maintains.
+    INSERT INTO uptime_check_daily (monitor_id, day, total, failures, latency_sum_ms)
+    SELECT monitor_id, (checked_at AT TIME ZONE 'UTC')::date, count(*),
+           count(*) FILTER (WHERE NOT success), sum(latency_ms)
+    FROM uptime_check GROUP BY 1, 2;
     """)
     psql("\n".join(statements))
 
@@ -318,13 +323,22 @@ def go_live():
             if now - last_uptime >= UPTIME_TICK:
                 last_uptime = now
                 psql("""
-                INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error,
-                                          failure_kind, requested_url, incident_id)
-                SELECT m.id, now(), i.id IS NULL, CASE WHEN i.id IS NULL THEN 200 END,
-                       CASE WHEN i.id IS NULL THEN 40 + (random() * 160)::int ELSE 10000 END, i.last_error,
-                       CASE WHEN i.id IS NOT NULL THEN 'timeout' END, CASE WHEN i.id IS NOT NULL THEN m.url END, i.id
-                FROM uptime_monitor m
-                LEFT JOIN uptime_incident i ON i.monitor_id = m.id AND i.closed_at IS NULL;
+                WITH c AS (
+                    INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error,
+                                              failure_kind, requested_url, incident_id)
+                    SELECT m.id, now(), i.id IS NULL, CASE WHEN i.id IS NULL THEN 200 END,
+                           CASE WHEN i.id IS NULL THEN 40 + (random() * 160)::int ELSE 10000 END, i.last_error,
+                           CASE WHEN i.id IS NOT NULL THEN 'timeout' END, CASE WHEN i.id IS NOT NULL THEN m.url END, i.id
+                    FROM uptime_monitor m
+                    LEFT JOIN uptime_incident i ON i.monitor_id = m.id AND i.closed_at IS NULL
+                    RETURNING monitor_id, checked_at, success, latency_ms
+                )
+                INSERT INTO uptime_check_daily (monitor_id, day, total, failures, latency_sum_ms)
+                SELECT monitor_id, (checked_at AT TIME ZONE 'UTC')::date, 1, (NOT success)::int, latency_ms FROM c
+                ON CONFLICT (monitor_id, day) DO UPDATE SET
+                    total = uptime_check_daily.total + 1,
+                    failures = uptime_check_daily.failures + EXCLUDED.failures,
+                    latency_sum_ms = uptime_check_daily.latency_sum_ms + EXCLUDED.latency_sum_ms;
                 UPDATE uptime_monitor m SET consecutive_failures = consecutive_failures + 1
                 FROM uptime_incident i WHERE i.monitor_id = m.id AND i.closed_at IS NULL;
                 """)
