@@ -44,6 +44,12 @@ const HISTORY: NotificationHistoryEntry = {
   updated_at: '2026-01-02T00:00:00Z',
 };
 
+/** The channel form lives in a dialog opened from the page header. */
+async function openNewChannel(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'New channel' }));
+  await screen.findByRole('dialog');
+}
+
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
 function renderChannels() {
@@ -78,6 +84,7 @@ describe('NotificationChannelsSettings', () => {
     );
     await renderChannels();
     const user = userEvent.setup();
+    await openNewChannel(user);
 
     await user.type(screen.getByLabelText('Name'), 'Team alerts');
     await user.type(screen.getByLabelText('Webhook URL'), 'https://example.webhook.office.com/x');
@@ -87,6 +94,7 @@ describe('NotificationChannelsSettings', () => {
     await waitFor(() =>
       expect(within(screen.getByRole('table')).getByText('Team alerts')).toBeInTheDocument(),
     );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(created).toMatchObject({ name: 'Team alerts', triggers: ['new_issue'] });
     expect(feedback.success).toHaveBeenCalledWith('Channel created.');
   });
@@ -105,6 +113,7 @@ describe('NotificationChannelsSettings', () => {
     );
     await renderChannels();
     const user = userEvent.setup();
+    await openNewChannel(user);
 
     await user.type(screen.getByLabelText('Name'), 'JSON hook');
     await user.type(screen.getByLabelText('Webhook URL'), 'https://example.com/hook');
@@ -122,6 +131,7 @@ describe('NotificationChannelsSettings', () => {
     );
     await renderChannels();
     const user = userEvent.setup();
+    await openNewChannel(user);
 
     const submit = screen.getByRole('button', { name: 'Create channel' });
     expect(submit).toBeDisabled();
@@ -141,6 +151,7 @@ describe('NotificationChannelsSettings', () => {
     );
     await renderChannels();
     const user = userEvent.setup();
+    await openNewChannel(user);
 
     await user.type(screen.getByLabelText('Webhook URL'), 'not-a-url');
     await user.tab();
@@ -156,6 +167,7 @@ describe('NotificationChannelsSettings', () => {
     );
     await renderChannels();
     const user = userEvent.setup();
+    await openNewChannel(user);
 
     await user.type(screen.getByLabelText('Name'), 'Team alerts');
     await user.type(screen.getByLabelText('Webhook URL'), 'https://example.webhook.office.com/x');
@@ -184,7 +196,10 @@ describe('NotificationChannelsSettings', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
-    const name = screen.getByLabelText('Name');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Edit notification channel')).toBeInTheDocument();
+    const name = within(dialog).getByLabelText('Name');
+    expect(name).toHaveValue('Team alerts');
     await user.clear(name);
     await user.type(name, 'Renamed alerts');
     await user.click(screen.getByRole('button', { name: 'Save channel' }));
@@ -211,5 +226,22 @@ describe('NotificationChannelsSettings', () => {
     expect(await screen.findByText('Recent deliveries')).toBeInTheDocument();
     // History rows show the delivery status (channel last_status is "Never").
     expect(screen.getByText('sent')).toBeInTheDocument();
+  });
+
+  it('closes the dialog on Cancel and reopens it empty', async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([])),
+      http.get(`${BASE}/notifications/channels`, () => HttpResponse.json([])),
+    );
+    await renderChannels();
+    const user = userEvent.setup();
+    await openNewChannel(user);
+
+    await user.type(screen.getByLabelText('Name'), 'Half typed');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await openNewChannel(user);
+    expect(screen.getByLabelText('Name')).toHaveValue('');
   });
 });

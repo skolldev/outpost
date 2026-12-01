@@ -3,6 +3,7 @@ import { httpResource } from '@angular/common/http';
 import { form, FormField, FormRoot, max, min, pattern, required } from '@angular/forms/signals';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
@@ -21,6 +22,7 @@ import { FailureDetailsView, failureHeadline } from '../../uptime/failure-detail
     FormRoot,
     FormField,
     HlmButton,
+    HlmDialogImports,
     HlmInput,
     HlmFieldImports,
     HlmSelectImports,
@@ -44,6 +46,8 @@ export class UptimeMonitorsSettings {
   readonly testResult = signal<UptimeTestResult | 'pending' | null>(null);
   readonly failureHeadline = failureHeadline;
   readonly editingMonitorId = signal<number | null>(null);
+  // Escape and backdrop clicks close the dialog on their own; its (closed) output syncs this back to false.
+  readonly dialogOpen = signal(false);
 
   // projectId/interval are strings, coerced to numbers at the DTO boundary; timeout binds as a number so min/max validators apply.
   private readonly model = signal({
@@ -63,8 +67,8 @@ export class UptimeMonitorsSettings {
       pattern(path.url, /^https?:\/\/\S+$/i, { message: 'Enter a valid http(s) URL.' });
       // interval defaults to '60' and the select has no empty option, so it never needs `required`.
       required(path.timeout, { message: 'Timeout is required.' });
-      min(path.timeout, 1, { message: 'Timeout must be between 1 and 30 seconds.' });
-      max(path.timeout, 30, { message: 'Timeout must be between 1 and 30 seconds.' });
+      min(path.timeout, 1, { message: 'Must be 1–30 seconds.' });
+      max(path.timeout, 30, { message: 'Must be 1–30 seconds.' });
     },
     {
       submission: {
@@ -84,7 +88,7 @@ export class UptimeMonitorsSettings {
             } else {
               await firstValueFrom(this.api.updateUptimeMonitor(editing, body));
             }
-            this.resetMonitorForm();
+            this.closeDialog();
             this.monitorsResource.reload();
             this.feedback.success(editing === null ? 'Monitor created.' : 'Monitor updated.');
           } catch {
@@ -127,6 +131,11 @@ export class UptimeMonitorsSettings {
 
   readonly envLabel = (value: string): string => value;
 
+  newMonitor(): void {
+    this.resetMonitorForm();
+    this.dialogOpen.set(true);
+  }
+
   editMonitor(monitor: UptimeMonitor): void {
     this.editingMonitorId.set(monitor.id);
     // Setting projectId triggers the environments resource; environment applies once that list arrives.
@@ -138,18 +147,16 @@ export class UptimeMonitorsSettings {
       timeout: monitor.timeout_seconds,
     });
     this.testResult.set(null);
+    this.dialogOpen.set(true);
   }
 
-  cancelMonitorEdit(): void {
-    this.resetMonitorForm();
+  closeDialog(): void {
+    this.dialogOpen.set(false);
   }
 
   async deleteMonitor(monitor: UptimeMonitor): Promise<void> {
     try {
       await firstValueFrom(this.api.deleteUptimeMonitor(monitor.id));
-      if (this.editingMonitorId() === monitor.id) {
-        this.resetMonitorForm();
-      }
       this.monitorsResource.reload();
       this.feedback.success('Monitor deleted.');
     } catch {

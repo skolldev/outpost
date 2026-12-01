@@ -40,6 +40,12 @@ async function pickOption(
   await user.click(await screen.findByRole('option', { name: optionName }));
 }
 
+/** The monitor form lives in a dialog opened from the page header. */
+async function openNewMonitor(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('button', { name: 'New monitor' }));
+  await screen.findByRole('dialog');
+}
+
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
 function renderMonitors() {
@@ -68,6 +74,7 @@ describe('UptimeMonitorsSettings', () => {
     );
     await renderMonitors();
     const user = userEvent.setup();
+    await openNewMonitor(user);
 
     await pickOption(user, 'Project', 'shop-frontend');
 
@@ -92,6 +99,7 @@ describe('UptimeMonitorsSettings', () => {
     );
     await renderMonitors();
     const user = userEvent.setup();
+    await openNewMonitor(user);
 
     await pickOption(user, 'Project', 'shop-frontend');
     await pickOption(user, 'Environment', 'prod');
@@ -103,6 +111,7 @@ describe('UptimeMonitorsSettings', () => {
         within(screen.getByRole('table')).getByText('https://shop.example.com/health'),
       ).toBeInTheDocument(),
     );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(created).toMatchObject({
       project_id: 1,
       environment: 'prod',
@@ -121,6 +130,7 @@ describe('UptimeMonitorsSettings', () => {
     );
     await renderMonitors();
     const user = userEvent.setup();
+    await openNewMonitor(user);
 
     const submit = screen.getByRole('button', { name: 'Create monitor' });
     expect(submit).toBeDisabled();
@@ -140,6 +150,7 @@ describe('UptimeMonitorsSettings', () => {
     );
     await renderMonitors();
     const user = userEvent.setup();
+    await openNewMonitor(user);
 
     await user.type(screen.getByLabelText('URL'), 'not-a-url');
     await user.tab();
@@ -154,15 +165,14 @@ describe('UptimeMonitorsSettings', () => {
     );
     await renderMonitors();
     const user = userEvent.setup();
+    await openNewMonitor(user);
 
     const timeout = screen.getByLabelText('Timeout (s)');
     await user.clear(timeout);
     await user.type(timeout, '99');
     await user.tab();
 
-    expect(
-      await screen.findByText('Timeout must be between 1 and 30 seconds.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Must be 1–30 seconds.')).toBeInTheDocument();
   });
 
   it('surfaces an error when saving fails', async () => {
@@ -174,6 +184,7 @@ describe('UptimeMonitorsSettings', () => {
     );
     await renderMonitors();
     const user = userEvent.setup();
+    await openNewMonitor(user);
 
     await pickOption(user, 'Project', 'shop-frontend');
     await pickOption(user, 'Environment', 'prod');
@@ -184,6 +195,7 @@ describe('UptimeMonitorsSettings', () => {
       expect(feedback.error).toHaveBeenCalledWith('Could not save monitor — check the URL.'),
     );
   });
+
   it('explains why a Test connection failed', async () => {
     server.use(
       http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
@@ -204,6 +216,7 @@ describe('UptimeMonitorsSettings', () => {
     );
     await renderMonitors();
     const user = userEvent.setup();
+    await openNewMonitor(user);
 
     await user.type(screen.getByLabelText('URL'), 'https://shop.example.com/health');
     await user.click(screen.getByRole('button', { name: 'Test connection' }));
@@ -211,5 +224,51 @@ describe('UptimeMonitorsSettings', () => {
     expect(await screen.findByText(/Failed — HTTP 502/)).toBeInTheDocument();
     expect(screen.getByText('https://shop.example.com/login')).toBeInTheDocument();
     expect(screen.getByText('Bad gateway: upstream "orders" unreachable')).toBeInTheDocument();
+  });
+
+  it('edits a monitor in a prefilled dialog', async () => {
+    let patched: unknown = null;
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/uptime/monitors`, () => HttpResponse.json([MONITOR])),
+      http.get(`${BASE}/projects/:id/environments`, () => HttpResponse.json(['prod'])),
+      http.patch(`${BASE}/uptime/monitors/:id`, async ({ request }) => {
+        patched = await request.json();
+        return HttpResponse.json(MONITOR);
+      }),
+    );
+    await renderMonitors();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Edit uptime monitor')).toBeInTheDocument();
+    const url = within(dialog).getByLabelText('URL');
+    expect(url).toHaveValue('https://shop.example.com/health');
+
+    await user.clear(url);
+    await user.type(url, 'https://shop.example.com/ready');
+    await user.click(within(dialog).getByRole('button', { name: 'Save monitor' }));
+
+    await waitFor(() => expect(feedback.success).toHaveBeenCalledWith('Monitor updated.'));
+    expect(patched).toMatchObject({ project_id: 1, url: 'https://shop.example.com/ready' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('closes the dialog on Cancel and reopens it empty', async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/uptime/monitors`, () => HttpResponse.json([])),
+    );
+    await renderMonitors();
+    const user = userEvent.setup();
+    await openNewMonitor(user);
+
+    await user.type(screen.getByLabelText('URL'), 'https://half-typed');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    await openNewMonitor(user);
+    expect(screen.getByLabelText('URL')).toHaveValue('');
   });
 });
