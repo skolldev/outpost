@@ -19,7 +19,7 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { API_BASE } from '../core/api-base';
 import { ChangelogSeen } from '../core/changelog-seen';
 import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
-import { PasswordResetNotice } from '../core/models';
+import { OutpostVersion, PasswordResetNotice } from '../core/models';
 import { ProjectsStore } from '../core/projects';
 import { Session } from '../core/session';
 import { Theme, ThemeChoice } from '../core/theme';
@@ -90,6 +90,16 @@ export class Shell {
   dismissResetNotice(): void {
     this.resetNoticeDismissed.set(true);
   }
+
+  private readonly outpostVersionResource = httpResource<OutpostVersion>(
+    () => `${API_BASE}/outpost-version`,
+  );
+
+  readonly outpostVersion = computed(() =>
+    this.outpostVersionResource.hasValue()
+      ? this.outpostVersionResource.value().outpost_version
+      : null,
+  );
 
   private selectionChanged = false;
 
