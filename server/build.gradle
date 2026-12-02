@@ -7,7 +7,7 @@ plugins {
 }
 
 group = 'dev.outpost'
-version = '0.0.0'
+version = '0.1.0'
 
 def outpostVersion = providers.gradleProperty('outpostVersion')
 	.map { String full ->
