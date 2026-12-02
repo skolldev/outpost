@@ -117,6 +117,14 @@ jobs:
       # Postgres starts.
       - run: ./gradlew build --max-workers=1
 
+      # PIT is not part of `check`, so nothing else proves it still runs on
+      # this toolchain after a dependency bump. One small class against its
+      # unit test takes seconds. The grep fails the step when PIT ran and
+      # mutated nothing.
+      - run: |
+          ./gradlew pitest --max-workers=1 '-Ppit.classes=dev.outpost.query.KeysetPage*' -Ppit.tests=dev.outpost.query.KeysetPageTest
+          grep -q "status='KILLED'" build/reports/pitest/mutations.xml
+
   # One image: the Angular bundle is compiled into the Spring Boot jar, so the
   # build context is the repo root rather than a component directory.
   #

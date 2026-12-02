@@ -87,3 +87,11 @@ Validation**; SQL is written inline with `JdbcClient`.
     unchanged; `./gradlew test --rerun` forces a run. A test that reads a file
     outside the classpath must declare it as a `test` input in `build.gradle`,
     as `TestcontainersConfigurationTest` does for `docker-compose.yml`.
+
+## Mutation testing
+
+Once `./gradlew test` is green on a change under `src/main/java`, and before
+review, run the `mutation-tester` agent on the diff (by hand:
+`scripts/mutate-diff.sh`). Close each **gap** and **uncovered** mutant it
+reports at a seam the change tests by adding the missing test or assertion,
+and hand the user the remaining ones as a list.

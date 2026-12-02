@@ -3,6 +3,7 @@ plugins {
 	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'outpost.comment-ratchet'
+	id 'info.solidsoft.pitest' version '1.19.0'
 }
 
 group = 'dev.outpost'
@@ -62,12 +63,15 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+def testTimeZone = 'Pacific/Kiritimati'
+def testForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
+
 tasks.named('test') {
 	useJUnitPlatform {
 		excludeTags 'benchmark'
 	}
-	maxParallelForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
-	systemProperty 'user.timezone', 'Pacific/Kiritimati'
+	maxParallelForks = testForks
+	systemProperty 'user.timezone', testTimeZone
 	testLogging {
 		events 'failed'
 		exceptionFormat 'full'
@@ -79,12 +83,52 @@ tasks.named('test') {
 	inputs.file('../docker-compose.yml')
 		.withPropertyName('dockerComposeReadByTestcontainersConfigurationTest')
 		.withPathSensitivity(PathSensitivity.NONE)
-	inputs.file('scripts/outpost-version.sh')
-		.withPropertyName('scriptRunByOutpostVersionScriptTest')
-		.withPathSensitivity(PathSensitivity.NONE)
+	inputs.dir('scripts')
+		.withPropertyName('scriptsRunByTheirScriptTests')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 	inputs.dir('src/main/java')
 		.withPropertyName('mainSourcesReadByMcpToolQueryReuseTest')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+def pitTargets = { String property ->
+	(findProperty(property) ?: '').toString().split(',').findAll { it }
+}
+
+pitest {
+	pitestVersion = '1.30.2'
+	junit5PluginVersion = '1.2.3'
+	targetClasses = pitTargets('pit.classes')
+	targetTests = pitTargets('pit.tests')
+	excludedGroups = ['benchmark']
+	jvmArgs = ["-Duser.timezone=${testTimeZone}"]
+	threads = testForks
+	outputFormats = ['XML', 'HTML']
+	timestampedReports = false
+	failWhenNoMutations = false
+}
+
+tasks.named('pitest') {
+	doFirst {
+		if (pitTargets('pit.classes').isEmpty() || pitTargets('pit.tests').isEmpty()) {
+			throw new GradleException('pitest needs -Ppit.classes and -Ppit.tests. Run scripts/mutate-diff.sh, which sets both from the diff.')
+		}
+	}
+}
+
+def shellcheckInstalled = System.getenv('PATH').split(File.pathSeparator).any { new File(it, 'shellcheck').canExecute() }
+
+tasks.register('shellcheck', Exec) {
+	description = 'Lints scripts/*.sh. Skipped where shellcheck is not installed.'
+	group = 'verification'
+	def scripts = fileTree('scripts') { include '*.sh' }
+	inputs.files(scripts)
+	onlyIf { shellcheckInstalled }
+	commandLine(['shellcheck'] + scripts.files*.path.sort())
+}
+
+tasks.named('check') {
+	dependsOn 'shellcheck'
 }
 
 def benchmarkTask = { String name, String tags, String description, List<String> properties ->

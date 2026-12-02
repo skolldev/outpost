@@ -17,8 +17,9 @@ with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
 
 ## Verify
 
-- Backend: `cd server && ./gradlew test` (Testcontainers — Docker must be
-  running). `./gradlew compileJava` for a quick compile check.
+- Backend: `cd server && ./gradlew -q test` (Testcontainers — Docker must be
+  running; `-q` prints only failures). `./gradlew -q compileJava` for a quick
+  compile check.
 - Frontend typecheck/build: `cd ui && npx tsc --noEmit -p tsconfig.app.json`
   (+ `-p tsconfig.spec.json`) and `npx ng build --configuration development`.
 - Frontend tests: Wallaby is the working loop (details in `ui/CLAUDE.md`).
