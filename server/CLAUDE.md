@@ -77,6 +77,9 @@ Validation**; SQL is written inline with `JdbcClient`.
     (e.g. future `next_check_at`) unless the test targets the scheduler.
   - For outbound-HTTP behavior, stand up `com.sun.net.httpserver.HttpServer`
     on an ephemeral port (see `uptime/UptimeIntegrationTest`).
+  - Tests run with the JVM at UTC+14 (`user.timezone` in `build.gradle`), and
+    database sessions follow the JVM, so a day boundary built in the session
+    zone fails at any hour. Fix the query to build it in UTC.
   - Test classes run in parallel JVMs (`maxParallelForks`), each with its own
     Postgres. A directory or fixed port a context claims must be its own: name
     spool directories per context (`build/test-spool/<name>`).
