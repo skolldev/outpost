@@ -1,3 +1,5 @@
+import { shorten } from './shorten.ts';
+
 export interface Mutant {
   status: string;
   mutatorName: string;
@@ -36,9 +38,7 @@ function tally(mutants: readonly Mutant[]): string {
 function mutation(mutant: Mutant): string {
   if (mutant.replacement === undefined) return mutant.mutatorName;
   const oneLine = mutant.replacement.replace(/\s+/g, ' ');
-  const shown =
-    oneLine.length > LONGEST_REPLACEMENT ? `${oneLine.slice(0, LONGEST_REPLACEMENT)}…` : oneLine;
-  return `${mutant.mutatorName} → ${shown}`;
+  return `${mutant.mutatorName} → ${shorten(oneLine, LONGEST_REPLACEMENT)}`;
 }
 
 function reach(mutant: Mutant, testNames: ReadonlyMap<string, string>): string {
@@ -58,7 +58,9 @@ function byPosition(one: Located, other: Located): number {
 
 export function summarise(report: Report, directory: string): string[] {
   const mutants = Object.entries(report.files).flatMap(([path, file]) =>
-    file.mutants.map((mutant): Located => ({ ...mutant, path: `${directory}/${path}` })),
+    file.mutants
+      .filter((mutant) => mutant.status !== 'Ignored')
+      .map((mutant): Located => ({ ...mutant, path: `${directory}/${path}` })),
   );
   const testNames = new Map(
     Object.values(report.testFiles ?? {}).flatMap((file) =>

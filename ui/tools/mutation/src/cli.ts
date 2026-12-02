@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { changedAppSources, repositoryRoot, UnknownBase } from './changed-sources.ts';
-import { failureExcerpt } from './log.ts';
+import { failureExcerpt, sourcesMatched } from './log.ts';
 import { type Report, summarise } from './report.ts';
 import { outputs, runStryker } from './stryker.ts';
 
@@ -24,29 +24,39 @@ function main(argv: string[]): void {
   }
   console.log(`Mutating: ${sources.join(' ')}\n`);
 
-  const ui = join(root, UI);
+  const directory = join(root, UI);
   const { json, html, log } = outputs();
-  rmSync(join(ui, json), { force: true });
+  const report = join(directory, json);
+  rmSync(report, { force: true });
   const succeeded = runStryker(
-    ui,
+    directory,
     sources.map((source) => source.slice(UI.length + 1)),
-    log,
+    join(directory, log),
   );
+  const logged = readFileSync(join(directory, log), 'utf8');
   if (!succeeded) {
     console.error(`Stryker failed. Full log: ${UI}/${log}`);
-    console.error(failureExcerpt(readFileSync(join(ui, log), 'utf8')));
+    console.error(failureExcerpt(logged));
     process.exitCode = 1;
     return;
   }
 
-  if (!existsSync(join(ui, json))) {
+  const matched = sourcesMatched(logged);
+  if (matched !== sources.length) {
+    console.error(
+      `Stryker matched ${matched} of the ${sources.length} changed sources. Full log: ${UI}/${log}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  if (!existsSync(report)) {
     console.error(`Stryker wrote no report. Full log: ${UI}/${log}`);
     process.exitCode = 1;
     return;
   }
 
-  const report = JSON.parse(readFileSync(join(ui, json), 'utf8')) as Report;
-  const summary = summarise(report, UI);
+  const summary = summarise(JSON.parse(readFileSync(report, 'utf8')) as Report, UI);
   if (summary.length === 0) {
     console.log('Stryker found nothing to mutate in the changed sources.');
     return;

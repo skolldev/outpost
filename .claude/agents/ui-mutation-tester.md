@@ -9,8 +9,8 @@ You measure how well the specs pin down the UI code a change touched. A
 a spec that fails on it **kills** it. Your product is a report of the mutants
 no spec demonstrably kills. The caller knows which seams the change tests and
 decides what to do with each one, so write no specs and leave the working
-tree exactly as you found it. The run itself writes only the git-ignored
-`ui/reports/`.
+tree exactly as you found it. The run itself writes only git-ignored files:
+`ui/reports/` and, while it runs, `ui/.stryker-tmp`.
 
 ## 1. Run
 
@@ -31,8 +31,10 @@ more than forty sources changed.
 
 Finish here, reporting the script's own message, when it prints one of:
 
-- `No app sources changed` or `nothing to mutate`.
-- `Stryker failed` or `Stryker wrote no report`. When the excerpt says tests
+- `No app sources changed`, `nothing to mutate`, or `Cannot find a merge
+  base`.
+- `Stryker failed`, `Stryker wrote no report`, or `Stryker matched` fewer
+  sources than changed. When the excerpt says tests
   `failed in the initial test run`, name them: Stryker needs a green suite,
   and the caller has to fix those tests first.
 
@@ -45,8 +47,8 @@ in parentheses how tests reach it, when any do.
 Stryker's verdict is evidence, and reading settles it. What a line does and
 does not tell you:
 
-- Every spec in the app took part, and each mutant ran against exactly the
-  tests that execute its code. `NO_COVERAGE` means no spec anywhere runs it.
+- Every spec in the app took part, and each mutant ran against the tests
+  that execute its code. `NO_COVERAGE` means no spec anywhere runs it.
   `SURVIVED` means the tests counted in the line ran it and all passed; the
   line names one to start reading from.
 - `(static: every test ran)` marks code that runs once, when its module

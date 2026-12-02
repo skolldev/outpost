@@ -26,14 +26,14 @@ export function outputs(): Outputs {
   };
 }
 
-export function runStryker(ui: string, sources: readonly string[], log: string): boolean {
-  mkdirSync(dirname(join(ui, log)), { recursive: true });
-  const logFile = openSync(join(ui, log), 'w');
+export function runStryker(directory: string, sources: readonly string[], log: string): boolean {
+  mkdirSync(dirname(log), { recursive: true });
+  const logFile = openSync(log, 'w');
   try {
     const { status, error } = spawnSync(
-      join(ui, 'node_modules/.bin/stryker'),
+      join(directory, 'node_modules/.bin/stryker'),
       ['run', CONFIG, '--mutate', sources.join(',')],
-      { cwd: ui, stdio: ['ignore', logFile, logFile] },
+      { cwd: directory, stdio: ['ignore', logFile, logFile] },
     );
     if (error) writeSync(logFile, `${String(error)}\n`);
     return status === 0;

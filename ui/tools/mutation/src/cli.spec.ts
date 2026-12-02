@@ -15,19 +15,12 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { Mutant } from './report.ts';
+
 const CLI = fileURLToPath(new URL('./cli.ts', import.meta.url));
 const STRYKER_CONFIG = fileURLToPath(new URL('../../../stryker.config.json', import.meta.url));
 
-interface FakeMutant {
-  status: string;
-  mutatorName: string;
-  replacement?: string;
-  static?: boolean;
-  coveredBy?: string[];
-  location: { start: { line: number; column: number } };
-}
-
-const mutant = (status: string, line = 1, column = 1): FakeMutant => ({
+const mutant = (status: string, line = 1, column = 1): Mutant => ({
   status,
   mutatorName: 'BooleanLiteral',
   replacement: 'false',
@@ -35,7 +28,7 @@ const mutant = (status: string, line = 1, column = 1): FakeMutant => ({
 });
 
 const reportOf = (
-  files: Record<string, FakeMutant[]>,
+  files: Record<string, Mutant[]>,
   tests: { id: string; name: string }[] = [],
 ): string =>
   JSON.stringify({
@@ -60,17 +53,24 @@ describe('pnpm mutate', () => {
     git('commit', '-q', '-m', message);
   };
   const invocation = () => join(root, 'stryker-invocation.json');
-  const stryker = (behaviour: { report?: string; output?: string; exitCode?: number }) => {
+  const stryker = (behaviour: {
+    report?: string;
+    output?: string;
+    exitCode?: number;
+    sourcesFound?: number;
+  }) => {
     write(
       'ui/node_modules/.bin/stryker',
       `#!/usr/bin/env node
 const { mkdirSync, writeFileSync } = require('node:fs');
-const { report, output = '', exitCode = 0 } = ${JSON.stringify(behaviour)};
+const sourcesAsked = process.argv.at(-1).split(',').length;
+const { report, output = '', exitCode = 0, sourcesFound = sourcesAsked } = ${JSON.stringify(behaviour)};
 writeFileSync(${JSON.stringify(invocation())}, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }));
 if (report !== undefined) {
   mkdirSync('reports/mutation', { recursive: true });
   writeFileSync('reports/mutation/mutation.json', report);
 }
+process.stdout.write(\`09:25:52 (1) INFO ProjectReader Found \${sourcesFound} of 588 file(s) to be mutated.\\n\`);
 process.stdout.write(output);
 process.exitCode = exitCode;
 `,
@@ -271,7 +271,7 @@ ${failure.slice(3, 30).join('\n')}
       stdout: 'Mutating: ui/src/app/core/api.ts\n\n',
       stderr: `Stryker failed. Full log: ui/reports/mutation/stryker.log\n${lines.slice(15).join('\n')}\n`,
     });
-    expect(readFileSync(join(root, 'ui/reports/mutation/stryker.log'), 'utf8')).toBe(
+    expect(readFileSync(join(root, 'ui/reports/mutation/stryker.log'), 'utf8')).toContain(
       `${lines.join('\n')}\n`,
     );
   });
@@ -305,6 +305,42 @@ ${failure.slice(3, 30).join('\n')}
     });
   });
 
+  it('leaves out the mutants Stryker ignored on purpose', () => {
+    write('ui/src/app/core/api.ts', 'export const answer = 43;\n');
+    strykerWrites(
+      reportOf({
+        'src/app/core/api.ts': [mutant('Ignored', 3), mutant('Killed', 4), mutant('Survived', 5)],
+      }),
+    );
+
+    expect(mutate().stdout).toBe(`Mutating: ui/src/app/core/api.ts
+
+1 KILLED, 1 SURVIVED
+
+SURVIVED ui/src/app/core/api.ts:5:1 BooleanLiteral → false
+
+HTML report: ui/reports/mutation/mutation.html
+`);
+  });
+
+  it('fails when Stryker matches fewer sources than changed', () => {
+    write('ui/src/app/core/api.ts', 'export const answer = 43;\n');
+    write('ui/src/app/pages/[id]/detail.ts');
+    stryker({
+      report: reportOf({ 'src/app/core/api.ts': [mutant('Killed')] }),
+      sourcesFound: 1,
+    });
+
+    const result = mutate();
+
+    expect(result).toEqual({
+      status: 1,
+      stdout: 'Mutating: ui/src/app/core/api.ts ui/src/app/pages/[id]/detail.ts\n\n',
+      stderr:
+        'Stryker matched 1 of the 2 changed sources. Full log: ui/reports/mutation/stryker.log\n',
+    });
+  });
+
   it('says so when Stryker ran and the changed sources hold nothing to mutate', () => {
     write('ui/src/app/core/models.ts', 'export interface Issue {\n  id: string;\n}\n');
     strykerWrites(reportOf({}));
@@ -324,11 +360,11 @@ Stryker found nothing to mutate in the changed sources.
 
   it('compares against the base ref it is given', () => {
     write('ui/src/app/core/api.ts', 'export const answer = 43;\n');
-    commit('already on the release branch');
-    git('branch', 'release');
+    commit('already on the base branch');
+    git('branch', 'base');
     write('ui/src/app/core/session.ts', 'export const answer = 44;\n');
 
-    mutate('release');
+    mutate('base');
 
     expect(JSON.parse(readFileSync(invocation(), 'utf8')).args).toEqual([
       'run',
@@ -352,5 +388,9 @@ Stryker found nothing to mutate in the changed sources.
       stdout: '',
       stderr: 'Usage: pnpm mutate [base-ref]\n',
     });
+  });
+
+  it('ships a Stryker config that mutates nothing when run bare', () => {
+    expect(JSON.parse(readFileSync(STRYKER_CONFIG, 'utf8')).mutate).toEqual([]);
   });
 });

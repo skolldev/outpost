@@ -1,9 +1,7 @@
+import { shorten } from './shorten.ts';
+
 const LINES_SHOWN = 30;
 const LONGEST_LINE = 300;
-
-function cut(line: string): string {
-  return line.length > LONGEST_LINE ? `${line.slice(0, LONGEST_LINE)}…` : line;
-}
 
 export function failureExcerpt(log: string): string {
   const lines = log.trimEnd().split('\n');
@@ -12,5 +10,9 @@ export function failureExcerpt(log: string): string {
     firstError === -1
       ? lines.slice(-LINES_SHOWN)
       : lines.slice(firstError, firstError + LINES_SHOWN);
-  return shown.map(cut).join('\n');
+  return shown.map((line) => shorten(line, LONGEST_LINE)).join('\n');
+}
+
+export function sourcesMatched(log: string): number {
+  return Number(/ Found (\d+) of \d+ file\(s\) to be mutated/.exec(log)?.[1]);
 }

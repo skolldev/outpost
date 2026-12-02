@@ -54,7 +54,7 @@ jobs:
       - run: |
           echo >> src/app/core/query-params.ts
           pnpm run mutate HEAD | tee mutate.out
-          grep -Eq '^[0-9]+ KILLED' mutate.out
+          grep -Eq '[0-9]+ KILLED' mutate.out
 
   # Every PR adds a .changelog/ entry (or an --empty one); see .changelog/README.md.
   changelog:
