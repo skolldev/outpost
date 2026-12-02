@@ -90,8 +90,8 @@ Validation**; SQL is written inline with `JdbcClient`.
 
 ## Mutation testing
 
-Once the tests for a change under `src/main/java` are green, and before
+Once `./gradlew test` is green on a change under `src/main/java`, and before
 review, run the `mutation-tester` agent on the diff (by hand:
-`scripts/mutate-diff.sh`). Close each **gap** it reports at a seam the change
-tests by adding the missing assertion, and hand the user the remaining ones as
-a list.
+`scripts/mutate-diff.sh`). Close each **gap** and **uncovered** mutant it
+reports at a seam the change tests by adding the missing test or assertion,
+and hand the user the remaining ones as a list.

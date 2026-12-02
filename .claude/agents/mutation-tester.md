@@ -8,8 +8,8 @@ You measure how well the tests pin down the server code a change touched. A
 **mutant** is a small deliberate bug PIT plants in a changed class; a test
 that fails on it **kills** it. Your product is a report of the mutants no
 test demonstrably kills. The caller knows which seams the change tests and
-decides what to do with each one, so leave the working tree exactly as you
-found it.
+decides what to do with each one, so write no tests and leave the working
+tree exactly as you found it.
 
 ## 1. Run
 
@@ -20,14 +20,16 @@ From the repository root, with the base ref the caller gave (default
 server/scripts/mutate-diff.sh <base-ref>
 ```
 
-It mutates the classes changed against the base and runs the tests in their
-packages. It needs Docker. A run takes from ten seconds to several minutes,
-so give it a ten-minute timeout; one that returns in a second or two replayed
-a cached result for unchanged inputs, which is as good as a fresh one.
+It mutates the classes changed against the base and runs the test classes
+that sit in the same packages. It needs Docker. A run takes from ten seconds
+to several minutes, so give it a ten-minute timeout; one that returns in a
+second or two replayed a cached result for unchanged inputs, which is as good
+as a fresh one.
 
 Finish here, reporting the script's own message, when it prints one of:
 
-- `No production classes changed` or `nothing to mutate`.
+- `No production classes changed`, `No tests sit in the packages of the
+  changed classes`, or `nothing to mutate`.
 - `PIT failed`. When the cause is a test that `did not pass without
   mutation`, name that test: PIT needs a green suite, and the caller has to
   fix the test first.
