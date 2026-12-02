@@ -132,15 +132,15 @@ public class UptimeStatusService {
 					c.final_url, c.response_excerpt, c.response_headers::text AS response_headers, c.incident_id
 				FROM uptime_check c
 				WHERE c.monitor_id = ? AND NOT c.success
-					AND c.checked_at >= (now() AT TIME ZONE 'UTC')::date - make_interval(days => ?)
+					AND c.checked_at >= (((now() AT TIME ZONE 'UTC')::date - ?)::timestamp AT TIME ZONE 'UTC')
 				""");
 		List<Object> params = new ArrayList<>();
 		params.add(monitorId);
 		params.add(WINDOW_DAYS - 1);
 		if (day != null) {
-			sql.append(" AND c.checked_at >= (?::date AT TIME ZONE 'UTC') AND c.checked_at < ((?::date + 1) AT TIME ZONE 'UTC')");
-			params.add(day);
-			params.add(day);
+			sql.append(" AND c.checked_at >= ? AND c.checked_at < ?");
+			params.add(utcMidnight(day));
+			params.add(utcMidnight(day.plusDays(1)));
 		}
 		if (incidentId != null) {
 			sql.append(" AND c.incident_id = ?");
@@ -161,17 +161,17 @@ public class UptimeStatusService {
 					FROM uptime_incident i
 					WHERE i.monitor_id = ?
 						AND (i.closed_at IS NULL
-							OR i.closed_at >= (now() AT TIME ZONE 'UTC')::date - make_interval(days => ?))
+							OR i.closed_at >= (((now() AT TIME ZONE 'UTC')::date - ?)::timestamp AT TIME ZONE 'UTC'))
 				) incident WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
 		params.add(monitorId);
 		params.add(WINDOW_DAYS - 1);
 		if (day != null) {
-			sql.append(" AND coalesce(first_failed_at, opened_at) < ((?::date + 1) AT TIME ZONE 'UTC')");
-			sql.append(" AND (closed_at IS NULL OR closed_at >= (?::date AT TIME ZONE 'UTC'))");
-			params.add(day);
-			params.add(day);
+			sql.append(" AND coalesce(first_failed_at, opened_at) < ?");
+			sql.append(" AND (closed_at IS NULL OR closed_at >= ?)");
+			params.add(utcMidnight(day.plusDays(1)));
+			params.add(utcMidnight(day));
 		}
 		sql.append(" ORDER BY opened_at DESC");
 		return new UptimeQuery(sql.toString(), params);
@@ -184,6 +184,10 @@ public class UptimeStatusService {
 
 	private static Instant instantOrNull(java.sql.Timestamp timestamp) {
 		return timestamp == null ? null : timestamp.toInstant();
+	}
+
+	private static java.sql.Timestamp utcMidnight(LocalDate day) {
+		return java.sql.Timestamp.from(day.atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
 	}
 
 	public Overview overview(JdbcClient jdbc, List<Long> projectIds, int days) {

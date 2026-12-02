@@ -425,9 +425,9 @@ class UptimeIntegrationTest {
 	@Test
 	void failedChecksFilterByDayAndPageByFifty() {
 		long id = insertMonitor(stubUrl("/health"), 3600);
-		Instant yesterday = Instant.now().minus(Duration.ofDays(1));
-		insertCheck(id, yesterday, false, 503, 10);
-		insertCheck(id, yesterday, true, 200, 10);
+		Instant twoDaysAgo = Instant.now().minus(Duration.ofDays(2));
+		insertCheck(id, twoDaysAgo, false, 503, 10);
+		insertCheck(id, twoDaysAgo, true, 200, 10);
 		insertCheck(id, Instant.now().minus(Duration.ofDays(91)), false, 503, 10);
 		for (int i = 0; i < 55; i++) {
 			insertCheck(id, Instant.now().minusSeconds(i), false, null, 10);
@@ -443,8 +443,8 @@ class UptimeIntegrationTest {
 		assertThat((List<?>) second.get("failed_checks")).hasSize(6);
 		assertThat(second.get("next_cursor")).isNull();
 
-		String day = yesterday.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
-		List<Map<String, Object>> onDay = failedChecks(id, "?day=" + day);
+		String dayWithoutRecentChecks = twoDaysAgo.atZone(java.time.ZoneOffset.UTC).toLocalDate().toString();
+		List<Map<String, Object>> onDay = failedChecks(id, "?day=" + dayWithoutRecentChecks);
 		assertThat(onDay).hasSize(1);
 		assertThat(onDay.get(0).get("status_code")).isEqualTo(503);
 		assertThat(onDay.get(0).get("requested_url")).isNull();

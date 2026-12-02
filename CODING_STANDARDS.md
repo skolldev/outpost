@@ -72,3 +72,6 @@ Not user-visible:
   is not there (`queryBy… not.toBeInTheDocument()`, an empty list, a missing
   param) passes for a wrong locator too. Pair it with a test where the same
   locator finds the thing, in the same `describe`.
+- **A row found by day stands two days clear of `now`.** A test that filters
+  or buckets by calendar day dates that row at least two days from every
+  `now`-relative row; rows seconds apart straddle UTC midnight.

@@ -67,6 +67,7 @@ tasks.named('test') {
 		excludeTags 'benchmark'
 	}
 	maxParallelForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
+	systemProperty 'user.timezone', 'Pacific/Kiritimati'
 	testLogging {
 		events 'failed'
 		exceptionFormat 'full'
