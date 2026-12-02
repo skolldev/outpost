@@ -3,6 +3,7 @@ plugins {
 	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'outpost.comment-ratchet'
+	id 'info.solidsoft.pitest' version '1.19.0'
 }
 
 group = 'dev.outpost'
@@ -62,12 +63,14 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
+def testTimeZone = 'Pacific/Kiritimati'
+
 tasks.named('test') {
 	useJUnitPlatform {
 		excludeTags 'benchmark'
 	}
 	maxParallelForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
-	systemProperty 'user.timezone', 'Pacific/Kiritimati'
+	systemProperty 'user.timezone', testTimeZone
 	testLogging {
 		events 'failed'
 		exceptionFormat 'full'
@@ -85,6 +88,19 @@ tasks.named('test') {
 	inputs.dir('src/main/java')
 		.withPropertyName('mainSourcesReadByMcpToolQueryReuseTest')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+pitest {
+	pitestVersion = '1.30.2'
+	junit5PluginVersion = '1.2.3'
+	targetClasses = (findProperty('pit.classes') ?: 'dev.outpost.*').toString().split(',').toList()
+	targetTests = (findProperty('pit.tests') ?: 'dev.outpost.*').toString().split(',').toList()
+	excludedGroups = ['benchmark']
+	jvmArgs = ["-Duser.timezone=${testTimeZone}"]
+	threads = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().intdiv(2)))
+	outputFormats = ['XML', 'HTML']
+	timestampedReports = false
+	failWhenNoMutations = false
 }
 
 def benchmarkTask = { String name, String tags, String description, List<String> properties ->
