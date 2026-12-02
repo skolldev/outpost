@@ -1,4 +1,5 @@
-import { CHANGE_TYPE_LABELS, CHANGE_TYPES, type ChangeType } from './config.ts';
+import { CHANGE_TYPE_LABELS, CHANGE_TYPES, CHANGELOG_PATH, type ChangeType } from './config.ts';
+import { CliError } from './errors.ts';
 
 export interface ChangelogItem {
   type: ChangeType;
@@ -24,6 +25,14 @@ export function latestVersion(changelog: string): string | undefined {
     if (/^## /.test(line)) return SECTION_VERSION.exec(line)?.[1];
   }
   return undefined;
+}
+
+export function releaseNotes(changelog: string, version: string): string {
+  const lines = changelog.replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex((line) => SECTION_VERSION.exec(line)?.[1] === version);
+  if (start === -1) throw new CliError(`${CHANGELOG_PATH} has no section for ${version}.`);
+  const end = lines.findIndex((line, index) => index > start && /^## /.test(line));
+  return finish(trimBlank(lines.slice(start + 1, end === -1 ? undefined : end)));
 }
 
 export function mergeIntoChangelog(

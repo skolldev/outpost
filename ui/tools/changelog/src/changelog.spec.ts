@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { latestVersion, mergeIntoChangelog } from './changelog.ts';
+import { latestVersion, mergeIntoChangelog, releaseNotes } from './changelog.ts';
 
 const md = (...lines: string[]) => `${lines.join('\n')}\n`;
 
@@ -195,5 +195,37 @@ describe('latestVersion', () => {
       latestVersion(md('# Changelog', '', '## Unreleased', '', '## 0.3.0 — 2026-10-01')),
     ).toBeUndefined();
     expect(latestVersion(md('# Changelog'))).toBeUndefined();
+  });
+});
+
+describe('releaseNotes', () => {
+  const changelog = md(
+    '# Changelog',
+    '',
+    '## 0.4.0 — 2026-10-14',
+    '',
+    '### Added',
+    '',
+    '- A feature.',
+    '',
+    '## 0.3.1 — 2026-10-01',
+    '',
+    '### Fixed',
+    '',
+    '- A fix.',
+  );
+
+  it('returns the body of the newest section, without its heading', () => {
+    expect(releaseNotes(changelog, '0.4.0')).toBe(md('### Added', '', '- A feature.'));
+  });
+
+  it('returns the body of the last section', () => {
+    expect(releaseNotes(changelog, '0.3.1')).toBe(md('### Fixed', '', '- A fix.'));
+  });
+
+  it('fails when the changelog has no section for the version', () => {
+    expect(() => releaseNotes(changelog, '0.3.0')).toThrow(
+      'ui/public/CHANGELOG.md has no section for 0.3.0.',
+    );
   });
 });

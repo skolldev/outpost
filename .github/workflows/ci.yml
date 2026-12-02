@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Prepare release runs CI on the release branch this way: a PR opened with the
+  # workflow token starts no workflows, so its required checks would never report.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -152,6 +155,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      version: ${{ steps.version.outputs.outpost }}
     steps:
       # The parent commit decides whether this is a release build.
       - uses: actions/checkout@v7
@@ -229,3 +234,90 @@ jobs:
 
           echo "edge is $newest_green"
           docker buildx imagetools create --tag "$IMAGE:edge" "$IMAGE:$newest_green"
+
+  # A release build is a main commit that changes the version line in
+  # server/build.gradle (ADR-0042); `image` reports a version without `+` for it.
+  # Once ui, server and image pass, the image CI built and tested from that
+  # commit gets the release tags without a rebuild, and the vX.Y.Z tag and the
+  # GitHub Release are created. Unlike `publish`, this job shares no concurrency
+  # group, so a later main commit cannot replace it while it waits. Re-running
+  # a failed release build's checks publishes it.
+  release:
+    if: github.ref == 'refs/heads/main' && !contains(needs.image.outputs.version, '+')
+    needs: [ui, server, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.image.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # A release build that failed CI is folded into the next release (ADR-0042).
+      # Once that one is published, re-running the old one must not publish it.
+      - name: Refuse to publish behind a newer Outpost Version
+        run: |
+          newest=$(git ls-remote --tags --refs origin 'refs/tags/v*' \
+            | sed 's#.*refs/tags/v##' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -V | tail -n 1 || true)
+          if [ -n "$newest" ] && [ "$newest" != "$VERSION" ] \
+            && [ "$(printf '%s\n%s\n' "$newest" "$VERSION" | sort -V | tail -n 1)" = "$newest" ]; then
+            echo "::error::$newest is already published, so $VERSION was folded into a newer release and is not published."
+            exit 1
+          fi
+
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Tag the tested image
+        run: |
+          minor=${VERSION%.*}
+          docker buildx imagetools create \
+            --tag "$IMAGE:$VERSION" --tag "$IMAGE:$minor" --tag "$IMAGE:latest" \
+            "$IMAGE:$GITHUB_SHA"
+
+          digest() {
+            docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest
+          }
+          tested=$(digest "$IMAGE:$GITHUB_SHA")
+          echo "$IMAGE:$GITHUB_SHA is $tested"
+          for tag in "$VERSION" "$minor" latest; do
+            tagged=$(digest "$IMAGE:$tag")
+            echo "$IMAGE:$tag is $tagged"
+            if [ "$tagged" != "$tested" ]; then
+              echo "::error::$IMAGE:$tag is $tagged, not the tested $tested."
+              exit 1
+            fi
+          done
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+        working-directory: ui
+
+      # gh release create also pushes the vX.Y.Z tag at this commit.
+      - name: Create the GitHub Release
+        working-directory: ui
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already released."
+            exit 0
+          fi
+          pnpm -s changelog notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest

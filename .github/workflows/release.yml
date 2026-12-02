@@ -1,0 +1,64 @@
+name: Prepare release
+
+# Opens a "Release X.Y.Z" PR: the changelog section, the version in
+# server/build.gradle, and the consumed .changelog/ entries. `pnpm release` in
+# ui/ does the same from a local checkout. Merging the PR makes a release build,
+# which CI publishes (ADR-0042). Needs "Allow GitHub Actions to create and
+# approve pull requests" in the repository's Actions settings. If opening the PR
+# fails, delete the pushed release/X.Y.Z branch before running it again.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Outpost Version (X.Y.Z). Leave empty to work it out from the pending changelog entries.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: prepare-release
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      # Full history: entries are ordered by the commit that added them.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+      - env:
+          VERSION: ${{ inputs.version }}
+        run: pnpm release ${VERSION:+--version "$VERSION"}
+
+      # A PR opened with the workflow token starts no workflows, so CI is
+      # started on the release branch directly to report the required checks.
+      - run: gh workflow run ci.yml --ref "$(git branch --show-current)"

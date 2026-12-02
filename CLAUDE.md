@@ -50,8 +50,9 @@ Add one entry per distinct user-visible change, each with its own `--type`
 changes count too. Write each summary to the release-note rules in
 `CODING_STANDARDS.md`.
 
-`pnpm changelog generate` writes `ui/public/CHANGELOG.md` and is a manual
-release step; leave it out of feature PRs. The tool lives in
+`pnpm changelog generate` writes `ui/public/CHANGELOG.md`. Only a release PR
+runs it, through the "Prepare release" workflow or `pnpm release` (ADR-0042);
+leave it out of feature PRs. The tool lives in
 `ui/tools/changelog` (`pnpm test:tools`).
 
 ## Agent skills
