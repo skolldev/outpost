@@ -42,6 +42,10 @@ __screenshots__/
 # project root — Vite's server.fs.allow rejects the default home-dir location).
 /.wallaby/
 
+# Mutation testing (pnpm mutate): Stryker's sandbox and its reports
+/.stryker-tmp
+/reports
+
 # System files
 .DS_Store
 Thumbs.db

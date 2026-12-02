@@ -1,3 +1,5 @@
 public/mockServiceWorker.js
 pnpm-lock.yaml
 eslint-suppressions.json
+.stryker-tmp
+reports

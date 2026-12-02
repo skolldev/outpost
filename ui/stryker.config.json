@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "tools/mutation/vitest.built-specs.config.ts",
+    "related": false
+  },
+  "buildCommand": "env NG_BUILD_TYPE_CHECK=0 ng test --watch=false --dump-virtual-files --filter=^$",
+  "mutate": [],
+  "ignorers": ["angular"],
+  "ignorePatterns": ["dist", ".angular"],
+  "cleanTempDir": "always",
+  "allowConsoleColors": false,
+  "reporters": ["json", "html"],
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "htmlReporter": {
+    "fileName": "reports/mutation/mutation.html"
+  }
+}
