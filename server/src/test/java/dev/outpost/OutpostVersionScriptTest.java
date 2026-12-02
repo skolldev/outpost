@@ -2,20 +2,17 @@ package dev.outpost;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.outpost.support.ScriptRepository;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class OutpostVersionScriptTest {
 
-	private static final Path SCRIPT = Path.of("scripts/outpost-version.sh").toAbsolutePath();
+	private static final Path SCRIPT = ScriptRepository.script("outpost-version.sh");
 
 	private static final String BUILD_GRADLE = """
 			plugins {
@@ -30,11 +27,13 @@ class OutpostVersionScriptTest {
 			""";
 
 	@TempDir
-	Path repo;
+	Path directory;
+
+	ScriptRepository repo;
 
 	@BeforeEach
 	void initRepository() throws Exception {
-		git("init", "--quiet", "--initial-branch=main");
+		repo = new ScriptRepository(directory);
 		writeBuildGradle("0.0.1", "");
 		commit("initial");
 	}
@@ -84,37 +83,18 @@ class OutpostVersionScriptTest {
 	}
 
 	private void writeBuildGradle(String version, String dependencies) throws IOException {
-		Path file = repo.resolve("server/build.gradle");
-		Files.createDirectories(file.getParent());
-		Files.writeString(file, BUILD_GRADLE.formatted(version, dependencies), StandardCharsets.UTF_8);
+		repo.write("server/build.gradle", BUILD_GRADLE.formatted(version, dependencies));
 	}
 
 	private void commit(String message) throws Exception {
-		git("add", "--all");
-		git("commit", "--quiet", "--message", message);
+		repo.commit(message);
 	}
 
 	private String run(String... args) throws Exception {
-		List<String> command = new ArrayList<>(List.of("bash", SCRIPT.toString()));
-		command.addAll(List.of(args));
-		return exec(command);
+		return repo.run(SCRIPT, args);
 	}
 
 	private String git(String... args) throws Exception {
-		List<String> command = new ArrayList<>(List.of("git"));
-		command.addAll(List.of(args));
-		return exec(command);
-	}
-
-	private String exec(List<String> command) throws Exception {
-		ProcessBuilder builder = new ProcessBuilder(command).directory(repo.toFile()).redirectErrorStream(true);
-		builder.environment()
-			.putAll(Map.of("GIT_CONFIG_GLOBAL", "/dev/null", "GIT_CONFIG_NOSYSTEM", "1", "GIT_AUTHOR_NAME", "Test",
-					"GIT_AUTHOR_EMAIL", "test@example.test", "GIT_COMMITTER_NAME", "Test", "GIT_COMMITTER_EMAIL",
-					"test@example.test"));
-		Process process = builder.start();
-		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
-		assertThat(process.waitFor()).as(String.join(" ", command) + "\n" + output).isZero();
-		return output;
+		return repo.git(args);
 	}
 }

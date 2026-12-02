@@ -83,12 +83,9 @@ tasks.named('test') {
 	inputs.file('../docker-compose.yml')
 		.withPropertyName('dockerComposeReadByTestcontainersConfigurationTest')
 		.withPathSensitivity(PathSensitivity.NONE)
-	inputs.file('scripts/outpost-version.sh')
-		.withPropertyName('scriptRunByOutpostVersionScriptTest')
-		.withPathSensitivity(PathSensitivity.NONE)
-	inputs.file('scripts/mutate-diff.sh')
-		.withPropertyName('scriptRunByMutateDiffScriptTest')
-		.withPathSensitivity(PathSensitivity.NONE)
+	inputs.dir('scripts')
+		.withPropertyName('scriptsRunByTheirScriptTests')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 	inputs.dir('src/main/java')
 		.withPropertyName('mainSourcesReadByMcpToolQueryReuseTest')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
@@ -117,6 +114,21 @@ tasks.named('pitest') {
 			throw new GradleException('pitest needs -Ppit.classes and -Ppit.tests. Run scripts/mutate-diff.sh, which sets both from the diff.')
 		}
 	}
+}
+
+def shellcheckInstalled = System.getenv('PATH').split(File.pathSeparator).any { new File(it, 'shellcheck').canExecute() }
+
+tasks.register('shellcheck', Exec) {
+	description = 'Lints scripts/*.sh. Skipped where shellcheck is not installed.'
+	group = 'verification'
+	def scripts = fileTree('scripts') { include '*.sh' }
+	inputs.files(scripts)
+	onlyIf { shellcheckInstalled }
+	commandLine(['shellcheck'] + scripts.files*.path.sort())
+}
+
+tasks.named('check') {
+	dependsOn 'shellcheck'
 }
 
 def benchmarkTask = { String name, String tags, String description, List<String> properties ->

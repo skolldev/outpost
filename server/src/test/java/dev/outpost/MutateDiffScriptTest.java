@@ -2,21 +2,20 @@ package dev.outpost;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.outpost.support.ScriptRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class MutateDiffScriptTest {
 
-	private static final Path SCRIPT = Path.of("scripts/mutate-diff.sh").toAbsolutePath();
+	private static final Path SCRIPT = ScriptRepository.script("mutate-diff.sh");
 
 	private static final String GRADLEW_THAT_RECORDS_ITS_ARGUMENTS_AND_WRITES_THE_GIVEN_REPORT = """
 			#!/usr/bin/env bash
@@ -34,11 +33,13 @@ class MutateDiffScriptTest {
 			""";
 
 	@TempDir
-	Path repo;
+	Path directory;
+
+	ScriptRepository repo;
 
 	@BeforeEach
 	void initRepository() throws Exception {
-		git("init", "--quiet", "--initial-branch=main");
+		repo = new ScriptRepository(directory);
 		Path gradlew = write("server/gradlew", GRADLEW_THAT_RECORDS_ITS_ARGUMENTS_AND_WRITES_THE_GIVEN_REPORT);
 		Files.setPosixFilePermissions(gradlew, PosixFilePermissions.fromString("rwxr-xr-x"));
 		write("server/.gitignore", "build/\ngradlew-arguments\n");
@@ -48,7 +49,7 @@ class MutateDiffScriptTest {
 		write("server/src/test/java/dev/outpost/query/GreeterTest.java", "class GreeterTest {}");
 		write("server/src/test/java/dev/outpost/query/ParserTest.java", "class ParserTest {}");
 		write("server/src/test/java/dev/outpost/uptime/ProberTest.java", "class ProberTest {}");
-		commit("initial");
+		repo.commit("initial");
 	}
 
 	@Test
@@ -91,9 +92,9 @@ class MutateDiffScriptTest {
 
 	@Test
 	void aCommittedChangeIsMeasuredAgainstTheBaseRef() throws Exception {
-		git("checkout", "--quiet", "-b", "feature");
+		repo.git("checkout", "--quiet", "-b", "feature");
 		write("server/src/main/java/dev/outpost/query/Greeter.java", "public class Greeter {\n}\n");
-		commit("add greeter");
+		repo.commit("add greeter");
 
 		run("main");
 
@@ -179,37 +180,10 @@ class MutateDiffScriptTest {
 	}
 
 	private Path write(String path, String content) throws IOException {
-		Path file = repo.resolve(path);
-		Files.createDirectories(file.getParent());
-		return Files.writeString(file, content, StandardCharsets.UTF_8);
-	}
-
-	private void commit(String message) throws Exception {
-		git("add", "--all");
-		git("commit", "--quiet", "--message", message);
+		return repo.write(path, content);
 	}
 
 	private String run(String... args) throws Exception {
-		List<String> command = new ArrayList<>(List.of("bash", SCRIPT.toString()));
-		command.addAll(args.length == 0 ? List.of("HEAD") : List.of(args));
-		return exec(command);
-	}
-
-	private String git(String... args) throws Exception {
-		List<String> command = new ArrayList<>(List.of("git"));
-		command.addAll(List.of(args));
-		return exec(command);
-	}
-
-	private String exec(List<String> command) throws Exception {
-		ProcessBuilder builder = new ProcessBuilder(command).directory(repo.toFile()).redirectErrorStream(true);
-		builder.environment()
-			.putAll(Map.of("GIT_CONFIG_GLOBAL", "/dev/null", "GIT_CONFIG_NOSYSTEM", "1", "GIT_AUTHOR_NAME", "Test",
-					"GIT_AUTHOR_EMAIL", "test@example.test", "GIT_COMMITTER_NAME", "Test", "GIT_COMMITTER_EMAIL",
-					"test@example.test"));
-		Process process = builder.start();
-		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
-		assertThat(process.waitFor()).as(String.join(" ", command) + "\n" + output).isZero();
-		return output;
+		return repo.run(SCRIPT, args.length == 0 ? new String[] { "HEAD" } : args);
 	}
 }
