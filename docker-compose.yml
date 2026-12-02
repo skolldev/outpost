@@ -1,9 +1,9 @@
-# docker-compose.yml — the whole product: Outpost + Postgres.
+# docker-compose.yml — the whole product: Outpost + Postgres, from the published image.
 # App entry: http://localhost:8080 — UI, browser API and SDK ingest all share it.
+# To build from source instead, add compose.build.yml (see the README).
 services:
   outpost: # UI + API in one image
-    build: .
-    image: outpost/outpost:latest
+    image: ghcr.io/skolldev/outpost:latest
     ports: ["8080:8080"]
     environment:
       OUTPOST_DB_URL: jdbc:postgresql://db:5432/outpost

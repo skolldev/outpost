@@ -13,7 +13,8 @@ anything in that tree. Each loads by itself only once a file there is opened
 with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
 - `demo/seed/` — Python seeder that fills a local instance with realistic
   telemetry; **not part of the product** — don't model conventions on it
-- `docker-compose.yml` — local Postgres
+- `docker-compose.yml` — Outpost (published image) + local Postgres;
+  `compose.build.yml` overrides it to build from source
 
 ## Verify
 

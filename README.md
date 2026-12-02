@@ -59,8 +59,8 @@ kept in the URL, so any screen you're looking at is a link you can share.
 
 ## Quick start
 
-Requires Docker. The bundled `docker-compose.yml` builds the image from source on first
-run:
+Requires Docker. The bundled `docker-compose.yml` pulls the published image,
+`ghcr.io/skolldev/outpost:latest`:
 
 ```bash
 docker compose up -d
@@ -128,7 +128,16 @@ drop-in replacement for the Sentry API or feature set.
 ## Deployment
 
 Outpost runs as two containers: the app - one Spring Boot process serving the UI, the
-browser API and SDK ingest on port 8080 - and Postgres. Image: `outpost/outpost`.
+browser API and SDK ingest on port 8080 - and Postgres. Image:
+[`ghcr.io/skolldev/outpost`](https://github.com/skolldev/outpost/pkgs/container/outpost).
+
+**Pin a minor version in production**, e.g. `ghcr.io/skolldev/outpost:0.1`, which follows
+that line's patch releases. `:latest` is fine to try Outpost out, but before 1.0 a minor
+version may change behavior.
+
+**Upgrading.** Any Outpost version upgrades directly to any newer one, so skipping
+versions is fine. Downgrades are not supported, because database migrations only go
+forward - back up Postgres before upgrading. Only the latest version receives fixes.
 
 Two constraints are worth knowing before you deploy:
 
@@ -149,7 +158,7 @@ Self-contained - nothing to clone or build:
 # compose.yml
 services:
   outpost:
-    image: outpost/outpost:latest
+    image: ghcr.io/skolldev/outpost:latest # pin a minor version in production, e.g. :0.1
     restart: unless-stopped
     ports: ["8080:8080"]
     environment:
@@ -206,7 +215,7 @@ spec:
       terminationGracePeriodSeconds: 60 # the ingest drain needs it; the 30s default truncates
       containers:
         - name: outpost
-          image: outpost/outpost:latest
+          image: ghcr.io/skolldev/outpost:latest # pin a minor version in production, e.g. :0.1
           ports: [{ containerPort: 8080 }]
           env:
             - {
@@ -289,14 +298,16 @@ cd ui && pnpm test
 The dev loop is unaffected by the single image: `ng serve` proxies `/api` to a natively
 run server, exactly as before.
 
-**Rebuilding the container.** The compose stack runs a pre-built image, so `docker compose
-restart` will _not_ pick up code changes - rebuild and recreate:
+**Running your own build in the container.** `docker-compose.yml` runs the published
+image, so to run your changes add the `compose.build.yml` override, which builds from this
+checkout. `docker compose restart` will _not_ pick up code changes - rebuild and recreate:
 
 ```bash
-docker compose up -d --build outpost
+docker compose -f docker-compose.yml -f compose.build.yml up -d --build outpost
 ```
 
-That builds the UI and the server in one pass, so a change to either rebuilds the jar.
+That builds the UI and the server in one pass, so a change to either rebuilds the jar. A
+plain `docker compose up -d` goes back to the published image.
 
 ## Documentation
 
