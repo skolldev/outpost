@@ -5,7 +5,7 @@ as static resources (see the root `Dockerfile`); during development it runs stan
 a local server on `:8080`.
 
 Based on [angular-starter](https://github.com/skolldev/angular-starter): Tailwind, Vitest +
-Testing Library + MSW, ESLint + Prettier + Knip.
+Testing Library + MSW, ESLint + Prettier.
 
 ## Scripts
 
@@ -16,5 +16,4 @@ pnpm test             # Run tests via Vitest
 pnpm lint             # ESLint check
 pnpm prettier:check   # Check for formatting errors
 pnpm prettier:fix     # Fix formatting errors
-pnpm knip             # Find unused deps/exports
 ```

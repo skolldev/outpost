@@ -12,7 +12,6 @@
     "tokens": "node tools/tokens/src/cli.ts",
     "comments": "node tools/comments/src/cli.ts",
     "comments:baseline": "eslint . --prune-suppressions",
-    "knip": "knip",
     "changelog": "node tools/changelog/src/cli.ts",
     "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json && tsc -p tools/tokens/tsconfig.json"
   },
@@ -57,7 +56,6 @@
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "jsdom": "29.1.1",
-    "knip": "6.44.0",
     "msw": "2.14.6",
     "postcss": "8.5.32",
     "prettier": "3.9.6",
