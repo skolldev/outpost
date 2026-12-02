@@ -7,7 +7,7 @@ const eslintConfigPrettier = require('eslint-config-prettier/flat');
 const outpost = require('./tools/comments/src/eslint-plugin.ts').default;
 
 module.exports = defineConfig([
-  globalIgnores(['libs/', 'public/', 'dist/', '.angular/']),
+  globalIgnores(['libs/', 'public/', 'dist/', '.angular/', '.stryker-tmp/', 'reports/']),
   {
     files: ['**/*.ts', '**/*.js', '**/*.html'],
     plugins: { outpost },

@@ -13,7 +13,8 @@
     "comments": "node tools/comments/src/cli.ts",
     "comments:baseline": "eslint . --prune-suppressions",
     "changelog": "node tools/changelog/src/cli.ts",
-    "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json && tsc -p tools/tokens/tsconfig.json"
+    "mutate": "node tools/mutation/src/cli.ts",
+    "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json && tsc -p tools/mutation/tsconfig.json && tsc -p tools/tokens/tsconfig.json"
   },
   "private": true,
   "packageManager": "pnpm@11.9.0",
@@ -46,6 +47,8 @@
     "@clack/prompts": "1.9.0",
     "@eslint/js": "10.0.1",
     "@spartan-ng/cli": "1.8.2",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/angular": "19.4.1",
     "@testing-library/dom": "10.4.2",
