@@ -2,4 +2,4 @@
 type: changed
 ---
 
-API tokens and Users now open their create form in a dialog from a button at the top of the page.
+API tokens are now created in a dialog from the New token button in Settings → API tokens.

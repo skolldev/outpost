@@ -2,4 +2,4 @@
 type: added
 ---
 
-A "What's new" page now lists recent changes to Outpost, with a dot in the navigation when there is something you haven't seen.
+Outpost now has a What’s new page in the account menu, with a dot on your email when there are changes you haven’t seen.
