@@ -13,6 +13,7 @@
     "comments": "node tools/comments/src/cli.ts",
     "comments:baseline": "eslint . --prune-suppressions",
     "changelog": "node tools/changelog/src/cli.ts",
+    "release": "node tools/changelog/src/cli.ts release",
     "mutate": "node tools/mutation/src/cli.ts",
     "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json && tsc -p tools/mutation/tsconfig.json && tsc -p tools/tokens/tsconfig.json"
   },

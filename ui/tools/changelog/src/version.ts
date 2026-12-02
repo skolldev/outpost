@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { ChangeType } from './config.ts';
@@ -13,11 +13,21 @@ const PATCH_TYPES: readonly ChangeType[] = ['fixed', 'security'];
 export const isVersion = (value: string): boolean => VERSION.test(value);
 
 export function currentVersion(root: string): string {
-  const version = VERSION_LINE.exec(readFileSync(join(root, BUILD_FILE), 'utf8'))?.[1];
+  return readBuildFile(root).version;
+}
+
+export function setVersion(root: string, version: string): void {
+  const { content } = readBuildFile(root);
+  writeFileSync(join(root, BUILD_FILE), content.replace(VERSION_LINE, `version = '${version}'`));
+}
+
+function readBuildFile(root: string): { content: string; version: string } {
+  const content = readFileSync(join(root, BUILD_FILE), 'utf8');
+  const version = VERSION_LINE.exec(content)?.[1];
   if (version === undefined || !isVersion(version)) {
     throw new CliError(`No "version = 'X.Y.Z'" line in ${BUILD_FILE}.`);
   }
-  return version;
+  return { content, version };
 }
 
 export function nextVersion(current: string, types: readonly ChangeType[]): string {

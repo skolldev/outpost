@@ -1,12 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { add } from './add.ts';
+import { releaseNotes } from './changelog.ts';
 import { check } from './check.ts';
 import { CHANGE_TYPES, CHANGELOG_PATH } from './config.ts';
 import { CliError } from './errors.ts';
 import { generate, today } from './generate.ts';
 import { isPublished } from './git.ts';
+import { openPullRequest } from './github.ts';
+import { release } from './release.ts';
 import { BUILD_FILE, isVersion } from './version.ts';
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -26,6 +31,14 @@ Commands:
                         removed, else patch). An unpublished previous version is folded in.
     --date <YYYY-MM-DD> Section date (default: today)
     --dry-run           Print the result without writing or deleting anything
+
+  release             Open a "Release X.Y.Z" PR from origin/main (also: pnpm release)
+                      Runs generate, writes the version into ${BUILD_FILE}, pushes
+                      release/X.Y.Z and opens the PR with gh. Needs a clean working tree.
+    --version <X.Y.Z>   Override the computed version (as for generate)
+    --date <YYYY-MM-DD> Section date (default: today)
+
+  notes <X.Y.Z>       Print that version's section of ${CHANGELOG_PATH} (the GitHub Release body)
 
   check               Fail unless this branch adds an entry (or releases them) and all entries are valid (for CI)
     --base <ref>        Branch to compare against (default: origin/main)
@@ -64,11 +77,8 @@ async function main(argv: string[]): Promise<void> {
         },
       });
       if (values.help) return void console.log(HELP);
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(values.date))
-        throw new CliError(`--date must be YYYY-MM-DD, got "${values.date}".`);
-
-      if (values.version !== undefined && !isVersion(values.version))
-        throw new CliError(`--version must be X.Y.Z, got "${values.version}".`);
+      checkDate(values.date);
+      checkVersion(values.version);
 
       const dryRun = values['dry-run'];
       const result = await generate(ROOT, {
@@ -89,6 +99,43 @@ async function main(argv: string[]): Promise<void> {
       console.log(
         `${dryRun ? 'Would remove' : 'Removed'} ${result.consumed.length} entry file(s) from .changelog/.`,
       );
+      return;
+    }
+
+    case 'release': {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          version: { type: 'string' },
+          date: { type: 'string', default: today() },
+          help: { type: 'boolean', short: 'h' },
+        },
+      });
+      if (values.help) return void console.log(HELP);
+      checkDate(values.date);
+      checkVersion(values.version);
+
+      const result = await release(ROOT, {
+        date: values.date,
+        version: values.version,
+        isPublished: (version) => isPublished(ROOT, version),
+        openPullRequest: (pr) => openPullRequest(ROOT, pr),
+      });
+      console.log(`Opened ${result.url} for ${result.version} from ${result.branch}.`);
+      return;
+    }
+
+    case 'notes': {
+      const { values, positionals } = parseArgs({
+        args: rest,
+        allowPositionals: true,
+        options: { help: { type: 'boolean', short: 'h' } },
+      });
+      if (values.help) return void console.log(HELP);
+      const [version] = positionals;
+      if (version === undefined || !isVersion(version))
+        throw new CliError(`Usage: pnpm changelog notes <X.Y.Z>, got "${version ?? ''}".`);
+      process.stdout.write(releaseNotes(readFileSync(join(ROOT, CHANGELOG_PATH), 'utf8'), version));
       return;
     }
 
@@ -114,6 +161,16 @@ async function main(argv: string[]): Promise<void> {
     default:
       throw new CliError(`Unknown command "${command}".\n\n${HELP}`);
   }
+}
+
+function checkDate(date: string): void {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+    throw new CliError(`--date must be YYYY-MM-DD, got "${date}".`);
+}
+
+function checkVersion(version: string | undefined): void {
+  if (version !== undefined && !isVersion(version))
+    throw new CliError(`--version must be X.Y.Z, got "${version}".`);
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {

@@ -3,7 +3,7 @@ import { posix } from 'node:path';
 
 import { CliError } from './errors.ts';
 
-function git(root: string, args: string[]): string {
+export function git(root: string, args: string[]): string {
   return execFileSync('git', args, {
     cwd: root,
     encoding: 'utf8',
