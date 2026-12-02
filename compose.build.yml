@@ -1,0 +1,11 @@
+# Builds Outpost from this checkout instead of pulling the published image:
+#   docker compose -f docker-compose.yml -f compose.build.yml up -d --build outpost
+# The local tag keeps a source build from shadowing ghcr.io/skolldev/outpost:latest.
+# Set OUTPOST_VERSION (e.g. "$(server/scripts/outpost-version.sh)") to stamp the
+# version the account menu shows; without it the build reads X.Y.Z+dev.
+services:
+  outpost:
+    build:
+      context: .
+      args: { OUTPOST_VERSION: "${OUTPOST_VERSION:-}" }
+    image: outpost:dev
