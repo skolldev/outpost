@@ -1,15 +1,21 @@
+import { CHANGELOG_SAMPLE as sample } from '../../../../tools/changelog/fixtures/changelog-sample';
 import { renderChangelog } from './render-changelog';
 
 describe('renderChangelog', () => {
-  it('renders releases with spelled-out dates and drops the file title', () => {
-    const html = renderChangelog(
-      '# Changelog\n\n## 2026-10-14\n\n### Fixed\n\n- Uptime shows _why_ a check failed.\n',
-    );
+  it('renders a heading per Outpost Version with its spelled-out date and drops the file title', () => {
+    const html = renderChangelog(sample);
 
     expect(html).not.toContain('<h1');
-    expect(html).toContain('<h2>14 October 2026</h2>');
+    expect(html).toContain('<h2>0.2.0 — 14 October 2026</h2>');
+    expect(html).toContain('<h2>0.1.0 — 1 October 2026</h2>');
     expect(html).toContain('<h3>Fixed</h3>');
-    expect(html).toContain('<li>Uptime shows <em>why</em> a check failed.</li>');
+    expect(html).toContain('<li>Uptime retries a failed check before alerting.</li>');
+  });
+
+  it('renders inline Markdown in a bullet', () => {
+    expect(
+      renderChangelog('## 0.2.0 — 2026-10-14\n\n- Uptime shows _why_ a check failed.\n'),
+    ).toContain('<li>Uptime shows <em>why</em> a check failed.</li>');
   });
 
   it('keeps hand-written content such as intro text and links', () => {

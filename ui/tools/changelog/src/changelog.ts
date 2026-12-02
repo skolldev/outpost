@@ -12,10 +12,25 @@ interface Subsection {
 
 const TITLE = '# Changelog';
 
+export interface VersionSection {
+  version: string;
+  date: string;
+}
+
+const SECTION_VERSION = /^## (\d+\.\d+\.\d+)(?:\s|$)/;
+
+export function latestVersion(changelog: string): string | undefined {
+  for (const line of changelog.replace(/\r\n/g, '\n').split('\n')) {
+    if (/^## /.test(line)) return SECTION_VERSION.exec(line)?.[1];
+  }
+  return undefined;
+}
+
 export function mergeIntoChangelog(
   existing: string,
-  date: string,
+  target: VersionSection,
   items: readonly ChangelogItem[],
+  unpublished?: string,
 ): string {
   let lines = existing.replace(/\r\n/g, '\n').split('\n');
   if (existing.trim() === '') lines = [TITLE];
@@ -26,18 +41,22 @@ export function mergeIntoChangelog(
   const sectionStarts = lines.flatMap((line, index) =>
     index > titleIndex && /^## /.test(line) ? [index] : [],
   );
-  const sectionIndex = sectionStarts.find((index) => lines[index]?.slice(3).trim() === date);
+  const heading = `## ${target.version} — ${target.date}`;
+  const sectionIndex = sectionStarts.find((index) => {
+    const version = SECTION_VERSION.exec(lines[index] ?? '')?.[1];
+    return version !== undefined && (version === target.version || version === unpublished);
+  });
 
   if (sectionIndex === undefined) {
     const insertAt = sectionStarts[0] ?? lines.length;
-    const section = [`## ${date}`, '', ...renderSubsections(mergeSubsections([], items)), ''];
+    const section = [heading, '', ...renderSubsections(mergeSubsections([], items)), ''];
     return finish([...lines.slice(0, insertAt), '', ...section, ...lines.slice(insertAt)]);
   }
 
   const sectionEnd = sectionStarts.find((index) => index > sectionIndex) ?? lines.length;
   const { preamble, subsections } = parseSection(lines.slice(sectionIndex + 1, sectionEnd));
   const section = [
-    lines[sectionIndex] ?? '',
+    heading,
     '',
     ...preamble,
     '',

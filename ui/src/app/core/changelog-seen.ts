@@ -1,7 +1,9 @@
 import { httpResource } from '@angular/common/http';
 import { computed, effect, Injectable, signal } from '@angular/core';
 
-const RELEASE_DATE = /^## (\d{4}-\d{2}-\d{2})[ \t]*$/m;
+const LATEST_VERSION = /^## (\d+\.\d+\.\d+)(?:\s|$)/m;
+const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
+const DATED_RELEASE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const CHANGELOG_LAST_SEEN_KEY = 'changelog.lastSeen';
 export const CHANGELOG_URL = '/CHANGELOG.md';
@@ -10,22 +12,22 @@ export const CHANGELOG_URL = '/CHANGELOG.md';
 export class ChangelogSeen {
   readonly source = httpResource.text(() => CHANGELOG_URL);
 
-  private readonly latestReleaseDate = computed(() =>
-    this.source.hasValue() ? (RELEASE_DATE.exec(this.source.value())?.[1] ?? null) : null,
+  private readonly latestVersion = computed(() =>
+    this.source.hasValue() ? (LATEST_VERSION.exec(this.source.value())?.[1] ?? null) : null,
   );
 
   private readonly lastSeen = signal(readLastSeen());
   private readonly viewing = signal(false);
 
   readonly hasUnseen = computed(() => {
-    const latest = this.latestReleaseDate();
+    const latest = this.latestVersion();
     const lastSeen = this.lastSeen();
-    return latest !== null && lastSeen !== null && latest > lastSeen;
+    return latest !== null && lastSeen !== null && isNewer(latest, lastSeen);
   });
 
   constructor() {
     effect(() => {
-      const latest = this.latestReleaseDate();
+      const latest = this.latestVersion();
       if (
         latest !== null &&
         (this.viewing() || this.lastSeen() === null) &&
@@ -42,9 +44,24 @@ export class ChangelogSeen {
   }
 }
 
+function isNewer(version: string, lastSeen: string): boolean {
+  if (DATED_RELEASE.test(lastSeen)) return true;
+  const latest = versionParts(version);
+  const seen = versionParts(lastSeen);
+  for (let i = 0; i < latest.length; i++) {
+    if (latest[i] !== seen[i]) return latest[i] > seen[i];
+  }
+  return false;
+}
+
+function versionParts(version: string): number[] {
+  return (VERSION.exec(version) ?? []).slice(1).map(Number);
+}
+
 function readLastSeen(): string | null {
   try {
-    return localStorage.getItem(CHANGELOG_LAST_SEEN_KEY);
+    const stored = localStorage.getItem(CHANGELOG_LAST_SEEN_KEY);
+    return stored !== null && (VERSION.test(stored) || DATED_RELEASE.test(stored)) ? stored : null;
   } catch {
     return null;
   }

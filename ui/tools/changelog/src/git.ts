@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { posix } from 'node:path';
 
+import { CliError } from './errors.ts';
+
 function git(root: string, args: string[]): string {
   return execFileSync('git', args, {
     cwd: root,
@@ -56,4 +58,14 @@ export function changesSince(root: string, base: string, paths: readonly string[
       const [status = '', path = ''] = line.split('\t');
       return { status, path };
     });
+}
+
+export function isPublished(root: string, version: string): boolean {
+  try {
+    return git(root, ['ls-remote', '--tags', 'origin', `refs/tags/v${version}`]).trim() !== '';
+  } catch (error) {
+    throw new CliError(
+      `Cannot tell whether ${version} was published: git ls-remote origin failed.\n${String(error)}`,
+    );
+  }
 }

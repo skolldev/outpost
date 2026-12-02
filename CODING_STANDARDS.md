@@ -52,6 +52,10 @@ Not user-visible:
 - ❌ Refactored uptime check scheduling.
 - ✅ `pnpm changelog add --empty`
 
+## Naming
+
+- **Identifiers use the terms in `CONTEXT.md`.** A term listed there under _Avoid_ is a finding, such as `Release` for what `CONTEXT.md` calls an Outpost Version.
+
 ## Server
 
 - **DTOs are `record`s declared inside the controller that uses them.** Where a second production consumer appears (the MCP Surface's Tools read the same data as the UI), the records move to the service that owns the statements producing them, and both callers import from there. See `uptime/UptimeStatusService`. The alternative is a copy of the SQL or a Tool injecting a `@RestController`, and both are worse.
