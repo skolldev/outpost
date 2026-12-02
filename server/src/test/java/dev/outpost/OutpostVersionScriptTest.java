@@ -47,6 +47,24 @@ class OutpostVersionScriptTest {
 	}
 
 	@Test
+	void changingTheVersionLineToZeroIsNeverARelease() throws Exception {
+		writeBuildGradle("0.0.0", "");
+		commit("Mark nothing as released");
+
+		assertThat(run()).isEqualTo("0.0.0+" + git("rev-parse", "--short=7", "HEAD"));
+	}
+
+	@Test
+	void firstReleaseFromZeroIsAReleaseBuild() throws Exception {
+		writeBuildGradle("0.0.0", "");
+		commit("Mark nothing as released");
+		writeBuildGradle("0.1.0", "");
+		commit("Release 0.1.0");
+
+		assertThat(run()).isEqualTo("0.1.0");
+	}
+
+	@Test
 	void commitThatLeavesTheVersionLineAloneCarriesItsShortSha() throws Exception {
 		Files.writeString(repo.resolve("README.md"), "hello");
 		commit("docs");

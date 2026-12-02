@@ -19,7 +19,7 @@ fi
 line=$(version_line "$commit")
 version=$(sed -E "s/^version = '([^']+)'$/\1/" <<<"$line")
 
-if [ "$line" != "$(version_line "$commit^")" ]; then
+if [ "$version" != "0.0.0" ] && [ "$line" != "$(version_line "$commit^")" ]; then
   echo "$version"
 else
   echo "$version+$(git rev-parse --short=7 "$commit")"

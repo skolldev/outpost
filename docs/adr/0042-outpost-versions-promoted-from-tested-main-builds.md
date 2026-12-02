@@ -11,6 +11,7 @@ Outpost had no published [[Outpost Version]]. CI pushed every main commit to a p
   - it adds the release tags to that commit's `:<sha>` image;
   - it pushes the `vX.Y.Z` git tag;
   - it creates a GitHub Release from that version's changelog section.
+- **0.0.0 means nothing is released yet.** It is never a release build, so `build.gradle` can hold it until the first release PR changes the line to 0.1.0.
 - **Builds that aren't releases say so.** Main builds report `X.Y.Z+<shortsha>`, and local builds report `X.Y.Z+dev`. This uses SemVer build metadata rather than a pre-release suffix. The code is newer than X.Y.Z, and a pre-release would sort before it.
 - **Image tags.**
   - Every main build: `:<sha>`.
