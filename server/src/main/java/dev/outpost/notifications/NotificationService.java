@@ -112,9 +112,11 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		switch (occurrence) {
 			case NotificationOccurrence.NewIssue issue -> deliverNewIssue(issue);
 			case NotificationOccurrence.IncidentStarted incident ->
-				deliverIncident(incident, incident.projectId(), incident.environment(), incident.monitorUrl());
+				deliverIncident(incident, incident.projectId(), incident.monitorId(), incident.environment(),
+						incident.monitorUrl());
 			case NotificationOccurrence.IncidentResolved incident ->
-				deliverIncident(incident, incident.projectId(), incident.environment(), incident.monitorUrl());
+				deliverIncident(incident, incident.projectId(), incident.monitorId(), incident.environment(),
+						incident.monitorUrl());
 			case NotificationOccurrence.Test test -> deliverTest(test);
 		}
 	}
@@ -128,9 +130,9 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 				occurrence.triggerType() + ": " + occurrence.title());
 	}
 
-	private void deliverIncident(NotificationOccurrence occurrence, long projectId, String environment,
-			String monitorUrl) {
-		NotificationContext context = resolveContext(projectId, uptimeLink());
+	private void deliverIncident(NotificationOccurrence occurrence, long projectId, long monitorId,
+			String environment, String monitorUrl) {
+		NotificationContext context = resolveContext(projectId, monitorLink(monitorId));
 		if (context == null) {
 			return;
 		}
@@ -295,8 +297,8 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		return properties.baseUrl() + "/issues/" + issueId;
 	}
 
-	private String uptimeLink() {
-		return properties.baseUrl() + "/uptime";
+	private String monitorLink(long monitorId) {
+		return properties.baseUrl() + "/uptime/" + monitorId;
 	}
 
 	private String settingsLink() {
