@@ -80,6 +80,7 @@ class UptimeNotificationIntegrationTest {
 	void threeFailuresFireOneStartedRecoveryFiresOneResolvedWithDowntime() {
 		long channelId = createChannel(hookUrl("/hook"), true, "{incident_started,incident_resolved}", "{}", "{}");
 		long monitorId = insertMonitor("https://shop.example/health", "prod");
+		String monitorPage = "https://errors.example.test/outpost/uptime/" + monitorId;
 
 		checkService.recordResult(monitorId, 3600, failure("HTTP 500"));
 		checkService.recordResult(monitorId, 3600, failure("HTTP 500"));
@@ -93,7 +94,7 @@ class UptimeNotificationIntegrationTest {
 		Map<String, Object> monitor = cast(startedPayload.get("monitor"));
 		assertThat(monitor.get("url")).isEqualTo("https://shop.example/health");
 		assertThat(monitor.get("environment")).isEqualTo("prod");
-		assertThat(monitor.get("link")).asString().endsWith("/uptime");
+		assertThat(monitor.get("link")).isEqualTo(monitorPage);
 		assertThat(cast(startedPayload.get("incident")).get("failure_reason")).isEqualTo("HTTP 503");
 
 		checkService.recordResult(monitorId, 3600, failure("HTTP 504"));
@@ -101,7 +102,9 @@ class UptimeNotificationIntegrationTest {
 
 		checkService.recordResult(monitorId, 3600, success());
 		Received resolved = awaitDelivery("incident_resolved");
-		Map<String, Object> incident = cast(json(resolved.body()).get("incident"));
+		Map<String, Object> resolvedPayload = json(resolved.body());
+		assertThat(cast(resolvedPayload.get("monitor")).get("link")).isEqualTo(monitorPage);
+		Map<String, Object> incident = cast(resolvedPayload.get("incident"));
 		assertThat(incident.get("opened_at")).isNotNull();
 		assertThat(incident.get("closed_at")).isNotNull();
 		assertThat((Integer) incident.get("downtime_seconds")).isNotNegative();
