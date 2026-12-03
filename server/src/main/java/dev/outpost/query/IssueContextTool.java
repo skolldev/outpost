@@ -8,6 +8,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -257,7 +258,8 @@ public class IssueContextTool {
 	}
 
 	private List<LogRecordPayload> logRecords(Context context, Window window, List<String> caveats) {
-		SearchQuery search = buildSurroundingLogQuery(context.projectId(), window.start(), window.end());
+		SearchQuery search = buildSurroundingLogQuery(context.projectId(), window.start(),
+				exclusiveLogWindowEnd(window.end()));
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, i) -> {
 			Map<String, Object> row = new LinkedHashMap<>();
 			row.put("id", rs.getObject("id", UUID.class).toString());
@@ -332,6 +334,12 @@ public class IssueContextTool {
 	private record Window(Instant start, Instant end, int minutes) {
 	}
 
+	private static final Duration POSTGRES_TIMESTAMP_RESOLUTION = Duration.of(1, ChronoUnit.MICROS);
+
+	static Instant exclusiveLogWindowEnd(Instant eventTimestamp) {
+		return eventTimestamp.plus(POSTGRES_TIMESTAMP_RESOLUTION);
+	}
+
 	private static Window window(Instant eventTimestamp, Integer requested, List<String> caveats) {
 		int minutes = DEFAULT_LOG_WINDOW_MINUTES;
 		if (requested == null) {
@@ -351,7 +359,7 @@ public class IssueContextTool {
 		else {
 			minutes = requested;
 		}
-		return new Window(eventTimestamp.minus(Duration.ofMinutes(minutes)), eventTimestamp.plusSeconds(1), minutes);
+		return new Window(eventTimestamp.minus(Duration.ofMinutes(minutes)), eventTimestamp, minutes);
 	}
 
 	private record Context(IssuePayload issue, EventPayload event, long projectId, UUID eventId,
