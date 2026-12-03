@@ -250,6 +250,9 @@ export interface TraceFilters {
   environment?: string[];
   release?: string;
   query?: string;
+  name?: string;
+  op?: string;
+  no_op?: boolean;
   min_duration?: number;
   max_duration?: number;
   has_errors?: boolean;

@@ -72,6 +72,7 @@ tasks.named('test') {
 	}
 	maxParallelForks = testForks
 	systemProperty 'user.timezone', testTimeZone
+	jvmArgs '-Xshare:off'
 	testLogging {
 		events 'failed'
 		exceptionFormat 'full'

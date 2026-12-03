@@ -18,9 +18,11 @@ with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
 
 ## Verify
 
-- Backend: `cd server && ./gradlew -q test` (Testcontainers — Docker must be
-  running; `-q` prints only failures). `./gradlew -q compileJava` for a quick
-  compile check.
+- Backend: `server/scripts/check.sh [task…]` (default `check`; Testcontainers,
+  so Docker must be running) prints one line on success, or each failing test
+  with its message and `dev.outpost` frame, and exits with Gradle's status.
+  Full log in `server/build/check.log`. `server/scripts/check.sh compileJava`
+  for a quick compile check.
 - Frontend typecheck/build: `cd ui && npx tsc --noEmit -p tsconfig.app.json`
   (+ `-p tsconfig.spec.json`) and `npx ng build --configuration development`.
 - Frontend tests: Wallaby is the working loop (details in `ui/CLAUDE.md`).
