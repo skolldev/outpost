@@ -1,9 +1,9 @@
 package dev.outpost.query;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.auth.UserService;
 import dev.outpost.config.OutpostProperties;
-import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,9 +29,7 @@ public class TokenController {
 			@Nullable Integer expiresInDays) {
 	}
 
-	public record CreatedTokenResponse(long id, String name, List<String> scopes, Instant createdAt,
-			@Nullable Long ownerUserId, @Nullable String ownerEmail, @Nullable Instant expiresAt,
-			@Nullable Instant lastUsedAt, String token, String mcpUrl) {
+	public record CreatedTokenResponse(@JsonUnwrapped ApiTokenService.ApiToken apiToken, String token, String mcpUrl) {
 	}
 
 	private static final Set<String> KNOWN_SCOPES = Set.of(ApiTokenService.SCOPE_TELEMETRY_READ,
@@ -101,10 +99,8 @@ public class TokenController {
 		}
 		ApiTokenService.CreatedToken created = tokens.create(request.name().strip(), List.copyOf(scopes), ownerUserId,
 				request.expiresInDays());
-		ApiTokenService.ApiToken token = created.token();
 		return ResponseEntity.status(HttpStatus.CREATED)
-			.body(new CreatedTokenResponse(token.id(), token.name(), token.scopes(), token.createdAt(),
-					token.ownerUserId(), token.ownerEmail(), token.expiresAt(), token.lastUsedAt(), created.secret(), properties.baseUrl() + "/mcp"));
+			.body(new CreatedTokenResponse(created.token(), created.secret(), properties.baseUrl() + "/mcp"));
 	}
 
 	@DeleteMapping("/{id}")

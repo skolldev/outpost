@@ -9,8 +9,10 @@ import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -147,6 +149,13 @@ class ApiTokenIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 		assertThat(response.getBody().get("mcp_url")).isEqualTo("https://errors.example.test/outpost/mcp");
 		assertThat(response.getBody().get("owner_email")).isEqualTo("member@test.local");
+		assertThat(response.getBody()).containsOnlyKeys(withSecret(list(memberCookie).get(0).keySet()));
+	}
+
+	private static Set<String> withSecret(Set<String> listedFields) {
+		Set<String> fields = new HashSet<>(listedFields);
+		fields.addAll(List.of("token", "mcp_url"));
+		return fields;
 	}
 
 	@Test
