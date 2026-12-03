@@ -139,6 +139,7 @@ export class Api {
     name: string;
     scopes: TokenScope[];
     personal: boolean;
+    expires_in_days: number | null;
   }): Observable<ApiToken> {
     return this.http.post<ApiToken>(`${this.base}/tokens`, body);
   }

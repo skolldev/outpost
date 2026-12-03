@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { httpResource } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { form, FormField, FormRoot, required, validateTree } from '@angular/forms/signals';
@@ -16,8 +24,20 @@ import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
 import { Session } from '../../../core/session';
 import { ApiToken, TokenScope } from '../../../core/models';
+import { timeAgo } from '../../../shared/ui';
 
 type Ownership = 'personal' | 'installation';
+
+type Expiry = '7' | '30' | '90' | '365' | 'never';
+
+const DEFAULT_EXPIRY: Record<Ownership, Expiry> = { personal: '90', installation: 'never' };
+
+const DAY_MS = 86_400_000;
+
+const EXPIRY_WARNING_DAYS = 7;
+
+type ExpiryState =
+  { kind: 'never' } | { kind: 'expired' } | { kind: 'soon'; label: string } | { kind: 'later' };
 
 @Component({
   selector: 'app-api-token-settings',
@@ -65,6 +85,17 @@ export class ApiTokensSettings {
   readonly ownershipLabel = (value: Ownership): string =>
     this.ownershipOptions.find((option) => option.value === value)?.label ?? value;
 
+  readonly expiryOptions: readonly { value: Expiry; label: string }[] = [
+    { value: '7', label: '7 days' },
+    { value: '30', label: '30 days' },
+    { value: '90', label: '90 days' },
+    { value: '365', label: '1 year' },
+    { value: 'never', label: 'Never' },
+  ];
+
+  readonly expiryLabel = (value: Expiry): string =>
+    this.expiryOptions.find((option) => option.value === value)?.label ?? value;
+
   private readonly model = signal(blankToken());
 
   readonly tokenForm = form(
@@ -89,6 +120,7 @@ export class ApiTokensSettings {
                   .map((scope) => scope.value)
                   .filter((scope) => model.scopes[scope]),
                 personal: model.ownership === 'personal',
+                expires_in_days: model.expiry === 'never' ? null : Number(model.expiry),
               }),
             );
             this.createdToken.set(created);
@@ -101,6 +133,13 @@ export class ApiTokensSettings {
       },
     },
   );
+
+  constructor() {
+    effect(() => {
+      const ownership = this.tokenForm.ownership().value();
+      untracked(() => this.tokenForm.expiry().value.set(DEFAULT_EXPIRY[ownership]));
+    });
+  }
 
   newToken(): void {
     this.tokenForm().reset(blankToken());
@@ -122,6 +161,26 @@ export class ApiTokensSettings {
     } catch {
       this.feedback.error('Could not delete token.');
     }
+  }
+
+  readonly timeAgo = timeAgo;
+
+  expiryState(token: ApiToken): ExpiryState {
+    if (!token.expires_at) {
+      return { kind: 'never' };
+    }
+    const remaining = new Date(token.expires_at).getTime() - Date.now();
+    if (remaining <= 0) {
+      return { kind: 'expired' };
+    }
+    const days = Math.floor(remaining / DAY_MS);
+    if (days >= EXPIRY_WARNING_DAYS) {
+      return { kind: 'later' };
+    }
+    if (days === 0) {
+      return { kind: 'soon', label: 'Expires in under a day' };
+    }
+    return { kind: 'soon', label: `Expires in ${days} ${days === 1 ? 'day' : 'days'}` };
   }
 
   hasScope(token: ApiToken, scope: TokenScope): boolean {
@@ -180,11 +239,13 @@ function blankToken(): {
   name: string;
   scopes: Record<TokenScope, boolean>;
   ownership: Ownership;
+  expiry: Expiry;
 } {
   return {
     name: '',
     scopes: { 'telemetry:read': true, 'artifacts:write': false },
     ownership: 'personal',
+    expiry: DEFAULT_EXPIRY.personal,
   };
 }
 

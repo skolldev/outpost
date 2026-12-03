@@ -1,9 +1,9 @@
 package dev.outpost.query;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.auth.UserService;
 import dev.outpost.config.OutpostProperties;
-import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -25,15 +25,17 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/internal/tokens")
 public class TokenController {
 
-	public record CreateToken(String name, List<String> scopes, @Nullable Boolean personal) {
+	public record CreateToken(String name, List<String> scopes, @Nullable Boolean personal,
+			@Nullable Integer expiresInDays) {
 	}
 
-	public record CreatedTokenResponse(long id, String name, List<String> scopes, Instant createdAt,
-			@Nullable Long ownerUserId, @Nullable String ownerEmail, String token, String mcpUrl) {
+	public record CreatedTokenResponse(@JsonUnwrapped ApiTokenService.ApiToken apiToken, String token, String mcpUrl) {
 	}
 
 	private static final Set<String> KNOWN_SCOPES = Set.of(ApiTokenService.SCOPE_TELEMETRY_READ,
 			ApiTokenService.SCOPE_ARTIFACTS_WRITE);
+
+	private static final List<Integer> EXPIRY_PRESET_DAYS = List.of(7, 30, 90, 365);
 
 	private static final Set<String> MEMBER_SCOPES = Set.of(ApiTokenService.SCOPE_TELEMETRY_READ);
 
@@ -70,6 +72,11 @@ public class TokenController {
 		if (!KNOWN_SCOPES.containsAll(scopes)) {
 			return ResponseEntity.badRequest().body(Map.of("detail", "Unknown scope."));
 		}
+		if (request.expiresInDays() != null && !EXPIRY_PRESET_DAYS.contains(request.expiresInDays())) {
+			return ResponseEntity.badRequest()
+				.body(Map.of("detail", "A token expires after " + presetList() + " days, or never.", "field",
+						"expires_in_days"));
+		}
 		boolean admin = isAdmin(authentication);
 		if (!admin && !MEMBER_SCOPES.containsAll(scopes)) {
 			return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -90,11 +97,10 @@ public class TokenController {
 			}
 			ownerUserId = owner.id();
 		}
-		ApiTokenService.CreatedToken created = tokens.create(request.name().strip(), List.copyOf(scopes), ownerUserId);
-		ApiTokenService.ApiToken token = created.token();
+		ApiTokenService.CreatedToken created = tokens.create(request.name().strip(), List.copyOf(scopes), ownerUserId,
+				request.expiresInDays());
 		return ResponseEntity.status(HttpStatus.CREATED)
-			.body(new CreatedTokenResponse(token.id(), token.name(), token.scopes(), token.createdAt(),
-					token.ownerUserId(), token.ownerEmail(), created.secret(), properties.baseUrl() + "/mcp"));
+			.body(new CreatedTokenResponse(created.token(), created.secret(), properties.baseUrl() + "/mcp"));
 	}
 
 	@DeleteMapping("/{id}")
@@ -102,6 +108,11 @@ public class TokenController {
 		boolean deleted = isAdmin(authentication) ? tokens.delete(id)
 				: caller(authentication).map(user -> tokens.deleteOwnedBy(id, user.id())).orElse(false);
 		return deleted ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+	}
+
+	private static String presetList() {
+		List<String> days = EXPIRY_PRESET_DAYS.stream().map(String::valueOf).toList();
+		return String.join(", ", days.subList(0, days.size() - 1)) + " or " + days.getLast();
 	}
 
 	private Optional<UserService.User> caller(Authentication authentication) {

@@ -191,6 +191,8 @@ export interface ApiToken {
   created_at: string;
   owner_user_id: number | null;
   owner_email: string | null;
+  expires_at: string | null;
+  last_used_at: string | null;
   token?: string;
   mcp_url?: string;
 }

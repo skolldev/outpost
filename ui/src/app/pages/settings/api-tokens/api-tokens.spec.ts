@@ -18,6 +18,8 @@ const INSTALLATION_TOKEN: ApiToken = {
   created_at: '2026-01-01T00:00:00Z',
   owner_user_id: null,
   owner_email: null,
+  expires_at: null,
+  last_used_at: null,
 };
 
 const PERSONAL_TOKEN: ApiToken = {
@@ -27,7 +29,16 @@ const PERSONAL_TOKEN: ApiToken = {
   created_at: '2026-01-02T00:00:00Z',
   owner_user_id: 3,
   owner_email: 'dev@example.com',
+  expires_at: null,
+  last_used_at: null,
 };
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+function iso(offsetMs: number): string {
+  return new Date(Date.now() + offsetMs).toISOString();
+}
 
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
@@ -94,6 +105,53 @@ describe('ApiTokensSettings', () => {
     expect(within(installationRow).getByText('Installation')).toBeInTheDocument();
   });
 
+  it('shows when each token was last used', async () => {
+    const threeDaysAgo = new Date(Date.now() - 3 * DAY - HOUR).toISOString();
+    server.use(
+      http.get(`${BASE}/tokens`, () =>
+        HttpResponse.json([
+          { ...PERSONAL_TOKEN, last_used_at: threeDaysAgo },
+          { ...INSTALLATION_TOKEN, last_used_at: null },
+        ]),
+      ),
+    );
+    await renderTokens();
+
+    const table = within(await screen.findByRole('table'));
+    const usedRow = (await table.findByText('my-agent')).closest('tr')!;
+    expect(within(usedRow).getByText('3d ago')).toBeInTheDocument();
+    const unusedRow = table.getByText('ci-shop').closest('tr')!;
+    expect(within(unusedRow).getByText('Never used')).toBeInTheDocument();
+  });
+
+  it('marks expired tokens and tokens about to expire', async () => {
+    server.use(
+      http.get(`${BASE}/tokens`, () =>
+        HttpResponse.json([
+          { ...PERSONAL_TOKEN, id: 1, name: 'lapsed', expires_at: iso(-HOUR) },
+          { ...PERSONAL_TOKEN, id: 2, name: 'soon', expires_at: iso(2 * DAY + HOUR) },
+          { ...PERSONAL_TOKEN, id: 3, name: 'later', expires_at: iso(30 * DAY) },
+          { ...PERSONAL_TOKEN, id: 5, name: 'week', expires_at: iso(7 * DAY + HOUR) },
+          { ...PERSONAL_TOKEN, id: 6, name: 'hours', expires_at: iso(HOUR) },
+          { ...PERSONAL_TOKEN, id: 9, name: 'tomorrow', expires_at: iso(DAY + HOUR) },
+          { ...INSTALLATION_TOKEN, id: 4, name: 'forever', expires_at: null },
+        ]),
+      ),
+    );
+    await renderTokens();
+
+    const table = within(await screen.findByRole('table'));
+    const row = (name: string) => within(table.getByText(name).closest('tr')!);
+    await table.findByText('lapsed');
+    expect(row('lapsed').getByText('Expired')).toBeInTheDocument();
+    expect(row('soon').getByText('Expires in 2 days')).toBeInTheDocument();
+    expect(row('later').queryByText(/Expire/)).not.toBeInTheDocument();
+    expect(row('week').queryByText(/Expire/)).not.toBeInTheDocument();
+    expect(row('hours').getByText('Expires in under a day')).toBeInTheDocument();
+    expect(row('tomorrow').getByText('Expires in 1 day')).toBeInTheDocument();
+    expect(row('forever').getByText('Never')).toBeInTheDocument();
+  });
+
   it('creates a personal telemetry:read token and reveals the secret once', async () => {
     const tokens: ApiToken[] = [];
     server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json(tokens)));
@@ -115,6 +173,7 @@ describe('ApiTokensSettings', () => {
       name: 'ci-new',
       scopes: ['telemetry:read'],
       personal: true,
+      expires_in_days: 90,
     });
     await waitFor(() =>
       expect(within(screen.getByRole('table')).getByText('ci-new')).toBeInTheDocument(),
@@ -154,10 +213,103 @@ describe('ApiTokensSettings', () => {
         name: 'ci',
         scopes: ['artifacts:write'],
         personal: false,
+        expires_in_days: null,
       }),
     );
     expect(await screen.findByText(/sentry-cli/, { selector: 'pre' })).toBeInTheDocument();
     expect(screen.queryByText(/mcpServers/, { selector: 'pre' })).not.toBeInTheDocument();
+  });
+
+  it('creates a token that expires after the chosen preset', async () => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    const captured = captureCreate();
+    await renderTokens('member');
+    const user = userEvent.setup();
+    await openNewToken(user);
+
+    await user.type(screen.getByLabelText('Name'), 'agent');
+    await pickOption(user, 'Expires', '30 days');
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+    await waitFor(() => expect(captured.body?.['expires_in_days']).toBe(30));
+  });
+
+  it.each([
+    ['7 days', 7],
+    ['90 days', 90],
+    ['1 year', 365],
+    ['Never', null],
+  ])('sends the %s preset as expires_in_days %s', async (label, days) => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    const captured = captureCreate();
+    await renderTokens();
+    const user = userEvent.setup();
+    await openNewToken(user);
+
+    await user.type(screen.getByLabelText('Name'), 'agent');
+    await pickOption(user, 'Expires', label);
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+    await waitFor(() => expect(captured.body).toHaveProperty('expires_in_days', days));
+  });
+
+  it('shows the chosen expiry and owner in their selects', async () => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    await renderTokens();
+    const user = userEvent.setup();
+    await openNewToken(user);
+    const expires = screen.getByRole('combobox', { name: 'Expires' });
+    const owner = screen.getByRole('combobox', { name: 'Owner' });
+
+    expect(expires).toHaveTextContent('90 days');
+    expect(owner).toHaveTextContent('Personal');
+
+    await pickOption(user, 'Owner', 'Installation');
+
+    expect(owner).toHaveTextContent('Installation');
+    expect(expires).toHaveTextContent('Never');
+  });
+
+  it("switching the owner resets the expiry to that kind of token's default", async () => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    const captured = captureCreate();
+    await renderTokens();
+    const user = userEvent.setup();
+    await openNewToken(user);
+
+    await user.type(screen.getByLabelText('Name'), 'agent');
+    await pickOption(user, 'Expires', '7 days');
+    await pickOption(user, 'Owner', 'Installation');
+    await pickOption(user, 'Owner', 'Personal');
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+    await waitFor(() => expect(captured.body?.['expires_in_days']).toBe(90));
+  });
+
+  it('states when the revealed token expires', async () => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    captureCreate({ expires_at: '2027-03-03T12:00:00Z' });
+    await renderTokens();
+    const user = userEvent.setup();
+    await openNewToken(user);
+
+    await user.type(screen.getByLabelText('Name'), 'agent');
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+    expect(await screen.findByText(/Expires on Mar \d, 2027/)).toBeInTheDocument();
+  });
+
+  it('states that a revealed token without an expiry never expires', async () => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    captureCreate({ expires_at: null });
+    await renderTokens();
+    const user = userEvent.setup();
+    await openNewToken(user);
+
+    await user.type(screen.getByLabelText('Name'), 'agent');
+    await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+    expect(await screen.findByText(/Never expires/)).toBeInTheDocument();
   });
 
   it('offers a member only the scope they may grant, and no ownership choice', async () => {

@@ -56,6 +56,21 @@
           </div>
         }
 
+        <div hlmField [class.col-span-2]="!session.isAdmin()">
+          <label hlmFieldLabel for="tokenExpiry">Expires</label>
+          <hlm-select [formField]="tokenForm.expiry" [itemToString]="expiryLabel">
+            <hlm-select-trigger buttonId="tokenExpiry" class="w-full">
+              <hlm-select-value />
+            </hlm-select-trigger>
+            <hlm-select-content *hlmSelectPortal>
+              @for (option of expiryOptions; track option.value) {
+                <hlm-select-item [value]="option.value">{{ option.label }}</hlm-select-item>
+              }
+            </hlm-select-content>
+          </hlm-select>
+          <div class="min-h-5"></div>
+        </div>
+
         <fieldset class="col-span-2">
           <legend hlmLabel class="mb-2">Scopes</legend>
           <div class="flex flex-col gap-3">
@@ -110,6 +125,15 @@
           {{ copied() === created.token ? 'Copied!' : 'Copy' }}
         </button>
       </div>
+      <p class="mt-2 text-xs">
+        @if (created.expires_at; as expiresAt) {
+          <span [title]="expiresAt | date: 'medium'"
+            >Expires on {{ expiresAt | date: 'mediumDate' }}.</span
+          >
+        } @else {
+          Never expires.
+        }
+      </p>
 
       @if (hasScope(created, 'telemetry:read')) {
         <p class="mt-3 text-xs">
@@ -163,6 +187,8 @@
         <th class="px-4 py-2 font-medium">Owner</th>
         <th class="px-4 py-2 font-medium">Scopes</th>
         <th class="px-4 py-2 font-medium">Created</th>
+        <th class="px-4 py-2 font-medium">Expires</th>
+        <th class="px-4 py-2 font-medium">Last used</th>
         <th class="px-4 py-2"></th>
       </tr>
     </thead>
@@ -184,6 +210,44 @@
           <td class="px-4 py-2 text-xs text-muted-foreground">
             {{ token.created_at | date: 'mediumDate' }}
           </td>
+          <td class="px-4 py-2 text-xs text-muted-foreground">
+            @let state = expiryState(token);
+            @switch (state.kind) {
+              @case ('never') {
+                Never
+              }
+              @case ('expired') {
+                <span
+                  class="rounded px-1.5 py-0.5 font-medium"
+                  [title]="token.expires_at | date: 'medium'"
+                  [style.color]="'var(--level-error)'"
+                  [style.background-color]="'var(--level-error-bg)'"
+                  >Expired</span
+                >
+              }
+              @case ('soon') {
+                <span
+                  class="rounded px-1.5 py-0.5 font-medium"
+                  [title]="token.expires_at | date: 'medium'"
+                  [style.color]="'var(--level-warn)'"
+                  [style.background-color]="'var(--level-warn-bg)'"
+                  >{{ state.label }}</span
+                >
+              }
+              @default {
+                <span [title]="token.expires_at | date: 'medium'">{{
+                  token.expires_at | date: 'mediumDate'
+                }}</span>
+              }
+            }
+          </td>
+          <td class="px-4 py-2 text-xs text-muted-foreground">
+            @if (token.last_used_at; as lastUsed) {
+              <span [title]="lastUsed | date: 'medium'">{{ timeAgo(lastUsed) }}</span>
+            } @else {
+              Never used
+            }
+          </td>
           <td class="px-4 py-2 text-right">
             <button hlmBtn variant="destructive" size="xs" (click)="deleteToken(token)">
               Revoke
@@ -192,7 +256,7 @@
         </tr>
       } @empty {
         <tr>
-          <td colspan="5" class="px-4 py-6 text-center text-sm text-muted-foreground">
+          <td colspan="7" class="px-4 py-6 text-center text-sm text-muted-foreground">
             No tokens yet.
           </td>
         </tr>
