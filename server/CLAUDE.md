@@ -112,4 +112,5 @@ review, run the `mutation-tester` agent on the diff (by hand:
 `scripts/mutate-diff.sh`). Close each **gap** and **uncovered** mutant the report
 lists under "On lines the diff touched" by adding the missing test or
 assertion. Hand the user the rest as a list, including every mutant under
-"On lines the diff did not touch".
+"On lines the diff did not touch". Then run the `mutation-testing-feedback`
+skill to log your field report.

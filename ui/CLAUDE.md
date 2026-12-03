@@ -50,8 +50,9 @@ before review, run the `ui-mutation-tester` agent on the diff (by hand:
 `pnpm mutate`). Close each **gap** and **uncovered** mutant the report lists
 under "On lines the diff touched" by adding the missing spec or assertion.
 Hand the user the rest as a list, including every mutant under "On lines the
-diff did not touch". Templates and styles are not mutated, so
-a change to those alone skips this step. ADR 0043 has the harness decisions.
+diff did not touch". Then run the `mutation-testing-feedback` skill to log
+your field report. Templates and styles are not mutated, so a change to those
+alone skips this step. ADR 0043 has the harness decisions.
 
 ## No comments
 
