@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { provideRouter, Router } from '@angular/router';
+import { Params, provideRouter, Router } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -11,6 +11,7 @@ import {
   provideGlobalFilters,
 } from '../../mocks/global-filters';
 import { server } from '../../mocks/node';
+import { startAt } from '../../mocks/initial-route';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
 import { CHANGELOG_SAMPLE as changelogSample } from '../../../tools/changelog/fixtures/changelog-sample';
 import { OutpostVersion, Project, SessionUser } from '../core/models';
@@ -85,7 +86,7 @@ describe('Shell project multi-select', () => {
   });
 });
 
-async function renderShellAt(initialRoute: string) {
+async function renderShellAt(path: string, queryParams: Params = {}) {
   server.use(
     http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
     http.get('*/CHANGELOG.md', () => HttpResponse.text(changelogSample)),
@@ -98,18 +99,25 @@ async function renderShellAt(initialRoute: string) {
       provideRouter([]),
       { provide: Session, useValue: fakeSession() },
     ],
-    routes: [
-      { path: 'issues', children: [] },
-      { path: 'uptime', children: [] },
-      { path: 'uptime/:id', children: [] },
-    ],
-    initialRoute,
+    ...startAt(
+      queryParams,
+      [
+        { path: 'issues', children: [] },
+        { path: 'uptime', children: [] },
+        { path: 'uptime/:id', children: [] },
+      ],
+      path,
+    ),
   });
 }
 
 describe('Shell navigation', () => {
   it('carries the global filters to another section', async () => {
-    await renderShellAt('/issues?project=1&project=2&environment=production&range=7d');
+    await renderShellAt('/issues', {
+      project: ['1', '2'],
+      environment: 'production',
+      range: '7d',
+    });
 
     expect(await screen.findByRole('link', { name: 'Logs' })).toHaveAttribute(
       'href',
@@ -118,7 +126,12 @@ describe('Shell navigation', () => {
   });
 
   it('leaves the page’s own filters behind', async () => {
-    await renderShellAt('/issues?project=1&status=resolved&sort=count&query=boom');
+    await renderShellAt('/issues', {
+      project: '1',
+      status: 'resolved',
+      sort: 'count',
+      query: 'boom',
+    });
 
     expect(await screen.findByRole('link', { name: 'Logs' })).toHaveAttribute(
       'href',

@@ -25,7 +25,7 @@ describe('startAt', () => {
     expect(screen.getByRole('status').textContent).toBe(AWKWARD);
   });
 
-  it('is needed while testing-library passes initialRoute query values on undecoded', async () => {
+  it('is still needed: delete it once testing-library decodes initialRoute query values', async () => {
     await render(ReleaseAtConstruction, {
       providers: [provideRouter([])],
       routes: [{ path: '', children: [] }],

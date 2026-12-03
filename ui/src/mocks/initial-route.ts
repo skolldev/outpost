@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import { Params, Router, Routes } from '@angular/router';
 
-const ENTRY = 'spec-entry';
+const REDIRECTING_ENTRY = 'spec-entry';
 
 export function startAt(
   queryParams: Params,
@@ -11,11 +11,11 @@ export function startAt(
   return {
     routes: [
       {
-        path: ENTRY,
+        path: REDIRECTING_ENTRY,
         redirectTo: () => inject(Router).createUrlTree([path], { queryParams }),
       },
       ...routes,
     ],
-    initialRoute: `/${ENTRY}`,
+    initialRoute: `/${REDIRECTING_ENTRY}`,
   };
 }
