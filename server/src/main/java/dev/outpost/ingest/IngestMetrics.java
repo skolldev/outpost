@@ -60,6 +60,8 @@ public class IngestMetrics {
 
 	private final Map<Outcome, Counter> envelopes = new EnumMap<>(Outcome.class);
 
+	private final Map<Outcome, Counter> otlpLogRequests = new EnumMap<>(Outcome.class);
+
 	private final Map<Signal, Counter> itemsQueued = new EnumMap<>(Signal.class);
 
 	private final Map<Signal, Counter> itemsRejected = new EnumMap<>(Signal.class);
@@ -87,6 +89,11 @@ public class IngestMetrics {
 		for (Outcome outcome : Outcome.values()) {
 			envelopes.put(outcome, Counter.builder("outpost.ingest.envelopes")
 				.description("Envelopes by ingest outcome")
+				.tag("outcome", outcome.tag)
+				.register(registry));
+			otlpLogRequests.put(outcome, Counter.builder("outpost.ingest.otlp.requests")
+				.description("OTLP/HTTP export requests by signal and ingest outcome")
+				.tag("signal", Signal.LOG.tag)
 				.tag("outcome", outcome.tag)
 				.register(registry));
 		}
@@ -141,6 +148,10 @@ public class IngestMetrics {
 
 	public void envelope(Outcome outcome) {
 		envelopes.get(outcome).increment();
+	}
+
+	public void otlpLogRequest(Outcome outcome) {
+		otlpLogRequests.get(outcome).increment();
 	}
 
 	public void itemQueued(Signal signal) {

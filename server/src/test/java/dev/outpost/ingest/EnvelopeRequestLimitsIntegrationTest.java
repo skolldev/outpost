@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -54,6 +55,9 @@ class EnvelopeRequestLimitsIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	MeterRegistry meters;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -145,11 +149,14 @@ class EnvelopeRequestLimitsIntegrationTest {
 	@Test
 	void anOversizedOtlpBodyIsRejected() {
 		ProjectKey key = projectKey();
+		double oversizeBefore = meters.get("outpost.ingest.otlp.requests").tag("outcome", "oversize").counter().count();
 
 		ResponseEntity<String> response = postOtlp(key, new byte[WIRE_LIMIT + 1], false);
 
 		assertThat(response.getStatusCode().value()).isEqualTo(413);
 		assertThat(response.getBody()).contains("wire size limit");
+		assertThat(meters.get("outpost.ingest.otlp.requests").tag("outcome", "oversize").counter().count())
+			.isEqualTo(oversizeBefore + 1);
 	}
 
 	@Test

@@ -50,7 +50,7 @@ class OtlpLogsTest {
 		ProcessedLog record = records.get(0);
 		assertThat(record.projectId()).isEqualTo(PROJECT_ID);
 		assertThat(record.timestamp()).isEqualTo(Instant.parse("2026-07-04T11:59:59.500Z"));
-		assertThat(record.level()).isEqualTo("WARN");
+		assertThat(record.level()).isEqualTo("warn");
 		assertThat(record.severityNumber()).isEqualTo(13);
 		assertThat(record.body()).isEqualTo("cart total mismatch");
 		assertThat(record.traceId()).isEqualTo("5b8efff798038103d269b633813fc60c");
@@ -128,6 +128,17 @@ class OtlpLogsTest {
 		assertThat(record.severityNumber()).isEqualTo(severityNumber);
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "17, ERROR, error", "13, WARNING, warn", "9, Information, info", "0, Notice, notice",
+			"0, CRITICAL, critical" })
+	void theSeverityNumberRangeOutranksTheSeverityTextWhichIsLowercased(int severityNumber, String severityText,
+			String level) throws IOException {
+		ProcessedLog record = singleRecord(
+				"\"severityNumber\":" + severityNumber + ",\"severityText\":\"" + severityText + "\"");
+
+		assertThat(record.level()).isEqualTo(level);
+	}
+
 	@Test
 	void withNoSeverityAtAllTheRecordHasNoSeverityNumber() throws IOException {
 		ProcessedLog record = singleRecord("""
@@ -180,6 +191,7 @@ class OtlpLogsTest {
 
 		assertThat(record.environment()).isEqualTo(environment);
 		assertThat(record.release()).isNull();
+		assertThat(record.attributes().has("sentry.environment")).isFalse();
 		assertThat(record.attributes().get("service.name").asString()).isEqualTo("shop");
 	}
 
@@ -193,6 +205,8 @@ class OtlpLogsTest {
 
 		assertThat(record.release()).isEqualTo("2.3.1");
 		assertThat(record.attributes().get("service.version").asString()).isEqualTo("2.3.1");
+		assertThat(record.attributes().has("sentry.release")).isFalse();
+		assertThat(record.attributes().has("sentry.environment")).isFalse();
 	}
 
 	@Test

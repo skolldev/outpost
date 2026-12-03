@@ -8,7 +8,7 @@ Validation**; SQL is written inline with `JdbcClient`.
 Read a package's ADRs (`docs/adr/`) before proposing a change to its shape;
 a ticket can predate them.
 
-- `ingest/`, `pipeline/`: 0021 (spool, row budget), 0022 (partitions, dedupe),
+- `ingest/`, `pipeline/`: 0021 (spool, row budget), 0046 (OTLP logs), 0022 (partitions, dedupe),
   0024 (txn/span model), 0023 (grouping)
 - `artifacts/`, `symbolication/`: 0019, 0023
 - `auth/`: 0020, 0017, 0044, 0040, 0041

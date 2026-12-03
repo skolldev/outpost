@@ -116,7 +116,7 @@ public class IngestWorkers implements SmartLifecycle {
 					}
 				}
 				catch (OtlpLogs.MalformedOtlpException e) {
-					metrics.envelope(IngestMetrics.Outcome.MALFORMED);
+					metrics.otlpLogRequest(IngestMetrics.Outcome.MALFORMED);
 					log.warn("dropping undecodable OTLP logs for project {} from {}: {}", envelope.projectId(),
 							envelope.spoolFile().path(), e.getMessage());
 				}

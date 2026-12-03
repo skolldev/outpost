@@ -67,6 +67,7 @@ deliberately **not** published by `docker-compose.yml` — `SecurityConfig` ends
 | Meter | What it tells you |
 | --- | --- |
 | `outpost_ingest_envelopes_total{outcome}` | `accepted` / `rejected` / `forbidden` / `malformed` / `oversize` |
+| `outpost_ingest_otlp_requests_total{signal,outcome}` | The same outcomes for OTLP/HTTP exports. A body accepted with 200 that the worker then cannot decode is counted again as `malformed`, so `accepted` overcounts by that number |
 | `outpost_ingest_items_total{signal,outcome}` | Items reaching the buffer, `accepted` / `rejected` per signal — one envelope can carry several. The envelope-level outcomes reject before an item exists, so they never appear here |
 | `outpost_ingest_queue_depth` / `_capacity` | **The leading indicator.** Depth climbs long before the first 429 |
 | `outpost_ingest_queue_wait_seconds{signal}` | Dwell time in the buffer. The delay an SDK cannot see |

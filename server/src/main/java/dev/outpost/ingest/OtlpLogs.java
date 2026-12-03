@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -71,8 +72,8 @@ public class OtlpLogs {
 		if (environment == null) {
 			environment = text(resource, "deployment.environment");
 		}
-		putText(origin, "sentry.environment", environment);
-		putText(origin, "sentry.release", text(resource, "service.version"));
+		putText(origin, "environment", environment);
+		putText(origin, "release", text(resource, "service.version"));
 		return origin;
 	}
 
@@ -86,9 +87,9 @@ public class OtlpLogs {
 		return null;
 	}
 
-	private static void putText(ObjectNode attributes, String key, String value) {
+	private static void putText(ObjectNode node, String key, String value) {
 		if (value != null) {
-			attributes.putObject(key).put("value", value).put("type", "string");
+			node.put(key, value);
 		}
 	}
 
@@ -100,7 +101,10 @@ public class OtlpLogs {
 			item.put("timestamp", Instant.ofEpochSecond(0, timeUnixNano).toString());
 		}
 		int severityNumber = record.getSeverityNumberValue();
-		String level = record.getSeverityText().isEmpty() ? level(severityNumber) : record.getSeverityText();
+		String level = level(severityNumber);
+		if (level == null && !record.getSeverityText().isBlank()) {
+			level = record.getSeverityText().toLowerCase(Locale.ROOT);
+		}
 		if (level != null) {
 			item.put("level", level);
 		}
@@ -115,7 +119,8 @@ public class OtlpLogs {
 		});
 		putId(item, "trace_id", record.getTraceId());
 		putId(item, "span_id", record.getSpanId());
-		item.set("attributes", attributes(inherited.deepCopy(), record.getAttributesList()).setAll(origin));
+		item.setAll(origin);
+		item.set("attributes", attributes(inherited.deepCopy(), record.getAttributesList()));
 		return item;
 	}
 

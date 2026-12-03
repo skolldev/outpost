@@ -2,6 +2,7 @@ package dev.outpost.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.protobuf.CodedInputStream;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.EnvelopeFactory;
 import dev.outpost.support.HttpTestClient;
@@ -99,6 +100,8 @@ class OtlpLogIngestIntegrationTest {
 		List<Map<String, Object>> logs = awaitLogs("", 3);
 		assertThat(logs).extracting(row -> row.get("body"))
 			.containsExactlyInAnyOrder("charging card for order ord-1001", "payment provider slow", "payment declined");
+		assertThat(logs).extracting(row -> row.get("level")).containsExactlyInAnyOrder("info", "warn", "error");
+		assertThat(getLogs("&level=error")).extracting(row -> row.get("body")).containsExactly("payment declined");
 		assertThat(logs).allSatisfy(row -> {
 			assertThat(row.get("environment")).isEqualTo("staging");
 			assertThat(row.get("release")).isEqualTo("1.4.2");
@@ -132,6 +135,7 @@ class OtlpLogIngestIntegrationTest {
 	void bothEncodingsAreAcceptedWithAndWithoutGzip(String contentType, boolean gzip) {
 		String body = "encoded as " + contentType + (gzip ? " gzipped" : "");
 		byte[] request = contentType.startsWith(PROTOBUF) ? protobufRequest(body) : jsonRequest(body);
+		double acceptedBefore = outcome("accepted");
 
 		ResponseEntity<byte[]> response = post(gzip ? gzip(request) : request, contentType, gzip);
 
@@ -145,45 +149,69 @@ class OtlpLogIngestIntegrationTest {
 			assertThat(new String(response.getBody(), StandardCharsets.UTF_8)).isEqualTo("{}");
 		}
 		assertThat(awaitLogs("", 1)).extracting(row -> row.get("body")).containsExactly(body);
+		assertThat(outcome("accepted")).isEqualTo(acceptedBefore + 1);
 	}
 
 	@ParameterizedTest
 	@NullSource
 	@ValueSource(strings = { "sentry sentry_key=00000000000000000000000000000000", "Bearer token" })
-	void aMissingOrWrongProjectKeyIsForbiddenBeforeTheBodyIsRead(String sentryAuth) {
+	void aMissingOrWrongProjectKeyIsForbiddenBeforeTheBodyIsRead(String sentryAuth) throws IOException {
 		double malformedBefore = outcome("malformed");
+		double forbiddenBefore = outcome("forbidden");
+		double envelopesForbiddenBefore = envelopeOutcome("forbidden");
 		byte[] brokenGzip = { 0x1f, (byte) 0x8b, 0x08, 0x00 };
 
 		ResponseEntity<byte[]> response = post(brokenGzip, PROTOBUF, true, sentryAuth);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(response.getHeaders().getContentType()).hasToString(PROTOBUF);
+		assertThat(statusMessage(response.getBody())).isEqualTo("invalid or inactive project key");
 		assertThat(outcome("malformed")).isEqualTo(malformedBefore);
+		assertThat(outcome("forbidden")).isEqualTo(forbiddenBefore + 1);
+		assertThat(envelopeOutcome("forbidden")).isEqualTo(envelopesForbiddenBefore);
+	}
+
+	@Test
+	void aJsonRequestGetsItsErrorStatusAsJson() {
+		ResponseEntity<byte[]> response = post(jsonRequest("x"), "application/json", false, "Bearer token");
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(response.getHeaders().getContentType()).hasToString("application/json");
+		assertThat(new String(response.getBody(), StandardCharsets.UTF_8))
+			.isEqualTo("{\"message\":\"invalid or inactive project key\"}");
 	}
 
 	@ParameterizedTest
 	@NullSource
 	@ValueSource(strings = { "application/x-sentry-envelope", "text/plain", "application/grpc" })
-	void anUnsupportedContentTypeIsABadRequest(String contentType) {
+	void anUnsupportedContentTypeIsABadRequest(String contentType) throws IOException {
 		HttpHeaders headers = new HttpHeaders();
 		if (contentType != null) {
 			headers.set("Content-Type", contentType);
 		}
 		headers.set("x-sentry-auth", "sentry sentry_key=" + publicKey);
+		double malformedBefore = outcome("malformed");
 
-		ResponseEntity<String> response = rest.exchange(url("/api/" + projectId + "/integration/otlp/v1/logs"),
-				HttpMethod.POST, new HttpEntity<>(jsonRequest("x"), headers), String.class);
+		ResponseEntity<byte[]> response = rest.exchange(url("/api/" + projectId + "/integration/otlp/v1/logs"),
+				HttpMethod.POST, new HttpEntity<>(jsonRequest("x"), headers), byte[].class);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(response.getHeaders().getContentType()).hasToString(PROTOBUF);
+		assertThat(statusMessage(response.getBody())).startsWith("unsupported content type");
+		assertThat(outcome("malformed")).isEqualTo(malformedBefore + 1);
 	}
 
 	@Test
 	void aBrokenGzipStreamIsABadRequest() {
 		byte[] gzip = gzip(jsonRequest("truncated"));
+		double malformedBefore = outcome("malformed");
 
 		ResponseEntity<byte[]> response = post(Arrays.copyOf(gzip, gzip.length - 6), "application/json", true);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-		assertThat(new String(response.getBody(), StandardCharsets.UTF_8)).contains("invalid gzip body");
+		assertThat(new String(response.getBody(), StandardCharsets.UTF_8))
+			.isEqualTo("{\"message\":\"invalid gzip body\"}");
+		assertThat(outcome("malformed")).isEqualTo(malformedBefore + 1);
 	}
 
 	@Test
@@ -305,7 +333,25 @@ class OtlpLogIngestIntegrationTest {
 	}
 
 	private double outcome(String outcome) {
+		return meters.get("outpost.ingest.otlp.requests").tag("outcome", outcome).counter().count();
+	}
+
+	private double envelopeOutcome(String outcome) {
 		return meters.get("outpost.ingest.envelopes").tag("outcome", outcome).counter().count();
+	}
+
+	private static String statusMessage(byte[] status) throws IOException {
+		CodedInputStream in = CodedInputStream.newInstance(status);
+		String message = null;
+		for (int tag = in.readTag(); tag != 0; tag = in.readTag()) {
+			if (tag == ((2 << 3) | 2)) {
+				message = in.readString();
+			}
+			else {
+				in.skipField(tag);
+			}
+		}
+		return message;
 	}
 
 	private Map<String, Object> awaitTrace(String traceId) {

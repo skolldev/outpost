@@ -16,6 +16,25 @@ class LogPipelineTest {
 	private final Instant receivedAt = Instant.parse("2026-07-04T12:00:00Z");
 
 	@Test
+	void anItemsOwnEnvironmentAndReleaseOutrankSentryAttributes() {
+		List<ProcessedLog> records = process("""
+				{"items":[{
+				  "environment": "staging",
+				  "release": "2.3.1",
+				  "body": "translated",
+				  "attributes": {
+				    "sentry.environment": {"value": "prod", "type": "string"},
+				    "sentry.release": {"value": "shop@9", "type": "string"}
+				  }
+				}]}""");
+
+		assertThat(records).singleElement().satisfies(record -> {
+			assertThat(record.environment()).isEqualTo("staging");
+			assertThat(record.release()).isEqualTo("2.3.1");
+		});
+	}
+
+	@Test
 	void unpacksBatchAndFlattensTypedAttributes() {
 		List<ProcessedLog> records = process("""
 				{"items":[{

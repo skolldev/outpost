@@ -149,6 +149,7 @@ export class ProjectsSettings {
   readonly platforms = [
     { value: 'javascript-angular', label: 'Angular' },
     { value: 'java-spring-boot', label: 'Spring Boot' },
+    { value: 'opentelemetry', label: 'OpenTelemetry' },
     { value: 'other', label: 'Other' },
   ];
 
