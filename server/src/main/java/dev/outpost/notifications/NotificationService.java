@@ -48,7 +48,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 	private final JdbcClient jdbc;
 	private final NotificationFormatters formatters;
 	private final WebhookSender sender;
-	private final OutpostProperties properties;
+	private final NotificationLinks links;
 	private final TransactionTemplate rateLimitTransaction;
 
 	private ExecutorService deliveries;
@@ -59,7 +59,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		this.jdbc = jdbc;
 		this.formatters = formatters;
 		this.sender = sender;
-		this.properties = properties;
+		this.links = new NotificationLinks(properties.baseUrl());
 		this.rateLimitTransaction = new TransactionTemplate(transactionManager);
 	}
 
@@ -112,17 +112,15 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		switch (occurrence) {
 			case NotificationOccurrence.NewIssue issue -> deliverNewIssue(issue);
 			case NotificationOccurrence.IncidentStarted incident ->
-				deliverIncident(incident, incident.projectId(), incident.monitorId(), incident.environment(),
-						incident.monitorUrl());
+				deliverIncident(incident, incident.projectId(), incident.environment(), incident.monitorUrl());
 			case NotificationOccurrence.IncidentResolved incident ->
-				deliverIncident(incident, incident.projectId(), incident.monitorId(), incident.environment(),
-						incident.monitorUrl());
+				deliverIncident(incident, incident.projectId(), incident.environment(), incident.monitorUrl());
 			case NotificationOccurrence.Test test -> deliverTest(test);
 		}
 	}
 
 	private void deliverNewIssue(NotificationOccurrence.NewIssue occurrence) {
-		NotificationContext context = resolveContext(occurrence.projectId(), issueLink(occurrence.issueId()));
+		NotificationContext context = resolveContext(occurrence.projectId(), links.forOccurrence(occurrence));
 		if (context == null) {
 			return;
 		}
@@ -130,9 +128,9 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 				occurrence.triggerType() + ": " + occurrence.title());
 	}
 
-	private void deliverIncident(NotificationOccurrence occurrence, long projectId, long monitorId,
-			String environment, String monitorUrl) {
-		NotificationContext context = resolveContext(projectId, monitorLink(monitorId));
+	private void deliverIncident(NotificationOccurrence occurrence, long projectId, String environment,
+			String monitorUrl) {
+		NotificationContext context = resolveContext(projectId, links.forOccurrence(occurrence));
 		if (context == null) {
 			return;
 		}
@@ -201,7 +199,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 			return TestSendResult.of(TestSendResult.Status.DISABLED);
 		}
 		String payload = formatters.format(channel.type(), occurrence,
-				new NotificationContext(null, null, settingsLink()));
+				new NotificationContext(null, null, links.forOccurrence(occurrence)));
 		String summary = "test: " + channel.name();
 		long historyId = insertPending(channel.id(), occurrence.triggerType(), summary);
 		WebhookSender.Result result = sender.send(channel.url(), payload);
@@ -291,17 +289,5 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 			.param(result.errorDetail())
 			.param(historyId)
 			.update();
-	}
-
-	private String issueLink(long issueId) {
-		return properties.baseUrl() + "/issues/" + issueId;
-	}
-
-	private String monitorLink(long monitorId) {
-		return properties.baseUrl() + "/uptime/" + monitorId;
-	}
-
-	private String settingsLink() {
-		return properties.baseUrl() + "/settings";
 	}
 }
