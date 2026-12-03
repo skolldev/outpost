@@ -47,9 +47,9 @@ Gotchas:
 
 Once the suite is green on a change to non-spec `.ts` under `src/app`, and
 before review, run the `ui-mutation-tester` agent on the diff (by hand:
-`pnpm mutate`). Close each **gap** and **uncovered** mutant it reports at a
-seam the change tests by adding the missing spec or assertion, and hand the
-user the remaining ones as a list. Templates and styles are not mutated, so
+`pnpm mutate`). Close each **gap** and **uncovered** mutant on a line the
+diff touched by adding the missing spec or assertion, and hand the user the
+rest as a list, mutants on untouched lines included. Templates and styles are not mutated, so
 a change to those alone skips this step. ADR 0043 has the harness decisions.
 
 ## No comments
