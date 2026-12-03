@@ -101,9 +101,7 @@ export class UptimeMonitorsSettings {
     },
     { defaultValue: [] },
   );
-  readonly monitorEnvs = computed(() =>
-    this.envsResource.isLoading() ? [] : this.envsResource.value(),
-  );
+  readonly monitorEnvs = this.envsResource.value;
 
   readonly projectOptions = computed(() =>
     this.projectsStore.projects().map((project) => ({

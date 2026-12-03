@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { provideGlobalFilters } from '../../../mocks/global-filters';
+import { deferred } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { Issue, IssuePage } from '../../core/models';
@@ -163,13 +164,13 @@ describe('IssuesPage', () => {
   });
 
   it('keeps the current rows visible while a reload is in flight', async () => {
-    let resolveSecond: (() => void) | undefined;
+    const second = deferred();
     let call = 0;
     server.use(
       http.get(`${BASE}/issues`, async () => {
         call += 1;
         if (call >= 2) {
-          await new Promise<void>((resolve) => (resolveSecond = resolve));
+          await second.promise;
           return HttpResponse.json(page([{ ...ISSUE, id: 9, title: 'Fresh page' }]));
         }
         return HttpResponse.json(page([ISSUE]));
@@ -184,7 +185,7 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(call).toBe(2));
     expect(screen.getByText('TypeError: cannot read x')).toBeInTheDocument();
 
-    resolveSecond?.();
+    second.resolve();
     expect(await screen.findByText('Fresh page')).toBeInTheDocument();
   });
 });

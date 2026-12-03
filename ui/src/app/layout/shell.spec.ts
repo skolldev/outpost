@@ -10,6 +10,7 @@ import {
   fakeGlobalFilters,
   provideGlobalFilters,
 } from '../../mocks/global-filters';
+import { deferred } from '../../mocks/deferred';
 import { server } from '../../mocks/node';
 import { startAt } from '../../mocks/initial-route';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
@@ -279,17 +280,16 @@ describe('Shell environment pruning', () => {
 
   it('prunes a selection change made before the first intersection lands', async () => {
     const filters = fakeGlobalFilters({ project: [1], environments: ['local', 'dev'] });
-    let releaseInitial!: () => void;
-    const initialInFlight = new Promise<void>((resolve) => (releaseInitial = resolve));
+    const initial = deferred();
 
     const { fixture } = await renderShell(filters, async (ids) => {
       if (ids.includes('2')) return ['dev', 'qa'];
-      await initialInFlight;
+      await initial.promise;
       return ['local', 'dev', 'qa'];
     });
 
     fixture.componentInstance.onProjectsChange([1, 2]);
-    releaseInitial();
+    initial.resolve();
 
     await waitFor(() => expect(filters.setEnvironments).toHaveBeenCalledWith(['dev']));
   });

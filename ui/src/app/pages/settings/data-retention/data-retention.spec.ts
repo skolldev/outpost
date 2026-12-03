@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { deferred } from '../../../../mocks/deferred';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { DataRetentionSettings } from './data-retention';
@@ -42,11 +43,10 @@ describe('DataRetentionSettings', () => {
   });
 
   it('shows loading in the heading and locks the controls until the setting arrives', async () => {
-    let respond: () => void = () => undefined;
-    const responded = new Promise<void>((resolve) => (respond = resolve));
+    const response = deferred();
     server.use(
       http.get(`${BASE}/settings/data-retention`, async () => {
-        await responded;
+        await response.promise;
         return HttpResponse.json({ enabled: true, retention_days: 60 });
       }),
     );
@@ -58,7 +58,7 @@ describe('DataRetentionSettings', () => {
     expect(screen.getByRole('combobox')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save data retention' })).toBeDisabled();
 
-    respond();
+    response.resolve();
 
     await waitFor(() => expect(screen.getByRole('combobox')).toHaveTextContent('60 days'));
     expect(screen.queryByLabelText('Loading data retention settings')).not.toBeInTheDocument();
