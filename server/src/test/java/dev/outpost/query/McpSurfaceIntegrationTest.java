@@ -7,9 +7,9 @@ import dev.outpost.auth.ApiTokenService;
 import dev.outpost.support.ApiTokenRows;
 import dev.outpost.support.McpTestClient;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -406,6 +406,26 @@ class McpSurfaceIntegrationTest {
 	}
 
 	@Test
+	void theLogWindowEndsAtTheEventAndLeavesOutWhatWasLoggedAfterIt() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		Instant eventAt = jdbc.sql("SELECT \"timestamp\" FROM event WHERE issue_id = ?")
+			.param(issueId)
+			.query(Timestamp.class)
+			.single()
+			.toInstant();
+		seedLog(eventAt, "at the event");
+		seedLog(eventAt.plusMillis(500), "half a second after the event");
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(context.path("log_records").valueStream().map(r -> r.path("body").asString()).toList())
+			.containsExactly("at the event");
+		assertThat(Instant.parse(context.path("log_window").path("end").asString())).isEqualTo(eventAt);
+	}
+
+	@Test
 	void theShortestAndLongestAllowedLogWindowsAreUsedAsGiven() {
 		postEnvelope(errorEnvelope());
 		long issueId = awaitIssue();
@@ -435,7 +455,7 @@ class McpSurfaceIntegrationTest {
 				""")
 			.param(UUID.randomUUID())
 			.param(projectId)
-			.param(timestamp.atOffset(ZoneOffset.UTC))
+			.param(Timestamp.from(timestamp))
 			.param(body)
 			.update();
 	}
