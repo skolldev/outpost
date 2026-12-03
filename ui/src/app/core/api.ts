@@ -225,7 +225,7 @@ export class Api {
     id: number,
     body: NotificationChannelInput,
   ): Observable<NotificationChannel> {
-    return this.http.patch<NotificationChannel>(`${this.base}/notifications/channels/${id}`, body);
+    return this.http.put<NotificationChannel>(`${this.base}/notifications/channels/${id}`, body);
   }
 
   deleteNotificationChannel(id: number): Observable<void> {

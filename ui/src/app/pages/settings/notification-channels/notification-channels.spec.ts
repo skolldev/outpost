@@ -185,7 +185,7 @@ describe('NotificationChannelsSettings', () => {
     server.use(
       http.get(`${BASE}/projects`, () => HttpResponse.json([])),
       http.get(`${BASE}/notifications/channels`, () => HttpResponse.json([disabled])),
-      http.patch(`${BASE}/notifications/channels/:id`, async ({ request }) => {
+      http.put(`${BASE}/notifications/channels/:id`, async ({ request }) => {
         updated = (await request.json()) as typeof updated;
         return HttpResponse.json(disabled);
       }),
