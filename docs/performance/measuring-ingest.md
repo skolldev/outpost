@@ -18,9 +18,10 @@ POST /api/{project}/envelope/
   ingest-worker-N               ← outpost.ingest.workers (2)
   → nextBatch(max-batch 500 envelopes, linger 1 s)
   → stream-parse each spool
-  → pipeline.process per item   ← log/span items in slices of ≤ max-batch-rows
-  → StoreBatch fills up to max-batch-rows (5 000) rows, then flushes:
-      store.store per signal    ← per-project advisory lock, then the inserts
+  → Events / Logs / Transactions process each item
+                                ← log/span items in slices of what the RowBudget can still take
+  → the shared RowBudget fills up to max-batch-rows (5 000) rows, then flushes:
+      each component stores its rows ← per-project advisory lock, then the inserts
       remove the spools whose rows that flush covered
 
   ingest-spool-reaper           ← outpost.ingest.spool-sweep-interval (5 min)
