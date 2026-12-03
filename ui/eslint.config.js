@@ -71,6 +71,20 @@ module.exports = defineConfig([
     },
   },
   {
+    files: ['**/*.spec.ts'],
+    ignores: ['src/mocks/initial-route.spec.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "Property[key.name='initialRoute']",
+          message:
+            'Start a spec at a URL with startAt() from src/mocks/initial-route.ts; initialRoute passes query values on undecoded (ADR-0036).',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
     rules: {},
