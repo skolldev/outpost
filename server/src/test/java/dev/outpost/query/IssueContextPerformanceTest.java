@@ -131,6 +131,7 @@ class IssueContextPerformanceTest {
 
 	private PlanFacts surroundingLogs(Duration width) {
 		Instant at = seeded.eventTimestamp();
-		return QueryPlans.surroundingLogs(seeded.projectId(), at.minus(width), at.plusSeconds(1)).explain(jdbc);
+		return QueryPlans.surroundingLogs(seeded.projectId(), at.minus(width),
+				IssueContextTool.exclusiveLogWindowEnd(at)).explain(jdbc);
 	}
 }
