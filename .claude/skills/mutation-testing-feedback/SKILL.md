@@ -7,26 +7,30 @@ metadata:
 
 # Mutation testing feedback
 
-Mutation testing is on trial in this repo. The maintainer reads
-`docs/mutation-testing-feedback.md` to decide whether agents keep running it,
-and quotes from it in a blog post on mutation testing for agents. Your entry
-is a **field report**: what happened in this session, told candidly enough
-that a sceptical colleague could act on it. "It cost twenty minutes and
-caught nothing" is as valuable as "it caught a real bug"; both shape the
-verdict.
+Mutation testing stays in this repo; how it runs is on trial. A server
+change run now mutates only the methods the diff touched, and a class's older
+survivors live in its baseline issue (ADR-0047). The maintainer reads
+`docs/mutation-testing-feedback.md` to decide whether that split works, and
+quotes from it in a blog post on mutation testing for agents. Your entry is a
+**field report**: what happened in this session, told candidly enough that a
+sceptical colleague could act on it. "It cost twenty minutes and caught
+nothing" is as valuable as "it caught a real bug"; both shape the verdict.
 
 ## 1. Gather the evidence
 
 From this session, collect:
 
-- which side ran (server, ui, or both) and roughly how long the run and the
-  follow-up work took
+- which side ran (server, ui, or both), which kind of run (change, class,
+  baseline), the scope its `Mutating:` line gave, and roughly how long the
+  run and the follow-up work took
 - how many mutants the report listed, how many you closed with a new test or
   assertion, and how many you handed to the user
 - what the closed mutants exposed: a real bug, a missing assertion, a seam
   nobody tested, or nothing that mattered
 - the noise: equivalent mutants, mutants on code that should not be tested,
   runs that failed or replayed a cached result
+- the scope: a scope wider or narrower than the change deserved, and
+  whether a baseline issue saved you a classification or sent you wrong
 
 Done when you can put a number or a concrete example to each bullet that
 applies.

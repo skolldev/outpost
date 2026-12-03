@@ -91,6 +91,9 @@ tasks.named('test') {
 	inputs.dir('scripts')
 		.withPropertyName('scriptsRunByTheirScriptTests')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.file('buildSrc/build/libs/buildSrc.jar')
+		.withPropertyName('buildLogicRunByMutateDiffScriptTest')
+		.withPathSensitivity(PathSensitivity.NONE)
 	inputs.dir('src/main/java')
 		.withPropertyName('mainSourcesReadByMcpToolQueryReuseTest')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
@@ -99,12 +102,18 @@ tasks.named('test') {
 def pitTargets = { String property ->
 	(findProperty(property) ?: '').toString().split(',').findAll { it }
 }
+def pitScope = findProperty('pit.scope')
+
+dependencies {
+	pitest files('buildSrc/build/libs/buildSrc.jar')
+}
 
 pitest {
 	pitestVersion = '1.30.2'
 	junit5PluginVersion = '1.2.3'
 	targetClasses = pitTargets('pit.classes')
 	targetTests = pitTargets('pit.tests')
+	features = pitScope ? ["+DIFFSCOPE(file[${pitScope}])".toString()] : []
 	excludedGroups = ['benchmark']
 	jvmArgs = ["-Duser.timezone=${testTimeZone}"]
 	threads = testForks
@@ -114,6 +123,9 @@ pitest {
 }
 
 tasks.named('pitest') {
+	if (pitScope) {
+		inputs.file(pitScope).withPropertyName('scopeReadByTheDiffScopeFeature').withPathSensitivity(PathSensitivity.NONE)
+	}
 	doFirst {
 		if (pitTargets('pit.classes').isEmpty() || pitTargets('pit.tests').isEmpty()) {
 			throw new GradleException('pitest needs -Ppit.classes and -Ppit.tests. Run scripts/mutate-diff.sh, which sets both from the diff.')

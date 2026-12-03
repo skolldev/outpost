@@ -7,6 +7,8 @@ repositories {
 }
 
 dependencies {
+	compileOnly 'org.pitest:pitest-entry:1.30.2'
+	testImplementation 'org.pitest:pitest-entry:1.30.2'
 	testImplementation platform('org.junit:junit-bom:5.13.4')
 	testImplementation 'org.junit.jupiter:junit-jupiter'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -14,6 +16,10 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+}
+
+tasks.named('jar') {
+	dependsOn tasks.named('test')
 }
 
 gradlePlugin {

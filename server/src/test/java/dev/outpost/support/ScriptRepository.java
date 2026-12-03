@@ -53,6 +53,11 @@ public final class ScriptRepository {
 		return exec(command("bash", prepend(script.toString(), args)));
 	}
 
+	public Outcome attemptJava(Path classpath, String mainClass, String... args) throws Exception {
+		String java = ProcessHandle.current().info().command().orElse("java");
+		return exec(command(java, prepend("-cp", prepend(classpath.toString(), prepend(mainClass, args)))));
+	}
+
 	private String succeed(List<String> command) throws Exception {
 		Outcome outcome = exec(command);
 		assertThat(outcome.exitCode()).as(String.join(" ", command) + "\n" + outcome.output()).isZero();

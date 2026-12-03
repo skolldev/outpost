@@ -107,10 +107,22 @@ a ticket can predate them.
 
 ## Mutation testing
 
-Once `./gradlew test` is green on a change under `src/main/java`, and before
-review, run the `mutation-tester` agent on the diff (by hand:
-`scripts/mutate-diff.sh`). Close each **gap** and **uncovered** mutant the report
-lists under "On lines the diff touched" by adding the missing test or
-assertion. Hand the user the rest as a list, including every mutant under
-"On lines the diff did not touch". Then run the `mutation-testing-feedback`
-skill to log your field report.
+Once `./gradlew test` is green on a change under `src/main/java` or
+`src/test/java`, and before review, run the `mutation-tester` agent on the
+diff (by hand: `scripts/mutate-diff.sh`). It mutates the methods the diff
+touched. Kill every **gap** and **uncovered** mutant it reports by adding the
+missing test or assertion, or argue in the PR body why the mutant is
+equivalent. Then run the `mutation-testing-feedback` skill to log your field
+report.
+
+A change to tests alone mutates the whole class the tests pin; name that
+class to the agent when the test is not named after it. Kill or argue what
+the class's baseline does not already list. When the class has no baseline,
+hand the user the list and ask whether to file it as one.
+
+A **baseline** records a whole class's survivors as the GitHub issue
+`Mutation baseline: <ClassName>`, and is made only when the user asks for
+one. Have the agent baseline the class, then file its report as that issue
+with the `mutation-baseline` label and no triage label, replacing the body
+when the issue exists. Close the issue when its `## Gaps` is empty. ADR 0047
+has the harness decisions.
