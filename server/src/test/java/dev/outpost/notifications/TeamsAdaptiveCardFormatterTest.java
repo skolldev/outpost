@@ -76,14 +76,14 @@ class TeamsAdaptiveCardFormatterTest {
 		JsonNode card = card(format(
 				new NotificationOccurrence.IncidentStarted(42, 9, "https://shop.example/health", "production", "HTTP 503",
 						Instant.parse("2026-07-20T10:00:00Z")),
-				new NotificationContext("Shop", "shop", "https://outpost.example/uptime")));
+				new NotificationContext("Shop", "shop", "https://outpost.example/uptime/9")));
 
 		Map<String, String> facts = facts(card);
 		assertThat(facts).containsEntry("Project", "Shop");
 		assertThat(facts).containsEntry("Monitor", "https://shop.example/health");
 		assertThat(facts).containsEntry("Environment", "production");
 		assertThat(facts).containsEntry("Failure", "HTTP 503");
-		assertThat(openUrl(card)).isEqualTo("https://outpost.example/uptime");
+		assertThat(openUrl(card)).isEqualTo("https://outpost.example/uptime/9");
 	}
 
 	@Test
@@ -92,12 +92,12 @@ class TeamsAdaptiveCardFormatterTest {
 				new NotificationOccurrence.IncidentResolved(42, 9, "https://shop.example/health", "production",
 						Instant.parse("2026-07-20T10:00:00Z"), Instant.parse("2026-07-20T12:05:30Z"),
 						Duration.ofSeconds(7530)),
-				new NotificationContext("Shop", "shop", "https://outpost.example/uptime")));
+				new NotificationContext("Shop", "shop", "https://outpost.example/uptime/9")));
 
 		Map<String, String> facts = facts(card);
 		assertThat(facts).containsEntry("Monitor", "https://shop.example/health");
 		assertThat(facts.get("Downtime")).isEqualTo("2h 5m 30s");
-		assertThat(openUrl(card)).isEqualTo("https://outpost.example/uptime");
+		assertThat(openUrl(card)).isEqualTo("https://outpost.example/uptime/9");
 	}
 
 	@Test
