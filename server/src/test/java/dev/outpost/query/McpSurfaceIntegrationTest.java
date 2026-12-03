@@ -7,6 +7,7 @@ import dev.outpost.auth.ApiTokenService;
 import dev.outpost.support.ApiTokenRows;
 import dev.outpost.support.McpTestClient;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -280,6 +281,38 @@ class McpSurfaceIntegrationTest {
 			.isEqualTo(IssueContextTool.MAX_LOG_WINDOW_MINUTES);
 		assertThat(caveats(context))
 			.anySatisfy(caveat -> assertThat(caveat).contains("clamped from 10000"));
+	}
+
+	@Test
+	void theLogWindowEndsAtTheEventAndLeavesOutWhatWasLoggedAfterIt() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		Instant eventAt = jdbc.sql("SELECT \"timestamp\" FROM event WHERE issue_id = ?")
+			.param(issueId)
+			.query(Timestamp.class)
+			.single()
+			.toInstant();
+		seedLog(eventAt, "at the event");
+		seedLog(eventAt.plusMillis(500), "half a second after the event");
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(context.path("log_records").valueStream().map(r -> r.path("body").asString()).toList())
+			.containsExactly("at the event");
+		assertThat(Instant.parse(context.path("log_window").path("end").asString())).isEqualTo(eventAt);
+	}
+
+	private void seedLog(Instant timestamp, String body) {
+		jdbc.sql("""
+				INSERT INTO log_record (id, project_id, environment, "timestamp", level, body)
+				VALUES (?, ?, 'prod', ?, 'info', ?)
+				""")
+			.param(UUID.randomUUID())
+			.param(projectId)
+			.param(Timestamp.from(timestamp))
+			.param(body)
+			.update();
 	}
 
 	private void connect() {
