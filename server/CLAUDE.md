@@ -20,14 +20,14 @@ a ticket can predate them.
 
 ## Code style
 
-- Tabs for indentation. Records over classes.
+- Tabs for indentation.
 - **No comments, Javadoc included** (ADR-0031). Put a "why" in a name, a
   test, or an ADR, and
   file an issue instead of excusing a shortcut. `./gradlew check` enforces this
   with a per-file ratchet (`config/comment-baseline.txt`). After deleting
   comments, run `./gradlew updateCommentBaseline`. `/delete-comment` sweeps
   a package.
-- Where DTO records live: `CODING_STANDARDS.md`.
+- When a type is a record, and where DTO records live: `CODING_STANDARDS.md`.
 
 ## Database
 
@@ -119,11 +119,5 @@ Some runs mutate a whole class: a change outside any method, or a change to
 tests alone, which mutates the class the tests pin (name that class to the
 agent when the test is not named after it). There, kill or argue what the
 class's baseline does not already list. When the class has no baseline, hand
-the user the list and ask whether to baseline the class.
-
-A **baseline** records a whole class's survivors as the GitHub issue
-`Mutation baseline: <ClassName>`, and is made only when the user asks for
-one. Have the agent baseline the class, then file its report as that issue
-with the `mutation-baseline` label and no triage label, replacing the body
-when the issue exists. Close the issue when its `## Gaps` is empty. ADR-0047
-has the harness decisions.
+the user the list and ask whether to baseline the class with
+`/mutation-baseline`. ADR-0047 has the harness decisions.

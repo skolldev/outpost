@@ -9,6 +9,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,6 +50,18 @@ class MutateDiffScriptTest {
 			#!/usr/bin/env bash
 			exit 0
 			""";
+
+	private static final String GRADLEW_WHOSE_PITEST_LOGS_ONE_TIMEOUT_THEN_TAKES_THREE_SECONDS = """
+			#!/usr/bin/env bash
+			[ "$1" = pitest ] || exit 0
+			echo "PIT >> INFO : Calculated coverage in 1 seconds."
+			echo "PIT >> WARNING : Minion exited abnormally due to TIMED_OUT"
+			sleep 3
+			mkdir -p build/reports/pitest
+			cp ../pit-report.xml build/reports/pitest/mutations.xml
+			""";
+
+	private static final Path AGENT_PROMPT = Path.of("../.claude/agents/mutation-tester.md");
 
 	private static final String MUTATION = """
 			<mutation detected='%s' status='%s' numberOfTestsRun='1'><sourceFile>Greeter.java</sourceFile>\
@@ -565,6 +579,108 @@ class MutateDiffScriptTest {
 
 		assertThat(outcome.exitCode()).isEqualTo(1);
 		assertThat(outcome.output()).endsWith("PIT wrote no report. Full log: server/build/pitest.log");
+	}
+
+	@Test
+	void theLogIsNamedBeforePitStartsAndALongRunReportsWhatTheLogShowsSoFar() throws Exception {
+		write(GREETER_PATH, GREETER);
+		gradlew(GRADLEW_WHOSE_PITEST_LOGS_ONE_TIMEOUT_THEN_TAKES_THREE_SECONDS);
+
+		ScriptRepository.Outcome outcome = repo.attempt(SCRIPT, Map.of("MUTATE_DIFF_PROGRESS_SECONDS", "1"), "HEAD");
+
+		assertThat(outcome.output()).contains("Tests in: dev.outpost.query\nPIT log: server/build/pitest.log\n")
+			.containsPattern("PIT has run for 0 min 0[12] s: coverage calculated, 1 mutant timed out\\.\n")
+			.contains("1 KILLED");
+	}
+
+	@Test
+	void aRunTheAgentPromptStopsOnIsOneThatMutatedNothingAndEveryRunThatMutatedNothingIsOneItStopsOn() throws Exception {
+		commitGreeter();
+		List<String> stopPhrases = phrasesTheAgentPromptStopsOn();
+		List<String> stopped = List.of(outputAfter(() -> write("README.md", "changed")),
+				outputAfter(() -> write(GREETER_PATH,
+						GREETER.replace("import java.util.List;", "import java.util.List;\nimport java.util.Map;"))),
+				outputAfter(() -> write("server/src/test/java/dev/outpost/uptime/ProberTest.java", "class ProberTest { int changed; }")),
+				outputAfter(() -> write("server/src/main/java/dev/outpost/ingest/Spool.java",
+						"package dev.outpost.ingest;\n\npublic class Spool {\n}\n")),
+				outputAfter(() -> {
+					changeGreet();
+					write("pit-report.xml", report());
+				}), outputAfter(() -> {
+					changeGreet();
+					gradlew(GRADLEW_WHOSE_PITEST_FAILS_THE_WAY_PIT_DOES_ON_A_RED_SUITE);
+				}), outputAfter(() -> {
+					changeGreet();
+					gradlew(GRADLEW_WHOSE_PITEST_SUCCEEDS_WITHOUT_WRITING_A_REPORT);
+				}));
+		List<String> mutated = List.of(outputAfter(this::changeGreet),
+				outputAfter(() -> write("server/src/main/java/dev/outpost/query/Welcomer.java",
+						GREETER.replace("Greeter", "Welcomer"))),
+				outputAfter(() -> write("server/src/test/java/dev/outpost/query/GreeterTest.java", "class GreeterTest { int changed; }")),
+				outputAfter(() -> {
+					write("server/src/test/java/dev/outpost/query/GreeterTest.java", "class GreeterTest { int changed; }");
+					write("server/src/test/java/dev/outpost/uptime/ProberTest.java", "class ProberTest { int changed; }");
+				}), outputAfter(() -> {
+				}, "--class", "Greeter"));
+
+		assertThat(stopPhrases).contains("Mutating:", "PIT failed");
+		assertThat(stopPhrases).filteredOn(phrase -> !phrase.equals("Mutating:"))
+			.allSatisfy(phrase -> {
+				assertThat(stopped).as("a run that stops prints '%s'", phrase).anySatisfy(output -> assertThat(output).contains(phrase));
+				assertThat(mutated).as("no run that mutated prints '%s'", phrase).allSatisfy(output -> assertThat(output).doesNotContain(phrase));
+			});
+		assertThat(stopped).allSatisfy(output -> assertThat(output).satisfiesAnyOf(
+				stoppedOutput -> assertThat(stoppedOutput).doesNotContain("Mutating:"),
+				stoppedOutput -> assertThat(stopPhrases.stream().filter(phrase -> !phrase.equals("Mutating:")))
+					.anySatisfy(phrase -> assertThat(stoppedOutput).contains(phrase))));
+		assertThat(mutated).allSatisfy(output -> assertThat(output).contains("Mutating:").contains("1 KILLED"));
+	}
+
+	@Test
+	void theLinesTheAgentPromptReadsAreTheLinesTheScriptPrints() throws Exception {
+		String prompt = Files.readString(AGENT_PROMPT);
+		commitGreeter();
+		String withASurvivor = outputAfter(() -> {
+			changeGreet();
+			write("pit-report.xml", report(mutation("SURVIVED", 19, "<killingTest/>", "changed conditional boundary")));
+		});
+		String withATestNamedAfterNoClass = outputAfter(() -> {
+			write("server/src/test/java/dev/outpost/query/GreeterTest.java", "class GreeterTest { int changed; }");
+			write("server/src/test/java/dev/outpost/uptime/ProberTest.java", "class ProberTest { int changed; }");
+		});
+
+		assertThat(prompt).contains("`STATUS path:line method: description`");
+		assertThat(withASurvivor).containsPattern("(?m)^SURVIVED \\S+:19 greet: changed conditional boundary$");
+		assertThat(prompt).contains("`Changed tests named after no production class`");
+		assertThat(withATestNamedAfterNoClass).contains("Changed tests named after no production class: ProberTest.");
+		assertThat(prompt).contains("`whole class`");
+		assertThat(withATestNamedAfterNoClass).contains("(whole class: pinned by GreeterTest)");
+	}
+
+	private interface Change {
+
+		void apply() throws Exception;
+	}
+
+	private String outputAfter(Change change, String... args) throws Exception {
+		repo.git("reset", "--quiet", "--hard");
+		repo.git("clean", "--quiet", "--force", "-d");
+		change.apply();
+		return attempt(args).output();
+	}
+
+	private void changeGreet() throws IOException {
+		write(GREETER_PATH, GREETER.replace("greeting + \" \" + name)", "greeting + \", \" + name)"));
+	}
+
+	private static List<String> phrasesTheAgentPromptStopsOn() throws IOException {
+		String prompt = Files.readString(AGENT_PROMPT);
+		String stopRules = prompt.substring(prompt.indexOf("Finish here"), prompt.indexOf("Otherwise the script prints"));
+		return Pattern.compile("`([^`]+)`")
+			.matcher(stopRules)
+			.results()
+			.map(match -> match.group(1).replaceAll("\\s+", " "))
+			.toList();
 	}
 
 	private static String report(String... mutations) {

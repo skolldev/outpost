@@ -43,8 +43,10 @@ Run what the caller asked for, from the repository root. It needs Docker.
 Give a change or class run a ten-minute timeout. Run a baseline in the
 background with no timeout: each mutant that stalls delivery or ingestion
 times out after about two minutes, so a class with twenty of them takes most
-of an hour. A run that returns in a second or two replayed a cached result
-for unchanged inputs, which is as good as a fresh one.
+of an hour. The script names PIT's log before PIT starts, then prints a line
+a minute with the time run and the mutants timed out so far. A run that
+returns in a second or two replayed a cached result for unchanged inputs,
+which is as good as a fresh one.
 
 Finish here, reporting the script's own message, when it prints:
 

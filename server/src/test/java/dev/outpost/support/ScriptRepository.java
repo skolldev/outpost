@@ -53,6 +53,10 @@ public final class ScriptRepository {
 		return exec(command("bash", prepend(script.toString(), args)));
 	}
 
+	public Outcome attempt(Path script, Map<String, String> environment, String... args) throws Exception {
+		return exec(command("bash", prepend(script.toString(), args)), environment);
+	}
+
 	private String succeed(List<String> command) throws Exception {
 		Outcome outcome = exec(command);
 		assertThat(outcome.exitCode()).as(String.join(" ", command) + "\n" + outcome.output()).isZero();
@@ -60,7 +64,12 @@ public final class ScriptRepository {
 	}
 
 	private Outcome exec(List<String> command) throws Exception {
+		return exec(command, Map.of());
+	}
+
+	private Outcome exec(List<String> command, Map<String, String> environment) throws Exception {
 		ProcessBuilder builder = new ProcessBuilder(command).directory(root.toFile()).redirectErrorStream(true);
+		builder.environment().putAll(environment);
 		builder.environment()
 			.putAll(Map.of("GIT_CONFIG_GLOBAL", "/dev/null", "GIT_CONFIG_NOSYSTEM", "1", "GIT_AUTHOR_NAME", "Test",
 					"GIT_AUTHOR_EMAIL", "test@example.test", "GIT_COMMITTER_NAME", "Test", "GIT_COMMITTER_EMAIL",

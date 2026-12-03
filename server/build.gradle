@@ -94,6 +94,9 @@ tasks.named('test') {
 	inputs.file('buildSrc/build/libs/buildSrc.jar')
 		.withPropertyName('buildLogicRunByMutateDiffScriptTest')
 		.withPathSensitivity(PathSensitivity.NONE)
+	inputs.file('../.claude/agents/mutation-tester.md')
+		.withPropertyName('agentPromptReadByMutateDiffScriptTest')
+		.withPathSensitivity(PathSensitivity.NONE)
 	inputs.dir('src/main/java')
 		.withPropertyName('mainSourcesReadByMcpToolQueryReuseTest')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
@@ -109,7 +112,7 @@ dependencies {
 }
 
 pitest {
-	pitestVersion = '1.30.2'
+	pitestVersion = libs.versions.pitest.get()
 	junit5PluginVersion = '1.2.3'
 	targetClasses = pitTargets('pit.classes')
 	targetTests = pitTargets('pit.tests')

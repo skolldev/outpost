@@ -4,11 +4,14 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -33,6 +36,9 @@ public final class MutateDiff {
 
 	private static final Pattern CAUSE_OF_A_PIT_FAILURE = Pattern
 		.compile("SEVERE|did not pass without mutation|What went wrong");
+
+	private static final Duration PROGRESS_INTERVAL = Duration
+		.ofSeconds(Long.parseLong(System.getenv().getOrDefault("MUTATE_DIFF_PROGRESS_SECONDS", "60")));
 
 	private final Path workingDirectory;
 
@@ -153,11 +159,16 @@ public final class MutateDiff {
 		}
 		Path log = root.resolve(LOG);
 		Files.createDirectories(log.getParent());
+		out.println("PIT log: " + LOG);
 		Process pit = new ProcessBuilder(command).directory(server.toFile())
 			.redirectErrorStream(true)
 			.redirectOutput(log.toFile())
 			.start();
-		if (pit.waitFor() != 0) {
+		Instant started = Instant.now();
+		while (!pit.waitFor(PROGRESS_INTERVAL.toMillis(), TimeUnit.MILLISECONDS)) {
+			out.println(progress(Files.readAllLines(log), Duration.between(started, Instant.now())));
+		}
+		if (pit.exitValue() != 0) {
 			err.println("PIT failed. Full log: " + LOG);
 			causeOfFailure(Files.readAllLines(log)).forEach(err::println);
 			return 1;
@@ -219,6 +230,14 @@ public final class MutateDiff {
 		}
 		ScopeFile.write(file, linesBySourcePath);
 		return true;
+	}
+
+	private static String progress(List<String> log, Duration elapsed) {
+		long timedOut = log.stream().filter(line -> line.contains("TIMED_OUT")).count();
+		String soFar = log.stream().noneMatch(line -> line.contains("Calculated coverage")) ? "calculating coverage"
+				: timedOut == 0 ? "coverage calculated"
+				: "coverage calculated, " + timedOut + (timedOut == 1 ? " mutant" : " mutants") + " timed out";
+		return "PIT has run for %d min %02d s: %s.".formatted(elapsed.toMinutes(), elapsed.toSecondsPart(), soFar);
 	}
 
 	private static List<String> causeOfFailure(List<String> log) {

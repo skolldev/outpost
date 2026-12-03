@@ -58,6 +58,7 @@ Not user-visible:
 
 ## Server
 
+- **A type whose fields are all final is a `record`.** A `final class` whose constructor only assigns its fields is a record written out by hand. Keep a class for mutable state, for a type that has to extend another, or where a framework needs one. This covers `server/buildSrc` too.
 - **DTOs are `record`s declared inside the controller that uses them.** Where a second production consumer appears (the MCP Surface's Tools read the same data as the UI), the records move to the service that owns the statements producing them, and both callers import from there. See `uptime/UptimeStatusService`. The alternative is a copy of the SQL or a Tool injecting a `@RestController`, and both are worse.
 - **One clock per comparison.** A timestamp later compared with a JVM `Instant`, such as a Session cookie's issue time, is written from the JVM (`Instant.now()` as a parameter), not by SQL `now()`. Mixing the database clock with the JVM clock turns skew between them into wrong answers.
 - **Replacing "the row for X" is one upsert.** Write `INSERT … ON CONFLICT (x) DO UPDATE`, not `DELETE` then `INSERT`: under READ COMMITTED two concurrent replacements both insert, and the second fails the unique constraint as a 500.
