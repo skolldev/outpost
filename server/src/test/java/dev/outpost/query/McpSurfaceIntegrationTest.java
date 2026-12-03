@@ -9,9 +9,12 @@ import dev.outpost.support.McpTestClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -205,14 +208,18 @@ class McpSurfaceIntegrationTest {
 
 		assertThat(context.path("latest_event").path("trace_id").asString()).isEqualTo(TRACE_ID);
 		assertThat(context.path("exception").path("type").asString()).isEqualTo("IllegalStateException");
-		assertThat(context.path("exception").path("frames")).isNotEmpty();
-		assertThat(context.path("exception").path("frames").get(0).path("function").asString())
-			.isEqualTo("loadCustomer");
+		assertThat(context.path("exception").path("frames_in_stack").asInt()).isEqualTo(2);
+		assertThat(functions(context)).containsExactly("loadCustomer", "checkout");
+		assertThat(context.path("exception").path("frames").get(0).path("in_app").asBoolean(false)).isTrue();
+		assertThat(context.path("exception").path("frames").get(0).path("lineno").asInt()).isEqualTo(88);
 		assertThat(context.path("breadcrumbs")).singleElement()
 			.satisfies(crumb -> assertThat(crumb.path("message").asString()).isEqualTo("POST /api/checkout"));
 
-		assertThat(context.path("log_records")).isNotEmpty();
-		assertThat(context.path("log_records").get(0).path("body").asString()).isEqualTo("handling checkout");
+		assertThat(context.path("log_records")).singleElement()
+			.satisfies(log -> assertThat(log.path("body").asString()).isEqualTo("handling checkout"));
+		assertThat(caveats(context)).noneSatisfy(caveat -> assertThat(caveat).containsAnyOf("not symbolicated",
+				"frames nearest the throw site", "breadcrumbs immediately before", "Log Records closest to the Event",
+				"cut off"));
 		assertThat(context.path("log_window").path("minutes_before_event").asInt())
 			.isEqualTo(IssueContextTool.DEFAULT_LOG_WINDOW_MINUTES);
 
@@ -234,8 +241,7 @@ class McpSurfaceIntegrationTest {
 		assertThat(context.has("data")).isFalse();
 		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("The raw event payload is not returned whole")
-			.contains("contexts")
-			.contains("tags"));
+			.containsSubsequence("contexts, ", "tags"));
 		assertThat(caveats(context)).anySatisfy(
 				caveat -> assertThat(caveat).contains("log_window_minutes was not supplied"));
 	}
@@ -256,6 +262,123 @@ class McpSurfaceIntegrationTest {
 		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("not symbolicated")
 			.contains("missing_sourcemap"));
+	}
+
+	@Test
+	void aPartiallySymbolicatedStackIsDisclosedInACaveat() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		jdbc.sql("UPDATE event SET symbolication_status = 'partial' WHERE issue_id = ?").param(issueId).update();
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("not symbolicated")
+			.contains("symbolication_status=partial"));
+	}
+
+	@Test
+	void aDeepStackKeepsTheFramesNearestTheThrowSiteAndSaysHowManyItDropped() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		String frames = IntStream.range(0, IssueContextTool.MAX_STACK_FRAMES + 1)
+			.mapToObj(i -> "{\"function\":\"frame" + i + "\"}")
+			.collect(Collectors.joining(",", "[", "]"));
+		jdbc.sql("UPDATE event SET data = jsonb_set(data, '{exception,values,0,stacktrace,frames}', ?::jsonb) "
+				+ "WHERE issue_id = ?")
+			.param(frames)
+			.param(issueId)
+			.update();
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(context.path("exception").path("frames_in_stack").asInt()).isEqualTo(41);
+		assertThat(functions(context)).hasSize(40).startsWith("frame40").endsWith("frame1");
+		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("Only the 40 frames nearest the throw site are returned, of 41 in the stack."));
+	}
+
+	@Test
+	void manyBreadcrumbsKeepTheLatestAndSayHowManyWereRecorded() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		String crumbs = IntStream.range(0, IssueContextTool.MAX_BREADCRUMBS + 1)
+			.mapToObj(i -> "{\"message\":\"crumb" + i + "\"}")
+			.collect(Collectors.joining(",", "[", "]"));
+		jdbc.sql("UPDATE event SET data = jsonb_set(data, '{breadcrumbs,values}', ?::jsonb) WHERE issue_id = ?")
+			.param(crumbs)
+			.param(issueId)
+			.update();
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(context.path("breadcrumbs").valueStream().map(crumb -> crumb.path("message").asString()).toList())
+			.hasSize(20)
+			.startsWith("crumb1")
+			.endsWith("crumb20");
+		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("Only the 20 breadcrumbs immediately before the Event are returned, of 21 recorded."));
+	}
+
+	@Test
+	void logRecordsComeBackOldestFirst() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		seedLog(base.minusSeconds(1), "second");
+		seedLog(base.minusSeconds(2), "first");
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(logBodies(context)).containsExactly("first", "second");
+	}
+
+	@Test
+	void moreLogRecordsThanTheCapKeepTheOnesClosestToTheEventAndSaySo() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		for (int i = 1; i <= IssueContextTool.MAX_LOG_RECORDS + 1; i++) {
+			seedLog(base.minusSeconds(i), "log" + i);
+		}
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(logBodies(context)).hasSize(25).startsWith("log25").endsWith("log1");
+		assertThat(caveats(context))
+			.anySatisfy(caveat -> assertThat(caveat).contains("Only the 25 Log Records closest to the Event"));
+	}
+
+	@Test
+	void aLogBodyOfExactlyTheLimitIsReturnedWholeWithoutACaveat() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		seedLog(base.minusSeconds(1), "x".repeat(LogSearchTool.MAX_BODY_CHARS));
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(logBodies(context)).singleElement()
+			.satisfies(body -> assertThat(body).hasSize(LogSearchTool.MAX_BODY_CHARS));
+		assertThat(caveats(context)).noneSatisfy(caveat -> assertThat(caveat).contains("cut off"));
+	}
+
+	@Test
+	void aLogBodyOneCharacterOverTheLimitIsCutOffAndSaysSo() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		seedLog(base.minusSeconds(1), "x".repeat(LogSearchTool.MAX_BODY_CHARS + 1));
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(logBodies(context)).singleElement()
+			.satisfies(body -> assertThat(body).hasSize(LogSearchTool.MAX_BODY_CHARS));
+		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("longer than 2000 characters and was cut off"));
 	}
 
 	@Test
@@ -280,6 +403,41 @@ class McpSurfaceIntegrationTest {
 			.isEqualTo(IssueContextTool.MAX_LOG_WINDOW_MINUTES);
 		assertThat(caveats(context))
 			.anySatisfy(caveat -> assertThat(caveat).contains("clamped from 10000"));
+	}
+
+	@Test
+	void theShortestAndLongestAllowedLogWindowsAreUsedAsGiven() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+
+		JsonNode shortest = callTool(Map.of("issue_id", issueId, "log_window_minutes", 1));
+		JsonNode longest = callTool(Map.of("issue_id", issueId, "log_window_minutes", 60));
+
+		assertThat(shortest.path("log_window").path("minutes_before_event").asInt()).isEqualTo(1);
+		assertThat(caveats(shortest)).noneSatisfy(caveat -> assertThat(caveat).contains("log_window_minutes was"));
+		assertThat(longest.path("log_window").path("minutes_before_event").asInt()).isEqualTo(60);
+		assertThat(caveats(longest)).noneSatisfy(caveat -> assertThat(caveat).contains("log_window_minutes was"));
+	}
+
+	private List<String> functions(JsonNode context) {
+		return context.path("exception").path("frames").valueStream().map(f -> f.path("function").asString()).toList();
+	}
+
+	private List<String> logBodies(JsonNode context) {
+		return context.path("log_records").valueStream().map(log -> log.path("body").asString()).toList();
+	}
+
+	private void seedLog(Instant timestamp, String body) {
+		jdbc.sql("""
+				INSERT INTO log_record (id, project_id, environment, "timestamp", level, body)
+				VALUES (?, ?, 'prod', ?, 'info', ?)
+				""")
+			.param(UUID.randomUUID())
+			.param(projectId)
+			.param(timestamp.atOffset(ZoneOffset.UTC))
+			.param(body)
+			.update();
 	}
 
 	private void connect() {
