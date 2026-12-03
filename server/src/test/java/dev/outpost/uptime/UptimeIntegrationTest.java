@@ -129,10 +129,10 @@ class UptimeIntegrationTest {
 		long otherProjectId = jdbc.sql("INSERT INTO project (slug, name) VALUES ('payments', 'Payments') RETURNING id")
 			.query(Long.class)
 			.single();
-		assertThat(exchange(HttpMethod.PATCH, "/api/internal/uptime/monitors/" + id,
+		assertThat(exchange(HttpMethod.PUT, "/api/internal/uptime/monitors/" + id,
 				monitorBody(999_999, stubUrl("/health"), 900, 5), adminCookie).getStatusCode())
 			.isEqualTo(HttpStatus.BAD_REQUEST);
-		ResponseEntity<Map> updated = exchange(HttpMethod.PATCH, "/api/internal/uptime/monitors/" + id,
+		ResponseEntity<Map> updated = exchange(HttpMethod.PUT, "/api/internal/uptime/monitors/" + id,
 				monitorBody(otherProjectId, stubUrl("/health"), 900, 5), adminCookie);
 		assertThat(updated.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(((Number) updated.getBody().get("project_id")).longValue()).isEqualTo(otherProjectId);
@@ -149,6 +149,29 @@ class UptimeIntegrationTest {
 		assertThat(count("uptime_check")).isZero();
 		assertThat(count("uptime_check_daily")).isZero();
 		assertThat(count("uptime_incident")).isZero();
+	}
+
+	@Test
+	void updateIsAFullReplaceSoAnOmittedTimeoutResetsToTheCreateDefault() {
+		long id = createMonitor(monitorBody(stubUrl("/health"), 3600, 5));
+
+		ResponseEntity<Map> replaced = exchange(HttpMethod.PUT, "/api/internal/uptime/monitors/" + id,
+				Map.of("project_id", projectId, "environment", "prod", "url", stubUrl("/health"), "interval_seconds", 900),
+				adminCookie);
+
+		assertThat(replaced.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(replaced.getBody().get("interval_seconds")).isEqualTo(900);
+		assertThat(replaced.getBody().get("timeout_seconds")).isEqualTo(10);
+	}
+
+	@Test
+	void partialUpdateViaPatchIsNotAllowed() {
+		long id = createMonitor(monitorBody(stubUrl("/health"), 3600, 5));
+
+		assertThat(exchange(HttpMethod.PATCH, "/api/internal/uptime/monitors/" + id, Map.of("interval_seconds", 60),
+				adminCookie).getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+		assertThat(jdbc.sql("SELECT interval_seconds FROM uptime_monitor WHERE id = ?").param(id).query(Integer.class)
+			.single()).isEqualTo(3600);
 	}
 
 	@Test
@@ -627,6 +650,12 @@ class UptimeIntegrationTest {
 	private Map<String, Object> monitorBody(long targetProjectId, String url, int intervalSeconds, int timeoutSeconds) {
 		return Map.of("project_id", targetProjectId, "environment", "prod", "url", url, "interval_seconds", intervalSeconds,
 				"timeout_seconds", timeoutSeconds);
+	}
+
+	private long createMonitor(Map<String, Object> body) {
+		ResponseEntity<Map> created = post("/api/internal/uptime/monitors", body, adminCookie);
+		assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		return ((Number) created.getBody().get("id")).longValue();
 	}
 
 	private String stubUrl(String path) {

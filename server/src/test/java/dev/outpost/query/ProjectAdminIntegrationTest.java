@@ -78,6 +78,16 @@ class ProjectAdminIntegrationTest {
 	}
 
 	@Test
+	void updateAppliesOnlyTheFieldsPresentInTheBody() {
+		long id = idOf(create("partial-" + suffix, "Before " + suffix, "python"));
+
+		assertThat(patch(id, Map.of("name", "After " + suffix)).getBody()).containsEntry("name", "After " + suffix)
+			.containsEntry("platform", "python");
+		assertThat(patch(id, Map.of("platform", "go")).getBody()).containsEntry("name", "After " + suffix)
+			.containsEntry("platform", "go");
+	}
+
+	@Test
 	void rejectsRenamingToABlankName() {
 		long id = idOf(create("blank-rename-" + suffix, "Kept " + suffix));
 
@@ -146,8 +156,12 @@ class ProjectAdminIntegrationTest {
 	}
 
 	private ResponseEntity<Map> rename(long id, String name) {
-		return rest.exchange(url(PROJECTS + "/" + id), HttpMethod.PATCH,
-				new HttpEntity<>(Map.of("name", name), authHeaders()), Map.class);
+		return patch(id, Map.of("name", name));
+	}
+
+	private ResponseEntity<Map> patch(long id, Map<String, Object> body) {
+		return rest.exchange(url(PROJECTS + "/" + id), HttpMethod.PATCH, new HttpEntity<>(body, authHeaders()),
+				Map.class);
 	}
 
 	private long idOf(ResponseEntity<Map> created) {
@@ -156,10 +170,14 @@ class ProjectAdminIntegrationTest {
 	}
 
 	private ResponseEntity<Map> create(String slug, String name) {
+		return create(slug, name, null);
+	}
+
+	private ResponseEntity<Map> create(String slug, String name, String platform) {
 		Map<String, Object> body = new HashMap<>();
 		body.put("slug", slug);
 		body.put("name", name);
-		body.put("platform", null);
+		body.put("platform", platform);
 		return rest.exchange(url(PROJECTS), HttpMethod.POST, new HttpEntity<>(body, authHeaders()), Map.class);
 	}
 
