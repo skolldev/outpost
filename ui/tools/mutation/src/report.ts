@@ -1,4 +1,3 @@
-import type { TouchedLines } from './changed-sources.ts';
 import { shorten } from './shorten.ts';
 
 export interface Mutant {
@@ -36,13 +35,16 @@ function tally(mutants: readonly Mutant[]): string {
     .join(', ');
 }
 
-function mutation(mutant: Mutant): string {
+function mutation(mutant: Pick<Mutant, 'mutatorName' | 'replacement'>): string {
   if (mutant.replacement === undefined) return mutant.mutatorName;
   const oneLine = mutant.replacement.replace(/\s+/g, ' ');
   return `${mutant.mutatorName} → ${shorten(oneLine, LONGEST_REPLACEMENT)}`;
 }
 
-function reach(mutant: Mutant, testNames: ReadonlyMap<string, string>): string {
+function reach(
+  mutant: Pick<Mutant, 'static' | 'coveredBy'>,
+  testNames: ReadonlyMap<string, string>,
+): string {
   if (mutant.static) return ' (static: every test ran)';
   const [first] = mutant.coveredBy ?? [];
   if (first === undefined) return '';
@@ -57,12 +59,11 @@ function byPosition(one: Located, other: Located): number {
   );
 }
 
-function onTouchedLine(mutant: Located, touched: TouchedLines): boolean {
-  const lines = touched.get(mutant.path);
-  return lines === 'all' || (lines?.has(mutant.location.start.line) ?? false);
-}
-
-export function summarise(report: Report, directory: string, touched: TouchedLines): string[] {
+export function summarise(
+  report: Report,
+  directory: string,
+  declarationAt: (path: string, line: number) => string,
+): string[] {
   const mutants = Object.entries(report.files).flatMap(([path, file]) =>
     file.mutants
       .filter((mutant) => mutant.status !== 'Ignored')
@@ -77,21 +78,12 @@ export function summarise(report: Report, directory: string, touched: TouchedLin
   if (mutants.length === 0) return [];
 
   const unkilled = mutants.filter((mutant) => mutant.status !== 'Killed').sort(byPosition);
-  if (unkilled.length === 0) return [tally(mutants), '', 'Every mutant was killed.'];
-
-  const describe = (mutant: Located) =>
-    `${label(mutant.status)} ${mutant.path}:${mutant.location.start.line}:${mutant.location.start.column} ${mutation(mutant)}${reach(mutant, testNames)}`;
-  const onTouched = unkilled.filter((mutant) => onTouchedLine(mutant, touched));
-  const elsewhere = unkilled.filter((mutant) => !onTouchedLine(mutant, touched));
+  const describe = ({ path, location: { start }, ...mutant }: Located) =>
+    `${label(mutant.status)} ${path}:${start.line}:${start.column} ${declarationAt(path, start.line)}: ${mutation(mutant)}${reach(mutant, testNames)}`;
 
   return [
     tally(mutants),
     '',
-    ...(onTouched.length === 0
-      ? ['Every mutant on a line the diff touched was killed.']
-      : ['On lines the diff touched:', ...onTouched.map(describe)]),
-    ...(elsewhere.length === 0
-      ? []
-      : ['', 'On lines the diff did not touch:', ...elsewhere.map(describe)]),
+    ...(unkilled.length === 0 ? ['Every mutant was killed.'] : unkilled.map(describe)),
   ];
 }

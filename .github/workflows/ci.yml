@@ -51,14 +51,18 @@ jobs:
       - run: pnpm run test:tools
 
       # Mutation testing is not part of the test run, so nothing else proves
-      # Stryker still drives the Angular test build after a dependency bump.
-      # Touching one small source makes it the whole diff against HEAD. The
-      # grep fails the step when Stryker ran and killed nothing. shell: bash
-      # adds pipefail, so a failing mutate run is not hidden by the tee.
+      # Stryker still drives the Angular test build, or still keeps to the
+      # line ranges of a scope, after a dependency bump. Touching one of the
+      # five functions in a small source makes it the whole diff against
+      # HEAD, and the run fails on a mutant outside it. The greps fail the
+      # step when the scope is not that function or Stryker killed nothing.
+      # shell: bash adds pipefail, so a failing mutate run is not hidden by
+      # the tee.
       - shell: bash
         run: |
-          echo >> src/app/core/query-params.ts
+          sed -i 's/^export function formatTotalDuration.*$/& /' src/app/shared/ui.ts
           pnpm run mutate HEAD | tee mutate.out
+          grep -q 'Mutating: ui/src/app/shared/ui.ts (formatTotalDuration)' mutate.out
           grep -Eq '[0-9]+ KILLED' mutate.out
 
   # Every PR adds a .changelog/ entry (or an --empty one); see .changelog/README.md.
