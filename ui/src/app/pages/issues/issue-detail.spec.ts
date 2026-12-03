@@ -1,11 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { Params, provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
+import { startAt } from '../../../mocks/initial-route';
 import { EventDetail, EventPage, IssueDetail } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
 
@@ -74,11 +75,10 @@ function seedHandlers(issue: IssueDetail = ISSUE, event: EventDetail = EVENT) {
   );
 }
 
-async function renderDetail(initialRoute = '', filters = fakeGlobalFilters()) {
+async function renderDetail(queryParams: Params = {}, filters = fakeGlobalFilters()) {
   return render(IssueDetailPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
-    routes: [{ path: '', children: [] }],
-    initialRoute,
+    ...startAt(queryParams, [{ path: '', children: [] }]),
     inputs: { id: '1' },
   });
 }
@@ -96,7 +96,7 @@ describe('IssueDetailPage', () => {
   it('links to the event’s trace with the global filters only', async () => {
     seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
     await renderDetail(
-      '/?status=resolved&sort=count&query=boom',
+      { status: 'resolved', sort: 'count', query: 'boom' },
       fakeGlobalFilters({ project: [1], range: '7d' }),
     );
 

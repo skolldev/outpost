@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { Params, provideRouter } from '@angular/router';
 import { render, screen, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { server } from '../../../mocks/node';
+import { startAt } from '../../../mocks/initial-route';
 import { Project, TraceDetail } from '../../core/models';
 import { TraceDetailPage } from './trace-detail';
 
@@ -125,7 +126,7 @@ const TRACE: TraceDetail = {
   ],
 };
 
-async function renderTrace(trace: TraceDetail | 'notfound' = TRACE, initialRoute = '') {
+async function renderTrace(trace: TraceDetail | 'notfound' = TRACE, queryParams: Params = {}) {
   server.use(
     http.get(`${BASE}/traces/:id`, () =>
       trace === 'notfound' ? new HttpResponse(null, { status: 404 }) : HttpResponse.json(trace),
@@ -134,8 +135,7 @@ async function renderTrace(trace: TraceDetail | 'notfound' = TRACE, initialRoute
   );
   return render(TraceDetailPage, {
     providers: [provideHttpClient(), provideRouter([])],
-    routes: [{ path: '', children: [] }],
-    initialRoute,
+    ...startAt(queryParams, [{ path: '', children: [] }]),
     inputs: { traceId: 'trace-abc' },
   });
 }
@@ -181,7 +181,12 @@ describe('TraceDetailPage', () => {
   });
 
   it('links to the pinned error issue with the global filters only', async () => {
-    await renderTrace(TRACE, '/?project=2&environment=prod&has_errors=true&min_duration=310');
+    await renderTrace(TRACE, {
+      project: '2',
+      environment: 'prod',
+      has_errors: 'true',
+      min_duration: '310',
+    });
     const user = userEvent.setup();
 
     await screen.findByText('SELECT * FROM orders');

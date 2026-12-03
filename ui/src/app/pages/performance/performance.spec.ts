@@ -11,6 +11,7 @@ import {
   provideGlobalFilters,
 } from '../../../mocks/global-filters';
 import { deferred } from '../../../mocks/deferred';
+import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
 import { Project, Release, TransactionGroup, TransactionGroupPage } from '../../core/models';
 import { PerformancePage } from './performance';
@@ -104,16 +105,12 @@ async function renderPerformance(
 ) {
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(projects)));
   server.use(http.get(`${BASE}/releases`, () => HttpResponse.json(RELEASES)));
-  const query = Object.entries(queryParams)
-    .map(([key, value]) => `${key}=${value}`)
-    .join('&');
   return render(PerformancePage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
-    routes: [
+    ...startAt(queryParams, [
       { path: '', children: [] },
       { path: 'performance/group', children: [] },
-    ],
-    initialRoute: query ? `/?${query}` : '/',
+    ]),
   });
 }
 

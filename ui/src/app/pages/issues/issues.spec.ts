@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Params, Router, provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -8,6 +8,7 @@ import { http, HttpResponse } from 'msw';
 import { provideGlobalFilters } from '../../../mocks/global-filters';
 import { deferred } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
+import { startAt } from '../../../mocks/initial-route';
 import { Issue, IssuePage } from '../../core/models';
 import { IssuesPage } from './issues';
 
@@ -32,11 +33,10 @@ function page(issues: Issue[], next: string | null = null): IssuePage {
   return { issues, next_cursor: next };
 }
 
-async function renderIssues(initialRoute = '/') {
+async function renderIssues(queryParams: Params = {}) {
   return render(IssuesPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
-    routes: [{ path: '', children: [] }],
-    initialRoute,
+    ...startAt(queryParams, [{ path: '', children: [] }]),
   });
 }
 
@@ -136,7 +136,7 @@ describe('IssuesPage', () => {
 
   it('ignores a sort the page does not offer', async () => {
     const seen = recordRequests();
-    await renderIssues('/?sort=p95&status=bogus');
+    await renderIssues({ sort: 'p95', status: 'bogus' });
 
     await screen.findByText('TypeError: cannot read x');
     expect(seen.at(-1)?.get('sort')).toBe('last_seen');
@@ -145,7 +145,7 @@ describe('IssuesPage', () => {
 
   it('opens on the search named in the URL', async () => {
     const seen = recordRequests();
-    await renderIssues('/?query=boom');
+    await renderIssues({ query: 'boom' });
 
     await screen.findByText('TypeError: cannot read x');
     expect(screen.getByPlaceholderText(/search title/i)).toHaveValue('boom');
@@ -154,7 +154,7 @@ describe('IssuesPage', () => {
 
   it('follows a search that arrives through the URL', async () => {
     const seen = recordRequests();
-    await renderIssues('/?query=boom');
+    await renderIssues({ query: 'boom' });
     await screen.findByText('TypeError: cannot read x');
 
     await TestBed.inject(Router).navigateByUrl('/');
