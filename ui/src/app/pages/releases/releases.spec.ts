@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { deferred } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { Project, Release, ReleaseArtifact } from '../../core/models';
 import { ReleasesPage } from './releases';
@@ -102,5 +103,35 @@ describe('ReleasesPage', () => {
     await user.click(await screen.findByText('shop@1.0.0'));
 
     expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
+  });
+
+  it("drops the previous release's bundles while the next release's load", async () => {
+    const NEXT: Release = { ...RELEASE, id: 2, version: 'shop@2.0.0' };
+    const NEXT_ARTIFACT: ReleaseArtifact = { ...ARTIFACT, id: 2, file_path: 'dist/next.js.map' };
+    const nextArtifacts = deferred();
+    server.use(
+      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE, NEXT])),
+      http.get(`${BASE}/releases/:version/artifacts`, async ({ params }) => {
+        if (params['version'] === NEXT.version) {
+          await nextArtifacts.promise;
+          return HttpResponse.json([NEXT_ARTIFACT]);
+        }
+        return HttpResponse.json([ARTIFACT]);
+      }),
+    );
+    await renderReleases();
+    const user = userEvent.setup();
+    await selectProject(user);
+    await user.click(await screen.findByText('shop@1.0.0'));
+    await screen.findByText('dist/main.js.map');
+
+    await user.click(screen.getByText('shop@2.0.0'));
+
+    expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
+    expect(screen.queryByText('dist/main.js.map')).not.toBeInTheDocument();
+
+    nextArtifacts.resolve();
+
+    expect(await screen.findByText('dist/next.js.map')).toBeInTheDocument();
   });
 });

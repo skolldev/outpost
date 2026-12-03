@@ -4,17 +4,18 @@ import { TestBed } from '@angular/core/testing';
 import { waitFor } from '@testing-library/angular';
 import { http, HttpResponse } from 'msw';
 
+import { deferred } from '../../mocks/deferred';
 import { server } from '../../mocks/node';
 import { latestValue } from './latest-value';
 
 const URL = '*/api/internal/things';
 
 function setup(held: string) {
-  let release: (() => void) | undefined;
+  const heldResponse = deferred();
   server.use(
     http.get(URL, async ({ request }) => {
       const q = new globalThis.URL(request.url).searchParams.get('q') ?? '';
-      if (q === held) await new Promise<void>((resolve) => (release = resolve));
+      if (q === held) await heldResponse.promise;
       if (q === 'broken') return new HttpResponse(null, { status: 500 });
       return HttpResponse.json({ q });
     }),
@@ -28,8 +29,7 @@ function setup(held: string) {
     }),
   );
   const latest = TestBed.runInInjectionContext(() => latestValue(resource));
-  const releaseHeld = () => waitFor(() => expect(release).toBeDefined()).then(() => release?.());
-  return { query, resource, latest, release: releaseHeld };
+  return { query, resource, latest, release: heldResponse.resolve };
 }
 
 async function settled(read: () => unknown, expected: unknown) {
@@ -50,7 +50,7 @@ describe('latestValue', () => {
     expect(resource.isLoading()).toBe(true);
     expect(resource.hasValue()).toBe(false);
     expect(latest()).toEqual({ q: 'a' });
-    await release();
+    release();
     await settled(latest, { q: 'b' });
   });
 

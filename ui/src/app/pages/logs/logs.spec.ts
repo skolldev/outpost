@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { provideGlobalFilters } from '../../../mocks/global-filters';
+import { deferred } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { LogsPage } from './logs';
@@ -246,12 +247,12 @@ describe('LogsPage', () => {
   });
 
   it('keeps the chart drawn while a filter change refetches it', async () => {
-    let release: () => void = () => undefined;
+    const refetch = deferred();
     let requests = 0;
     server.use(
       http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))),
       http.get(`${BASE}/logs/timeline`, async () => {
-        if (++requests > 1) await new Promise<void>((resolve) => (release = resolve));
+        if (++requests > 1) await refetch.promise;
         return HttpResponse.json(timeline());
       }),
     );
@@ -263,7 +264,7 @@ describe('LogsPage', () => {
 
     await waitFor(() => expect(requests).toBe(2));
     expect(container.querySelector('svg')).toBe(svg);
-    release();
+    refetch.resolve();
   });
 
   it('drops the selection when live tail is switched on', async () => {

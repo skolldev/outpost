@@ -10,6 +10,7 @@ import {
   fakeGlobalFilters,
   provideGlobalFilters,
 } from '../../../mocks/global-filters';
+import { deferred } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { Project, Release, TransactionGroup, TransactionGroupPage } from '../../core/models';
 import { PerformancePage } from './performance';
@@ -267,11 +268,11 @@ describe('PerformancePage', () => {
   });
 
   it('keeps the rows on screen while a filter change refetches them', async () => {
-    let release: () => void = () => undefined;
+    const refetch = deferred();
     let requests = 0;
     server.use(
       http.get(`${BASE}/transaction-groups`, async () => {
-        if (++requests > 1) await new Promise<void>((resolve) => (release = resolve));
+        if (++requests > 1) await refetch.promise;
         return HttpResponse.json(page([CHECKOUT, NO_OP], { truncated: true }));
       }),
     );
@@ -284,7 +285,7 @@ describe('PerformancePage', () => {
     expect(screen.getByText('GET /api/checkout/{id}')).toBeInTheDocument();
     expect(screen.getByText('process outbox')).toBeInTheDocument();
     expect(screen.getByText(/Showing the top 2 Transaction Groups/)).toBeInTheDocument();
-    release();
+    refetch.resolve();
   });
 
   it('ranks by total time until asked for another ranking', async () => {
