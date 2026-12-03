@@ -35,7 +35,8 @@ Finish here, reporting the script's own message, when it prints one of:
   fix the test first.
 
 Otherwise the script prints a count per status and one line per mutant that
-is not plainly killed: `STATUS path:line description`.
+is not plainly killed, `STATUS path:line description`, under two headings:
+`On lines the diff touched` and `On lines the diff did not touch`.
 
 ## 2. Classify
 
@@ -84,7 +85,8 @@ Reply with this and nothing else:
 
 1. The script's `Mutating:` line, its status counts, and how many
    `KILLED_IN_SETUP` and `TIMED_OUT` mutants you classed as killed.
-2. One line per remaining mutant, in the order gap, uncovered, stale,
+2. The remaining mutants under the script's two headings, touched lines
+   first. Within each, one line per mutant in the order gap, uncovered, stale,
    covered elsewhere, internal, equivalent: `path:line` — the mutation —
    class — the assertion that would kill it, the test that already does, or
    the reason it cannot be killed at an interface.

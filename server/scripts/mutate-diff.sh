@@ -70,7 +70,7 @@ mutants=""
 if [ -f "$report" ]; then
   mutants=$(sed -E "$killed_by_class_setup" "$report" |
     sed -nE "s|.*status='([A-Z_]+)'.*<sourceFile>([^<]+)</sourceFile><mutatedClass>([^<]+)\.[^.<]+</mutatedClass>.*<lineNumber>([0-9]+)</lineNumber>.*<description>([^<]*)</description>.*|\1 \3/\2:\4 \5|p" |
-    sed -e 's|&#60;|<|g; s|&#62;|>|g; s|&#34;|"|g; s|&#39;|'"'"'|g; s|&#38;|\&|g')
+    sed -e 's|&#60;|<|g; s|&#62;|>|g; s|&#34;|"|g; s|&#39;|'"'"'|g; s|&lt;|<|g; s|&gt;|>|g; s|&quot;|"|g; s|&apos;|'"'"'|g; s|&#38;|\&|g; s|&amp;|\&|g')
 fi
 
 if [ -z "$mutants" ]; then
@@ -86,8 +86,30 @@ unkilled=$(grep -v '^KILLED ' <<<"$mutants" || true)
 if [ -z "$unkilled" ]; then
   echo "Every mutant was killed."
 else
-  awk -v sources="$main_sources" '{ path = $2; sub(/\/[^\/]*$/, "", path); gsub(/\./, "/", path); file = $2; sub(/^.*\//, "", file); $2 = sources "/" path "/" file; print }' <<<"$unkilled" |
-    sort -t: -k1,1 -k2,2n
+  located=$(awk -v sources="$main_sources" '{ path = $2; sub(/\/[^\/]*$/, "", path); gsub(/\./, "/", path); file = $2; sub(/^.*\//, "", file); $2 = sources "/" path "/" file; print }' <<<"$unkilled" |
+    sort -t: -k1,1 -k2,2n)
+  touched=$({
+    git -c core.quotePath=false diff -U0 "$merge_base" -- "$main_sources" |
+      awk '/^\+\+\+ / { file = substr($0, 7); next } /^@@ / { split(substr($3, 2), range, ","); count = range[2] == "" ? 1 : range[2]; for (i = 0; i < count; i++) print file ":" range[1] + i }'
+    git -c core.quotePath=false ls-files --others --exclude-standard -- "$main_sources" | sed 's/$/:*/'
+  })
+  split_by_touch() {
+    awk -v want="$1" 'NR == FNR { touched[$0]; next } { hit = ($2 in touched) || ((substr($2, 1, index($2, ":") - 1) ":*") in touched); if (hit == want) print }' \
+      <(printf '%s\n' "$touched") <(printf '%s\n' "$located")
+  }
+  on_touched=$(split_by_touch 1)
+  elsewhere=$(split_by_touch 0)
+  if [ -z "$on_touched" ]; then
+    echo "Every mutant on a line the diff touched was killed."
+  else
+    echo "On lines the diff touched:"
+    echo "$on_touched"
+  fi
+  if [ -n "$elsewhere" ]; then
+    echo
+    echo "On lines the diff did not touch:"
+    echo "$elsewhere"
+  fi
 fi
 
 echo

@@ -27,6 +27,11 @@ const mutant = (status: string, line = 1, column = 1): Mutant => ({
   location: { start: { line, column } },
 });
 
+const lines = (count: number): string =>
+  Array.from({ length: count }, (_, index) => `export const line${index + 1} = ${index};\n`).join(
+    '',
+  );
+
 const reportOf = (
   files: Record<string, Mutant[]>,
   tests: { id: string; name: string }[] = [],
@@ -167,7 +172,7 @@ HTML report: ui/reports/mutation/mutation.html
   });
 
   it('lists each mutant that was not plainly killed, by file and position', () => {
-    write('ui/src/app/core/api.ts', 'export const answer = 43;\n');
+    write('ui/src/app/core/api.ts', lines(30));
     write('ui/src/app/pages/login/login.ts');
     strykerWrites(
       reportOf(
@@ -220,6 +225,7 @@ HTML report: ui/reports/mutation/mutation.html
 
 1 KILLED, 1 NO_COVERAGE, 1 RUNTIME_ERROR, 4 SURVIVED, 1 TIMEOUT
 
+On lines the diff touched:
 RUNTIME_ERROR ui/src/app/core/api.ts:2:1 ObjectLiteral → {}
 SURVIVED ui/src/app/core/api.ts:8:1 MethodExpression → items.filter( (item) => item.visible, ) (tests reaching it: 1, e.g. LoginPage rejects a wrong password)
 SURVIVED ui/src/app/core/api.ts:8:3 StringLiteral → "" (static: every test ran)
@@ -227,6 +233,53 @@ TIMEOUT ui/src/app/core/api.ts:20:1 ArrowFunction → () => undefined
 SURVIVED ui/src/app/core/api.ts:30:1 LogicalOperator → filters.project() !== null || filters.project() !== null || filters.project() !=… (tests reaching it: 1, e.g. LoginPage signs in)
 NO_COVERAGE ui/src/app/pages/login/login.ts:4:30 BlockStatement → {}
 SURVIVED ui/src/app/pages/login/login.ts:12:5 ConditionalExpression → true (tests reaching it: 2, e.g. LoginPage signs in)
+
+HTML report: ui/reports/mutation/mutation.html
+`);
+  });
+
+  it('lists mutants on lines the diff did not touch apart from those it did', () => {
+    write('ui/src/app/core/api.ts', lines(3));
+    commit('three lines on the base');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    write('ui/src/app/core/api.ts', lines(3).replace('line2 = 1', 'line2 = 2'));
+    strykerWrites(
+      reportOf({
+        'src/app/core/api.ts': [mutant('Survived', 3), mutant('Survived', 2), mutant('Killed', 1)],
+      }),
+    );
+
+    expect(mutate().stdout).toBe(`Mutating: ui/src/app/core/api.ts
+
+1 KILLED, 2 SURVIVED
+
+On lines the diff touched:
+SURVIVED ui/src/app/core/api.ts:2:1 BooleanLiteral → false
+
+On lines the diff did not touch:
+SURVIVED ui/src/app/core/api.ts:3:1 BooleanLiteral → false
+
+HTML report: ui/reports/mutation/mutation.html
+`);
+  });
+
+  it('says so when every mutant on a touched line was killed', () => {
+    write('ui/src/app/core/api.ts', lines(2));
+    commit('two lines on the base');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    write('ui/src/app/core/api.ts', lines(2).replace('line1 = 0', 'line1 = 9'));
+    strykerWrites(
+      reportOf({ 'src/app/core/api.ts': [mutant('Killed', 1), mutant('Survived', 2)] }),
+    );
+
+    expect(mutate().stdout).toBe(`Mutating: ui/src/app/core/api.ts
+
+1 KILLED, 1 SURVIVED
+
+Every mutant on a line the diff touched was killed.
+
+On lines the diff did not touch:
+SURVIVED ui/src/app/core/api.ts:2:1 BooleanLiteral → false
 
 HTML report: ui/reports/mutation/mutation.html
 `);
@@ -306,7 +359,7 @@ ${failure.slice(3, 30).join('\n')}
   });
 
   it('leaves out the mutants Stryker ignored on purpose', () => {
-    write('ui/src/app/core/api.ts', 'export const answer = 43;\n');
+    write('ui/src/app/core/api.ts', lines(5));
     strykerWrites(
       reportOf({
         'src/app/core/api.ts': [mutant('Ignored', 3), mutant('Killed', 4), mutant('Survived', 5)],
@@ -317,6 +370,7 @@ ${failure.slice(3, 30).join('\n')}
 
 1 KILLED, 1 SURVIVED
 
+On lines the diff touched:
 SURVIVED ui/src/app/core/api.ts:5:1 BooleanLiteral → false
 
 HTML report: ui/reports/mutation/mutation.html

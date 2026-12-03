@@ -79,7 +79,9 @@ Validation**; SQL is written inline with `JdbcClient`.
     on an ephemeral port (see `uptime/UptimeIntegrationTest`).
   - Tests run with the JVM at UTC+14 (`user.timezone` in `build.gradle`), and
     database sessions follow the JVM, so a day boundary built in the session
-    zone fails at any hour. Fix the query to build it in UTC.
+    zone fails at any hour. Fix the query to build it in UTC. That zone has
+    no DST, so tests miss a calendar "day" that is 23 or 25 hours long;
+    `calendarIntervalCheck` (part of `check`) flags that SQL instead.
   - Test classes run in parallel JVMs (`maxParallelForks`), each with its own
     Postgres. A directory or fixed port a context claims must be its own: name
     spool directories per context (`build/test-spool/<name>`).
@@ -92,6 +94,7 @@ Validation**; SQL is written inline with `JdbcClient`.
 
 Once `./gradlew test` is green on a change under `src/main/java`, and before
 review, run the `mutation-tester` agent on the diff (by hand:
-`scripts/mutate-diff.sh`). Close each **gap** and **uncovered** mutant it
-reports at a seam the change tests by adding the missing test or assertion,
-and hand the user the remaining ones as a list.
+`scripts/mutate-diff.sh`). Close each **gap** and **uncovered** mutant the report
+lists under "On lines the diff touched" by adding the missing test or
+assertion. Hand the user the rest as a list, including every mutant under
+"On lines the diff did not touch".

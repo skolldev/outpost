@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { changedAppSources, repositoryRoot, UnknownBase } from './changed-sources.ts';
+import { changedAppSources, repositoryRoot, touchedLines, UnknownBase } from './changed-sources.ts';
 import { failureExcerpt, sourcesMatched } from './log.ts';
 import { type Report, summarise } from './report.ts';
 import { outputs, runStryker } from './stryker.ts';
@@ -56,7 +56,11 @@ function main(argv: string[]): void {
     return;
   }
 
-  const summary = summarise(JSON.parse(readFileSync(report, 'utf8')) as Report, UI);
+  const summary = summarise(
+    JSON.parse(readFileSync(report, 'utf8')) as Report,
+    UI,
+    touchedLines(root, base),
+  );
   if (summary.length === 0) {
     console.log('Stryker found nothing to mutate in the changed sources.');
     return;
