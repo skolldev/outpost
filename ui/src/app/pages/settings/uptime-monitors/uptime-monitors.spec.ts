@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { deferred } from '../../../../mocks/deferred';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { Project, UptimeMonitor } from '../../../core/models';
@@ -83,14 +84,13 @@ describe('UptimeMonitorsSettings', () => {
 
   it("drops the previous project's environments while the next project's load", async () => {
     const OTHER: Project = { ...PROJECT, id: 2, slug: 'shop-backend', name: 'shop-backend' };
-    let releaseOther!: () => void;
-    const otherArrived = new Promise<void>((resolve) => (releaseOther = resolve));
+    const otherEnvs = deferred();
     server.use(
       http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT, OTHER])),
       http.get(`${BASE}/uptime/monitors`, () => HttpResponse.json([])),
       http.get(`${BASE}/projects/:id/environments`, async ({ params }) => {
         if (params['id'] === String(OTHER.id)) {
-          await otherArrived;
+          await otherEnvs.promise;
           return HttpResponse.json(['staging']);
         }
         return HttpResponse.json(['prod', 'dev']);
@@ -109,7 +109,7 @@ describe('UptimeMonitorsSettings', () => {
     );
     expect(screen.getByPlaceholderText('prod')).toBeInTheDocument();
 
-    releaseOther();
+    otherEnvs.resolve();
 
     await user.click(await screen.findByRole('combobox', { name: 'Environment' }));
     expect(await screen.findByRole('option', { name: 'staging' })).toBeInTheDocument();

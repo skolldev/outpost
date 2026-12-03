@@ -10,6 +10,7 @@ import {
   fakeGlobalFilters,
   provideGlobalFilters,
 } from '../../../mocks/global-filters';
+import { deferred } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import {
   Project,
@@ -165,11 +166,11 @@ describe('TransactionGroupDetailPage', () => {
   });
 
   it('keeps the statistics and chart on screen while a filter change refetches them', async () => {
-    let release: () => void = () => undefined;
+    const refetch = deferred();
     let requests = 0;
     server.use(
       http.get(`${BASE}/transaction-groups/detail`, async () => {
-        if (++requests > 1) await new Promise<void>((resolve) => (release = resolve));
+        if (++requests > 1) await refetch.promise;
         return HttpResponse.json(detail(CHECKOUT));
       }),
     );
@@ -184,7 +185,7 @@ describe('TransactionGroupDetailPage', () => {
     expect(screen.getByRole('heading', { name: 'GET /api/checkout/{id}' })).toBeVisible();
     expect(screen.getByText('12,401')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /p50 and p95 duration per 6 hours/i })).toBe(chart);
-    release();
+    refetch.resolve();
   });
 
   it('asks for the null-op group when the link carries no op', async () => {

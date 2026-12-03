@@ -67,6 +67,12 @@ module.exports = defineConfig([
           selector: "ImportSpecifier[imported.name='NavigationEnd']",
           message: 'Read the current path through urlPath() from core/url-state.ts.',
         },
+        {
+          selector:
+            "ConditionalExpression:matches([test.callee.property.name='isLoading'], [test.argument.callee.property.name='isLoading']):has(> CallExpression[callee.property.name='value'])",
+          message:
+            "A changed request already drops an httpResource's value to its defaultValue while it loads: read value() directly, or latestValue() to hold the old rows (ADR-0033).",
+        },
       ],
     },
   },

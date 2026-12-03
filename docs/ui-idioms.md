@@ -52,7 +52,10 @@ from; the ADRs it cites hold the reasons.
   so a misspelled key fails to compile). Read such a resource through
   `latestValue()` (`core/latest-value.ts`): a changed request drops an
   `httpResource`'s value until the new one lands, so reading `value()` directly
-  empties the table or redraws the chart on every filter change. One-off reads and mutations are
+  empties the table or redraws the chart on every filter change. A resource
+  keyed by a selection (a release's artifacts, a project's environments)
+  reads `value()` directly, so the previous selection's rows never show
+  (ADR 0033). One-off reads and mutations are
   methods on `core/api.ts` returning `Observable`; an endpoint read only
   through `httpResource` has no method there. Every response type is an
   interface in `core/models.ts` with **snake_case** fields matching the JSON.
