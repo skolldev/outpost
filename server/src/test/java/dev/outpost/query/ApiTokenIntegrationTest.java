@@ -7,6 +7,8 @@ import dev.outpost.auth.UserService;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,6 +88,7 @@ class ApiTokenIntegrationTest {
 
 		assertThat(bearerStatus(CLI_PROBE, secret)).isEqualTo(HttpStatus.OK);
 		assertThat(list(adminCookie).get(0).get("owner_user_id")).isNull();
+		assertThat(list(adminCookie).get(0)).containsEntry("expires_at", null);
 	}
 
 	@Test
@@ -173,6 +176,109 @@ class ApiTokenIntegrationTest {
 
 		assertThat(delete(TOKENS + "/" + idOf(list(adminCookie), "mine"), adminCookie))
 			.isEqualTo(HttpStatus.NO_CONTENT);
+		assertThat(list(adminCookie)).isEmpty();
+	}
+
+	@Test
+	void aTokenExpiresTheChosenNumberOfDaysAfterItIsCreated() {
+		ResponseEntity<Map> response = post(TOKENS, memberCookie, Map.of("name", "agent", "scopes",
+				List.of(ApiTokenService.SCOPE_TELEMETRY_READ), "expires_in_days", 30));
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		Instant created = Instant.parse((String) response.getBody().get("created_at"));
+		Instant expires = Instant.parse((String) response.getBody().get("expires_at"));
+		assertThat(Duration.between(created, expires)).isEqualTo(Duration.ofDays(30));
+		assertThat(list(memberCookie).get(0).get("expires_at")).isEqualTo(response.getBody().get("expires_at"));
+	}
+
+	@Test
+	void aTokenCreatedWithoutAnExpiryNeverExpires() {
+		ResponseEntity<Map> response = post(TOKENS, adminCookie,
+				Map.of("name", "ci", "scopes", List.of(ApiTokenService.SCOPE_ARTIFACTS_WRITE), "personal", false));
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		assertThat(response.getBody()).containsEntry("expires_at", null);
+	}
+
+	@Test
+	void rejectsAnExpiryOutsideThePresets() {
+		ResponseEntity<Map> response = post(TOKENS, memberCookie, Map.of("name", "agent", "scopes",
+				List.of(ApiTokenService.SCOPE_TELEMETRY_READ), "expires_in_days", 45));
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(response.getBody()).containsEntry("field", "expires_in_days");
+		assertThat(list(adminCookie)).isEmpty();
+	}
+
+	@Test
+	void anExpiredTokenIsRefusedOnEveryBearerSurfaceButStaysListed() {
+		String secret = create(adminCookie,
+				Map.of("name", "both", "scopes",
+						List.of(ApiTokenService.SCOPE_TELEMETRY_READ, ApiTokenService.SCOPE_ARTIFACTS_WRITE), "personal",
+						false, "expires_in_days", 7));
+		assertThat(bearerStatus(CLI_PROBE, secret)).isEqualTo(HttpStatus.OK);
+		assertThat(bearerStatus("/api/agent", secret)).isEqualTo(HttpStatus.OK);
+
+		jdbc.sql("UPDATE api_token SET expires_at = now() - interval '1 second' WHERE name = 'both'").update();
+
+		assertThat(bearerStatus(CLI_PROBE, secret)).isEqualTo(HttpStatus.UNAUTHORIZED);
+		assertThat(bearerStatus("/api/agent", secret)).isEqualTo(HttpStatus.UNAUTHORIZED);
+		assertThat(bearerStatus("/mcp", secret)).isEqualTo(HttpStatus.UNAUTHORIZED);
+		assertThat(tokenNames(list(adminCookie))).containsExactly("both");
+	}
+
+	@Test
+	void theListShowsWhenATokenWasLastUsed() {
+		String secret = create(memberCookie,
+				Map.of("name", "agent", "scopes", List.of(ApiTokenService.SCOPE_TELEMETRY_READ)));
+		assertThat(list(memberCookie).get(0)).containsEntry("last_used_at", null);
+
+		assertThat(bearerStatus("/api/agent", secret)).isEqualTo(HttpStatus.OK);
+
+		assertThat(list(memberCookie).get(0).get("last_used_at")).isNotNull();
+	}
+
+	@Test
+	void lastUseIsRecordedAtMostOnceEveryFiveMinutes() {
+		String secret = create(memberCookie,
+				Map.of("name", "agent", "scopes", List.of(ApiTokenService.SCOPE_TELEMETRY_READ)));
+		jdbc.sql("UPDATE api_token SET last_used_at = now() - interval '1 minute'").update();
+		Object oneMinuteAgo = list(memberCookie).get(0).get("last_used_at");
+
+		bearerStatus("/api/agent", secret);
+		assertThat(list(memberCookie).get(0).get("last_used_at")).isEqualTo(oneMinuteAgo);
+
+		jdbc.sql("UPDATE api_token SET last_used_at = now() - interval '10 minutes'").update();
+		Instant tenMinutesAgo = Instant
+			.parse((String) list(memberCookie).get(0).get("last_used_at"));
+
+		bearerStatus("/api/agent", secret);
+		assertThat(Instant.parse((String) list(memberCookie).get(0).get("last_used_at")))
+			.isAfter(tenMinutesAgo.plus(Duration.ofMinutes(9)));
+	}
+
+	@Test
+	void revokingATokenThatDoesNotExistAnswersNotFound() {
+		assertThat(delete(TOKENS + "/999999", adminCookie)).isEqualTo(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void rejectsABlankName() {
+		ResponseEntity<Map> response = post(TOKENS, memberCookie,
+				Map.of("name", "   ", "scopes", List.of(ApiTokenService.SCOPE_TELEMETRY_READ)));
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(list(adminCookie)).isEmpty();
+	}
+
+	@Test
+	void aSessionWhoseAccountIsGoneCannotMintAPersonalToken() {
+		assertThat(delete(USERS + "/" + memberId, adminCookie)).isEqualTo(HttpStatus.NO_CONTENT);
+
+		ResponseEntity<Map> response = post(TOKENS, memberCookie,
+				Map.of("name", "ghost", "scopes", List.of(ApiTokenService.SCOPE_TELEMETRY_READ)));
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 		assertThat(list(adminCookie)).isEmpty();
 	}
 

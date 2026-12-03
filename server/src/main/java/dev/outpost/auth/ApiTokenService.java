@@ -20,14 +20,15 @@ public class ApiTokenService {
 	public static final String SCOPE_TELEMETRY_READ = "telemetry:read";
 
 	public record ApiToken(long id, String name, List<String> scopes, Instant createdAt, @Nullable Long ownerUserId,
-			@Nullable String ownerEmail) {
+			@Nullable String ownerEmail, @Nullable Instant expiresAt, @Nullable Instant lastUsedAt) {
 	}
 
 	public record CreatedToken(ApiToken token, String secret) {
 	}
 
 	private static final String SELECT = """
-			SELECT t.id, t.name, t.scopes, t.created_at, t.owner_user_id, u.email AS owner_email
+			SELECT t.id, t.name, t.scopes, t.created_at, t.owner_user_id, u.email AS owner_email, t.expires_at,
+			       t.last_used_at
 			FROM api_token t LEFT JOIN app_user u ON u.id = t.owner_user_id
 			""";
 
@@ -38,19 +39,21 @@ public class ApiTokenService {
 		this.jdbc = jdbc;
 	}
 
-	public CreatedToken create(String name, List<String> scopes, @Nullable Long ownerUserId) {
+	public CreatedToken create(String name, List<String> scopes, @Nullable Long ownerUserId,
+			@Nullable Integer expiresInDays) {
 		byte[] bytes = new byte[24];
 		random.nextBytes(bytes);
 		String secret = "outpost_" + HexFormat.of().formatHex(bytes);
 		long id = jdbc.sql("""
-				INSERT INTO api_token (name, token_hash, scopes, owner_user_id)
-				VALUES (?, ?, string_to_array(?, ','), ?)
+				INSERT INTO api_token (name, token_hash, scopes, owner_user_id, expires_at)
+				VALUES (?, ?, string_to_array(?, ','), ?, now() + make_interval(hours => 24 * ?))
 				RETURNING id
 				""")
 			.param(name)
 			.param(hash(secret))
 			.param(String.join(",", scopes))
 			.param(ownerUserId)
+			.param(expiresInDays)
 			.query(Long.class)
 			.single();
 		return new CreatedToken(find(id).orElseThrow(), secret);
@@ -83,8 +86,16 @@ public class ApiTokenService {
 	}
 
 	public Optional<ApiToken> authenticate(String bearerToken) {
-		return jdbc.sql(SELECT + "WHERE t.token_hash = ?")
-			.param(hash(bearerToken))
+		String tokenHash = hash(bearerToken);
+		return jdbc.sql("""
+				WITH recorded_use AS (
+				    UPDATE api_token SET last_used_at = now()
+				    WHERE token_hash = ? AND (expires_at IS NULL OR expires_at > now())
+				      AND (last_used_at IS NULL OR last_used_at < now() - interval '5 minutes')
+				)
+				""" + SELECT + "WHERE t.token_hash = ? AND (t.expires_at IS NULL OR t.expires_at > now())")
+			.param(tokenHash)
+			.param(tokenHash)
 			.query(ApiTokenService::mapToken)
 			.optional();
 	}
@@ -94,7 +105,12 @@ public class ApiTokenService {
 		Long owner = rs.wasNull() ? null : ownerUserId;
 		return new ApiToken(rs.getLong("id"), rs.getString("name"),
 				List.of((String[]) rs.getArray("scopes").getArray()), rs.getTimestamp("created_at").toInstant(), owner,
-				rs.getString("owner_email"));
+				rs.getString("owner_email"), instantOrNull(rs.getTimestamp("expires_at")),
+				instantOrNull(rs.getTimestamp("last_used_at")));
+	}
+
+	private static @Nullable Instant instantOrNull(java.sql.@Nullable Timestamp timestamp) {
+		return timestamp == null ? null : timestamp.toInstant();
 	}
 
 	private static String hash(String token) {

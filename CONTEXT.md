@@ -57,7 +57,7 @@ Outpost's ability to receive telemetry from Sentry SDKs and artifact uploads fro
 _Avoid_: Sentry clone, drop-in Sentry replacement
 
 **API Token**:
-A named secret credential used by automation or developer tooling to perform explicitly scoped Outpost API actions. Every API Token is either a Personal Token or an Installation Token.
+A named secret credential used by automation or developer tooling to perform explicitly scoped Outpost API actions. Every API Token is either a Personal Token or an Installation Token. It may carry an expiry, after which it no longer authenticates but stays listed until someone revokes it.
 _Avoid_: Project key, DSN
 
 **Personal Token**:
