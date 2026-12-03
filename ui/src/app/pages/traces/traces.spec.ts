@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { provideGlobalFilters } from '../../../mocks/global-filters';
+import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
 import { Project, TracePage, TraceSummary } from '../../core/models';
 import { TracesPage } from './traces';
@@ -43,13 +44,9 @@ function page(traces: TraceSummary[], next: string | null = null): TracePage {
 
 async function renderTraces(queryParams: Record<string, string> = {}) {
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)));
-  const query = Object.entries(queryParams)
-    .map(([key, value]) => `${key}=${value}`)
-    .join('&');
   return render(TracesPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
-    routes: [{ path: '', children: [] }],
-    initialRoute: query ? `/?${query}` : '/',
+    ...startAt(queryParams, [{ path: '', children: [] }]),
   });
 }
 

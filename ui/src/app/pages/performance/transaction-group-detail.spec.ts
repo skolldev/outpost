@@ -10,6 +10,7 @@ import {
   fakeGlobalFilters,
   provideGlobalFilters,
 } from '../../../mocks/global-filters';
+import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
 import {
   Project,
@@ -78,16 +79,12 @@ async function renderDetail(
   filters: FakeGlobalFilters = fakeGlobalFilters({ project: [1] }),
 ) {
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)));
-  const query = Object.entries(queryParams)
-    .map(([key, value]) => `${key}=${value}`)
-    .join('&');
   return render(TransactionGroupDetailPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
-    routes: [
+    ...startAt(queryParams, [
       { path: '', children: [] },
       { path: 'traces', children: [] },
-    ],
-    initialRoute: `/?${query}`,
+    ]),
   });
 }
 
