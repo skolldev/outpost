@@ -129,7 +129,7 @@ public class Symbolicator {
 		if (position.name() != null && !position.name().isBlank()) {
 			frame.put("function", position.name());
 		}
-		frame.put("in_app", isInApp(path));
+		frame.put("in_app", isInApp(path, sdkExcludedFromApp(frame)));
 		if (position.sourceContent() != null) {
 			attachContext(frame, position.sourceContent(), position.line());
 		}
@@ -176,11 +176,13 @@ public class Symbolicator {
 		return path;
 	}
 
-	static boolean isInApp(String normalizedPath) {
-		if (normalizedPath.contains("node_modules")) {
-			return false;
-		}
-		return normalizedPath.startsWith("src/") || normalizedPath.contains("/src/");
+	static boolean isInApp(String normalizedPath, boolean sdkExcludedFromApp) {
+		return !sdkExcludedFromApp && !normalizedPath.contains("node_modules");
+	}
+
+	private static boolean sdkExcludedFromApp(JsonNode frame) {
+		JsonNode sdkInApp = frame.path("in_app");
+		return sdkInApp.isBoolean() && !sdkInApp.booleanValue();
 	}
 
 	private static boolean looksLikeJs(String absPath) {
