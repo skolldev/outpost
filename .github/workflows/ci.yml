@@ -132,12 +132,19 @@ jobs:
       - run: ./gradlew build --max-workers=1
 
       # PIT is not part of `check`, so nothing else proves it still runs on
-      # this toolchain after a dependency bump. One small class against its
-      # unit test takes seconds. The grep fails the step when PIT ran and
-      # mutated nothing.
-      - run: |
-          ./gradlew pitest --max-workers=1 '-Ppit.classes=dev.outpost.query.KeysetPage*' -Ppit.tests=dev.outpost.query.KeysetPageTest
-          grep -q "status='KILLED'" build/reports/pitest/mutations.xml
+      # this toolchain after a dependency bump, or that the DIFFSCOPE filter
+      # in buildSrc still plugs into it (ADR-0047). Touching the signature of
+      # one Symbolicator method makes that method the whole diff against
+      # HEAD, and its package has only unit tests, so the run takes seconds.
+      # The greps fail the step when the scope was anything but that method,
+      # or when PIT killed nothing. shell: bash adds pipefail, so a failing
+      # run is not hidden by the tee.
+      - shell: bash
+        run: |
+          sed -i 's/static boolean isInApp(.*{$/& /' src/main/java/dev/outpost/symbolication/Symbolicator.java
+          scripts/mutate-diff.sh HEAD | tee mutate.out
+          grep -q 'Mutating: dev.outpost.symbolication.Symbolicator (isInApp)' mutate.out
+          grep -Eq '[0-9]+ KILLED(,|$)' mutate.out
 
   # One image: the Angular bundle is compiled into the Spring Boot jar, so the
   # build context is the repo root rather than a component directory.

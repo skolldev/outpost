@@ -20,14 +20,14 @@ a ticket can predate them.
 
 ## Code style
 
-- Tabs for indentation. Records over classes.
+- Tabs for indentation.
 - **No comments, Javadoc included** (ADR-0031). Put a "why" in a name, a
   test, or an ADR, and
   file an issue instead of excusing a shortcut. `./gradlew check` enforces this
   with a per-file ratchet (`config/comment-baseline.txt`). After deleting
   comments, run `./gradlew updateCommentBaseline`. `/delete-comment` sweeps
   a package.
-- Where DTO records live: `CODING_STANDARDS.md`.
+- When a type is a record, and where DTO records live: `CODING_STANDARDS.md`.
 
 ## Database
 
@@ -107,10 +107,17 @@ a ticket can predate them.
 
 ## Mutation testing
 
-Once `./gradlew test` is green on a change under `src/main/java`, and before
-review, run the `mutation-tester` agent on the diff (by hand:
-`scripts/mutate-diff.sh`). Close each **gap** and **uncovered** mutant the report
-lists under "On lines the diff touched" by adding the missing test or
-assertion. Hand the user the rest as a list, including every mutant under
-"On lines the diff did not touch". Then run the `mutation-testing-feedback`
-skill to log your field report.
+Once `./gradlew test` is green on a change under `src/main/java` or
+`src/test/java`, and before review, run the `mutation-tester` agent on the
+diff (by hand: `scripts/mutate-diff.sh`). It mutates the methods the diff
+touched. Kill every **gap** and **uncovered** mutant it reports by adding the
+missing test or assertion, or argue in the PR body why the mutant is
+equivalent. Then run the `mutation-testing-feedback` skill to log your field
+report.
+
+Some runs mutate a whole class: a change outside any method, or a change to
+tests alone, which mutates the class the tests pin (name that class to the
+agent when the test is not named after it). There, kill or argue what the
+class's baseline does not already list. When the class has no baseline, hand
+the user the list and ask whether to baseline the class with
+`/mutation-baseline`. ADR-0047 has the harness decisions.
