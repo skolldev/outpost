@@ -45,14 +45,23 @@ Gotchas:
 
 ## Mutation testing
 
-Once the suite is green on a change to non-spec `.ts` under `src/app`, and
-before review, run the `ui-mutation-tester` agent on the diff (by hand:
-`pnpm mutate`). Close each **gap** and **uncovered** mutant the report lists
-under "On lines the diff touched" by adding the missing spec or assertion.
-Hand the user the rest as a list, including every mutant under "On lines the
-diff did not touch". Then run the `mutation-testing-feedback` skill to log
-your field report. Templates and styles are not mutated, so a change to those
-alone skips this step. ADR 0043 has the harness decisions.
+Once the suite is green on a change to `.ts` under `src/app`, specs included,
+and before review, run the `ui-mutation-tester` agent on the diff (by hand:
+`pnpm mutate`). It mutates the declarations the diff touched: class members
+and top-level functions and constants, with the declarations that read a
+touched constant, signal or injected service. Kill every **gap** and
+**uncovered** mutant it reports by adding the missing spec or assertion, or
+argue in the PR body why the mutant is equivalent. Then run the
+`mutation-testing-feedback` skill to log your field report. Templates and
+styles are not mutated, so a change to those alone skips this step.
+
+Some runs mutate a whole file the change did not write: a renamed file, a
+changed class header, or a change to specs alone, which mutates the source
+the specs are named after (name that file to the agent when the spec is not
+named after it). There, kill or argue what the file's baseline does not
+already list. When the file has no baseline, hand the user the list and ask
+whether to baseline the file with `/mutation-baseline`. ADR-0043 has the
+harness decisions.
 
 ## No comments
 
