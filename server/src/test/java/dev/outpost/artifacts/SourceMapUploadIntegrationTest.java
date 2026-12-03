@@ -158,6 +158,22 @@ class SourceMapUploadIntegrationTest {
 	}
 
 	@Test
+	void releaseOnlyEventResolvesTheMapByFileName() {
+		byte[] bundle = buildBundle("22222222-3333-4444-5555-666666666666", "chunk-X.js");
+		uploadChunk(bundle);
+		assertThat(assemble(sha1(bundle), RELEASE).get("state")).isEqualTo("ok");
+
+		JsonNode probe = namedProbe();
+		postEnvelope(jsEventEnvelope("", probe.get("generatedLine").asInt() + 1,
+				probe.get("generatedColumn").asInt() + 1));
+		Map<String, Object> event = awaitEvent("symbolicated");
+
+		Map<String, Object> frame = topFrame(event);
+		assertThat(frame.get("filename")).isEqualTo("src/app/pages/issue-detail.ts");
+		assertThat(frame.get("lineno")).isEqualTo(probe.get("originalLine").asInt() + 1);
+	}
+
+	@Test
 	void uploadSurfaceRequiresToken() {
 		ResponseEntity<String> anonymous = rest
 			.getForEntity(url("/api/0/organizations/outpost/chunk-upload/"), String.class);
@@ -249,15 +265,16 @@ class SourceMapUploadIntegrationTest {
 	}
 
 	private String jsEventEnvelope(String debugId, int lineno, int colno) {
+		String debugMeta = debugId.isEmpty() ? ""
+				: "\"debug_meta\":{\"images\":[{\"type\":\"sourcemap\",\"code_file\":\"%s\",\"debug_id\":\"%s\"}]},"
+					.formatted(MINIFIED_URL, debugId.toUpperCase());
 		String event = """
 				{"event_id":"%s","timestamp":"%s","platform":"javascript","level":"error","environment":"prod",\
-				"release":"%s",\
-				"debug_meta":{"images":[{"type":"sourcemap","code_file":"%s","debug_id":"%s"}]},\
+				"release":"%s",%s\
 				"exception":{"values":[{"type":"TypeError","value":"boom",\
 				"stacktrace":{"frames":[\
 				{"abs_path":"%s","filename":"/chunk-X.js","function":"Ct","lineno":%d,"colno":%d,"in_app":true}\
-				]}}]}}""".formatted(hexId(), Instant.now(), RELEASE, MINIFIED_URL, debugId.toUpperCase(), MINIFIED_URL,
-				lineno, colno);
+				]}}]}}""".formatted(hexId(), Instant.now(), RELEASE, debugMeta, MINIFIED_URL, lineno, colno);
 		return "{\"event_id\":\"" + hexId() + "\",\"sent_at\":\"" + Instant.now() + "\"}\n"
 				+ "{\"type\":\"event\",\"length\":" + event.getBytes(StandardCharsets.UTF_8).length + "}\n" + event
 				+ "\n";
