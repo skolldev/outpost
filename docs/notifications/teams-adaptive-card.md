@@ -45,8 +45,8 @@ payload plus one `Action.OpenUrl` deep link into Outpost (built from
 | Trigger             | Heading      | Facts                                          | Link target |
 | ------------------- | ------------ | ---------------------------------------------- | ----------- |
 | `new_issue`         | Issue title  | Project, Culprit, Environment, First seen      | the Issue   |
-| `incident_started`  | Monitor URL  | Project, Monitor, Environment, Failure, Opened | Uptime page |
-| `incident_resolved` | Monitor URL  | Project, Monitor, Environment, Downtime, Resolved | Uptime page |
+| `incident_started`  | Monitor URL  | Project, Monitor, Environment, Failure, Opened | the Uptime Monitor |
+| `incident_resolved` | Monitor URL  | Project, Monitor, Environment, Downtime, Resolved | the Uptime Monitor |
 | `test`              | Confirmation | —                                              | Settings    |
 
 A fact with no value (e.g. an Event with no environment or culprit) is omitted
