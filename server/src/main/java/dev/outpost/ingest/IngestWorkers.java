@@ -28,6 +28,7 @@ public class IngestWorkers implements SmartLifecycle {
 	private final EnvelopeSpool spool;
 	private final EnvelopeParser parser;
 	private final ClientReportCounters clientReports;
+	private final OtlpLogs otlpLogs;
 	private final Events events;
 	private final Logs logs;
 	private final Transactions transactions;
@@ -41,8 +42,8 @@ public class IngestWorkers implements SmartLifecycle {
 	private volatile boolean running;
 
 	public IngestWorkers(IngestQueue queue, EnvelopeSpool spool, EnvelopeParser parser,
-			ClientReportCounters clientReports, Events events, Logs logs, Transactions transactions,
-			IngestMetrics metrics,
+			ClientReportCounters clientReports, OtlpLogs otlpLogs, Events events, Logs logs,
+			Transactions transactions, IngestMetrics metrics,
 			@Value("${outpost.ingest.workers:2}") int workerCount,
 			@Value("${outpost.ingest.max-batch:500}") int maxBatch,
 			@Value("${outpost.ingest.max-batch-rows:5000}") int maxBatchRows,
@@ -52,6 +53,7 @@ public class IngestWorkers implements SmartLifecycle {
 		this.spool = spool;
 		this.parser = parser;
 		this.clientReports = clientReports;
+		this.otlpLogs = otlpLogs;
 		this.events = events;
 		this.logs = logs;
 		this.transactions = transactions;
@@ -107,7 +109,16 @@ public class IngestWorkers implements SmartLifecycle {
 			Instant dequeuedAt = Instant.now();
 			for (QueuedEnvelope envelope : batch) {
 				try {
-					processEnvelope(envelope, dequeuedAt, drain);
+					switch (envelope.format()) {
+						case SENTRY_ENVELOPE -> processEnvelope(envelope, dequeuedAt, drain);
+						case OTLP_LOGS_PROTOBUF -> processOtlpLogs(envelope, OtlpLogs.Encoding.PROTOBUF, dequeuedAt, drain);
+						case OTLP_LOGS_JSON -> processOtlpLogs(envelope, OtlpLogs.Encoding.JSON, dequeuedAt, drain);
+					}
+				}
+				catch (OtlpLogs.MalformedOtlpException e) {
+					metrics.envelope(IngestMetrics.Outcome.MALFORMED);
+					log.warn("dropping undecodable OTLP logs for project {} from {}: {}", envelope.projectId(),
+							envelope.spoolFile().path(), e.getMessage());
 				}
 				catch (IOException | RuntimeException e) {
 					metrics.dropped(IngestMetrics.DropStage.PIPELINE);
@@ -213,6 +224,15 @@ public class IngestWorkers implements SmartLifecycle {
 				process(signalItem.signal(), ingestItem, dequeuedAt, drain);
 			});
 		}
+	}
+
+	private void processOtlpLogs(QueuedEnvelope queued, OtlpLogs.Encoding encoding, Instant dequeuedAt, Drain drain)
+			throws IOException {
+		IngestItem.LogBatch batch;
+		try (InputStream in = spool.open(queued.spoolFile())) {
+			batch = otlpLogs.decode(queued.projectId(), queued.receivedAt(), encoding, in);
+		}
+		process(IngestMetrics.Signal.LOG, batch, dequeuedAt, drain);
 	}
 
 	private void process(IngestMetrics.Signal signal, IngestItem item, Instant dequeuedAt, Drain drain) {

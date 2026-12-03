@@ -22,6 +22,7 @@ export interface ProjectKey {
   is_active: boolean;
   created_at: string;
   dsn: string;
+  otlp_logs_endpoint: string;
 }
 
 export interface Issue {

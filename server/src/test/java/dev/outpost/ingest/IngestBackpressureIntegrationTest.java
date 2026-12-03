@@ -102,6 +102,27 @@ class IngestBackpressureIntegrationTest {
 	}
 
 	@Test
+	void aFullQueueRejectsOtlpLogsWithRetryAfter() throws IOException {
+		for (int i = 0; i < CAPACITY; i++) {
+			post(envelopes.error("prod"));
+		}
+		double rejectedBefore = itemCount("log", "rejected");
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("Content-Type", "application/json");
+		headers.set("x-sentry-auth", "sentry sentry_key=" + publicKey);
+
+		ResponseEntity<String> rejected = rest.exchange(
+				"http://localhost:" + port + "/api/" + projectId + "/integration/otlp/v1/logs", HttpMethod.POST,
+				new HttpEntity<>("{\"resourceLogs\":[]}".getBytes(StandardCharsets.UTF_8), headers), String.class);
+
+		assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(rejected.getHeaders().getFirst("Retry-After")).isEqualTo("30");
+		assertThat(rejected.getBody()).contains("ingest buffer full");
+		assertThat(itemCount("log", "rejected") - rejectedBefore).isEqualTo(1);
+		assertThat(SpoolTestFiles.count(Path.of("build/test-spool/unworked-queue"))).isEqualTo(CAPACITY);
+	}
+
+	@Test
 	void queueDepthIsObservableWhileTheBufferFills() {
 		assertThat(gauge("outpost.ingest.queue.capacity")).isEqualTo(CAPACITY);
 		assertThat(gauge("outpost.ingest.queue.depth")).isZero();

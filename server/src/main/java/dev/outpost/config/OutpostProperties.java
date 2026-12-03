@@ -16,6 +16,10 @@ public record OutpostProperties(String publicUrl, Admin admin) {
 		return base.getScheme() + "://" + authority + path;
 	}
 
+	public String otlpLogsEndpoint(long projectId) {
+		return baseUrl() + "/api/" + projectId + "/integration/otlp/v1/logs";
+	}
+
 	public String dsn(String publicKey, long projectId) {
 		URI base = URI.create(publicUrl);
 		String authority = base.getPort() > 0 ? base.getHost() + ":" + base.getPort() : base.getHost();

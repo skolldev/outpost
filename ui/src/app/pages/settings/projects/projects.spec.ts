@@ -25,6 +25,7 @@ const KEY: ProjectKey = {
   is_active: true,
   created_at: '2026-01-01T00:00:00Z',
   dsn: 'https://pub-abc@outpost.example/1',
+  otlp_logs_endpoint: 'https://outpost.example/api/1/integration/otlp/v1/logs',
 };
 
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
@@ -311,5 +312,32 @@ describe('ProjectsSettings', () => {
     expect(await screen.findByText('DSN keys')).toBeInTheDocument();
     expect(screen.getByText(KEY.dsn)).toBeInTheDocument();
     expect(screen.getByText('SDK setup')).toBeInTheDocument();
+  });
+
+  it("shows the active key's OTLP logs endpoint and header for OpenTelemetry exporters", async () => {
+    const revoked: ProjectKey = {
+      ...KEY,
+      id: 9,
+      public_key: 'pub-old',
+      is_active: false,
+      dsn: 'https://pub-old@outpost.example/1',
+    };
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([revoked, KEY])),
+    );
+    await renderProjects();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: /shop-frontend/ }));
+
+    const otlp = await screen.findByRole('region', { name: 'OpenTelemetry' });
+    expect(otlp).toHaveTextContent(
+      'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://outpost.example/api/1/integration/otlp/v1/logs',
+    );
+    expect(otlp).toHaveTextContent(
+      'OTEL_EXPORTER_OTLP_LOGS_HEADERS=x-sentry-auth=sentry sentry_key=pub-abc',
+    );
+    expect(otlp).not.toHaveTextContent('pub-old');
   });
 });

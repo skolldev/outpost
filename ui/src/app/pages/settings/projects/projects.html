@@ -129,17 +129,33 @@
             </button>
           </div>
         }
-        @if (activeDsn(); as dsn) {
+        @if (activeKey(); as key) {
           <h3 class="mb-1 mt-4 text-sm font-semibold text-foreground">SDK setup</h3>
           <p class="mb-2 text-xs text-muted-foreground">
             Angular (main.ts) — or Spring Boot (application.yaml) below.
           </p>
           <pre
             class="mb-3 overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
-            >{{ angularSnippet(dsn) }}</pre>
+            >{{ angularSnippet(key.dsn) }}</pre>
           <pre
             class="overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
-            >{{ springSnippet(dsn) }}</pre>
+            >{{ springSnippet(key.dsn) }}</pre>
+          <section aria-labelledby="otlp-heading-{{ project.id }}">
+            <div class="mb-1 mt-4 flex items-center justify-between">
+              <h3 id="otlp-heading-{{ project.id }}" class="text-sm font-semibold text-foreground">
+                OpenTelemetry
+              </h3>
+              <button hlmBtn variant="outline" size="xs" (click)="copy(otlpLogsSnippet(key))">
+                {{ copied() === otlpLogsSnippet(key) ? 'Copied!' : 'Copy' }}
+              </button>
+            </div>
+            <p class="mb-2 text-xs text-muted-foreground">
+              Send Log Records from an OpenTelemetry SDK or Collector over OTLP/HTTP.
+            </p>
+            <pre
+              class="overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
+              >{{ otlpLogsSnippet(key) }}</pre>
+          </section>
         }
       </div>
     }

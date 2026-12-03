@@ -238,7 +238,7 @@ class IngestWorkersTest {
 	}
 
 	private IngestWorkers workers(EnvelopeParser parser) {
-		return new IngestWorkers(queue, spool, parser, mock(ClientReportCounters.class),
+		return new IngestWorkers(queue, spool, parser, mock(ClientReportCounters.class), new OtlpLogs(),
 				new Events(pipeline, store, metrics), new Logs(mock(LogPipeline.class), mock(LogStore.class), metrics),
 				new Transactions(mock(TransactionPipeline.class), mock(StreamedSpanPipeline.class),
 						mock(TransactionStore.class), metrics),
@@ -247,6 +247,7 @@ class IngestWorkersTest {
 
 	private IngestWorkers budgeted(int maxBatchRows) {
 		return new IngestWorkers(queue, spool, new EnvelopeParser(new ObjectMapper()), mock(ClientReportCounters.class),
+				new OtlpLogs(),
 				new Events(pipeline, store, metrics), new Logs(logPipeline, logStore, metrics),
 				new Transactions(new TransactionPipeline(), new StreamedSpanPipeline(), transactionStore, metrics),
 				metrics, 0, 10, maxBatchRows, 0, Duration.ZERO);
