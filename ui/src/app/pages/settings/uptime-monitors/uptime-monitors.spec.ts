@@ -81,6 +81,41 @@ describe('UptimeMonitorsSettings', () => {
     expect(screen.getByRole('option', { name: 'dev' })).toBeInTheDocument();
   });
 
+  it("drops the previous project's environments while the next project's load", async () => {
+    const OTHER: Project = { ...PROJECT, id: 2, slug: 'shop-backend', name: 'shop-backend' };
+    let releaseOther!: () => void;
+    const otherArrived = new Promise<void>((resolve) => (releaseOther = resolve));
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT, OTHER])),
+      http.get(`${BASE}/uptime/monitors`, () => HttpResponse.json([])),
+      http.get(`${BASE}/projects/:id/environments`, async ({ params }) => {
+        if (params['id'] === String(OTHER.id)) {
+          await otherArrived;
+          return HttpResponse.json(['staging']);
+        }
+        return HttpResponse.json(['prod', 'dev']);
+      }),
+    );
+    await renderMonitors();
+    const user = userEvent.setup();
+    await openNewMonitor(user);
+    await pickOption(user, 'Project', 'shop-frontend');
+    await screen.findByRole('combobox', { name: 'Environment' });
+
+    await pickOption(user, 'Project', 'shop-backend');
+
+    await waitFor(() =>
+      expect(screen.queryByRole('combobox', { name: 'Environment' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByPlaceholderText('prod')).toBeInTheDocument();
+
+    releaseOther();
+
+    await user.click(await screen.findByRole('combobox', { name: 'Environment' }));
+    expect(await screen.findByRole('option', { name: 'staging' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'dev' })).not.toBeInTheDocument();
+  });
+
   it('creates a monitor and reloads the list', async () => {
     let created: unknown = null;
     const monitors: UptimeMonitor[] = [];

@@ -103,4 +103,35 @@ describe('ReleasesPage', () => {
 
     expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
   });
+
+  it("drops the previous release's bundles while the next release's load", async () => {
+    const NEXT: Release = { ...RELEASE, id: 2, version: 'shop@2.0.0' };
+    const NEXT_ARTIFACT: ReleaseArtifact = { ...ARTIFACT, id: 2, file_path: 'dist/next.js.map' };
+    let releaseNext!: () => void;
+    const nextArrived = new Promise<void>((resolve) => (releaseNext = resolve));
+    server.use(
+      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE, NEXT])),
+      http.get(`${BASE}/releases/:version/artifacts`, async ({ params }) => {
+        if (params['version'] === NEXT.version) {
+          await nextArrived;
+          return HttpResponse.json([NEXT_ARTIFACT]);
+        }
+        return HttpResponse.json([ARTIFACT]);
+      }),
+    );
+    await renderReleases();
+    const user = userEvent.setup();
+    await selectProject(user);
+    await user.click(await screen.findByText('shop@1.0.0'));
+    await screen.findByText('dist/main.js.map');
+
+    await user.click(screen.getByText('shop@2.0.0'));
+
+    expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
+    expect(screen.queryByText('dist/main.js.map')).not.toBeInTheDocument();
+
+    releaseNext();
+
+    expect(await screen.findByText('dist/next.js.map')).toBeInTheDocument();
+  });
 });

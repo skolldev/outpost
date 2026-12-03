@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
@@ -43,9 +43,7 @@ export class ReleasesPage {
     },
     { defaultValue: [] },
   );
-  readonly artifacts = computed(() =>
-    this.artifactsResource.isLoading() ? [] : this.artifactsResource.value(),
-  );
+  readonly artifacts = this.artifactsResource.value;
 
   readonly timeAgo = timeAgo;
 
