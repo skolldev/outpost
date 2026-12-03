@@ -71,6 +71,8 @@ function readsOf(root: ts.Node): Set<string> {
   const visit = (node: ts.Node): void => {
     if (ts.isPropertyAccessExpression(node) && node.expression.kind === ts.SyntaxKind.ThisKeyword) {
       reads.add(`this.${node.name.text}`);
+    } else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
+      reads.add(`${node.expression.text}.${node.name.text}`);
     } else if (ts.isIdentifier(node) && !namesItsParent(node)) {
       reads.add(node.text);
     }
@@ -92,6 +94,15 @@ function isDeclaredOnly(statement: ts.Statement): boolean {
     ts.canHaveModifiers(statement) &&
     (ts.getModifiers(statement) ?? []).some(
       (modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword,
+    )
+  );
+}
+
+function isStatic(element: ts.ClassElement): boolean {
+  return (
+    ts.canHaveModifiers(element) &&
+    (ts.getModifiers(element) ?? []).some(
+      (modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword,
     )
   );
 }
@@ -125,7 +136,10 @@ export function outline(path: string, text: string): Outline {
   const memberName = (name: ts.PropertyName): string =>
     ts.isComputedPropertyName(name) ? name.getText(file) : name.text;
 
-  const member = (element: ts.ClassElement): Declaration[] => {
+  const memberKeys = (element: ts.ClassElement, name: string, className: string): string[] =>
+    isStatic(element) ? [`this.${name}`, `${className}.${name}`] : [`this.${name}`];
+
+  const member = (element: ts.ClassElement, className: string): Declaration[] => {
     if (ts.isConstructorDeclaration(element)) {
       return [declaration(element, 'constructor', [], 'code')];
     }
@@ -134,11 +148,18 @@ export function outline(path: string, text: string): Outline {
     }
     if (ts.isMethodDeclaration(element) || ts.isAccessor(element)) {
       const name = memberName(element.name);
-      return [declaration(element, name, [`this.${name}`], 'code')];
+      return [declaration(element, name, memberKeys(element, name, className), 'code')];
     }
     if (ts.isPropertyDeclaration(element)) {
       const name = memberName(element.name);
-      return [declaration(element, name, [`this.${name}`], dataUnlessItHoldsAFunction(element))];
+      return [
+        declaration(
+          element,
+          name,
+          memberKeys(element, name, className),
+          dataUnlessItHoldsAFunction(element),
+        ),
+      ];
     }
     return [];
   };
@@ -164,8 +185,9 @@ export function outline(path: string, text: string): Outline {
     if (isInert(statement)) {
       declarations.push(declaration(statement, TOP_LEVEL, [], 'inert'));
     } else if (ts.isClassDeclaration(statement)) {
-      classes.push(classOutline(statement));
-      declarations.push(...statement.members.flatMap(member));
+      const declared = classOutline(statement);
+      classes.push(declared);
+      declarations.push(...statement.members.flatMap((element) => member(element, declared.name)));
     } else if (ts.isFunctionDeclaration(statement)) {
       const name = statement.name?.text ?? 'default';
       declarations.push(declaration(statement, name, [name], 'code'));

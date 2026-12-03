@@ -124,11 +124,17 @@ function touched(path: string, now: Source, before: Source, changed: ChangedLine
   }
 
   if (headerChange !== undefined) return [wholeFile(path, headerChange)];
-  const scope = now.outline.declarations.filter(
-    (declaration) =>
-      inScope.has(declaration) ||
-      (declaration.kind !== 'inert' && [...read].some((key) => declaration.reads.has(key))),
-  );
+  const readersOutOfScope = () =>
+    now.outline.declarations.filter(
+      (declaration) =>
+        declaration.kind !== 'inert' &&
+        !inScope.has(declaration) &&
+        [...read].some((key) => declaration.reads.has(key)),
+    );
+  for (let readers = readersOutOfScope(); readers.length > 0; readers = readersOutOfScope()) {
+    readers.forEach(touch);
+  }
+  const scope = now.outline.declarations.filter((declaration) => inScope.has(declaration));
   if (scope.length === 0) return [];
   return [
     {

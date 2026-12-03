@@ -76,6 +76,64 @@ export function label(row: Row, limits: { PAGE_SIZE: number }, loading: boolean)
 
 const LIST_PAGE_PATH = 'ui/src/app/pages/list.ts';
 
+const PAGED = `import { signal } from '@angular/core';
+
+const DEFAULT_LIMIT = 50;
+
+export class Paged
+  extends Base
+  implements Resettable {
+  static readonly MAX = 100;
+  readonly rows = signal<string[]>([]);
+  readonly limit = signal(DEFAULT_LIMIT);
+
+  hasMore(): boolean {
+    return this.rows().length >= this.limit();
+  }
+
+  atMax(): boolean {
+    return this.rows().length >= Paged.MAX;
+  }
+
+  reset(): void {
+    this.rows.set([]);
+  }
+}
+
+export function clamp(size: number): number {
+  return Math.min(size, Paged.MAX);
+}
+`;
+
+const PAGED_PATH = 'ui/src/app/pages/paged.ts';
+
+const THEME = `import { pair, register } from './pair';
+
+export enum Mode {
+  Dark = 'dark',
+  Light = 'light',
+}
+
+const {
+  low,
+  high: [top],
+} = pair();
+
+export class Theme {
+  static {
+    register(Theme);
+  }
+
+  get mode(): Mode {
+    return top > low ? Mode.Dark : Mode.Light;
+  }
+}
+
+export default () => new Theme().mode;
+`;
+
+const THEME_PATH = 'ui/src/app/core/theme.ts';
+
 const reportOf = (
   files: Record<string, Mutant[]>,
   tests: { id: string; name: string }[] = [],
@@ -109,13 +167,19 @@ describe('pnpm mutate', () => {
     write(LIST_PAGE_PATH, LIST_PAGE);
     commitToBase('the list page');
   };
-  const editListPage = (...edits: [from: string, to: string][]) => {
-    let source = LIST_PAGE;
+  const edited = (source: string, ...edits: [from: string, to: string][]): string => {
+    let result = source;
     for (const [from, to] of edits) {
-      expect(source).toContain(from);
-      source = source.replace(from, to);
+      expect(result).toContain(from);
+      result = result.replace(from, to);
     }
-    write(LIST_PAGE_PATH, source);
+    return result;
+  };
+  const editListPage = (...edits: [from: string, to: string][]) =>
+    write(LIST_PAGE_PATH, edited(LIST_PAGE, ...edits));
+  const onBase = (path: string, source: string) => {
+    write(path, source);
+    commitToBase(`the source at ${path}`);
   };
   const invocation = () => join(root, 'stryker-invocation.json');
   const mutatePatterns = (): string =>
@@ -322,6 +386,80 @@ HTML report: ui/reports/mutation/mutation.html
       expect(result.stdout).toContain('Mutating: ui/src/app/pages/list.ts (loading, load)\n');
     });
 
+    it('follows a changed constant through the fields that read it to the code that reads those', () => {
+      onBase(PAGED_PATH, PAGED);
+      write(PAGED_PATH, edited(PAGED, ['DEFAULT_LIMIT = 50', 'DEFAULT_LIMIT = 25']));
+
+      const result = mutate();
+
+      expect(mutatePatterns()).toBe(
+        'src/app/pages/paged.ts:3-3,src/app/pages/paged.ts:10-10,src/app/pages/paged.ts:12-14',
+      );
+      expect(result.stdout).toContain(
+        'Mutating: ui/src/app/pages/paged.ts (DEFAULT_LIMIT, limit, hasMore)\n',
+      );
+    });
+
+    it('brings in the declarations that read a changed static field through its class', () => {
+      onBase(PAGED_PATH, PAGED);
+      write(PAGED_PATH, edited(PAGED, ['MAX = 100', 'MAX = 200']));
+
+      const result = mutate();
+
+      expect(mutatePatterns()).toBe(
+        'src/app/pages/paged.ts:8-8,src/app/pages/paged.ts:16-18,src/app/pages/paged.ts:25-27',
+      );
+      expect(result.stdout).toContain('Mutating: ui/src/app/pages/paged.ts (MAX, atMax, clamp)\n');
+    });
+
+    it('brings in the declarations that still read a constant the diff removed', () => {
+      listPageOnBase();
+      editListPage(
+        ["import { Api } from './api';", "import { Api, PAGE_SIZE } from './api';"],
+        ['const PAGE_SIZE = 50;\n\n', ''],
+      );
+
+      const result = mutate();
+
+      expect(mutatePatterns()).toBe('src/app/pages/list.ts:26-30,src/app/pages/list.ts:32-34');
+      expect(result.stdout).toContain('Mutating: ui/src/app/pages/list.ts (load, hasMore)\n');
+    });
+
+    it.each<[string, [string, string], string, string]>([
+      [
+        'an enum and the accessor that reads it',
+        ["'dark'", "'night'"],
+        'src/app/core/theme.ts:3-6,src/app/core/theme.ts:18-20',
+        'Mode, mode',
+      ],
+      [
+        'destructured constants, under every name they bind',
+        ['pair();', 'pair(1);'],
+        'src/app/core/theme.ts:8-11,src/app/core/theme.ts:18-20',
+        'low, top, mode',
+      ],
+      [
+        'a static block',
+        ['register(Theme);', 'register(Theme, 1);'],
+        'src/app/core/theme.ts:14-16',
+        'static',
+      ],
+      [
+        'a default export',
+        ['new Theme().mode;', 'new Theme().mode.length;'],
+        'src/app/core/theme.ts:23-23',
+        'default',
+      ],
+    ])('names %s', (_, edit, patterns, scope) => {
+      onBase(THEME_PATH, THEME);
+      write(THEME_PATH, edited(THEME, edit));
+
+      const result = mutate();
+
+      expect(mutatePatterns()).toBe(patterns);
+      expect(result.stdout).toContain(`Mutating: ui/src/app/core/theme.ts (${scope})\n`);
+    });
+
     it('leaves the rest of the class alone when the diff adds a field only touched code reads', () => {
       listPageOnBase();
       editListPage(
@@ -347,6 +485,18 @@ HTML report: ui/reports/mutation/mutation.html
       expect(mutatePatterns()).toBe('src/app/pages/list.ts');
       expect(result.stdout).toContain(
         'Mutating: ui/src/app/pages/list.ts (whole file: line 15 is in a class header)\n',
+      );
+    });
+
+    it('widens to the whole file when a class header line was removed', () => {
+      onBase(PAGED_PATH, PAGED);
+      write(PAGED_PATH, edited(PAGED, ['  extends Base\n', '']));
+
+      const result = mutate();
+
+      expect(mutatePatterns()).toBe('src/app/pages/paged.ts');
+      expect(result.stdout).toContain(
+        'Mutating: ui/src/app/pages/paged.ts (whole file: a class header line was removed)\n',
       );
     });
 

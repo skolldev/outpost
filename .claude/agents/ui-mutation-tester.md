@@ -27,11 +27,11 @@ Run what the caller asked for, from `ui/`.
   `src/app`, committed or not, and nothing else. A **declaration** is a class
   member or a top-level function or constant, with every callback inside it.
   A touched constant, signal or injected service brings in the declarations
-  of its file that read it. A changed class header widens the scope to the
-  whole file, and a new or renamed file is mutated whole. When the diff
-  changed only specs, it mutates whole the source each changed spec is named
-  after (`traces.spec.ts` pins `traces.ts`), and names the changed specs that
-  are named after no source.
+  of its file that read it, directly or through another such field. A
+  changed class header widens the scope to the whole file, and a new or
+  renamed file is mutated whole. When the diff changed only specs, it mutates
+  whole the source each changed spec is named after (`traces.spec.ts` pins
+  `traces.ts`), and names the changed specs that are named after no source.
 - **File run**, when the caller names the source a spec-only change pins, or
   asks to baseline a file: the whole file, whatever changed.
 
