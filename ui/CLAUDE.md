@@ -60,14 +60,8 @@ changed class header, or a change to specs alone, which mutates the source
 the specs are named after (name that file to the agent when the spec is not
 named after it). There, kill or argue what the file's baseline does not
 already list. When the file has no baseline, hand the user the list and ask
-whether to baseline the file.
-
-A **baseline** records a whole file's survivors as the GitHub issue
-`Mutation baseline: <path>`, the path from the repository root, and is made
-only when the user asks for one. Have the agent baseline the file, then file
-its report as that issue with the `mutation-baseline` label and no triage
-label, replacing the body when the issue exists. Close the issue when its
-`## Gaps` is empty. ADR-0043 has the harness decisions.
+whether to baseline the file with `/mutation-baseline`. ADR-0043 has the
+harness decisions.
 
 ## No comments
 
