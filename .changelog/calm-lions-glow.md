@@ -2,4 +2,4 @@
 type: added
 ---
 
-API tokens can now expire; new personal tokens default to 90 days.
+API tokens can now expire. New personal tokens default to 90 days.

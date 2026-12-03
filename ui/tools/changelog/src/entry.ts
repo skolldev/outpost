@@ -15,9 +15,20 @@ export class EntryError extends CliError {}
 
 const FRONTMATTER = /^---[ \t]*\n((?:.*\n)*?)---[ \t]*(?:\n|$)([\s\S]*)$/;
 
+const SENTENCE_BREAK = /[.!?]\s+(?=\p{Lu})/u;
+const MAX_SENTENCES = 2;
+const RELEASE_NOTE_SHAPE =
+  'A release note is one sentence, plus at most one more for what the user must know or do (CODING_STANDARDS.md).';
+
 export function validateSummary(summary: string): string | undefined {
-  if (summary.trim() === '') return 'Summary must not be empty.';
-  if (/[\r\n]/.test(summary.trim())) return 'Summary must be a single line.';
+  const trimmed = summary.trim();
+  if (trimmed === '') return 'Summary must not be empty.';
+  if (/[\r\n]/.test(trimmed)) return 'Summary must be a single line.';
+  if (trimmed.includes(';')) {
+    return `Summary joins clauses with a semicolon. ${RELEASE_NOTE_SHAPE}`;
+  }
+  const sentences = trimmed.split(SENTENCE_BREAK).length;
+  if (sentences > MAX_SENTENCES) return `Summary has ${sentences} sentences. ${RELEASE_NOTE_SHAPE}`;
   return undefined;
 }
 
