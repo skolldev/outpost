@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.zip.ZipException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
@@ -50,7 +51,7 @@ public class OtlpLogsController {
 	public ResponseEntity<byte[]> logs(@PathVariable long projectId, HttpServletRequest request) {
 		Instant receivedAt = Instant.now();
 		QueuedEnvelope.Format format = format(request.getContentType());
-		String key = authenticator.extractKey(request.getHeader("X-Sentry-Auth"), null, null);
+		String key = bearerToken(request.getHeader(HttpHeaders.AUTHORIZATION));
 		if (!authenticator.isValidKey(projectId, key)) {
 			metrics.otlpLogRequest(IngestMetrics.Outcome.FORBIDDEN);
 			return status(HttpStatus.FORBIDDEN, format, "invalid or inactive project key");
@@ -104,6 +105,17 @@ public class OtlpLogsController {
 				spool.delete(spoolFile);
 			}
 		}
+	}
+
+	private static String bearerToken(String authorization) {
+		if (authorization == null) {
+			return null;
+		}
+		String[] parts = authorization.strip().split("\\s+", 2);
+		if (parts.length != 2 || !parts[0].equalsIgnoreCase("Bearer")) {
+			return null;
+		}
+		return parts[1];
 	}
 
 	private static QueuedEnvelope.Format format(String contentType) {

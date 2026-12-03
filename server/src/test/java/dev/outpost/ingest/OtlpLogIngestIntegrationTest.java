@@ -154,14 +154,15 @@ class OtlpLogIngestIntegrationTest {
 
 	@ParameterizedTest
 	@NullSource
-	@ValueSource(strings = { "sentry sentry_key=00000000000000000000000000000000", "Bearer token" })
-	void aMissingOrWrongProjectKeyIsForbiddenBeforeTheBodyIsRead(String sentryAuth) throws IOException {
+	@ValueSource(strings = { "Bearer 00000000000000000000000000000000", "Bearer", "Basic ZmVkY2Jh",
+			"fedcba9876543210fedcba9876543210" })
+	void aMissingOrWrongProjectKeyIsForbiddenBeforeTheBodyIsRead(String authorization) throws IOException {
 		double malformedBefore = outcome("malformed");
 		double forbiddenBefore = outcome("forbidden");
 		double envelopesForbiddenBefore = envelopeOutcome("forbidden");
 		byte[] brokenGzip = { 0x1f, (byte) 0x8b, 0x08, 0x00 };
 
-		ResponseEntity<byte[]> response = post(brokenGzip, PROTOBUF, true, sentryAuth);
+		ResponseEntity<byte[]> response = post(brokenGzip, PROTOBUF, true, authorization);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(response.getHeaders().getContentType()).hasToString(PROTOBUF);
@@ -169,6 +170,27 @@ class OtlpLogIngestIntegrationTest {
 		assertThat(outcome("malformed")).isEqualTo(malformedBefore);
 		assertThat(outcome("forbidden")).isEqualTo(forbiddenBefore + 1);
 		assertThat(envelopeOutcome("forbidden")).isEqualTo(envelopesForbiddenBefore);
+	}
+
+	@Test
+	void theBearerSchemeIsCaseInsensitive() {
+		ResponseEntity<byte[]> response = post(jsonRequest("lowercase scheme"), "application/json", false,
+				"bearer " + publicKey);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(awaitLogs("", 1)).extracting(row -> row.get("body")).containsExactly("lowercase scheme");
+	}
+
+	@Test
+	void aProjectKeyInTheSentryAuthHeaderIsNotAccepted() {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("Content-Type", "application/json");
+		headers.set("x-sentry-auth", "sentry sentry_key=" + publicKey);
+
+		ResponseEntity<byte[]> response = rest.exchange(url("/api/" + projectId + "/integration/otlp/v1/logs"),
+				HttpMethod.POST, new HttpEntity<>(jsonRequest("x"), headers), byte[].class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
 	@Test
@@ -189,7 +211,7 @@ class OtlpLogIngestIntegrationTest {
 		if (contentType != null) {
 			headers.set("Content-Type", contentType);
 		}
-		headers.set("x-sentry-auth", "sentry sentry_key=" + publicKey);
+		headers.set("Authorization", "Bearer " + publicKey);
 		double malformedBefore = outcome("malformed");
 
 		ResponseEntity<byte[]> response = rest.exchange(url("/api/" + projectId + "/integration/otlp/v1/logs"),
@@ -407,17 +429,17 @@ class OtlpLogIngestIntegrationTest {
 	}
 
 	private ResponseEntity<byte[]> post(byte[] body, String contentType, boolean gzip) {
-		return post(body, contentType, gzip, "sentry sentry_key=" + publicKey);
+		return post(body, contentType, gzip, "Bearer " + publicKey);
 	}
 
-	private ResponseEntity<byte[]> post(byte[] body, String contentType, boolean gzip, String sentryAuth) {
+	private ResponseEntity<byte[]> post(byte[] body, String contentType, boolean gzip, String authorization) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", contentType);
 		if (gzip) {
 			headers.set("Content-Encoding", "gzip");
 		}
-		if (sentryAuth != null) {
-			headers.set("x-sentry-auth", sentryAuth);
+		if (authorization != null) {
+			headers.set("Authorization", authorization);
 		}
 		return rest.exchange(url("/api/" + projectId + "/integration/otlp/v1/logs"), HttpMethod.POST,
 				new HttpEntity<>(body, headers), byte[].class);

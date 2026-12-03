@@ -166,7 +166,7 @@ class EnvelopeRequestLimitsIntegrationTest {
 			.uri(URI.create("http://localhost:" + port + "/api/" + key.projectId() + "/integration/otlp/v1/logs"))
 			.header("Content-Type", "application/x-protobuf")
 			.header("Content-Encoding", "gzip")
-			.header("x-sentry-auth", "sentry sentry_key=" + key.publicKey())
+			.header("Authorization", "Bearer " + key.publicKey())
 			.POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(ZIP_BOMB)))
 			.build();
 
@@ -215,7 +215,7 @@ class EnvelopeRequestLimitsIntegrationTest {
 	private ResponseEntity<String> postOtlp(ProjectKey key, byte[] body, boolean gzip) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/x-protobuf");
-		headers.set("x-sentry-auth", "sentry sentry_key=" + key.publicKey());
+		headers.set("Authorization", "Bearer " + key.publicKey());
 		if (gzip) {
 			headers.set("Content-Encoding", "gzip");
 		}
@@ -227,7 +227,7 @@ class EnvelopeRequestLimitsIntegrationTest {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		request.setContentType("application/x-protobuf");
 		request.addHeader("Content-Encoding", "gzip");
-		request.addHeader("X-Sentry-Auth", "sentry sentry_key=" + key.publicKey());
+		request.addHeader("Authorization", "Bearer " + key.publicKey());
 		request.setContent(body);
 		return request;
 	}

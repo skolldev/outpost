@@ -109,7 +109,7 @@ class IngestBackpressureIntegrationTest {
 		double rejectedBefore = itemCount("log", "rejected");
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/json");
-		headers.set("x-sentry-auth", "sentry sentry_key=" + publicKey);
+		headers.set("Authorization", "Bearer " + publicKey);
 
 		ResponseEntity<String> rejected = rest.exchange(
 				"http://localhost:" + port + "/api/" + projectId + "/integration/otlp/v1/logs", HttpMethod.POST,

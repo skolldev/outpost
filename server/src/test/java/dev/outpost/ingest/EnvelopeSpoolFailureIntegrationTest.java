@@ -79,7 +79,7 @@ class EnvelopeSpoolFailureIntegrationTest {
 			.update();
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/json");
-		headers.set("x-sentry-auth", "sentry sentry_key=" + suffix);
+		headers.set("Authorization", "Bearer " + suffix);
 
 		ResponseEntity<String> response = rest.exchange(
 				"http://localhost:" + port + "/api/" + projectId + "/integration/otlp/v1/logs", HttpMethod.POST,

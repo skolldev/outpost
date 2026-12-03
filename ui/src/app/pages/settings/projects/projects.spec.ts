@@ -361,7 +361,7 @@ describe('ProjectsSettings', () => {
       'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://outpost.example/api/1/integration/otlp/v1/logs',
     );
     expect(otlp).toHaveTextContent(
-      'OTEL_EXPORTER_OTLP_LOGS_HEADERS=x-sentry-auth=sentry sentry_key=pub-abc',
+      'OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20pub-abc',
     );
     expect(otlp).not.toHaveTextContent('pub-old');
   });

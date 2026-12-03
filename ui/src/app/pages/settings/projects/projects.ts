@@ -193,7 +193,7 @@ export class ProjectsSettings {
 
   otlpLogsSnippet(key: ProjectKey): string {
     return `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=${key.otlp_logs_endpoint}
-OTEL_EXPORTER_OTLP_LOGS_HEADERS=x-sentry-auth=sentry sentry_key=${key.public_key}`;
+OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20${key.public_key}`;
   }
 
   copy(text: string): void {
