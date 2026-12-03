@@ -1,7 +1,0 @@
-#!/bin/sh
-cd "$(git rev-parse --show-toplevel)/ui" || exit 1
-if [ ! -x node_modules/.bin/lint-staged ]; then
-  echo "pre-commit: skipping prettier, run pnpm install in ui/ to enable it."
-  exit 0
-fi
-exec node_modules/.bin/lint-staged
