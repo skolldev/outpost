@@ -241,8 +241,8 @@ public final class QueryPlans {
 
 	public static Built traceSearch(List<Long> project, List<String> environment, String release, String query,
 			Double minDuration, Double maxDuration, Boolean hasErrors, Instant from, Instant to, String cursor) {
-		return Built.of(TraceController.buildSearchQuery(project, environment, release, query, minDuration, maxDuration,
-				hasErrors, from, to, cursor));
+		return Built.of(TraceController.buildSearchQuery(project, environment, release, query, null, null, false,
+				minDuration, maxDuration, hasErrors, from, to, cursor));
 	}
 
 	public static Built releaseList(long project) {

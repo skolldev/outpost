@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
+import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -132,6 +134,40 @@ class TraceQueryIntegrationTest {
 	}
 
 	@Test
+	void nameFilterMatchesTheWholeNameExactly() {
+		postEnvelope(backendProject, backendKey, transactionEnvelope("GET /orders", "http.server"));
+		postEnvelope(backendProject, backendKey, transactionEnvelope("GET /orders/{id}", "http.server"));
+		postEnvelope(backendProject, backendKey, transactionEnvelope("get /orders", "http.server"));
+		awaitSearchCount(3);
+
+		assertThat(searchTraces("&name=" + encode("GET /orders"))).extracting(t -> t.get("name"))
+			.containsExactly("GET /orders");
+	}
+
+	@Test
+	void opFilterSeparatesSameNamedTracesIncludingTheOneWithNoOp() {
+		postEnvelope(backendProject, backendKey, transactionEnvelope("/checkout", "http.server"));
+		postEnvelope(backendProject, backendKey, transactionEnvelope("/checkout", "pageload"));
+		postEnvelope(backendProject, backendKey, transactionEnvelope("/checkout", null));
+		awaitSearchCount(3);
+
+		assertThat(searchTraces("&name=/checkout&op=http.server")).extracting(t -> t.get("op"))
+			.containsExactly("http.server");
+		assertThat(searchTraces("&name=/checkout&no_op=true")).hasSize(1)
+			.allSatisfy(t -> assertThat(t.get("op")).isNull());
+		assertThat(searchTraces("&name=/checkout")).extracting(t -> t.get("op"))
+			.containsExactlyInAnyOrder("http.server", "pageload", null);
+	}
+
+	@Test
+	void opAndNoOpTogetherAreRejected() {
+		ResponseEntity<Map> response = getEntity("/api/internal/traces?op=pageload&no_op=true");
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(response.getBody()).containsKey("detail").doesNotContainKey("field");
+	}
+
+	@Test
 	void unknownTraceIs404() {
 		ResponseEntity<Map> response = getEntity("/api/internal/traces/deadbeefdeadbeefdeadbeefdeadbeef");
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -175,6 +211,31 @@ class TraceQueryIntegrationTest {
 				"description":"SELECT * FROM orders WHERE id = ?","start_timestamp":%s,"timestamp":%s,"status":"ok"}]}"""
 			.formatted(s, e, TRACE_ID, BACKEND_SPAN, FETCH_SPAN, TRACE_ID, BACKEND_SPAN, dbStart, dbEnd);
 		return envelope("transaction", txn);
+	}
+
+	private String transactionEnvelope(String name, String op) {
+		Instant start = Instant.now().minusMillis(200);
+		double s = start.toEpochMilli() / 1000.0;
+		double e = start.plusMillis(100).toEpochMilli() / 1000.0;
+		String opField = op == null ? "" : ",\"op\":\"" + op + "\"";
+		String txn = """
+				{"type":"transaction","transaction":"%s","platform":"java","environment":"prod",\
+				"start_timestamp":%s,"timestamp":%s,\
+				"contexts":{"trace":{"trace_id":"%s","span_id":"cccc000000000001"%s}}}"""
+			.formatted(name, s, e, hexId(), opField);
+		return envelope("transaction", txn);
+	}
+
+	private void awaitSearchCount(int expected) {
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		while (searchTraces("").size() < expected && Instant.now().isBefore(deadline)) {
+			sleep();
+		}
+		assertThat(searchTraces("")).hasSize(expected);
+	}
+
+	private static String encode(String value) {
+		return URLEncoder.encode(value, StandardCharsets.UTF_8);
 	}
 
 	private String errorEnvelope() {
@@ -264,7 +325,7 @@ class TraceQueryIntegrationTest {
 	private ResponseEntity<Map> getEntity(String path) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set(HttpHeaders.COOKIE, sessionCookie);
-		return rest.exchange(url(path), HttpMethod.GET, new HttpEntity<>(headers), Map.class);
+		return rest.exchange(URI.create(url(path)), HttpMethod.GET, new HttpEntity<>(headers), Map.class);
 	}
 
 	@SuppressWarnings("unchecked")

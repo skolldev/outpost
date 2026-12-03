@@ -135,6 +135,37 @@ describe('TracesPage', () => {
     await waitFor(() => expect(seen).toContain('shop-frontend@1.0.0'));
   });
 
+  it('filters by an exact transaction name and op carried in the URL', async () => {
+    const seen: Record<string, string | null>[] = [];
+    server.use(
+      http.get(`${BASE}/traces`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        seen.push({ name: params.get('name'), op: params.get('op'), no_op: params.get('no_op') });
+        return HttpResponse.json(page([TRACE]));
+      }),
+    );
+
+    await renderTraces({ name: 'GET /orders', op: 'http.server' });
+
+    await waitFor(() =>
+      expect(seen).toContainEqual({ name: 'GET /orders', op: 'http.server', no_op: null }),
+    );
+  });
+
+  it('filters to Traces with no op when the URL says so', async () => {
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/traces`, ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get('no_op'));
+        return HttpResponse.json(page([TRACE]));
+      }),
+    );
+
+    await renderTraces({ name: 'GET /orders', no_op: 'true' });
+
+    await waitFor(() => expect(seen).toContain('true'));
+  });
+
   describe('filter chips', () => {
     it('shows a chip for each filter carried in the URL', async () => {
       server.use(http.get(`${BASE}/traces`, () => HttpResponse.json(page([TRACE]))));
@@ -154,6 +185,67 @@ describe('TracesPage', () => {
       expect(screen.getByRole('button', { name: 'Remove release filter' })).toHaveTextContent(
         'release = v2',
       );
+    });
+
+    it('shows chips for the transaction name and op', async () => {
+      server.use(http.get(`${BASE}/traces`, () => HttpResponse.json(page([TRACE]))));
+
+      await renderTraces({ name: 'GET /orders', op: 'http.server' });
+
+      expect(await screen.findByRole('button', { name: 'Remove name filter' })).toHaveTextContent(
+        'name = GET /orders',
+      );
+      expect(screen.getByRole('button', { name: 'Remove op filter' })).toHaveTextContent(
+        'op = http.server',
+      );
+    });
+
+    it('shows a chip saying the op is not set', async () => {
+      server.use(http.get(`${BASE}/traces`, () => HttpResponse.json(page([TRACE]))));
+
+      await renderTraces({ name: 'GET /orders', no_op: 'true' });
+
+      expect(await screen.findByRole('button', { name: 'Remove no_op filter' })).toHaveTextContent(
+        'op is not set',
+      );
+    });
+
+    it('drops the name and op from the request when their chips are removed', async () => {
+      const seen: Record<string, string | null>[] = [];
+      server.use(
+        http.get(`${BASE}/traces`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          seen.push({ name: params.get('name'), op: params.get('op'), no_op: params.get('no_op') });
+          return HttpResponse.json(page([TRACE]));
+        }),
+      );
+      await renderTraces({ name: 'GET /orders', op: 'http.server' });
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Remove op filter' }));
+      await waitFor(() =>
+        expect(seen.at(-1)).toEqual({ name: 'GET /orders', op: null, no_op: null }),
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Remove name filter' }));
+      await waitFor(() => expect(seen.at(-1)).toEqual({ name: null, op: null, no_op: null }));
+    });
+
+    it('drops no_op from the request when its chip is removed', async () => {
+      const seen: (string | null)[] = [];
+      server.use(
+        http.get(`${BASE}/traces`, ({ request }) => {
+          seen.push(new URL(request.url).searchParams.get('no_op'));
+          return HttpResponse.json(page([TRACE]));
+        }),
+      );
+      await renderTraces({ no_op: 'true' });
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Remove no_op filter' }));
+
+      await waitFor(() => expect(seen.at(-1)).toBeNull());
+      expect(seen).toContain('true');
     });
 
     it('shows no chips when the URL carries no filters', async () => {
