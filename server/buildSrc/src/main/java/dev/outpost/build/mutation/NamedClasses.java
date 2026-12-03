@@ -7,80 +7,75 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 final class NamedClasses {
 
 	private static final List<String> TEST_SUFFIXES = List.of("IntegrationTest", "PerformanceTest", "Tests", "Test");
 
+	record PinnedByTests(List<Target> targets, List<String> testsNamedAfterNoClass) {
+	}
+
 	private NamedClasses() {
 	}
 
-	static List<Target> targets(Path root, String mainSources, List<String> names) throws IOException {
+	static List<Target> targets(Path root, List<String> names) throws IOException {
 		List<Target> targets = new ArrayList<>();
 		for (String name : names) {
-			targets.add(wholeClass(sourcePath(root, mainSources, name), "whole class"));
+			targets.add(wholeClass(named(root.resolve(MutateDiff.MAIN_SOURCES), name), ""));
 		}
 		return targets;
 	}
 
-	record PinnedByTests(List<Target> targets, List<String> testsNamedAfterNoClass) {
-	}
-
-	static PinnedByTests pinnedBy(Path root, String mainSources, String testSources, List<String> changedTestPaths) {
-		Map<String, List<String>> testsBySourcePath = new LinkedHashMap<>();
-		List<String> unmatched = new ArrayList<>();
+	static PinnedByTests pinnedBy(Path root, List<String> changedTestPaths) {
+		Map<SourcePath, List<String>> testsByPinnedSource = new LinkedHashMap<>();
+		List<String> namedAfterNoClass = new ArrayList<>();
 		for (String testPath : changedTestPaths.stream().sorted().toList()) {
-			String relative = testPath.substring(testSources.length() + 1);
-			String test = relative.substring(relative.lastIndexOf('/') + 1, relative.length() - ".java".length());
-			String packagePath = relative.contains("/") ? relative.substring(0, relative.lastIndexOf('/') + 1) : "";
-			String sourcePath = TEST_SUFFIXES.stream()
-				.filter(test::endsWith)
-				.map(suffix -> packagePath + test.substring(0, test.length() - suffix.length()) + ".java")
-				.filter(candidate -> Files.isRegularFile(root.resolve(mainSources).resolve(candidate)))
-				.findFirst()
-				.orElse(null);
-			if (sourcePath == null) {
-				unmatched.add(test);
-			}
-			else {
-				testsBySourcePath.computeIfAbsent(sourcePath, path -> new ArrayList<>()).add(test);
-			}
+			SourcePath test = SourcePath.under(MutateDiff.TEST_SOURCES, testPath);
+			String testName = test.typeNamedAfterFile();
+			Optional<SourcePath> pinned = TEST_SUFFIXES.stream()
+				.filter(testName::endsWith)
+				.map(suffix -> test.sibling(testName.substring(0, testName.length() - suffix.length())))
+				.filter(candidate -> Files.isRegularFile(root.resolve(MutateDiff.MAIN_SOURCES).resolve(candidate.path())))
+				.findFirst();
+			pinned.ifPresentOrElse(
+					source -> testsByPinnedSource.computeIfAbsent(source, key -> new ArrayList<>()).add(testName),
+					() -> namedAfterNoClass.add(testName));
 		}
-		List<Target> targets = testsBySourcePath.entrySet()
+		List<Target> targets = testsByPinnedSource.entrySet()
 			.stream()
-			.map(entry -> wholeClass(entry.getKey(), "whole class: pinned by " + String.join(", ", entry.getValue())))
+			.map(entry -> wholeClass(entry.getKey(), "pinned by " + String.join(", ", entry.getValue())))
 			.toList();
-		return new PinnedByTests(targets, unmatched);
+		return new PinnedByTests(targets, namedAfterNoClass);
 	}
 
-	private static Target wholeClass(String sourcePath, String scope) {
-		String typeName = sourcePath.substring(sourcePath.lastIndexOf('/') + 1, sourcePath.length() - ".java".length());
-		return new Target(DiffScope.className(sourcePath, typeName), sourcePath, scope, List.of());
+	private static Target wholeClass(SourcePath source, String why) {
+		return Target.wholeClass(source.className(source.typeNamedAfterFile()), source, why, List.of());
 	}
 
-	private static String sourcePath(Path root, String mainSources, String name) throws IOException {
-		Path sources = root.resolve(mainSources);
+	private static SourcePath named(Path sources, String name) throws IOException {
 		if (name.contains(".")) {
-			String path = name.replace('.', '/') + ".java";
-			if (!Files.isRegularFile(sources.resolve(path))) {
-				throw new Refused("No class named " + name + " under " + mainSources + ".");
+			SourcePath source = new SourcePath(name.replace('.', '/') + ".java");
+			if (!Files.isRegularFile(sources.resolve(source.path()))) {
+				throw new Refused("No class named " + name + " under " + MutateDiff.MAIN_SOURCES + ".");
 			}
-			return path;
+			return source;
 		}
-		List<String> matches;
+		List<SourcePath> matches;
 		try (Stream<Path> files = Files.walk(sources)) {
 			matches = files.filter(file -> file.getFileName().toString().equals(name + ".java"))
 				.map(file -> sources.relativize(file).toString().replace('\\', '/'))
 				.sorted()
+				.map(SourcePath::new)
 				.toList();
 		}
 		if (matches.isEmpty()) {
-			throw new Refused("No class named " + name + " under " + mainSources + ".");
+			throw new Refused("No class named " + name + " under " + MutateDiff.MAIN_SOURCES + ".");
 		}
 		if (matches.size() > 1) {
-			throw new Refused(name + " names more than one class: " + String.join(", ",
-					matches.stream().map(path -> DiffScope.className(path, name)).toList()) + ".");
+			throw new Refused(name + " names more than one class: "
+					+ String.join(", ", matches.stream().map(match -> match.className(name)).toList()) + ".");
 		}
 		return matches.get(0);
 	}

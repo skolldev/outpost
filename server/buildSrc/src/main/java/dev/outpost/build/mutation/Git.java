@@ -2,11 +2,12 @@ package dev.outpost.build.mutation;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-final class Git {
+record Git(Path directory) {
 
 	static final class Failed extends RuntimeException {
 
@@ -15,21 +16,23 @@ final class Git {
 		}
 	}
 
-	private final Path directory;
-
-	Git(Path directory) {
-		this.directory = directory;
-	}
-
 	String run(String... args) throws IOException, InterruptedException {
 		List<String> command = new ArrayList<>(List.of("git", "-c", "core.quotePath=false"));
 		command.addAll(List.of(args));
-		Process process = new ProcessBuilder(command).directory(directory.toFile()).redirectErrorStream(true).start();
-		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		if (process.waitFor() != 0) {
-			throw new Failed(output.strip());
+		Path errors = Files.createTempFile("git-errors", ".txt");
+		try {
+			Process process = new ProcessBuilder(command).directory(directory.toFile())
+				.redirectError(errors.toFile())
+				.start();
+			String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			if (process.waitFor() != 0) {
+				throw new Failed(Files.readString(errors).strip());
+			}
+			return output;
 		}
-		return output;
+		finally {
+			Files.deleteIfExists(errors);
+		}
 	}
 
 	List<String> lines(String... args) throws IOException, InterruptedException {

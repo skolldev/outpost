@@ -43,13 +43,7 @@ public final class DiffScopeInterceptorFactory implements MutationInterceptorFac
 		return "Keeps only the mutants on the lines a scope file lists for their source file";
 	}
 
-	private static final class DiffScopeInterceptor implements MutationInterceptor {
-
-		private final Map<String, List<Span>> rangesBySourcePath;
-
-		private DiffScopeInterceptor(Map<String, List<Span>> rangesBySourcePath) {
-			this.rangesBySourcePath = rangesBySourcePath;
-		}
+	private record DiffScopeInterceptor(Map<String, List<LineRange>> linesBySourcePath) implements MutationInterceptor {
 
 		@Override
 		public InterceptorType type() {
@@ -72,8 +66,8 @@ public final class DiffScopeInterceptorFactory implements MutationInterceptorFac
 		private boolean inScope(MutationDetails mutation) {
 			String packagePath = mutation.getClassName().getPackage().asInternalName();
 			String sourcePath = packagePath.isEmpty() ? mutation.getFilename() : packagePath + "/" + mutation.getFilename();
-			List<Span> ranges = rangesBySourcePath.get(sourcePath);
-			return ranges == null || ranges.stream().anyMatch(range -> range.contains(mutation.getLineNumber()));
+			List<LineRange> lines = linesBySourcePath.get(sourcePath);
+			return lines == null || lines.stream().anyMatch(range -> range.contains(mutation.getLineNumber()));
 		}
 	}
 }

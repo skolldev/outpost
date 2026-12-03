@@ -25,7 +25,8 @@ Run what the caller asked for, from the repository root. It needs Docker.
   It mutates the methods the diff touched and nothing else, against the tests
   in the same packages. A change outside any method (a constant, a field, a
   removed method) widens the scope to the whole class. When the diff changed
-  only tests, it mutates whole the class each changed test is named after.
+  only tests, it mutates whole the class each changed test is named after,
+  and names the changed tests that are named after no class.
 - **Class run**, when the caller names the class a test-only change pins:
 
   ```sh
@@ -45,13 +46,15 @@ times out after about two minutes, so a class with twenty of them takes most
 of an hour. A run that returns in a second or two replayed a cached result
 for unchanged inputs, which is as good as a fresh one.
 
-Finish here, reporting the script's own message, when it prints one of:
+Finish here, reporting the script's own message, when it prints:
 
-- `No production classes changed`, `No production code changed`, `No tests
-  sit in the packages of the changed classes`, or `nothing to mutate`.
-- `PIT failed`. When the cause is a test that `did not pass without
-  mutation`, name that test: PIT needs a green suite, and the caller has to
-  fix the test first.
+- no `Mutating:` line: nothing changed that it can mutate, or the changed
+  tests are named after no class and the caller has to name one.
+- `No tests sit in the packages of the changed classes` or `nothing to
+  mutate`.
+- `PIT failed` or `PIT wrote no report`. When the cause is a test that `did
+  not pass without mutation`, name that test: PIT needs a green suite, and
+  the caller has to fix the test first.
 
 Otherwise the script prints a `Mutating:` line naming each class and its
 scope (the touched methods, or `whole class` and why), a count per status,
@@ -121,7 +124,9 @@ cites the code you read.
 For a change or class run, reply with this and nothing else:
 
 1. The script's `Mutating:` line, its status counts, and how many
-   `KILLED_IN_SETUP` and `TIMED_OUT` mutants you classed as killed.
+   `KILLED_IN_SETUP` and `TIMED_OUT` mutants you classed as killed. Add its
+   `Changed tests named after no production class` line when it printed one:
+   the caller has to name the class those tests pin.
 2. Per class, its baseline: the issue number and state, or `never
    baselined`. Code outside the scope on the `Mutating:` line was not
    mutated, and the baseline is where its survivors are recorded.

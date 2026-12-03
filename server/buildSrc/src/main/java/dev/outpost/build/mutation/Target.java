@@ -2,11 +2,10 @@ package dev.outpost.build.mutation;
 
 import java.util.List;
 
-record Target(String className, String sourcePath, String scope, List<Span> ranges) {
+record Target(String className, SourcePath source, String scope, List<LineRange> lines) {
 
-	String packagePath() {
-		int slash = sourcePath.lastIndexOf('/');
-		return slash < 0 ? "" : sourcePath.substring(0, slash);
+	static Target wholeClass(String className, SourcePath source, String why, List<LineRange> lines) {
+		return new Target(className, source, why.isEmpty() ? "whole class" : "whole class: " + why, lines);
 	}
 
 	String describe() {

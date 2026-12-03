@@ -144,7 +144,7 @@ jobs:
           sed -i 's/static boolean isInApp(.*{$/& /' src/main/java/dev/outpost/symbolication/Symbolicator.java
           scripts/mutate-diff.sh HEAD | tee mutate.out
           grep -q 'Mutating: dev.outpost.symbolication.Symbolicator (isInApp)' mutate.out
-          grep -Eq '[0-9]+ KILLED' mutate.out
+          grep -Eq '[0-9]+ KILLED(,|$)' mutate.out
 
   # One image: the Angular bundle is compiled into the Spring Boot jar, so the
   # build context is the repo root rather than a component directory.

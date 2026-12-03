@@ -15,23 +15,38 @@ import org.junit.jupiter.api.io.TempDir;
 
 class MutateDiffScriptTest {
 
-	private static final Path PROGRAM_CLASSPATH = Path.of("buildSrc/build/libs/buildSrc.jar").toAbsolutePath();
+	private static final Path SCRIPT = ScriptRepository.script("mutate-diff.sh");
 
-	private static final String PROGRAM = "dev.outpost.build.mutation.MutateDiff";
+	private static final String BUILD_LOGIC_JAR = "buildSrc/build/libs/buildSrc.jar";
 
-	private static final String GRADLEW_THAT_RECORDS_ITS_ARGUMENTS_AND_WRITES_THE_GIVEN_REPORT = """
+	private static final String GRADLEW_WHOSE_PITEST_RECORDS_ITS_ARGUMENTS_AND_WRITES_THE_GIVEN_REPORT = """
 			#!/usr/bin/env bash
+			[ "$1" = pitest ] || exit 0
 			printf '%s\\n' "$@" > gradlew-arguments
 			mkdir -p build/reports/pitest
 			cp ../pit-report.xml build/reports/pitest/mutations.xml
 			""";
 
-	private static final String GRADLEW_THAT_FAILS_THE_WAY_PIT_DOES_ON_A_RED_SUITE = """
+	private static final String GRADLEW_WHOSE_PITEST_FAILS_THE_WAY_PIT_DOES_ON_A_RED_SUITE = """
 			#!/usr/bin/env bash
+			[ "$1" = pitest ] || exit 0
 			echo "Starting PIT"
 			echo "SEVERE : Tests failing without mutation"
 			echo "dev.outpost.query.GreeterTest.greets did not pass without mutation"
 			exit 1
+			""";
+
+	private static final String GRADLEW_WHOSE_PITEST_FAILS_WITHOUT_NAMING_A_CAUSE = """
+			#!/usr/bin/env bash
+			[ "$1" = pitest ] || exit 0
+			echo "Starting PIT"
+			echo "Killed"
+			exit 137
+			""";
+
+	private static final String GRADLEW_WHOSE_PITEST_SUCCEEDS_WITHOUT_WRITING_A_REPORT = """
+			#!/usr/bin/env bash
+			exit 0
 			""";
 
 	private static final String MUTATION = """
@@ -91,7 +106,10 @@ class MutateDiffScriptTest {
 	@BeforeEach
 	void initRepository() throws Exception {
 		repo = new ScriptRepository(directory);
-		gradlew(GRADLEW_THAT_RECORDS_ITS_ARGUMENTS_AND_WRITES_THE_GIVEN_REPORT);
+		gradlew(GRADLEW_WHOSE_PITEST_RECORDS_ITS_ARGUMENTS_AND_WRITES_THE_GIVEN_REPORT);
+		Path buildLogicJar = repo.resolve("server").resolve(BUILD_LOGIC_JAR);
+		Files.createDirectories(buildLogicJar.getParent());
+		Files.createSymbolicLink(buildLogicJar, Path.of(BUILD_LOGIC_JAR).toAbsolutePath());
 		write("server/.gitignore", "build/\ngradlew-arguments\n");
 		write("pit-report.xml", report(mutation("KILLED", 3, method("GreeterTest", "greets"), "negated conditional")));
 		write("server/src/main/java/dev/outpost/query/Parser.java", "package dev.outpost.query;\n\npublic class Parser {\n}\n");
@@ -235,7 +253,7 @@ class MutateDiffScriptTest {
 	@Test
 	void aFailedPitRunPrintsTheCauseFromItsLogAndFails() throws Exception {
 		write(GREETER_PATH, GREETER);
-		gradlew(GRADLEW_THAT_FAILS_THE_WAY_PIT_DOES_ON_A_RED_SUITE);
+		gradlew(GRADLEW_WHOSE_PITEST_FAILS_THE_WAY_PIT_DOES_ON_A_RED_SUITE);
 
 		ScriptRepository.Outcome outcome = attempt();
 
@@ -335,8 +353,7 @@ class MutateDiffScriptTest {
 		String output = run();
 
 		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 5-29");
-		assertThat(output)
-			.contains("Mutating: dev.outpost.query.Greeter (whole class: lines were removed after line 22, outside a method)");
+		assertThat(output).contains("Mutating: dev.outpost.query.Greeter (whole class: shout was removed)");
 	}
 
 	@Test
@@ -359,6 +376,73 @@ class MutateDiffScriptTest {
 		assertThat(gradlewArguments()).contains("-Ppit.classes=dev.outpost.query.Greeting,dev.outpost.query.Greeting$*");
 		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 40-42");
 		assertThat(output).contains("Mutating: dev.outpost.query.Greeting (loud)");
+	}
+
+	@Test
+	void anAnnotationRemovedFromAMethodPutsThatMethodInScope() throws Exception {
+		write(GREETER_PATH, GREETER.replace("\tpublic String shout", "\t@Deprecated\n\tpublic String shout"));
+		repo.commit("add greeter with a deprecated shout");
+		write(GREETER_PATH, GREETER);
+
+		String output = run();
+
+		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 23-28");
+		assertThat(output).contains("Mutating: dev.outpost.query.Greeter (shout)");
+	}
+
+	@Test
+	void anAnnotationRemovedFromTheClassWidensTheScopeToTheWholeClass() throws Exception {
+		write(GREETER_PATH, GREETER.replace("public class Greeter", "@Deprecated\npublic class Greeter"));
+		repo.commit("add deprecated greeter");
+		write(GREETER_PATH, GREETER);
+
+		String output = run();
+
+		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 5-36");
+		assertThat(output)
+			.contains("Mutating: dev.outpost.query.Greeter (whole class: a line outside a method was removed)");
+	}
+
+	@Test
+	void aFieldRemovedBesideAnEditedMethodStillWidensTheScopeToTheWholeClass() throws Exception {
+		commitGreeter();
+		write(GREETER_PATH, GREETER.replace("""
+					private final String greeting;
+
+					public Greeter(String greeting) {
+				""", """
+					public Greeter(String salutation) {
+				"""));
+
+		String output = run();
+
+		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 5-34");
+		assertThat(output)
+			.contains("Mutating: dev.outpost.query.Greeter (whole class: a line outside a method was removed)");
+	}
+
+	@Test
+	void aRenamedFileIsMutatedWhole() throws Exception {
+		commitGreeter();
+		repo.git("mv", GREETER_PATH, "server/src/main/java/dev/outpost/query/Welcomer.java");
+		write("server/src/main/java/dev/outpost/query/Welcomer.java", GREETER.replace("Greeter", "Welcomer"));
+		repo.git("add", "--all");
+
+		String output = run();
+
+		assertThat(scope()).containsExactly("dev/outpost/query/Welcomer.java 5-36");
+		assertThat(output).contains("Mutating: dev.outpost.query.Welcomer (whole class: renamed file)");
+	}
+
+	@Test
+	void aChangeToImportsBesideChangedTestsStillMutatesTheClassTheTestsAreNamedAfter() throws Exception {
+		commitGreeter();
+		write(GREETER_PATH, GREETER.replace("import java.util.List;", "import java.util.List;\nimport java.util.Map;"));
+		write("server/src/test/java/dev/outpost/query/GreeterTest.java", "class GreeterTest { int changed; }");
+
+		run();
+
+		assertThat(gradlewArguments()).contains("-Ppit.classes=dev.outpost.query.Greeter,dev.outpost.query.Greeter$*");
 	}
 
 	@Test
@@ -425,7 +509,7 @@ class MutateDiffScriptTest {
 				"-Ppit.classes=dev.outpost.query.Greeter,dev.outpost.query.Greeter$*",
 				"-Ppit.tests=dev.outpost.query.GreeterIntegrationTest,dev.outpost.query.GreeterTest,dev.outpost.query.ParserTest");
 		assertThat(output).startsWith("""
-				No production classes changed against HEAD. Mutating the classes its changed tests are named after.
+				Only tests changed against HEAD: mutating the classes they are named after.
 				Mutating: dev.outpost.query.Greeter (whole class: pinned by GreeterIntegrationTest, GreeterTest)
 				""");
 	}
@@ -443,13 +527,13 @@ class MutateDiffScriptTest {
 	void aChangedTestNamedAfterNoClassAsksForTheClassItPins() throws Exception {
 		write("server/src/test/java/dev/outpost/uptime/ProberTest.java", "class ProberTest { int changed; }");
 
-		assertThat(run()).isEqualTo("No production classes changed against HEAD. Its changed tests (ProberTest) are named "
-				+ "after no production class: pass the class they pin with --class.");
+		assertThat(run()).isEqualTo("Only tests changed against HEAD, and they (ProberTest) are named after no production "
+				+ "class: pass the class they pin with --class.");
 		assertThat(repo.resolve("server/gradlew-arguments")).doesNotExist();
 	}
 
 	@Test
-	void anUnknownOptionOrABaseRefBesideANamedClassPrintsTheUsage() throws Exception {
+	void argumentsOtherThanOneBaseRefOrNamedClassesPrintTheUsage() throws Exception {
 		for (String[] args : List.of(new String[] { "--bogus" }, new String[] { "main", "--class", "Parser" },
 				new String[] { "--class" }, new String[] { "main", "other" })) {
 			ScriptRepository.Outcome outcome = attempt(args);
@@ -457,6 +541,30 @@ class MutateDiffScriptTest {
 			assertThat(outcome.exitCode()).isEqualTo(2);
 			assertThat(outcome.output()).startsWith("Usage: mutate-diff.sh [--all-tests] [base-ref]");
 		}
+	}
+
+	@Test
+	void aFailedPitRunThatNamesNoCausePrintsTheEndOfItsLog() throws Exception {
+		write(GREETER_PATH, GREETER);
+		gradlew(GRADLEW_WHOSE_PITEST_FAILS_WITHOUT_NAMING_A_CAUSE);
+
+		ScriptRepository.Outcome outcome = attempt();
+
+		assertThat(outcome.exitCode()).isEqualTo(1);
+		assertThat(outcome.output()).contains("PIT failed. Full log: server/build/pitest.log")
+			.contains("Starting PIT")
+			.contains("Killed");
+	}
+
+	@Test
+	void aPitRunThatSucceedsWithoutWritingAReportFails() throws Exception {
+		write(GREETER_PATH, GREETER);
+		gradlew(GRADLEW_WHOSE_PITEST_SUCCEEDS_WITHOUT_WRITING_A_REPORT);
+
+		ScriptRepository.Outcome outcome = attempt();
+
+		assertThat(outcome.exitCode()).isEqualTo(1);
+		assertThat(outcome.output()).endsWith("PIT wrote no report. Full log: server/build/pitest.log");
 	}
 
 	private static String report(String... mutations) {
@@ -502,6 +610,6 @@ class MutateDiffScriptTest {
 	}
 
 	private ScriptRepository.Outcome attempt(String... args) throws Exception {
-		return repo.attemptJava(PROGRAM_CLASSPATH, PROGRAM, args.length == 0 ? new String[] { "HEAD" } : args);
+		return repo.attempt(SCRIPT, args.length == 0 ? new String[] { "HEAD" } : args);
 	}
 }

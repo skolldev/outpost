@@ -7,65 +7,40 @@ import java.util.regex.Pattern;
 
 final class DiffHunks {
 
-	private static final Pattern HEADER = Pattern.compile("^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,(\\d+))? @@.*");
+	record NonBlankLines(List<Integer> addedInTheNewSource, List<Integer> removedFromTheOldSource) {
+	}
+
+	private static final Pattern HEADER = Pattern.compile("^@@ -(\\d+)(?:,\\d+)? \\+(\\d+)(?:,\\d+)? @@.*");
 
 	private DiffHunks() {
 	}
 
-	static List<Span> touches(String zeroContextDiff) {
-		List<Span> touches = new ArrayList<>();
-		Hunk hunk = null;
+	static NonBlankLines nonBlankLines(String zeroContextDiff) {
+		List<Integer> added = new ArrayList<>();
+		List<Integer> removed = new ArrayList<>();
+		boolean inHunk = false;
+		int oldLine = 0;
+		int newLine = 0;
 		for (String line : zeroContextDiff.split("\n")) {
 			Matcher header = HEADER.matcher(line);
 			if (header.matches()) {
-				if (hunk != null) {
-					touches.addAll(hunk.touches());
+				inHunk = true;
+				oldLine = Integer.parseInt(header.group(1));
+				newLine = Integer.parseInt(header.group(2));
+			}
+			else if (inHunk && line.startsWith("-")) {
+				if (!line.substring(1).isBlank()) {
+					removed.add(oldLine);
 				}
-				int count = header.group(2) == null ? 1 : Integer.parseInt(header.group(2));
-				hunk = new Hunk(Integer.parseInt(header.group(1)), count);
+				oldLine++;
 			}
-			else if (hunk != null && line.startsWith("-")) {
-				hunk.removed.add(line.substring(1));
-			}
-			else if (hunk != null && line.startsWith("+")) {
-				hunk.added.add(line.substring(1));
-			}
-		}
-		if (hunk != null) {
-			touches.addAll(hunk.touches());
-		}
-		return touches;
-	}
-
-	private static final class Hunk {
-
-		private final int newStart;
-
-		private final int newCount;
-
-		private final List<String> removed = new ArrayList<>();
-
-		private final List<String> added = new ArrayList<>();
-
-		private Hunk(int newStart, int newCount) {
-			this.newStart = newStart;
-			this.newCount = newCount;
-		}
-
-		private List<Span> touches() {
-			if (removed.stream().allMatch(String::isBlank) && added.stream().allMatch(String::isBlank)) {
-				return List.of();
-			}
-			List<Span> lines = new ArrayList<>();
-			for (int i = 0; i < added.size(); i++) {
-				if (!added.get(i).isBlank()) {
-					lines.add(new Span(newStart + i, newStart + i));
+			else if (inHunk && line.startsWith("+")) {
+				if (!line.substring(1).isBlank()) {
+					added.add(newLine);
 				}
+				newLine++;
 			}
-			if (!lines.isEmpty()) {
-				return lines;
-			}
-			return List.of(newCount == 0 ? new Span(newStart, newStart + 1) : new Span(newStart - 1, newStart + newCount));
 		}
+		return new NonBlankLines(added, removed);
 	}
 }

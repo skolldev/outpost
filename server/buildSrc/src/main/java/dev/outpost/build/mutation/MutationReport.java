@@ -12,7 +12,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
-final class MutationReport {
+record MutationReport(List<MutationReport.Mutant> mutants) {
 
 	private static final Pattern KILLED_BY_A_TEST_CLASS_NOT_A_TEST_METHOD = Pattern
 		.compile(".*\\[(nested-)?class:[^\\]]*\\]");
@@ -29,13 +29,7 @@ final class MutationReport {
 		}
 	}
 
-	private final List<Mutant> mutants;
-
-	private MutationReport(List<Mutant> mutants) {
-		this.mutants = mutants;
-	}
-
-	static MutationReport read(Path xml, String sourceRoot) throws Exception {
+	static MutationReport read(Path xml) throws Exception {
 		NodeList nodes = DocumentBuilderFactory.newInstance()
 			.newDocumentBuilder()
 			.parse(xml.toFile())
@@ -46,7 +40,7 @@ final class MutationReport {
 			String mutatedClass = text(mutation, "mutatedClass");
 			int lastDot = mutatedClass.lastIndexOf('.');
 			String packagePath = lastDot < 0 ? "" : mutatedClass.substring(0, lastDot).replace('.', '/') + "/";
-			mutants.add(new Mutant(status(mutation), sourceRoot + "/" + packagePath + text(mutation, "sourceFile"),
+			mutants.add(new Mutant(status(mutation), MutateDiff.MAIN_SOURCES + "/" + packagePath + text(mutation, "sourceFile"),
 					Integer.parseInt(text(mutation, "lineNumber")), text(mutation, "mutatedMethod"),
 					text(mutation, "description")));
 		}

@@ -11,16 +11,25 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import javax.tools.JavaFileObject;
 import javax.tools.SimpleJavaFileObject;
 import javax.tools.ToolProvider;
 
 final class SourceOutline {
 
-	record Method(String name, Span span) {
+	record Method(String name, LineRange lines) {
 	}
 
-	record Type(String name, Span span, List<Method> methods) {
+	record Type(String name, LineRange lines, List<Method> methods) {
+
+		Optional<Method> methodAt(int line) {
+			return methods.stream().filter(method -> method.lines().contains(line)).findFirst();
+		}
+
+		List<Method> methodsNamed(String name) {
+			return methods.stream().filter(method -> method.name().equals(name)).toList();
+		}
 	}
 
 	private SourceOutline() {
@@ -43,7 +52,7 @@ final class SourceOutline {
 				if (declaration instanceof ClassTree type) {
 					List<Method> methods = new ArrayList<>();
 					collectMethods(unit, positions, type, "", methods);
-					types.add(new Type(type.getSimpleName().toString(), span(unit, positions, type), methods));
+					types.add(new Type(type.getSimpleName().toString(), lines(unit, positions, type), methods));
 				}
 			}
 		}
@@ -54,7 +63,7 @@ final class SourceOutline {
 			List<Method> methods) {
 		for (Tree member : type.getMembers()) {
 			if (member instanceof MethodTree method) {
-				methods.add(new Method(prefix + method.getName(), span(unit, positions, method)));
+				methods.add(new Method(prefix + method.getName(), lines(unit, positions, method)));
 			}
 			else if (member instanceof ClassTree nested) {
 				collectMethods(unit, positions, nested, prefix + nested.getSimpleName() + ".", methods);
@@ -62,11 +71,11 @@ final class SourceOutline {
 		}
 	}
 
-	private static Span span(CompilationUnitTree unit, SourcePositions positions, Tree tree) {
+	private static LineRange lines(CompilationUnitTree unit, SourcePositions positions, Tree tree) {
 		long start = positions.getStartPosition(unit, tree);
 		long end = positions.getEndPosition(unit, tree);
 		int first = (int) unit.getLineMap().getLineNumber(start);
 		int last = end > start ? (int) unit.getLineMap().getLineNumber(end - 1) : first;
-		return new Span(first, last);
+		return new LineRange(first, last);
 	}
 }

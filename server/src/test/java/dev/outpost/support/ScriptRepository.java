@@ -53,11 +53,6 @@ public final class ScriptRepository {
 		return exec(command("bash", prepend(script.toString(), args)));
 	}
 
-	public Outcome attemptJava(Path classpath, String mainClass, String... args) throws Exception {
-		String java = ProcessHandle.current().info().command().orElse("java");
-		return exec(command(java, prepend("-cp", prepend(classpath.toString(), prepend(mainClass, args)))));
-	}
-
 	private String succeed(List<String> command) throws Exception {
 		Outcome outcome = exec(command);
 		assertThat(outcome.exitCode()).as(String.join(" ", command) + "\n" + outcome.output()).isZero();
@@ -69,7 +64,7 @@ public final class ScriptRepository {
 		builder.environment()
 			.putAll(Map.of("GIT_CONFIG_GLOBAL", "/dev/null", "GIT_CONFIG_NOSYSTEM", "1", "GIT_AUTHOR_NAME", "Test",
 					"GIT_AUTHOR_EMAIL", "test@example.test", "GIT_COMMITTER_NAME", "Test", "GIT_COMMITTER_EMAIL",
-					"test@example.test"));
+					"test@example.test", "JAVA_HOME", System.getProperty("java.home")));
 		Process process = builder.start();
 		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
 		return new Outcome(process.waitFor(), output);

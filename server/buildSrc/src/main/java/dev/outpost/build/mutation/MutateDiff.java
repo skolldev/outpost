@@ -15,15 +15,15 @@ import java.util.stream.Stream;
 
 public final class MutateDiff {
 
+	static final String MAIN_SOURCES = "server/src/main/java";
+
+	static final String TEST_SOURCES = "server/src/test/java";
+
 	private static final String USAGE = """
 			Usage: mutate-diff.sh [--all-tests] [base-ref]
 			       mutate-diff.sh [--all-tests] --class <name>[,<name>...]""";
 
 	private static final String EVERY_TEST = "dev.outpost.*";
-
-	private static final String MAIN_SOURCES = "server/src/main/java";
-
-	private static final String TEST_SOURCES = "server/src/test/java";
 
 	private static final String SCOPE_FILE = "build/mutation-scope.txt";
 
@@ -82,7 +82,7 @@ public final class MutateDiff {
 			Arguments arguments = Arguments.parse(args);
 			Path root = Path.of(new Git(workingDirectory).run("rev-parse", "--show-toplevel").strip());
 			List<Target> targets = arguments.classes().isEmpty() ? changedAgainst(arguments.base(), root)
-					: NamedClasses.targets(root, MAIN_SOURCES, arguments.classes());
+					: NamedClasses.targets(root, arguments.classes());
 			return targets.isEmpty() ? 0 : mutate(root, targets, arguments.allTests());
 		}
 		catch (Refused refusal) {
@@ -98,37 +98,38 @@ public final class MutateDiff {
 	private List<Target> changedAgainst(String base, Path root) throws Exception {
 		Git git = new Git(root);
 		String mergeBase = git.run("merge-base", base, "HEAD").strip();
-		DiffScope.Result diff = DiffScope.targets(git, root, MAIN_SOURCES, mergeBase);
+		DiffScope.Result diff = DiffScope.targets(git, root, mergeBase);
 		if (!diff.targets().isEmpty()) {
 			return diff.targets();
-		}
-		if (diff.productionSourcesChanged()) {
-			out.println("No production code changed against " + base + " beyond imports and blank lines.");
-			return List.of();
 		}
 		List<String> changedTests = new ArrayList<>(
 				git.lines("diff", "--name-only", "--diff-filter=AMRD", mergeBase, "--", TEST_SOURCES));
 		changedTests.addAll(git.lines("ls-files", "--others", "--exclude-standard", "--", TEST_SOURCES));
-		NamedClasses.PinnedByTests pinned = NamedClasses.pinnedBy(root, MAIN_SOURCES, TEST_SOURCES,
-				DiffScope.javaFiles(changedTests));
-		String nothingChanged = "No production classes changed against " + base + ".";
-		String unmatched = String.join(", ", pinned.testsNamedAfterNoClass());
-		if (pinned.targets().isEmpty()) {
-			out.println(unmatched.isEmpty() ? nothingChanged
-					: nothingChanged + " Its changed tests (" + unmatched
-							+ ") are named after no production class: pass the class they pin with --class.");
-			return List.of();
+		NamedClasses.PinnedByTests pinned = NamedClasses.pinnedBy(root, DiffScope.javaFiles(changedTests));
+		String namedAfterNoClass = String.join(", ", pinned.testsNamedAfterNoClass());
+		if (pinned.targets().isEmpty() && namedAfterNoClass.isEmpty()) {
+			out.println(diff.productionSourcesChanged()
+					? "No production code changed against " + base + " beyond imports and blank lines."
+					: "No production classes changed against " + base + ".");
 		}
-		out.println(nothingChanged + " Mutating the classes its changed tests are named after.");
-		if (!unmatched.isEmpty()) {
-			out.println("Changed tests named after no production class: " + unmatched
-					+ ". Pass the class they pin with --class.");
+		else if (pinned.targets().isEmpty()) {
+			out.println("Only tests changed against " + base + ", and they (" + namedAfterNoClass
+					+ ") are named after no production class: pass the class they pin with --class.");
+		}
+		else {
+			out.println("Only tests changed against " + base + ": mutating the classes they are named after.");
+			if (!namedAfterNoClass.isEmpty()) {
+				out.println("Changed tests named after no production class: " + namedAfterNoClass
+						+ ". Pass the class they pin with --class.");
+			}
 		}
 		return pinned.targets();
 	}
 
 	private int mutate(Path root, List<Target> targets, boolean allTests) throws Exception {
-		TreeSet<String> packagePaths = targets.stream().map(Target::packagePath).collect(Collectors.toCollection(TreeSet::new));
+		TreeSet<String> packagePaths = targets.stream()
+			.map(target -> target.source().packagePath())
+			.collect(Collectors.toCollection(TreeSet::new));
 		List<String> tests = allTests ? List.of(EVERY_TEST) : testClasses(root, packagePaths);
 
 		out.println("Mutating: " + targets.stream().map(Target::describe).collect(Collectors.joining(", ")));
@@ -161,9 +162,13 @@ public final class MutateDiff {
 			causeOfFailure(Files.readAllLines(log)).forEach(err::println);
 			return 1;
 		}
+		if (!Files.exists(report)) {
+			err.println("PIT wrote no report. Full log: " + LOG);
+			return 1;
+		}
 
-		MutationReport mutations = Files.exists(report) ? MutationReport.read(report, MAIN_SOURCES) : null;
-		if (mutations == null || mutations.isEmpty()) {
+		MutationReport mutations = MutationReport.read(report);
+		if (mutations.isEmpty()) {
 			out.println("PIT found nothing to mutate in the code in scope.");
 			return 0;
 		}
@@ -193,7 +198,8 @@ public final class MutateDiff {
 				files.map(file -> file.getFileName().toString())
 					.filter(name -> name.endsWith(".java"))
 					.sorted()
-					.map(name -> DiffScope.className(packagePath + "/" + name, name.substring(0, name.length() - 5)))
+					.map(name -> new SourcePath(packagePath.isEmpty() ? name : packagePath + "/" + name))
+					.map(test -> test.className(test.typeNamedAfterFile()))
 					.forEach(tests::add);
 			}
 		}
@@ -201,17 +207,17 @@ public final class MutateDiff {
 	}
 
 	private static boolean writeScope(Path file, List<Target> targets) throws IOException {
-		Map<String, List<Span>> rangesBySource = new TreeMap<>();
+		Map<String, List<LineRange>> linesBySourcePath = new TreeMap<>();
 		for (Target target : targets) {
-			if (!target.ranges().isEmpty()) {
-				rangesBySource.computeIfAbsent(target.sourcePath(), path -> new ArrayList<>()).addAll(target.ranges());
+			if (!target.lines().isEmpty()) {
+				linesBySourcePath.computeIfAbsent(target.source().path(), path -> new ArrayList<>()).addAll(target.lines());
 			}
 		}
 		Files.deleteIfExists(file);
-		if (rangesBySource.isEmpty()) {
+		if (linesBySourcePath.isEmpty()) {
 			return false;
 		}
-		ScopeFile.write(file, rangesBySource);
+		ScopeFile.write(file, linesBySourcePath);
 		return true;
 	}
 
