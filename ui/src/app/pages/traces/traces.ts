@@ -61,12 +61,18 @@ export class TracesPage {
     min_duration: param.number(),
     max_duration: param.number(),
     release: param.string(),
+    name: param.string(),
+    op: param.string(),
+    no_op: param.flag(),
   });
 
   readonly hasErrors = this.url.select('has_errors');
   readonly minDuration = this.url.select('min_duration');
   readonly maxDuration = this.url.select('max_duration');
   readonly release = this.url.select('release');
+  readonly name = this.url.select('name');
+  readonly op = this.url.select('op');
+  readonly noOp = this.url.select('no_op');
   readonly search = urlSearch();
 
   private readonly list = keysetList<TracePage, TraceSummary>({
@@ -81,6 +87,9 @@ export class TracesPage {
         min_duration: this.minDuration(),
         max_duration: this.maxDuration(),
         query: this.search.query(),
+        name: this.name(),
+        op: this.op(),
+        no_op: this.noOp(),
       }),
     }),
     items: (page) => page.traces,
@@ -94,7 +103,12 @@ export class TracesPage {
     const min = this.minDuration();
     const max = this.maxDuration();
     const release = this.release();
+    const name = this.name();
+    const op = this.op();
     return [
+      ...(name ? [{ key: 'name', label: 'name', value: name }] : []),
+      ...(op ? [{ key: 'op', label: 'op', value: op }] : []),
+      ...(this.noOp() ? [{ key: 'no_op', label: 'op', op: 'is', value: 'not set' }] : []),
       ...(min != null
         ? [{ key: 'min_duration', label: 'duration', op: '≥', value: formatDuration(min) }]
         : []),
@@ -114,8 +128,10 @@ export class TracesPage {
   removeFilter(key: string): void {
     if (key === 'min_duration' || key === 'max_duration') {
       this.url.set({ [key]: undefined });
-    } else if (key === 'release') {
-      this.url.set({ release: '' });
+    } else if (key === 'release' || key === 'name' || key === 'op') {
+      this.url.set({ [key]: '' });
+    } else if (key === 'no_op') {
+      this.url.set({ no_op: false });
     }
   }
 
