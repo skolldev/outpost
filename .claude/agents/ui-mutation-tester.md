@@ -40,7 +40,8 @@ Finish here, reporting the script's own message, when it prints one of:
 
 Otherwise the script prints a count per status and one line per mutant that
 is not plainly killed: `STATUS path:line:column Mutator → replacement`, then
-in parentheses how tests reach it, when any do.
+in parentheses how tests reach it, when any do. The lines sit under two
+headings: `On lines the diff touched` and `On lines the diff did not touch`.
 
 ## 2. Classify
 
@@ -96,7 +97,8 @@ Reply with this and nothing else:
 
 1. The script's `Mutating:` line, its status counts, and how many `TIMEOUT`
    and `RUNTIME_ERROR` mutants you classed as killed.
-2. One line per remaining mutant, in the order gap, uncovered, internal,
+2. The remaining mutants under the script's two headings, touched lines
+   first. Within each, one line per mutant in the order gap, uncovered, internal,
    equivalent: `path:line` — the mutation — class — the assertion that would
    kill it, or the reason nothing observable changes. Mutants in one file
    that share a class and a reason share a line, as `path:first-last (n

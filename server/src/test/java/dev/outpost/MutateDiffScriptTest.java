@@ -127,10 +127,45 @@ class MutateDiffScriptTest {
 
 		assertThat(run()).contains("1 KILLED, 1 NO_COVERAGE, 1 SURVIVED")
 			.contains("""
+					On lines the diff touched:
 					NO_COVERAGE server/src/main/java/dev/outpost/query/Greeter.java:5 removed call to java/util/List::clear
 					SURVIVED server/src/main/java/dev/outpost/query/Greeter.java:9 changed conditional boundary
 					""")
 			.doesNotContain("negated conditional");
+	}
+
+	@Test
+	void unkilledMutantsOnLinesTheDiffDidNotTouchAreListedSeparately() throws Exception {
+		write("server/src/main/java/dev/outpost/query/Greeter.java", lines(10, 0));
+		repo.commit("add greeter");
+		write("server/src/main/java/dev/outpost/query/Greeter.java", lines(10, 9));
+		write("pit-report.xml",
+				report(mutation("SURVIVED", 9, "<killingTest/>", "changed conditional boundary"),
+						mutation("NO_COVERAGE", 5, "<killingTest/>", "removed call to java/util/List::clear")));
+
+		assertThat(run()).contains("""
+				On lines the diff touched:
+				SURVIVED server/src/main/java/dev/outpost/query/Greeter.java:9 changed conditional boundary
+
+				On lines the diff did not touch:
+				NO_COVERAGE server/src/main/java/dev/outpost/query/Greeter.java:5 removed call to java/util/List::clear
+				""");
+	}
+
+	@Test
+	void whenOnlyUntouchedLinesHoldUnkilledMutantsTheTouchedLinesAreReportedClean() throws Exception {
+		write("server/src/main/java/dev/outpost/query/Greeter.java", lines(10, 0));
+		repo.commit("add greeter");
+		write("server/src/main/java/dev/outpost/query/Greeter.java", lines(10, 9));
+		write("pit-report.xml", report(mutation("KILLED", 9, method("GreeterTest", "greets"), "negated conditional"),
+				mutation("SURVIVED", 5, "<killingTest/>", "changed conditional boundary")));
+
+		assertThat(run()).contains("""
+				Every mutant on a line the diff touched was killed.
+
+				On lines the diff did not touch:
+				SURVIVED server/src/main/java/dev/outpost/query/Greeter.java:5 changed conditional boundary
+				""");
 	}
 
 	@Test
@@ -154,6 +189,15 @@ class MutateDiffScriptTest {
 	}
 
 	@Test
+	void namedEntitiesInAMutationDescriptionAreDecoded() throws Exception {
+		write("server/src/main/java/dev/outpost/query/Greeter.java", "public class Greeter {\n}\n");
+		write("pit-report.xml", report(mutation("SURVIVED", 3, "<killingTest/>",
+				"replaced return value with &quot;&quot; for Greeter::&lt;init&gt; &amp; &apos;x&apos;")));
+
+		assertThat(run()).contains("replaced return value with \"\" for Greeter::<init> & 'x'");
+	}
+
+	@Test
 	void aReportWithoutMutantsSaysThereWasNothingToMutate() throws Exception {
 		write("server/src/main/java/dev/outpost/query/Greeter.java", "public class Greeter {\n}\n");
 		write("pit-report.xml", report());
@@ -173,6 +217,14 @@ class MutateDiffScriptTest {
 	private static String method(String testClass, String method) {
 		return "<killingTest>[engine:junit-jupiter]/[class:dev.outpost.query.%s]/[method:%s()]</killingTest>"
 			.formatted(testClass, method);
+	}
+
+	private static String lines(int count, int changedLine) {
+		StringBuilder source = new StringBuilder();
+		for (int line = 1; line <= count; line++) {
+			source.append(line == changedLine ? "// changed\n" : "// line " + line + "\n");
+		}
+		return source.toString();
 	}
 
 	private List<String> gradlewArguments() throws IOException {
