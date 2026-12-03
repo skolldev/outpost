@@ -153,7 +153,8 @@ export class TransactionGroupDetailPage {
 
   private tracesLink(band: Params): Params {
     return this.filters.linkParams({
-      query: this.name(),
+      name: this.name(),
+      ...(this.op() ? { op: this.op() } : { no_op: true }),
       ...(this.release() ? { release: this.release() } : {}),
       ...band,
       ...(this.rangeClamped() ? { range: '30d' } : {}),

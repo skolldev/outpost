@@ -28,6 +28,9 @@ describe('entryFromFlags', () => {
   it('rejects invalid flags before prompting', () => {
     expect(() => entryFromFlags({ type: 'tweaked', empty: false })).toThrow(/Unknown type/);
     expect(() => entryFromFlags({ message: '  ', empty: false })).toThrow(/must not be empty/);
+    expect(() =>
+      entryFromFlags({ type: 'fixed', message: 'Logs load faster; so do traces.', empty: false }),
+    ).toThrow(/semicolon/);
   });
 });
 

@@ -23,6 +23,13 @@ describe('parseEntry', () => {
     });
   });
 
+  it('accepts a second sentence for what the user must know, and full stops inside a sentence', () => {
+    const text =
+      '---\ntype: added\n---\n\nAPI tokens can now expire, e.g. after 90 days. Outpost 1.2.0 sets that as the default.\n';
+
+    expect(parseEntry(text)).toMatchObject({ kind: 'change', type: 'added' });
+  });
+
   it('parses an empty entry', () => {
     expect(parseEntry('---\n---\n')).toEqual({ kind: 'empty' });
   });
@@ -41,6 +48,16 @@ describe('parseEntry', () => {
     ['an unknown field', '---\ntype: fixed\napps: [ui]\n---\n\nX.', /Unknown frontmatter field/],
     ['a missing summary', '---\ntype: fixed\n---\n', /must not be empty/],
     ['a multi-line summary', '---\ntype: fixed\n---\n\nOne.\n\nTwo.', /single line/],
+    [
+      'clauses joined by a semicolon',
+      '---\ntype: added\n---\n\nAPI tokens can now expire; new tokens default to 90 days.',
+      /semicolon/,
+    ],
+    [
+      'three sentences',
+      '---\ntype: fixed\n---\n\nIssues now load faster. Logs do too. So do traces.',
+      /3 sentences/,
+    ],
   ])('rejects %s', (_, text, message) => {
     expect(() => parseEntry(text)).toThrow(message);
   });

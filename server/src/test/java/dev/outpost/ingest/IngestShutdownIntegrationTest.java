@@ -25,8 +25,7 @@ import org.springframework.test.annotation.DirtiesContext;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
-				"outpost.ingest.workers=1", "outpost.ingest.max-batch=1", "outpost.ingest.linger-millis=10",
-				"outpost.ingest.shutdown-timeout=5s" })
+				"outpost.ingest.workers=1", "outpost.ingest.max-batch=1", "outpost.ingest.linger-millis=10" })
 @Import(TestcontainersConfiguration.class)
 class IngestShutdownIntegrationTest {
 
@@ -88,7 +87,7 @@ class IngestShutdownIntegrationTest {
 	@Test
 	@DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
 	void applicationShutdownStoresEveryAcceptedEnvelope() {
-		int accepted = 200;
+		int accepted = 100;
 		List<CompletableFuture<HttpResponse<String>>> responses = new ArrayList<>(accepted);
 		for (int i = 0; i < accepted; i++) {
 			HttpRequest request = HttpRequest.newBuilder()

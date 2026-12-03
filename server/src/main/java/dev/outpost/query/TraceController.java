@@ -33,10 +33,13 @@ public class TraceController {
 	}
 
 	@GetMapping("/traces")
-	public Map<String, Object> traces(@RequestParam(required = false) List<Long> project,
+	public ResponseEntity<Map<String, Object>> traces(@RequestParam(required = false) List<Long> project,
 			@RequestParam(required = false) List<String> environment,
 			@RequestParam(required = false) String release,
 			@RequestParam(required = false) String query,
+			@RequestParam(required = false) String name,
+			@RequestParam(required = false) String op,
+			@RequestParam(name = "no_op", required = false) boolean noOp,
 			@RequestParam(name = "min_duration", required = false) Double minDuration,
 			@RequestParam(name = "max_duration", required = false) Double maxDuration,
 			@RequestParam(name = "has_errors", required = false) Boolean hasErrors,
@@ -44,8 +47,13 @@ public class TraceController {
 			@RequestParam(required = false) Instant to,
 			@RequestParam(required = false) String cursor) {
 
-		SearchQuery search = buildSearchQuery(project, environment, release, query, minDuration, maxDuration,
-				hasErrors, from, to, cursor);
+		if (noOp && op != null && !op.isBlank()) {
+			return ResponseEntity.badRequest()
+				.body(Map.of("detail", "Choose an op or no op, not both."));
+		}
+
+		SearchQuery search = buildSearchQuery(project, environment, release, query, name, op, noOp, minDuration,
+				maxDuration, hasErrors, from, to, cursor);
 
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, i) -> {
 			Map<String, Object> row = new LinkedHashMap<>();
@@ -69,11 +77,11 @@ public class TraceController {
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("traces", page.rows());
 		body.put("next_cursor", page.nextCursor());
-		return body;
+		return ResponseEntity.ok(body);
 	}
 
 	static SearchQuery buildSearchQuery(List<Long> project, List<String> environment, String release, String query,
-			Double minDuration, Double maxDuration, Boolean hasErrors, Instant from, Instant to, String cursor) {
+			String name, String op, boolean noOp, Double minDuration, Double maxDuration, Boolean hasErrors, Instant from, Instant to, String cursor) {
 
 		StringBuilder inner = new StringBuilder("""
 				SELECT DISTINCT ON (t.trace_id)
@@ -92,6 +100,17 @@ public class TraceController {
 		if (query != null && !query.isBlank()) {
 			inner.append(" AND t.name ILIKE ?");
 			params.add("%" + query + "%");
+		}
+		if (name != null && !name.isBlank()) {
+			inner.append(" AND t.name = ?");
+			params.add(name);
+		}
+		if (noOp) {
+			inner.append(" AND t.op IS NULL");
+		}
+		else if (op != null && !op.isBlank()) {
+			inner.append(" AND t.op = ?");
+			params.add(op);
 		}
 		if (minDuration != null) {
 			inner.append(" AND t.duration_ms >= ?");

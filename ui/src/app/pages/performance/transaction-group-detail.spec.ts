@@ -312,7 +312,10 @@ describe('TransactionGroupDetailPage', () => {
 
     const params = await clickAndReadParams(/slow traces/i);
 
-    expect(params['query']).toBe('GET /api/checkout/{id}');
+    expect(params['name']).toBe('GET /api/checkout/{id}');
+    expect(params['op']).toBe('http.server');
+    expect(params['no_op']).toBeUndefined();
+    expect(params['query']).toBeUndefined();
     expect(params['min_duration']).toBe('310');
     expect(params['max_duration']).toBeUndefined();
   });
@@ -326,9 +329,27 @@ describe('TransactionGroupDetailPage', () => {
 
     const params = await clickAndReadParams(/typical traces/i);
 
-    expect(params['query']).toBe('GET /api/checkout/{id}');
+    expect(params['name']).toBe('GET /api/checkout/{id}');
+    expect(params['op']).toBe('http.server');
+    expect(params['query']).toBeUndefined();
     expect(params['min_duration']).toBe('42');
     expect(params['max_duration']).toBe('310');
+  });
+
+  it('links a group with no op to Traces that have no op', async () => {
+    server.use(
+      http.get(`${BASE}/transaction-groups/detail`, () =>
+        HttpResponse.json(detail({ ...CHECKOUT, op: null })),
+      ),
+    );
+    await renderDetail({ group_project: '1', name: 'GET /api/checkout/{id}' });
+    await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
+
+    const params = await clickAndReadParams(/slow traces/i);
+
+    expect(params['name']).toBe('GET /api/checkout/{id}');
+    expect(params['no_op']).toBe('true');
+    expect(params['op']).toBeUndefined();
   });
 
   it('preserves fractional percentile thresholds in Trace links', async () => {
@@ -361,8 +382,6 @@ describe('TransactionGroupDetailPage', () => {
     expect(params['environment']).toBe('production');
     expect(params['range']).toBe('7d');
     expect(params['group_project']).toBeUndefined();
-    expect(params['name']).toBeUndefined();
-    expect(params['op']).toBeUndefined();
     expect(params['sort']).toBeUndefined();
   });
 
