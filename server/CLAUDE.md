@@ -3,11 +3,26 @@
 Spring Boot 4, Java 25, servlet MVC. Plain JDBC — **no ORM, no Bean
 Validation**; SQL is written inline with `JdbcClient`.
 
+## Decisions by package
+
+Read a package's ADRs (`docs/adr/`) before proposing a change to its shape;
+a ticket can predate them.
+
+- `ingest/`, `pipeline/`: 0021 (spool, row budget), 0022 (partitions, dedupe),
+  0024 (txn/span model), 0023 (grouping)
+- `artifacts/`, `symbolication/`: 0019, 0023
+- `auth/`: 0020, 0017, 0044, 0040, 0041
+- `notifications/`: 0025
+- `query/` (controllers, MCP Tools, agent API): 0026, 0014, 0015, 0028, 0016,
+  0027, 0039
+- `uptime/`: 0029
+- `retention/`: 0030
+
 ## Code style
 
 - Tabs for indentation. Records over classes.
 - **No comments, Javadoc included** (ADR-0031). Put a "why" in a name, a
-  test, or an ADR (`docs/adr/0019`–`0030` hold the backend's decisions), and
+  test, or an ADR, and
   file an issue instead of excusing a shortcut. `./gradlew check` enforces this
   with a per-file ratchet (`config/comment-baseline.txt`). After deleting
   comments, run `./gradlew updateCommentBaseline`. `/delete-comment` sweeps
@@ -43,7 +58,7 @@ Validation**; SQL is written inline with `JdbcClient`.
 
 - **No `@EnableScheduling` / `@Scheduled` anywhere — by design.** Long-running
   or periodic work is a `SmartLifecycle` component owning its executors:
-  `pipeline/IngestWorkers` (worker threads), `pipeline/LogTail` (heartbeat),
+  `ingest/IngestWorkers` (worker threads), `pipeline/LogTail` (heartbeat),
   `uptime/UptimeScheduler` (poll loop + virtual-thread fan-out). Follow that
   pattern; wrap periodic bodies in try/catch so a DB hiccup can't kill the loop.
 - Single-instance deployment is assumed — no cross-replica coordination beyond
