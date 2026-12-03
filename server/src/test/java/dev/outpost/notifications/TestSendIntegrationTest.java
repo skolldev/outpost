@@ -104,6 +104,16 @@ class TestSendIntegrationTest {
 	}
 
 	@Test
+	void testSendPayloadLinksToTheNotificationSettings() {
+		long channelId = createChannel(hookUrl("/hook"), true);
+
+		exchange(HttpMethod.POST, CHANNELS + "/" + channelId + "/test", null, adminCookie);
+
+		assertThat(received).hasSize(1);
+		assertThat(json(received.get(0).body()).get("link")).isEqualTo("https://errors.example.test/outpost/settings");
+	}
+
+	@Test
 	void testSendToDeadReceiverReportsFailedAndRecordsFailedRow() {
 		long channelId = createChannel(hookUrl("/dead"), true);
 

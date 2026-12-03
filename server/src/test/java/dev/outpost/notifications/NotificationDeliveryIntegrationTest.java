@@ -8,12 +8,17 @@ import dev.outpost.support.HttpTestClient;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +53,12 @@ class NotificationDeliveryIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	NotificationService notifications;
+
+	@Autowired
+	DataSource dataSource;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -218,6 +229,36 @@ class NotificationDeliveryIntegrationTest {
 	}
 
 	@Test
+	void deliveriesRacingForTheLastSlotUnderTheCapDeliverOnlyOne() throws SQLException {
+		long channelId = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
+		int alreadySent = NotificationService.RATE_CAP_PER_MINUTE - 1;
+		for (int i = 0; i < alreadySent; i++) {
+			jdbc.sql("""
+					INSERT INTO notification_history (channel_id, trigger_type, status, summary)
+					VALUES (?, 'new_issue', 'sent', 'earlier')
+					""").param(channelId).update();
+		}
+
+		int racing = 20;
+		try (Connection historyInsertGate = dataSource.getConnection()) {
+			historyInsertGate.setAutoCommit(false);
+			try (Statement statement = historyInsertGate.createStatement()) {
+				statement.execute("LOCK TABLE notification_history IN SHARE ROW EXCLUSIVE MODE");
+			}
+			for (int i = 0; i < racing; i++) {
+				notifications.publish(new NotificationOccurrence.NewIssue(projectId, i + 1, "Race " + i, "race.fn" + i,
+						"prod", Instant.now()));
+			}
+			awaitDeliveriesBlockedOnLocks(historyInsertGate, 2);
+			historyInsertGate.rollback();
+		}
+
+		awaitSettledCount(channelId, alreadySent + racing);
+		assertThat(statusCount(channelId, "sent")).isEqualTo(NotificationService.RATE_CAP_PER_MINUTE);
+		assertThat(received.stream().filter(r -> r.path().equals("/hook")).count()).isEqualTo(1);
+	}
+
+	@Test
 	void rateCapIsPerChannelSoOneFloodedChannelDoesNotSuppressAnother() {
 		long channelA = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
 		long channelB = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
@@ -340,6 +381,49 @@ class NotificationDeliveryIntegrationTest {
 		}
 		throw new AssertionError(
 				"channel " + channelId + " reached only " + actual + " " + status + " rows, expected " + expected);
+	}
+
+	private void awaitDeliveriesBlockedOnLocks(Connection observer, int expected) throws SQLException {
+		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
+		int actual = 0;
+		try (Statement statement = observer.createStatement()) {
+			while (Instant.now().isBefore(deadline)) {
+				statement.execute("SELECT pg_stat_clear_snapshot()");
+				try (ResultSet rs = statement.executeQuery("""
+						SELECT count(*) FROM pg_stat_activity
+						WHERE wait_event_type = 'Lock'
+						  AND (query LIKE '%pg_advisory_xact_lock%' OR query LIKE '%INSERT INTO notification_history%')
+						""")) {
+					rs.next();
+					actual = rs.getInt(1);
+				}
+				if (actual >= expected) {
+					return;
+				}
+				sleep(20);
+			}
+		}
+		throw new AssertionError("only " + actual + " deliveries blocked on locks, expected " + expected);
+	}
+
+	private void awaitSettledCount(long channelId, int expected) {
+		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
+		int actual = 0;
+		while (Instant.now().isBefore(deadline)) {
+			actual = jdbc.sql("""
+					SELECT count(*) FROM notification_history
+					WHERE channel_id = ? AND status IN ('sent', 'failed', 'suppressed')
+					""")
+				.param(channelId)
+				.query(Integer.class)
+				.single();
+			if (actual == expected) {
+				return;
+			}
+			sleep(100);
+		}
+		throw new AssertionError(
+				"channel " + channelId + " settled only " + actual + " history rows, expected " + expected);
 	}
 
 	private void postEnvelope(String envelope) {
