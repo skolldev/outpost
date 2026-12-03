@@ -2,4 +2,4 @@
 type: changed
 ---
 
-Uptime incident notifications now link to the affected monitor's detail page instead of the uptime list.
+Incident started and Incident resolved notifications now link to the Uptime Monitor's page instead of the Uptime list.

@@ -94,7 +94,7 @@ Environment filter only fires when that environment is listed.
     "id": 9,
     "url": "https://shop.example.com/health",
     "environment": "production",
-    "link": "https://outpost.example.com/uptime"
+    "link": "https://outpost.example.com/uptime/9"
   },
   "incident": {
     "failure_reason": "HTTP 503",
@@ -111,7 +111,7 @@ Environment filter only fires when that environment is listed.
 | `monitor.id`              | integer        | Uptime Monitor id.                                                     |
 | `monitor.url`             | string         | The probed URL — the Monitor's identity.                               |
 | `monitor.environment`     | string         | Environment the Monitor is scoped to.                                  |
-| `monitor.link`            | string         | Deep link to the Uptime status page, built from `outpost.public-url`.  |
+| `monitor.link`            | string         | Deep link to the Uptime Monitor's page, built from `outpost.public-url`. |
 | `incident.failure_reason` | string \| null | The failing check's HTTP status or connection error. `null` if none.  |
 | `incident.opened_at`      | string         | ISO-8601 UTC instant the Incident opened.                             |
 
@@ -135,7 +135,7 @@ downtime.
     "id": 9,
     "url": "https://shop.example.com/health",
     "environment": "production",
-    "link": "https://outpost.example.com/uptime"
+    "link": "https://outpost.example.com/uptime/9"
   },
   "incident": {
     "opened_at": "2026-07-20T10:00:00Z",
