@@ -1,12 +1,9 @@
 package dev.outpost.ingest;
 
-import dev.outpost.pipeline.ErrorPipeline;
-import dev.outpost.pipeline.EventStore;
-import dev.outpost.pipeline.LogPipeline;
-import dev.outpost.pipeline.LogStore;
-import dev.outpost.pipeline.StreamedSpanPipeline;
-import dev.outpost.pipeline.TransactionPipeline;
-import dev.outpost.pipeline.TransactionStore;
+import dev.outpost.pipeline.Events;
+import dev.outpost.pipeline.Logs;
+import dev.outpost.pipeline.RowBudget;
+import dev.outpost.pipeline.Transactions;
 import tools.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,9 +11,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,13 +28,9 @@ public class IngestWorkers implements SmartLifecycle {
 	private final EnvelopeSpool spool;
 	private final EnvelopeParser parser;
 	private final ClientReportCounters clientReports;
-	private final ErrorPipeline pipeline;
-	private final EventStore store;
-	private final LogPipeline logPipeline;
-	private final LogStore logStore;
-	private final TransactionPipeline transactionPipeline;
-	private final StreamedSpanPipeline spanPipeline;
-	private final TransactionStore transactionStore;
+	private final Events events;
+	private final Logs logs;
+	private final Transactions transactions;
 	private final IngestMetrics metrics;
 	private final int workerCount;
 	private final int maxBatch;
@@ -51,9 +41,8 @@ public class IngestWorkers implements SmartLifecycle {
 	private volatile boolean running;
 
 	public IngestWorkers(IngestQueue queue, EnvelopeSpool spool, EnvelopeParser parser,
-			ClientReportCounters clientReports, ErrorPipeline pipeline, EventStore store, LogPipeline logPipeline,
-			LogStore logStore, TransactionPipeline transactionPipeline, StreamedSpanPipeline spanPipeline,
-			TransactionStore transactionStore, IngestMetrics metrics,
+			ClientReportCounters clientReports, Events events, Logs logs, Transactions transactions,
+			IngestMetrics metrics,
 			@Value("${outpost.ingest.workers:2}") int workerCount,
 			@Value("${outpost.ingest.max-batch:500}") int maxBatch,
 			@Value("${outpost.ingest.max-batch-rows:5000}") int maxBatchRows,
@@ -63,17 +52,13 @@ public class IngestWorkers implements SmartLifecycle {
 		this.spool = spool;
 		this.parser = parser;
 		this.clientReports = clientReports;
-		this.pipeline = pipeline;
-		this.store = store;
-		this.logPipeline = logPipeline;
-		this.logStore = logStore;
-		this.transactionPipeline = transactionPipeline;
-		this.spanPipeline = spanPipeline;
-		this.transactionStore = transactionStore;
+		this.events = events;
+		this.logs = logs;
+		this.transactions = transactions;
 		this.metrics = metrics;
 		this.workerCount = workerCount;
 		this.maxBatch = maxBatch;
-		this.maxBatchRows = StoreBatch.requireValidBudget(maxBatchRows);
+		this.maxBatchRows = RowBudget.requireValid(maxBatchRows);
 		this.lingerMillis = lingerMillis;
 		if (shutdownTimeout.isNegative()) {
 			throw new IllegalArgumentException("outpost.ingest.shutdown-timeout must not be negative");
@@ -118,14 +103,11 @@ public class IngestWorkers implements SmartLifecycle {
 		Progress progress = new Progress(batch);
 		try {
 			metrics.batchDrained(batch.size());
-			StoreBatch pending = new StoreBatch(maxBatchRows, flush -> {
-				store(flush);
-				progress.releaseDigested();
-			});
+			Drain drain = new Drain(progress);
 			Instant dequeuedAt = Instant.now();
 			for (QueuedEnvelope envelope : batch) {
 				try {
-					processEnvelope(envelope, dequeuedAt, pending);
+					processEnvelope(envelope, dequeuedAt, drain);
 				}
 				catch (IOException | RuntimeException e) {
 					metrics.dropped(IngestMetrics.DropStage.PIPELINE);
@@ -134,7 +116,7 @@ public class IngestWorkers implements SmartLifecycle {
 				}
 				progress.digested++;
 			}
-			pending.flush();
+			drain.finish();
 		}
 		finally {
 			progress.releaseRest();
@@ -164,15 +146,36 @@ public class IngestWorkers implements SmartLifecycle {
 		}
 	}
 
-	private void store(StoreBatch.Flush flush) {
-		metrics.flushed(flush.rows());
-		storeTimed(IngestMetrics.Signal.ERROR, flush.events(), store::store);
-		storeTimed(IngestMetrics.Signal.LOG, flush.logs(), logStore::store);
-		storeTimed(IngestMetrics.Signal.TRANSACTION, flush.transactions(), transactionStore::store);
-		storeTimed(IngestMetrics.Signal.SPAN, flush.spans(), transactionStore::storeSpans);
+	private final class Drain {
+
+		private final Progress progress;
+
+		private final RowBudget budget = new RowBudget(maxBatchRows, this::store);
+
+		private final Events.Pending events = IngestWorkers.this.events.pending(budget);
+
+		private final Logs.Pending logs = IngestWorkers.this.logs.pending(budget);
+
+		private final Transactions.Pending transactions = IngestWorkers.this.transactions.pending(budget);
+
+		Drain(Progress progress) {
+			this.progress = progress;
+		}
+
+		void finish() {
+			budget.flush();
+		}
+
+		private void store(int rows) {
+			metrics.flushed(rows);
+			events.store();
+			logs.store();
+			transactions.store();
+			progress.releaseDigested();
+		}
 	}
 
-	private void processEnvelope(QueuedEnvelope queued, Instant dequeuedAt, StoreBatch pending) throws IOException {
+	private void processEnvelope(QueuedEnvelope queued, Instant dequeuedAt, Drain drain) throws IOException {
 		List<IngestItem.Attachment> attachments = new ArrayList<>();
 		try (InputStream in = spool.open(queued.spoolFile())) {
 			parser.parse(in, item -> {
@@ -207,84 +210,18 @@ public class IngestWorkers implements SmartLifecycle {
 						new IngestItem.TransactionEvent(queued.projectId(), queued.receivedAt(), payload);
 					case SPAN -> new IngestItem.SpanBatch(queued.projectId(), queued.receivedAt(), payload);
 				};
-				process(signalItem.signal(), ingestItem, dequeuedAt, pending);
+				process(signalItem.signal(), ingestItem, dequeuedAt, drain);
 			});
 		}
 	}
 
-	private void process(IngestMetrics.Signal signal, IngestItem item, Instant dequeuedAt, StoreBatch pending) {
+	private void process(IngestMetrics.Signal signal, IngestItem item, Instant dequeuedAt, Drain drain) {
 		metrics.queueWait(signal, item.receivedAt(), dequeuedAt);
-		Processing processing = new Processing();
 		switch (item) {
-			case IngestItem.ErrorEvent event -> processing.run(() -> pipeline.process(event), pending::add);
-			case IngestItem.LogBatch logBatch -> inSlices(logBatch, pending, processing, logPipeline::process,
-					records -> records.forEach(pending::add));
-			case IngestItem.TransactionEvent txn -> processing.run(() -> transactionPipeline.process(txn), pending::add);
-			case IngestItem.SpanBatch spanBatch -> inSlices(spanBatch, pending, processing, spanPipeline::process,
-					streamed -> {
-						streamed.segments().forEach(pending::add);
-						streamed.spans().forEach(pending::add);
-					});
-		}
-		if (processing.failure != null) {
-			metrics.dropped(IngestMetrics.DropStage.PIPELINE);
-			log.warn("dropping unprocessable item for project {}: {}", item.projectId(), processing.failure.toString());
-		}
-		else {
-			metrics.processed(signal, processing.nanos);
-		}
-	}
-
-	private <S extends IngestItem.ItemArray<S>, T> void inSlices(S item, StoreBatch pending, Processing processing,
-			Function<S, T> pipeline, Consumer<T> sink) {
-		int count = item.itemCount();
-		if (count <= pending.capacity()) {
-			processing.run(() -> pipeline.apply(item), sink);
-			return;
-		}
-		for (int from = 0; from < count && processing.failure == null;) {
-			int to = Math.min(count, from + pending.capacity());
-			S slice = item.slice(from, to);
-			processing.run(() -> pipeline.apply(slice), sink);
-			from = to;
-		}
-	}
-
-	private static final class Processing {
-
-		private long nanos;
-
-		private RuntimeException failure;
-
-		<T> void run(Supplier<T> pipeline, Consumer<T> sink) {
-			T processed;
-			long startedAt = System.nanoTime();
-			try {
-				processed = pipeline.get();
-			}
-			catch (RuntimeException e) {
-				failure = e;
-				return;
-			}
-			finally {
-				nanos += System.nanoTime() - startedAt;
-			}
-			sink.accept(processed);
-		}
-	}
-
-	private <T> void storeTimed(IngestMetrics.Signal signal, List<T> batch, Consumer<List<T>> store) {
-		if (batch.isEmpty()) {
-			return;
-		}
-		long startedAt = System.nanoTime();
-		try {
-			store.accept(batch);
-			metrics.stored(signal, System.nanoTime() - startedAt);
-		}
-		catch (RuntimeException e) {
-			metrics.dropped(IngestMetrics.DropStage.STORE, batch.size());
-			log.warn("dropping {} {} item(s) after store failure: {}", batch.size(), signal, e.toString());
+			case IngestItem.ErrorEvent event -> drain.events.add(event);
+			case IngestItem.LogBatch logBatch -> drain.logs.add(logBatch);
+			case IngestItem.TransactionEvent txn -> drain.transactions.add(txn);
+			case IngestItem.SpanBatch spanBatch -> drain.transactions.add(spanBatch);
 		}
 	}
 
