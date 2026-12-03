@@ -172,7 +172,7 @@ export class Api {
       timeout_seconds: number;
     },
   ): Observable<UptimeMonitor> {
-    return this.http.patch<UptimeMonitor>(`${this.base}/uptime/monitors/${id}`, body);
+    return this.http.put<UptimeMonitor>(`${this.base}/uptime/monitors/${id}`, body);
   }
 
   deleteUptimeMonitor(id: number): Observable<void> {

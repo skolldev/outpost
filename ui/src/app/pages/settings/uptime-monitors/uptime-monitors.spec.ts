@@ -259,13 +259,13 @@ describe('UptimeMonitorsSettings', () => {
   });
 
   it('edits a monitor in a prefilled dialog', async () => {
-    let patched: unknown = null;
+    let sent: unknown = null;
     server.use(
       http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
       http.get(`${BASE}/uptime/monitors`, () => HttpResponse.json([MONITOR])),
       http.get(`${BASE}/projects/:id/environments`, () => HttpResponse.json(['prod'])),
-      http.patch(`${BASE}/uptime/monitors/:id`, async ({ request }) => {
-        patched = await request.json();
+      http.put(`${BASE}/uptime/monitors/:id`, async ({ request }) => {
+        sent = await request.json();
         return HttpResponse.json(MONITOR);
       }),
     );
@@ -283,7 +283,7 @@ describe('UptimeMonitorsSettings', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save monitor' }));
 
     await waitFor(() => expect(feedback.success).toHaveBeenCalledWith('Monitor updated.'));
-    expect(patched).toMatchObject({ project_id: 1, url: 'https://shop.example.com/ready' });
+    expect(sent).toMatchObject({ project_id: 1, url: 'https://shop.example.com/ready' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
