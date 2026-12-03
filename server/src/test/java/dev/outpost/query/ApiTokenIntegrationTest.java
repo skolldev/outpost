@@ -215,7 +215,8 @@ class ApiTokenIntegrationTest {
 				List.of(ApiTokenService.SCOPE_TELEMETRY_READ), "expires_in_days", 45));
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-		assertThat(response.getBody()).containsEntry("field", "expires_in_days");
+		assertThat(response.getBody()).containsEntry("field", "expires_in_days")
+			.containsEntry("detail", "A token expires after 7, 30, 90 or 365 days, or never.");
 		assertThat(list(adminCookie)).isEmpty();
 	}
 
