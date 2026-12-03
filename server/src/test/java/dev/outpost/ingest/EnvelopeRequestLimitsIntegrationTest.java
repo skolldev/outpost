@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,6 +18,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -46,6 +49,15 @@ class EnvelopeRequestLimitsIntegrationTest {
 
 	@Autowired
 	EnvelopeController controller;
+
+	@Autowired
+	OtlpLogsController otlpController;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Autowired
+	MeterRegistry meters;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -132,6 +144,95 @@ class EnvelopeRequestLimitsIntegrationTest {
 		ResponseEntity<String> response = post(body, false);
 
 		assertThat(response.getStatusCode().value()).isEqualTo(403);
+	}
+
+	@Test
+	void anOversizedOtlpBodyIsRejected() {
+		ProjectKey key = projectKey();
+		double oversizeBefore = meters.get("outpost.ingest.otlp.requests").tag("outcome", "oversize").counter().count();
+
+		ResponseEntity<String> response = postOtlp(key, new byte[WIRE_LIMIT + 1], false);
+
+		assertThat(response.getStatusCode().value()).isEqualTo(413);
+		assertThat(response.getBody()).contains("wire size limit");
+		assertThat(meters.get("outpost.ingest.otlp.requests").tag("outcome", "oversize").counter().count())
+			.isEqualTo(oversizeBefore + 1);
+	}
+
+	@Test
+	void anOtlpZipBombIsRejectedByTheWireLimitBeforeInflation() throws IOException, InterruptedException {
+		ProjectKey key = projectKey();
+		HttpRequest request = HttpRequest.newBuilder()
+			.uri(URI.create("http://localhost:" + port + "/api/" + key.projectId() + "/integration/otlp/v1/logs"))
+			.header("Content-Type", "application/x-protobuf")
+			.header("Content-Encoding", "gzip")
+			.header("Authorization", "Bearer " + key.publicKey())
+			.POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(ZIP_BOMB)))
+			.build();
+
+		HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+
+		assertThat(response.statusCode()).isEqualTo(413);
+		assertThat(response.body()).contains("wire size limit");
+	}
+
+	@Test
+	void anOtlpBodyInflatingPastTheDecompressedLimitIsRejectedWithBoundedAllocation() {
+		ProjectKey key = projectKey();
+		byte[] bomb = gzipZeros(DECOMPRESSED_LIMIT + 1);
+		assertThat(bomb.length).isLessThanOrEqualTo(WIRE_LIMIT);
+		com.sun.management.ThreadMXBean threads =
+				(com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+		if (!threads.isThreadAllocatedMemoryEnabled()) {
+			threads.setThreadAllocatedMemoryEnabled(true);
+		}
+		assertThatThrownBy(() -> otlpController.logs(key.projectId(), otlpRequest(key, bomb)))
+			.isInstanceOf(EnvelopeParser.OversizeException.class);
+
+		long threadId = Thread.currentThread().threadId();
+		long before = threads.getThreadAllocatedBytes(threadId);
+		assertThatThrownBy(() -> otlpController.logs(key.projectId(), otlpRequest(key, bomb)))
+			.isInstanceOf(EnvelopeParser.OversizeException.class)
+			.hasMessageContaining("decompressed size limit");
+		long allocated = threads.getThreadAllocatedBytes(threadId) - before;
+
+		assertThat(allocated).isLessThan(WIRE_LIMIT * 4L);
+		assertThat(postOtlp(key, bomb, true).getStatusCode().value()).isEqualTo(413);
+	}
+
+	private ProjectKey projectKey() {
+		String suffix = UUID.randomUUID().toString().replace("-", "");
+		long projectId = jdbc.sql("INSERT INTO project (slug, name) VALUES (?, ?) RETURNING id")
+			.param("limits-" + suffix)
+			.param("Limits " + suffix)
+			.query(Long.class)
+			.single();
+		jdbc.sql("INSERT INTO project_key (project_id, public_key) VALUES (?, ?)").param(projectId).param(suffix)
+			.update();
+		return new ProjectKey(projectId, suffix);
+	}
+
+	private ResponseEntity<String> postOtlp(ProjectKey key, byte[] body, boolean gzip) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("Content-Type", "application/x-protobuf");
+		headers.set("Authorization", "Bearer " + key.publicKey());
+		if (gzip) {
+			headers.set("Content-Encoding", "gzip");
+		}
+		return rest.exchange("http://localhost:" + port + "/api/" + key.projectId() + "/integration/otlp/v1/logs",
+				HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+	}
+
+	private MockHttpServletRequest otlpRequest(ProjectKey key, byte[] body) {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		request.setContentType("application/x-protobuf");
+		request.addHeader("Content-Encoding", "gzip");
+		request.addHeader("Authorization", "Bearer " + key.publicKey());
+		request.setContent(body);
+		return request;
+	}
+
+	private record ProjectKey(long projectId, String publicKey) {
 	}
 
 	private ResponseEntity<String> post(byte[] body, boolean gzip) {

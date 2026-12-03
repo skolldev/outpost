@@ -27,7 +27,7 @@ The fixed, URL-safe identifier by which tools such as `sentry-cli` and the Agent
 _Avoid_: Project name, handle
 
 **Telemetry**:
-Operational data received by Outpost from Sentry SDKs in instrumented Projects.
+Operational data received by Outpost from instrumented Projects, sent by Sentry SDKs or OpenTelemetry exporters.
 _Avoid_: Uptime check
 
 **Environment**:
@@ -45,12 +45,16 @@ _Avoid_: Deployment, Outpost Version
 ### Ingestion and Access
 
 **Project Key**:
-A revocable public credential that allows an SDK to send telemetry to one Project. A Project may have multiple Project Keys.
+A revocable public credential that allows an SDK or OpenTelemetry exporter to send telemetry to one Project. A Project may have multiple Project Keys.
 _Avoid_: API token, secret
 
 **DSN**:
 The SDK connection identifier that combines Outpost's ingestion endpoint, a Project's identity, and a Project Key so telemetry is routed to the correct Project.
 _Avoid_: API token, secret
+
+**OpenTelemetry exporter**:
+Software that sends a Project's Log Records and Spans to Outpost over OTLP instead of through a Sentry SDK; may be an SDK's exporter or an OpenTelemetry Collector.
+_Avoid_: OTel SDK, agent
 
 **Sentry Compatibility**:
 Outpost's ability to receive telemetry from Sentry SDKs and artifact uploads from `sentry-cli` through a supported subset of their protocols. It does not imply complete Sentry API or feature compatibility.

@@ -155,6 +155,19 @@ class ProjectAdminIntegrationTest {
 		assertThat(ours).containsExactly("Apple " + suffix, "mango " + suffix, "zebra " + suffix);
 	}
 
+	@Test
+	@SuppressWarnings("unchecked")
+	void aProjectKeyCarriesTheOtlpLogsEndpointBesideItsDsn() {
+		long id = idOf(create("otlp-" + suffix, "OTLP " + suffix));
+
+		ResponseEntity<List> response = rest.exchange(url(PROJECTS + "/" + id + "/keys"), HttpMethod.GET,
+				new HttpEntity<>(authHeaders()), List.class);
+
+		assertThat((List<Map<String, Object>>) response.getBody()).singleElement()
+			.satisfies(key -> assertThat(key).containsEntry("otlp_logs_endpoint",
+					"https://errors.example.test/outpost/api/" + id + "/integration/otlp/v1/logs"));
+	}
+
 	private ResponseEntity<Map> rename(long id, String name) {
 		return patch(id, Map.of("name", name));
 	}

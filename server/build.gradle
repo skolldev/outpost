@@ -51,6 +51,7 @@ dependencies {
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
 	implementation 'io.micrometer:micrometer-registry-prometheus'
+	implementation 'io.opentelemetry.proto:opentelemetry-proto:1.11.1-alpha'
 	runtimeOnly 'org.postgresql:postgresql'
 	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'

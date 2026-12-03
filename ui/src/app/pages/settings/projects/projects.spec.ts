@@ -25,6 +25,7 @@ const KEY: ProjectKey = {
   is_active: true,
   created_at: '2026-01-01T00:00:00Z',
   dsn: 'https://pub-abc@outpost.example/1',
+  otlp_logs_endpoint: 'https://outpost.example/api/1/integration/otlp/v1/logs',
 };
 
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
@@ -136,6 +137,29 @@ describe('ProjectsSettings', () => {
     await waitFor(() => expect(created).not.toBeNull());
     expect(created).toEqual({ slug: 'new-app', name: 'new-app', platform: 'java-spring-boot' });
     expect(feedback.success).toHaveBeenCalledWith('Project created.');
+  });
+
+  it('offers OpenTelemetry as a platform', async () => {
+    let created: { platform: string | null } | null = null;
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.post(`${BASE}/projects`, async ({ request }) => {
+        created = (await request.json()) as typeof created;
+        return HttpResponse.json({ ...PROJECT, id: 2, slug: 'otel-app', name: 'otel-app' });
+      }),
+      http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([])),
+    );
+    await renderProjects();
+    const user = userEvent.setup();
+    await openNewProject(user);
+
+    await user.type(screen.getByLabelText('Slug'), 'otel-app');
+    await selectPlatform(user, 'OpenTelemetry');
+    await user.click(screen.getByRole('button', { name: /create project/i }));
+
+    await waitFor(() =>
+      expect(created).toEqual({ slug: 'otel-app', name: 'otel-app', platform: 'opentelemetry' }),
+    );
   });
 
   it('maps the "Other" platform choice to a null platform', async () => {
@@ -298,7 +322,7 @@ describe('ProjectsSettings', () => {
     expect(within(dialog).getByRole('button', { name: 'Save project' })).toBeDisabled();
   });
 
-  it('expands a project to reveal its DSN keys and SDK snippets', async () => {
+  it('expands a project to reveal its project keys and Sentry SDK snippets', async () => {
     server.use(
       http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
       http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([KEY])),
@@ -308,8 +332,37 @@ describe('ProjectsSettings', () => {
 
     await user.click(await screen.findByRole('button', { name: /shop-frontend/ }));
 
-    expect(await screen.findByText('DSN keys')).toBeInTheDocument();
+    expect(await screen.findByText('Project keys')).toBeInTheDocument();
     expect(screen.getByText(KEY.dsn)).toBeInTheDocument();
-    expect(screen.getByText('SDK setup')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Sentry SDK' })).toHaveTextContent(
+      'dsn: "https://pub-abc@outpost.example/1"',
+    );
+  });
+
+  it("shows the active key's OTLP logs endpoint and header for OpenTelemetry exporters", async () => {
+    const revoked: ProjectKey = {
+      ...KEY,
+      id: 9,
+      public_key: 'pub-old',
+      is_active: false,
+      dsn: 'https://pub-old@outpost.example/1',
+    };
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([revoked, KEY])),
+    );
+    await renderProjects();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: /shop-frontend/ }));
+
+    const otlp = await screen.findByRole('region', { name: 'OpenTelemetry' });
+    expect(otlp).toHaveTextContent(
+      'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://outpost.example/api/1/integration/otlp/v1/logs',
+    );
+    expect(otlp).toHaveTextContent(
+      'OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20pub-abc',
+    );
+    expect(otlp).not.toHaveTextContent('pub-old');
   });
 });

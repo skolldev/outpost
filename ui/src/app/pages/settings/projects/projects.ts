@@ -60,10 +60,10 @@ export class ProjectsSettings {
   });
   readonly keysByProject = this.keysResource.value;
 
-  readonly activeDsn = computed<string | null>(() => {
+  readonly activeKey = computed<ProjectKey | null>(() => {
     const id = this.expandedProject();
     if (id === null) return null;
-    return this.keysByProject()[id]?.find((key) => key.is_active)?.dsn ?? null;
+    return this.keysByProject()[id]?.find((key) => key.is_active) ?? null;
   });
 
   private readonly model = signal(blankProject());
@@ -149,6 +149,7 @@ export class ProjectsSettings {
   readonly platforms = [
     { value: 'javascript-angular', label: 'Angular' },
     { value: 'java-spring-boot', label: 'Spring Boot' },
+    { value: 'opentelemetry', label: 'OpenTelemetry' },
     { value: 'other', label: 'Other' },
   ];
 
@@ -188,6 +189,11 @@ export class ProjectsSettings {
   release: my-app@\${APP_VERSION}
   traces-sample-rate: 1.0
   logs.enabled: true`;
+  }
+
+  otlpLogsSnippet(key: ProjectKey): string {
+    return `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=${key.otlp_logs_endpoint}
+OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20${key.public_key}`;
   }
 
   copy(text: string): void {
