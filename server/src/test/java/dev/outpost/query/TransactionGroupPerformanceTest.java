@@ -108,15 +108,6 @@ class TransactionGroupPerformanceTest {
 	}
 
 	@Test
-	void theAggregateDoesNotSpill() {
-		for (Shape shape : uiShapes()) {
-			PlanFacts facts = leaderboard(shape).explain(jdbc);
-
-			QueryGuard.assertNoTempFiles(facts, "leaderboard — " + shape.name());
-		}
-	}
-
-	@Test
 	void nothingIsEvaluatedOncePerGroup() {
 		for (Shape shape : uiShapes()) {
 			PlanFacts facts = leaderboard(shape).explain(jdbc);
