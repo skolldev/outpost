@@ -99,7 +99,7 @@ class NotificationChannelIntegrationTest {
 		assertThat(listed).hasSize(1);
 		assertThat(listed[0].get("name")).isEqualTo("Team alerts");
 
-		ResponseEntity<Map> updated = exchange(HttpMethod.PATCH, CHANNELS + "/" + id, body(Map.of(
+		ResponseEntity<Map> updated = exchange(HttpMethod.PUT, CHANNELS + "/" + id, body(Map.of(
 				"name", "Ops JSON", "type", "generic_json", "url", "https://hooks.example.com/x", "enabled", false,
 				"triggers", List.of("incident_resolved"), "project_filter", List.of(),
 				"environment_filter", List.of())), adminCookie);
@@ -112,7 +112,7 @@ class NotificationChannelIntegrationTest {
 		assertThat((List<Object>) u.get("project_filter")).isEmpty();
 		assertThat((List<Object>) u.get("environment_filter")).isEmpty();
 
-		assertThat(exchange(HttpMethod.PATCH, CHANNELS + "/999999", body(Map.of("name", "x", "type", "teams",
+		assertThat(exchange(HttpMethod.PUT, CHANNELS + "/999999", body(Map.of("name", "x", "type", "teams",
 				"url", "https://example.com", "triggers", List.of("new_issue"))), adminCookie).getStatusCode())
 			.isEqualTo(HttpStatus.NOT_FOUND);
 
@@ -121,6 +121,35 @@ class NotificationChannelIntegrationTest {
 		assertThat(count()).isZero();
 		assertThat(exchange(HttpMethod.DELETE, CHANNELS + "/" + id, null, adminCookie).getStatusCode())
 			.isEqualTo(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void updateIsAFullReplaceSoOmittedFieldsResetToCreateDefaults() {
+		long id = createChannel(Map.of("name", "Team alerts", "type", "teams", "url", "https://hooks.example.com/a",
+				"enabled", false, "triggers", List.of("new_issue"), "project_filter", List.of(projectId),
+				"environment_filter", List.of("prod")));
+
+		ResponseEntity<Map> replaced = exchange(HttpMethod.PUT, CHANNELS + "/" + id, body(Map.of("name", "Renamed",
+				"type", "teams", "url", "https://hooks.example.com/a", "triggers", List.of("new_issue"))), adminCookie);
+
+		assertThat(replaced.getStatusCode()).isEqualTo(HttpStatus.OK);
+		Map<String, Object> r = replaced.getBody();
+		assertThat(r.get("name")).isEqualTo("Renamed");
+		assertThat(r.get("enabled")).isEqualTo(true);
+		assertThat((List<Object>) r.get("project_filter")).isEmpty();
+		assertThat((List<Object>) r.get("environment_filter")).isEmpty();
+	}
+
+	@Test
+	void partialUpdateViaPatchIsNotAllowed() {
+		long id = createChannel(Map.of("name", "Team alerts", "type", "teams", "url", "https://hooks.example.com/a",
+				"triggers", List.of("new_issue")));
+
+		assertThat(exchange(HttpMethod.PATCH, CHANNELS + "/" + id, body(Map.of("name", "Renamed")), adminCookie)
+			.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+		assertThat(jdbc.sql("SELECT name FROM notification_channel WHERE id = ?").param(id).query(String.class).single())
+			.isEqualTo("Team alerts");
 	}
 
 	@Test
@@ -133,7 +162,7 @@ class NotificationChannelIntegrationTest {
 		assertThat(exchange(HttpMethod.GET, CHANNELS, null, memberCookie).getStatusCode())
 			.isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(post(CHANNELS, valid, memberCookie).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
-		assertThat(exchange(HttpMethod.PATCH, CHANNELS + "/1", valid, memberCookie).getStatusCode())
+		assertThat(exchange(HttpMethod.PUT, CHANNELS + "/1", valid, memberCookie).getStatusCode())
 			.isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(exchange(HttpMethod.DELETE, CHANNELS + "/1", null, memberCookie).getStatusCode())
 			.isEqualTo(HttpStatus.FORBIDDEN);
@@ -141,6 +170,12 @@ class NotificationChannelIntegrationTest {
 
 	private Map<String, Object> body(Map<String, Object> fields) {
 		return new java.util.HashMap<>(fields);
+	}
+
+	private long createChannel(Map<String, Object> fields) {
+		ResponseEntity<Map> created = post(CHANNELS, body(fields), adminCookie);
+		assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		return ((Number) created.getBody().get("id")).longValue();
 	}
 
 	private long count() {
