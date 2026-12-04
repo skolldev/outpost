@@ -1,5 +1,5 @@
 ---
-type: fixed
+type: changed
 ---
 
-The Traces list no longer takes seconds to load on installations with around a million transactions or more.
+The Traces page now loads faster on installations with large numbers of transactions.
