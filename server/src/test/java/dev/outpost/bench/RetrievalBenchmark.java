@@ -207,6 +207,15 @@ class RetrievalBenchmark {
 				QueryPlans.traceSearch(null, null, null, null, null, null, null, null, null, null));
 		measure("traces", "has_errors=true", "/traces?has_errors=true", "traces", ANY_SIZE,
 				QueryPlans.traceSearch(null, null, null, null, null, null, true, null, null, null));
+		Instant from = uiWindowStart();
+		measure("traces", "page 1, 14d", tracesInWindow(from), "traces", TRACE_PAGE_SIZE,
+				QueryPlans.traceSearch(null, null, null, null, null, null, null, from, null, null));
+		measure("traces", "has_errors=true, 14d", tracesInWindow(from) + "&has_errors=true", "traces", ANY_SIZE,
+				QueryPlans.traceSearch(null, null, null, null, null, null, true, from, null, null));
+	}
+
+	private static String tracesInWindow(Instant from) {
+		return "/traces?from=" + encode(from.toString());
 	}
 
 	@Test
@@ -215,6 +224,12 @@ class RetrievalBenchmark {
 		measure("traces", "page " + walk.depth(), "/traces?cursor=" + walk.cursor(), "traces",
 				pageSizeReached(walk, TRACE_PAGE_SIZE),
 				QueryPlans.traceSearch(null, null, null, null, null, null, null, null, null, walk.cursor()));
+
+		Instant from = uiWindowStart();
+		CursorWalk scoped = walk(tracesInWindow(from), "traces", DEEP_TRACE_PAGE);
+		measure("traces", "page " + scoped.depth() + ", 14d", tracesInWindow(from) + "&cursor=" + scoped.cursor(),
+				"traces", pageSizeReached(scoped, TRACE_PAGE_SIZE),
+				QueryPlans.traceSearch(null, null, null, null, null, null, null, from, null, scoped.cursor()));
 	}
 
 	@Test
