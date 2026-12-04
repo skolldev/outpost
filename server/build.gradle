@@ -123,6 +123,7 @@ pitest {
 	outputFormats = ['XML', 'HTML']
 	timestampedReports = false
 	failWhenNoMutations = false
+	timeoutConstInMillis = 30000
 }
 
 tasks.named('pitest') {
