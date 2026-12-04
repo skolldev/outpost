@@ -26,7 +26,7 @@ import { timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
 
-const STATUSES = ['unresolved', 'resolved', ''] as const;
+const STATUSES = ['unresolved', 'resolved', 'ignored', ''] as const;
 type Status = (typeof STATUSES)[number];
 
 const SORTS = ['last_seen', 'count'] as const;
@@ -61,6 +61,7 @@ export class IssuesPage {
   readonly statusTabs: { value: Status; label: string }[] = [
     { value: 'unresolved', label: 'Unresolved' },
     { value: 'resolved', label: 'Resolved' },
+    { value: 'ignored', label: 'Ignored' },
     { value: '', label: 'All' },
   ];
 

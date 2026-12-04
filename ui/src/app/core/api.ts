@@ -12,6 +12,7 @@ import {
   EventDetail,
   EventPage,
   IssueDetail,
+  IssueStatus,
   LogFilters,
   LogPage,
   NotificationChannel,
@@ -75,7 +76,7 @@ export class Api {
     return this.http.get<IssueDetail>(`${this.base}/issues/${id}`);
   }
 
-  updateIssueStatus(id: number, status: 'resolved' | 'unresolved'): Observable<IssueDetail> {
+  updateIssueStatus(id: number, status: IssueStatus): Observable<IssueDetail> {
     return this.http.patch<IssueDetail>(`${this.base}/issues/${id}`, { status });
   }
 

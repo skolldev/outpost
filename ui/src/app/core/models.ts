@@ -25,18 +25,22 @@ export interface ProjectKey {
   otlp_logs_endpoint: string;
 }
 
+export type IssueStatus = 'unresolved' | 'resolved' | 'ignored';
+
 export interface Issue {
   id: number;
   project_id: number;
   title: string;
   culprit: string | null;
   level: string;
-  status: 'unresolved' | 'resolved';
+  status: IssueStatus;
   first_seen: string;
   last_seen: string;
   event_count: number;
   sparkline?: number[];
   users_affected: number;
+  ignored_event_count: number;
+  last_ignored_at: string | null;
   environments?: string[];
 }
 

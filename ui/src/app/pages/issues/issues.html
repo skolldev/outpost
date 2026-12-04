@@ -71,6 +71,8 @@
                     [style.border-color]="'color-mix(in oklch, var(--level-success) 30%, transparent)'"
                     >resolved</span
                   >
+                } @else if (issue.status === 'ignored') {
+                  <span hlmBadge variant="outline" class="text-muted-foreground">ignored</span>
                 }
               </div>
               @if (issue.culprit) {

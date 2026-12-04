@@ -189,7 +189,21 @@ class McpToolsIntegrationTest {
 	void findIssuesFiltersByStatusAndRejectsAStatusItCannotAnswer() {
 		assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
 
-		assertThat(error("find_issues", Map.of("status", "any"))).contains("/status", "unresolved", "resolved");
+		assertThat(error("find_issues", Map.of("status", "any"))).contains("/status", "unresolved", "resolved",
+				"ignored");
+	}
+
+	@Test
+	void findIssuesLeavesIgnoredIssuesOutUnlessAskedForThem() {
+		jdbc.sql("UPDATE issue SET status = 'ignored' WHERE id = ?").param(issueId).update();
+		try {
+			assertThat(call("find_issues", Map.of()).path("issues")).isEmpty();
+			assertThat(call("find_issues", Map.of("status", "ignored")).path("issues")).singleElement()
+				.satisfies(issue -> assertThat(issue.path("id").asLong()).isEqualTo(issueId));
+		}
+		finally {
+			jdbc.sql("UPDATE issue SET status = 'unresolved' WHERE id = ?").param(issueId).update();
+		}
 	}
 
 	@Test

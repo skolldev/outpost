@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Params, Router, provideRouter } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -25,6 +25,8 @@ const ISSUE: Issue = {
   last_seen: '2026-07-01T00:00:00Z',
   event_count: 42,
   users_affected: 3,
+  ignored_event_count: 0,
+  last_ignored_at: null,
   environments: ['prod'],
   sparkline: [1, 2, 3],
 };
@@ -84,6 +86,25 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(seen).toContain('resolved'));
   });
 
+  it('offers ignored issues behind their own status filter', async () => {
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get('status'));
+        return HttpResponse.json(page([{ ...ISSUE, status: 'ignored' }]));
+      }),
+    );
+    await renderIssues();
+    const user = userEvent.setup();
+    await screen.findByText('TypeError: cannot read x');
+
+    await user.click(screen.getByRole('button', { name: 'Ignored' }));
+
+    await waitFor(() => expect(seen).toContain('ignored'));
+    expect(seen[0]).toBe('unresolved');
+    expect(within(screen.getByRole('table')).getByText('ignored')).toBeInTheDocument();
+  });
+
   it('appends the next page when Load more is clicked', async () => {
     const next: Issue = { ...ISSUE, id: 2, title: 'RangeError: out of bounds' };
     let call = 0;
@@ -132,6 +153,32 @@ describe('IssuesPage', () => {
 
     await waitFor(() => expect(seen.at(-1)?.get('status')).toBe('resolved'));
     expect(seen.at(-1)?.get('cursor')).toBeNull();
+  });
+
+  it('returns to unresolved and then to every status through the status tabs', async () => {
+    const seen = recordRequests();
+    await renderIssues();
+    const user = userEvent.setup();
+    await screen.findByText('TypeError: cannot read x');
+    await user.click(screen.getByRole('button', { name: 'Resolved' }));
+    await waitFor(() => expect(seen.at(-1)?.get('status')).toBe('resolved'));
+
+    await user.click(screen.getByRole('button', { name: 'Unresolved' }));
+    await waitFor(() => expect(seen.at(-1)?.get('status')).toBe('unresolved'));
+
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    await waitFor(() => expect(seen.at(-1)?.has('status')).toBe(false));
+  });
+
+  it('reloads sorted by event count when the sort changes', async () => {
+    const seen = recordRequests();
+    await renderIssues();
+    const user = userEvent.setup();
+    await screen.findByText('TypeError: cannot read x');
+
+    await user.selectOptions(screen.getByRole('combobox'), 'Sort: event count');
+
+    await waitFor(() => expect(seen.at(-1)?.get('sort')).toBe('count'));
   });
 
   it('ignores a sort the page does not offer', async () => {

@@ -154,8 +154,15 @@ public class DataRetentionService {
 		int issues = jdbc.sql("""
 				DELETE FROM issue i
 				WHERE i.project_id = ?
+				  AND i.status <> 'ignored'
 				  AND NOT EXISTS (SELECT 1 FROM event e WHERE e.issue_id = i.id)
 				""").param(projectId).update();
+		jdbc.sql("""
+				UPDATE issue i SET event_count = 0, users_affected = 0
+				FROM retention_affected_issue affected
+				WHERE i.id = affected.issue_id
+				  AND NOT EXISTS (SELECT 1 FROM event e WHERE e.issue_id = i.id)
+				""").update();
 
 		jdbc.sql("""
 				UPDATE issue i SET

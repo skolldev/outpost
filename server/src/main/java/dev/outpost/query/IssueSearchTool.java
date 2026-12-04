@@ -31,11 +31,11 @@ public class IssueSearchTool {
 
 	static final int MAX_LIMIT = IssueController.PAGE_SIZE;
 
-	static final List<String> STATUSES = List.of("unresolved", "resolved");
+	static final List<String> STATUSES = IssueController.STATUSES;
 
 	public enum Status {
 
-		unresolved, resolved
+		unresolved, resolved, ignored
 
 	}
 
@@ -73,7 +73,8 @@ public class IssueSearchTool {
 					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
 			@McpToolParam(required = false, description = "Environment Names from list_projects, e.g. production. "
 					+ "Matched exactly. Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "unresolved (the default) or resolved. There is no value "
+			@McpToolParam(required = false, description = "unresolved (the default), resolved, or ignored "
+					+ "(Events of an ignored Issue are dropped at ingest). There is no value "
 					+ "for both: call twice.") Status status,
 			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
 					+ "shows each Project's recent versions.") String release,
@@ -151,8 +152,8 @@ public class IssueSearchTool {
 	private static String status(@Nullable Status requested, List<String> caveats) {
 		if (requested == null) {
 			caveats.add("status was not supplied, so the default of '" + DEFAULT_STATUS
-					+ "' was applied, so resolved Issues are not in this result. Call again with status=resolved "
-					+ "to see those.");
+					+ "' was applied, so resolved and ignored Issues are not in this result. Call again with "
+					+ "status=resolved or status=ignored to see those.");
 			return DEFAULT_STATUS;
 		}
 		return requested.name();

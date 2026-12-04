@@ -7,7 +7,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -23,6 +23,7 @@ import {
   Breadcrumb,
   EventDetail,
   IssueDetail,
+  IssueStatus,
   LogRecord,
   SentryException,
   StackFrame,
@@ -34,6 +35,7 @@ import { timeAgo } from '../../shared/ui';
   selector: 'app-issue-detail',
   imports: [
     DatePipe,
+    DecimalPipe,
     RouterLink,
     LevelBadge,
     HlmButton,
@@ -220,10 +222,9 @@ export class IssueDetailPage {
     this.eventLogs.set(page.logs);
   }
 
-  toggleStatus(): void {
+  setStatus(status: IssueStatus): void {
     const issue = this.issue();
     if (!issue) return;
-    const status = issue.status === 'resolved' ? 'unresolved' : 'resolved';
     void firstValueFrom(this.api.updateIssueStatus(issue.id, status)).then((updated) =>
       this.issue.set(updated),
     );

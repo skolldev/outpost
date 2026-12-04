@@ -395,6 +395,36 @@ class DataRetentionIntegrationTest {
 	}
 
 	@Test
+	void anIgnoredIssueWhoseEventsAllAgedOutSurvivesAndStillDropsMatchingEvents() {
+		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
+		Instant expired = cutoff.minusSeconds(60);
+		long projectId = insertProject();
+		partitions.ensurePartition(PartitionManager.EVENT, expired);
+		long ignoredIssue = insertIssue(projectId, "noise", "Noise", null, "ignored", expired);
+		insertEvent(projectId, ignoredIssue, expired, "prod", "error");
+
+		DataRetentionService.CleanupResult result = cleanup.cleanup(cutoff);
+
+		assertThat(result.issues()).isZero();
+		assertThat(jdbc.sql("SELECT status, event_count, users_affected FROM issue WHERE id = ?")
+			.param(ignoredIssue)
+			.query((rs, rowNum) -> Map.of("status", rs.getString(1), "event_count", rs.getLong(2),
+					"users_affected", rs.getLong(3)))
+			.single()).isEqualTo(Map.of("status", "ignored", "event_count", 0L, "users_affected", 0L));
+		assertThat(jdbc.sql("SELECT count(*) FROM issue_env_stats WHERE issue_id = ?")
+			.param(ignoredIssue).query(Long.class).single()).isZero();
+
+		eventStore.store(List.of(userEvent(projectId, "noise", "alice", Instant.now())));
+
+		assertThat(jdbc.sql("SELECT count(*) FROM event WHERE issue_id = ?")
+			.param(ignoredIssue).query(Long.class).single()).isZero();
+		assertThat(jdbc.sql("SELECT count(*) FROM issue WHERE project_id = ?")
+			.param(projectId).query(Long.class).single()).isEqualTo(1);
+		assertThat(jdbc.sql("SELECT ignored_event_count FROM issue WHERE id = ?")
+			.param(ignoredIssue).query(Long.class).single()).isEqualTo(1);
+	}
+
+	@Test
 	void retentionRebuildsUsersAffectedFromSurvivingEvents() {
 		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
 		Instant expired = cutoff.minusSeconds(60);
