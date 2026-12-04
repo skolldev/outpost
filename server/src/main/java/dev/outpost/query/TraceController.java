@@ -220,7 +220,7 @@ public class TraceController {
 				params.add(java.sql.Timestamp.from(from));
 			}
 			if (to != null) {
-				sql.append(" AND ").append(alias).append(".start_ts <= ?");
+				sql.append(" AND ").append(alias).append(".start_ts < ?");
 				params.add(java.sql.Timestamp.from(to));
 			}
 		}
