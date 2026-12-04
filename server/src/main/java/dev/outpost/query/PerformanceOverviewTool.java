@@ -109,7 +109,7 @@ public class PerformanceOverviewTool {
 					rs.getDouble("max_ms"), p[0], p[1], p[2]);
 		}, search.params().toArray());
 
-		boolean more = groups.size() > TransactionGroupController.maxGroups() || groups.size() > size;
+		boolean more = groups.size() > size;
 		groups = groups.subList(0, Math.min(groups.size(), size));
 
 		SearchQuery cardinality = buildPerformanceCardinalityQuery(filter);

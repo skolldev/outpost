@@ -456,6 +456,14 @@ class TransactionGroupIntegrationTest {
 	}
 
 	@Test
+	void aBlankDetailNameIsRejected() {
+		ResponseEntity<Map> response = get(GROUP + "?project=" + project + "&name=%20", adminCookie);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(response.getBody()).containsEntry("detail", "name is required");
+	}
+
+	@Test
 	void aBackwardsDetailWindowIsClampedToAnEmptyOne() {
 		Instant from = ANCHOR.plus(1, ChronoUnit.DAYS);
 		Instant to = ANCHOR.minus(1, ChronoUnit.DAYS);

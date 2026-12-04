@@ -46,6 +46,12 @@ class LogRecordFilterTest {
 			.params("log-filter-" + suffix, "Log filter " + suffix)
 			.query(Long.class)
 			.single();
+		long otherProject = jdbc.sql("INSERT INTO project (slug, name) VALUES (?, ?) RETURNING id")
+			.params("log-filter-other-" + suffix, "Log filter other " + suffix)
+			.query(Long.class)
+			.single();
+		records.add(new ProcessedLog(UUID.randomUUID(), otherProject, "prod", "shop@1.0.0", at(0), TRACE, null, "error",
+				null, "payment TIMEOUT elsewhere", attributes("order.id", 137)));
 		records.add(log("checkout started", "prod", "shop@1.0.0", "info", null, 0, attributes("order.id", 137)));
 		records.add(log("payment TIMEOUT", "prod", "shop@1.0.0", "error", TRACE, 1, attributes("order.id", 138)));
 		records.add(log("retrying payment", "staging", "shop@1.1.0", "warn", TRACE, 2, attributes("attempt", 2)));
