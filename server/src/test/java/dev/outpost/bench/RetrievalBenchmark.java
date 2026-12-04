@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import dev.outpost.db.PartitionManager;
+import dev.outpost.query.QueryGuard;
 import dev.outpost.query.QueryPlans;
 import dev.outpost.support.PlanFacts;
 import dev.outpost.support.TelemetrySeeder;
@@ -262,6 +263,7 @@ class RetrievalBenchmark {
 		assertThat(plan.tempBlocks())
 			.as("temp-file blocks for trace search, %s — a page must not sort to disk (#133)%n%s", step, plan.plan())
 			.isZero();
+		QueryGuard.assertNoJit(plan, "trace search, " + step);
 		measure(TRACES, step, path, "traces", expectedRows, plan);
 	}
 

@@ -2,6 +2,7 @@ package dev.outpost.bench;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import dev.outpost.support.PlanFacts;
 import dev.outpost.support.TelemetrySeeder;
@@ -248,6 +249,71 @@ class RetrievalBenchmarkTest {
 		@Test
 		void reportsNoTempIoForAPlanThatSortedInMemory() {
 			assertThat(facts.tempBlocks()).isZero();
+		}
+
+		@Test
+		void readsThePlanningTimeThatExecutionTimeLeavesOut() {
+			assertThat(facts.planningMillis()).isEqualTo(0.213);
+		}
+
+		@Test
+		void reportsNoJitForAPlanPostgresInterpreted() {
+			assertThat(facts.jitRan()).isFalse();
+			assertThat(facts.jitFunctions()).isZero();
+			assertThat(facts.jitMillis()).isZero();
+		}
+
+	}
+
+	@Nested
+	class JitParsing {
+
+		private final PlanFacts interpreted = PlanFacts.parse(fixture("plans/log-page-bounded.json"));
+
+		private final PlanFacts compiled = PlanFacts.parse(fixture("plans/count-jit-compiled.json"));
+
+		@Test
+		void readsHowManyFunctionsPostgresCompiledAndWhatTheCompileCost() {
+			assertThat(compiled.jitRan()).isTrue();
+			assertThat(compiled.jitFunctions()).isEqualTo(3);
+			assertThat(compiled.jitMillis()).isEqualTo(3.641);
+			assertThat(compiled.planningMillis()).isEqualTo(0.653);
+		}
+
+		@Test
+		void stillReadsTheBlocksOfACompiledPlan() {
+			assertThat(compiled.logicalIo()).isEqualTo(2 * (477 + 31) + 167);
+		}
+
+		@Test
+		void addsPlanningAndJitAcrossTheStatementsOfOneEndpoint() {
+			PlanFacts endpoint = PlanFacts.NONE.merge(interpreted).merge(compiled).merge(compiled);
+
+			assertThat(endpoint.planningMillis()).isCloseTo(0.213 + 2 * 0.653, within(1e-9));
+			assertThat(endpoint.jitFunctions()).isEqualTo(6);
+			assertThat(endpoint.jitMillis()).isCloseTo(2 * 3.641, within(1e-9));
+			assertThat(endpoint.jitRan()).isTrue();
+		}
+
+		@Test
+		void anEndpointWhoseStatementsAllRanInterpretedPaidNoJit() {
+			assertThat(PlanFacts.NONE.merge(interpreted).merge(interpreted).jitRan()).isFalse();
+		}
+
+		@Test
+		void aStatementWithoutASummaryHasNoPlanningTimeOrJit() {
+			PlanFacts bare = PlanFacts.parse("[{\"Plan\": {\"Node Type\": \"Result\"}}]");
+
+			assertThat(bare.planningMillis()).isZero();
+			assertThat(bare.jitRan()).isFalse();
+		}
+
+		@Test
+		void countsCompiledFunctionsEvenWhenPostgresOmitsTheirTiming() {
+			PlanFacts untimed = PlanFacts.parse("[{\"Plan\": {\"Node Type\": \"Result\"}, \"JIT\": {\"Functions\": 2}}]");
+
+			assertThat(untimed.jitRan()).isTrue();
+			assertThat(untimed.jitMillis()).isZero();
 		}
 
 	}

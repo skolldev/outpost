@@ -53,6 +53,13 @@ public final class RetrievalReport {
 				  pruning is not happening.
 				- `temp` above zero on a normal page → a sort or hash that did not fit in `work_mem`.
 				- high `shared read` with low `shared hit` → cold cache, and only that.
+				- `jit ms` above zero → some branch of the plan, executed or not, is estimated above
+				  `jit_above_cost`, and every request pays that compile whatever the page then reads.
+
+				`planning ms` and `jit ms` are the two plan columns that are timings, summed over the
+				endpoint's statements from the one `EXPLAIN` that produced the other columns. They move
+				with the machine like any latency; whether `jit ms` is zero does not. Neither shows in
+				the block counts, and an `Execution Time` quoted alone leaves planning out.
 
 				`rows` is what the last response actually returned. A deep-pagination scenario that
 				quietly ran out of rows would otherwise report the fastest numbers in the table. A `—`
@@ -67,8 +74,8 @@ public final class RetrievalReport {
 				""");
 		out.append("\n## Results\n\n");
 		out.append("| scenario | step | requests | non-200 | p50 ms | p95 ms | p99 ms | max ms | rows "
-				+ "| shared hit | shared read | parts | temp |\n");
-		out.append("|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|\n");
+				+ "| shared hit | shared read | parts | temp | planning ms | jit ms |\n");
+		out.append("|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|\n");
 		for (Row row : rows) {
 			LoadDriver.Result load = row.load();
 			PlanFacts plan = row.plan();
@@ -85,6 +92,8 @@ public final class RetrievalReport {
 			out.append(" | ").append(known ? plan.sharedReads() : "—");
 			out.append(" | ").append(known ? partitionsScanned(plan) : "—");
 			out.append(" | ").append(known ? plan.tempBlocks() : "—");
+			out.append(" | ").append(known ? round(plan.planningMillis()) : "—");
+			out.append(" | ").append(known ? round(plan.jitMillis()) : "—");
 			out.append(" |\n");
 		}
 		out.append("\nDataset: ").append(rows.isEmpty() ? 0 : rows.get(0).datasetRows()).append(" telemetry rows.\n");
@@ -114,6 +123,9 @@ public final class RetrievalReport {
 			out.append(", \"shared_read_blocks\": ").append(known ? plan.sharedReads() : "null");
 			out.append(", \"partitions_scanned\": ").append(known ? partitionsScanned(plan) : "null");
 			out.append(", \"temp_blocks\": ").append(known ? plan.tempBlocks() : "null");
+			out.append(", \"planning_ms\": ").append(known ? number(plan.planningMillis()) : "null");
+			out.append(", \"jit_functions\": ").append(known ? plan.jitFunctions() : "null");
+			out.append(", \"jit_ms\": ").append(known ? number(plan.jitMillis()) : "null");
 			out.append('}');
 			separator = ",";
 		}
