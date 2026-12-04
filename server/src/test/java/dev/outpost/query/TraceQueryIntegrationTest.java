@@ -128,6 +128,20 @@ class TraceQueryIntegrationTest {
 		assertThat(searchTraces("&query=checkout")).hasSize(1);
 
 		assertThat(searchTraces("&has_errors=true")).hasSize(1);
+		assertThat(searchTraces("&has_errors=true&project=" + backendProject)).extracting(t -> t.get("name"))
+			.containsExactly("GET /api/checkout");
+
+		assertThat(searchTraces("&release=" + encode("shop-backend@1.0.0"))).extracting(t -> t.get("name"))
+			.containsExactly("GET /api/checkout");
+
+		assertThat(searchTraces("&environment=prod")).hasSize(1);
+		assertThat(searchTraces("&environment=staging")).isEmpty();
+
+		Instant anHourAgo = Instant.now().minus(Duration.ofHours(1));
+		Instant inAnHour = Instant.now().plus(Duration.ofHours(1));
+		assertThat(searchTraces("&from=" + anHourAgo + "&to=" + inAnHour)).hasSize(1);
+		assertThat(searchTraces("&from=" + inAnHour)).isEmpty();
+		assertThat(searchTraces("&to=" + anHourAgo)).isEmpty();
 
 		assertThat(searchTraces("&min_duration=300")).extracting(t -> t.get("name")).containsExactly("/checkout");
 		assertThat(searchTraces("&max_duration=300")).extracting(t -> t.get("name")).containsExactly("GET /api/checkout");

@@ -6,6 +6,7 @@ import java.sql.ResultSetMetaData;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -241,8 +242,36 @@ public final class QueryPlans {
 
 	public static Built traceSearch(List<Long> project, List<String> environment, String release, String query,
 			Double minDuration, Double maxDuration, Boolean hasErrors, Instant from, Instant to, String cursor) {
-		return Built.of(TraceController.buildSearchQuery(project, environment, release, query, null, null, false,
-				minDuration, maxDuration, hasErrors, from, to, cursor));
+		return Built.of(TraceController.buildSearchQuery(
+				traceCriteria(project, environment, release, query, minDuration, maxDuration, from, to), hasErrors,
+				cursor));
+	}
+
+	public static List<Built> traceSearchStatements(JdbcClient jdbc, List<Long> project, List<String> environment,
+			String release, String query, Double minDuration, Double maxDuration, Boolean hasErrors, Instant from,
+			Instant to, String cursor) {
+		List<Built> ran = new ArrayList<>();
+		TraceController.search(traceCriteria(project, environment, release, query, minDuration, maxDuration, from, to),
+				hasErrors, cursor, statement -> {
+					Built built = Built.of(statement);
+					ran.add(built);
+					return built.rows(jdbc);
+				});
+		return ran;
+	}
+
+	private static TraceController.Criteria traceCriteria(List<Long> project, List<String> environment,
+			String release, String query, Double minDuration, Double maxDuration, Instant from, Instant to) {
+		return new TraceController.Criteria(project, environment, release, query, null, null, false, minDuration,
+				maxDuration, from, to);
+	}
+
+	public static String traceCursorAtPage(JdbcClient jdbc, int pages, Function<String, Built> build) {
+		return walk(jdbc, TraceController.tracePage(), build, pages);
+	}
+
+	public static int tracePageSize() {
+		return TraceController.pageSize();
 	}
 
 	public static Built releaseList(long project) {

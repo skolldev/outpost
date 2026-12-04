@@ -203,15 +203,12 @@ class RetrievalBenchmark {
 
 	@Test
 	void traceSearch() throws Exception {
-		measure("traces", "page 1", "/traces", "traces", TRACE_PAGE_SIZE,
-				QueryPlans.traceSearch(null, null, null, null, null, null, null, null, null, null));
-		measure("traces", "has_errors=true", "/traces?has_errors=true", "traces", ANY_SIZE,
-				QueryPlans.traceSearch(null, null, null, null, null, null, true, null, null, null));
+		measureTraces("page 1", "/traces", TRACE_PAGE_SIZE, traceStatements(null, null, null));
+		measureTraces("has_errors=true", "/traces?has_errors=true", ANY_SIZE, traceStatements(true, null, null));
 		Instant from = uiWindowStart();
-		measure("traces", "page 1, 14d", tracesInWindow(from), "traces", TRACE_PAGE_SIZE,
-				QueryPlans.traceSearch(null, null, null, null, null, null, null, from, null, null));
-		measure("traces", "has_errors=true, 14d", tracesInWindow(from) + "&has_errors=true", "traces", ANY_SIZE,
-				QueryPlans.traceSearch(null, null, null, null, null, null, true, from, null, null));
+		measureTraces("page 1, 14d", tracesInWindow(from), TRACE_PAGE_SIZE, traceStatements(null, from, null));
+		measureTraces("has_errors=true, 14d", tracesInWindow(from) + "&has_errors=true", ANY_SIZE,
+				traceStatements(true, from, null));
 	}
 
 	private static String tracesInWindow(Instant from) {
@@ -220,16 +217,31 @@ class RetrievalBenchmark {
 
 	@Test
 	void traceDeepPagination() throws Exception {
-		CursorWalk walk = walk("/traces", "traces", DEEP_TRACE_PAGE);
-		measure("traces", "page " + walk.depth(), "/traces?cursor=" + walk.cursor(), "traces",
-				pageSizeReached(walk, TRACE_PAGE_SIZE),
-				QueryPlans.traceSearch(null, null, null, null, null, null, null, null, null, walk.cursor()));
-
+		measureTracesAtDepth("page %d", "/traces", null, null);
+		measureTracesAtDepth("has_errors=true, page %d", "/traces?has_errors=true", true, null);
 		Instant from = uiWindowStart();
-		CursorWalk scoped = walk(tracesInWindow(from), "traces", DEEP_TRACE_PAGE);
-		measure("traces", "page " + scoped.depth() + ", 14d", tracesInWindow(from) + "&cursor=" + scoped.cursor(),
-				"traces", pageSizeReached(scoped, TRACE_PAGE_SIZE),
-				QueryPlans.traceSearch(null, null, null, null, null, null, null, from, null, scoped.cursor()));
+		measureTracesAtDepth("page %d, 14d", tracesInWindow(from), null, from);
+	}
+
+	private void measureTracesAtDepth(String step, String path, Boolean hasErrors, Instant from) throws Exception {
+		CursorWalk walk = walk(path, "traces", DEEP_TRACE_PAGE);
+		measureTraces(step.formatted(walk.depth()),
+				path + (path.contains("?") ? "&" : "?") + "cursor=" + walk.cursor(),
+				pageSizeReached(walk, TRACE_PAGE_SIZE), traceStatements(hasErrors, from, walk.cursor()));
+	}
+
+	private List<QueryPlans.Built> traceStatements(Boolean hasErrors, Instant from, String cursor) {
+		return QueryPlans.traceSearchStatements(jdbc, null, null, null, null, null, null, hasErrors, from, null,
+				cursor);
+	}
+
+	private void measureTraces(String step, String path, int expectedRows, List<QueryPlans.Built> statements)
+			throws Exception {
+		PlanFacts plan = sum(statements);
+		assertThat(plan.tempBlocks())
+			.as("temp-file blocks for trace search, %s — a page must not sort to disk (#133)%n%s", step, plan.plan())
+			.isZero();
+		measure("traces", step, path, "traces", expectedRows, plan);
 	}
 
 	@Test
