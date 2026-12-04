@@ -88,6 +88,9 @@ a ticket can predate them.
   - Call the app over HTTP with `support/HttpTestClient`: it sends PATCH and
     returns 4xx/5xx responses instead of throwing.
   - Endpoints returning JSON arrays can't be read into `Map.class`.
+  - Ingest stores telemetry sent without an Environment under `production`.
+    A fixture that needs a Project with no Environments, or `production`
+    unknown, sends every envelope with an explicit Environment.
   - Background schedulers run during tests: seed rows so they aren't "due"
     (e.g. future `next_check_at`) unless the test targets the scheduler.
   - For outbound-HTTP behavior, stand up `com.sun.net.httpserver.HttpServer`

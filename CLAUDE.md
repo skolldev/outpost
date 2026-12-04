@@ -53,7 +53,8 @@ pnpm changelog add --empty   # refactors, tests, tooling, deps: nothing user-fac
 Add one entry per distinct user-visible change, each with its own `--type`
 (`added`, `changed`, `deprecated`, `removed`, `fixed`, `security`). Server
 changes count too. Write each summary to the release-note rules in
-`CODING_STANDARDS.md`.
+`CODING_STANDARDS.md`. `pnpm changelog check --base origin/main` runs CI's
+check locally.
 
 `pnpm changelog generate` writes `ui/public/CHANGELOG.md`. Only a release PR
 runs it, through the "Prepare release" workflow or `pnpm release` (ADR-0042);
