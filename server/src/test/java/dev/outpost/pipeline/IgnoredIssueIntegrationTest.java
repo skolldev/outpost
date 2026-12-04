@@ -141,6 +141,26 @@ class IgnoredIssueIntegrationTest {
 	}
 
 	@Test
+	void anIgnoredIssueIsInTheWindowForAsLongAsItKeepsDroppingEvents() {
+		Instant windowStart = Instant.now().minus(14, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+		Instant beforeWindow = windowStart.minus(6, ChronoUnit.DAYS);
+		store.store(List.of(event("dropping", null, null, beforeWindow), event("quiet", null, null, beforeWindow),
+				event("unignored", null, null, beforeWindow), event("signal", null, null, SEEN)));
+		patch(issueId("dropping"), "ignored");
+		patch(issueId("quiet"), "ignored");
+		patch(issueId("unignored"), "ignored");
+		store.store(List.of(event("dropping", null, null, SEEN),
+				event("quiet", null, null, beforeWindow.plusSeconds(60)), event("unignored", null, null, SEEN)));
+		patch(issueId("unignored"), "unresolved");
+
+		String window = "&from=" + windowStart;
+
+		assertThat(titles("&status=ignored" + window)).containsExactly("dropping");
+		assertThat(titles(window)).containsExactly("signal", "dropping");
+		assertThat(titles("&status=unresolved" + window)).containsExactly("signal");
+	}
+
+	@Test
 	void rejectsAnUnknownStatus() {
 		store.store(List.of(event("noise", null, null, SEEN)));
 

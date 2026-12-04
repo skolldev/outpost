@@ -198,8 +198,18 @@ class McpToolsIntegrationTest {
 		jdbc.sql("UPDATE issue SET status = 'ignored' WHERE id = ?").param(issueId).update();
 		try {
 			assertThat(call("find_issues", Map.of()).path("issues")).isEmpty();
-			assertThat(call("find_issues", Map.of("status", "ignored")).path("issues")).singleElement()
+			JsonNode ignored = call("find_issues", Map.of("status", "ignored"));
+			assertThat(ignored.path("issues")).singleElement()
 				.satisfies(issue -> assertThat(issue.path("id").asLong()).isEqualTo(issueId));
+			assertThat(caveats(ignored))
+				.anySatisfy(caveat -> assertThat(caveat).startsWith("An ignored Issue").contains("last dropped an Event"));
+
+			String beforeTheIssue = base.minus(Duration.ofDays(1)).toString();
+			assertThat(caveats(call("find_issues", Map.of("status", "ignored", "to", beforeTheIssue))))
+				.anySatisfy(caveat -> assertThat(caveat).contains("No Issue matched").contains("last dropped an Event"));
+			assertThat(caveats(call("find_issues", Map.of("status", "resolved", "to", beforeTheIssue))))
+				.anySatisfy(caveat -> assertThat(caveat).contains("No Issue matched").contains("gone quiet"))
+				.noneSatisfy(caveat -> assertThat(caveat).contains("dropped"));
 		}
 		finally {
 			jdbc.sql("UPDATE issue SET status = 'unresolved' WHERE id = ?").param(issueId).update();

@@ -128,7 +128,14 @@ public class IssueSearchTool {
 					(String) row.get("title"), (String) row.get("culprit"), (String) row.get("level"),
 					row.get("first_seen").toString(), row.get("last_seen").toString(), (Long) row.get("event_count")))
 			.toList();
-		if (issues.isEmpty()) {
+		if (status == Status.ignored) {
+			caveats.add((issues.isEmpty() ? "No Issue matched. " : "")
+					+ "An ignored Issue is in the window when it was last seen or last dropped an Event after "
+					+ window.from() + " and was first seen before " + window.to() + ", so its last_seen can be "
+					+ "older than the window, and one that has dropped nothing in the window is outside it rather "
+					+ "than absent.");
+		}
+		else if (issues.isEmpty()) {
 			caveats.add("No Issue matched. An Issue is in the window when it was last seen after " + window.from()
 					+ " and first seen before " + window.to() + ", so an older Issue that has gone quiet is "
 					+ "outside it rather than absent.");

@@ -112,8 +112,15 @@ public class IssueController {
 			params.add(release);
 		}
 		if (from != null) {
-			sql.append(" AND last_seen >= ?");
-			params.add(java.sql.Timestamp.from(from));
+			java.sql.Timestamp since = java.sql.Timestamp.from(from);
+			if (canReturnIgnored(status)) {
+				sql.append(" AND (last_seen >= ? OR (status = 'ignored' AND last_ignored_at >= ?))");
+				params.add(since);
+			}
+			else {
+				sql.append(" AND last_seen >= ?");
+			}
+			params.add(since);
 		}
 		if (to != null) {
 			sql.append(" AND first_seen <= ?");
@@ -129,6 +136,10 @@ public class IssueController {
 		sql.append(tail.sql());
 		params.addAll(tail.params());
 		return new SearchQuery(sql.toString(), params);
+	}
+
+	private static boolean canReturnIgnored(String status) {
+		return status == null || status.isBlank() || "ignored".equals(status);
 	}
 
 	static SearchQuery buildSparklineQuery(List<Long> issueIds, Instant since) {
