@@ -46,6 +46,9 @@ class CheckScriptTest {
 	@TempDir
 	Path directory;
 
+	@TempDir
+	Path elsewhere;
+
 	ScriptRepository repo;
 
 	@BeforeEach
@@ -126,6 +129,98 @@ class CheckScriptTest {
 		Outcome outcome = check();
 
 		assertThat(outcome.output()).contains("A lint rule failed.").doesNotContain("initializationError");
+	}
+
+	@Test
+	void aBranchBehindOriginMainIsToldByHowManyCommitsOnALineAfterTheVerdict() throws Exception {
+		originMainIsAhead(2);
+		gradleRun(0, "BUILD SUCCESSFUL\n");
+
+		Outcome outcome = check();
+
+		assertThat(outcome.exitCode()).isZero();
+		assertThat(outcome.output()).isEqualTo("./gradlew check passed.\n"
+				+ "This branch is 2 commits behind origin/main: merge or rebase before you diff or review against it.");
+	}
+
+	@Test
+	void aBranchOneCommitBehindIsToldSoInTheSingular() throws Exception {
+		originMainIsAhead(1);
+		gradleRun(0, "");
+
+		assertThat(check().output()).endsWith("\nThis branch is 1 commit behind origin/main: "
+				+ "merge or rebase before you diff or review against it.");
+	}
+
+	@Test
+	void aBranchLevelWithOriginMainStillPassesInOneLine() throws Exception {
+		originMainIsAhead(0);
+		gradleRun(0, "");
+
+		assertThat(check().output()).isEqualTo("./gradlew check passed.");
+	}
+
+	@Test
+	void aBranchAheadOfOriginMainIsNotBehindIt() throws Exception {
+		originMainIsAhead(0);
+		repo.write("server/Local.java", "class Local {}\n");
+		repo.commit("local work");
+		gradleRun(0, "");
+
+		assertThat(check().output()).isEqualTo("./gradlew check passed.");
+	}
+
+	@Test
+	void aFailingCheckOnABranchBehindKeepsItsExitCodeAndEndsWithTheWarning() throws Exception {
+		originMainIsAhead(2);
+		gradleRun(1, "* What went wrong:\nA lint rule failed.\n* Try:\n");
+
+		Outcome outcome = check();
+
+		assertThat(outcome.exitCode()).isEqualTo(1);
+		assertThat(outcome.output()).contains("A lint rule failed.")
+			.endsWith("Full log: server/build/check.log\n"
+					+ "This branch is 2 commits behind origin/main: merge or rebase before you diff or review against it.");
+	}
+
+	@Test
+	void anUnreachableOriginIsSilentAndTheCheckStillPassesInOneLine() throws Exception {
+		originMainIsAhead(0);
+		repo.git("remote", "set-url", "origin", elsewhere.resolve("gone.git").toString());
+		gradleRun(0, "");
+
+		Outcome outcome = check();
+
+		assertThat(outcome.exitCode()).isZero();
+		assertThat(outcome.output()).isEqualTo("./gradlew check passed.");
+	}
+
+	@Test
+	void anUnreachableOriginStillCountsAgainstTheOriginMainLastFetched() throws Exception {
+		originMainIsAhead(2);
+		repo.git("fetch", "--quiet", "origin", "main");
+		repo.git("remote", "set-url", "origin", elsewhere.resolve("gone.git").toString());
+		gradleRun(0, "");
+
+		assertThat(check().output()).isEqualTo("./gradlew check passed.\n"
+				+ "This branch is 2 commits behind origin/main: merge or rebase before you diff or review against it.");
+	}
+
+	private void originMainIsAhead(int commits) throws Exception {
+		Path origin = elsewhere.resolve("origin.git");
+		repo.git("init", "--quiet", "--bare", "--initial-branch=main", origin.toString());
+		repo.git("remote", "add", "origin", origin.toString());
+		repo.git("push", "--quiet", "origin", "main");
+		repo.git("fetch", "--quiet", "origin", "main");
+		for (int i = 1; i <= commits; i++) {
+			repo.write("server/Upstream" + i + ".java", "class Upstream" + i + " {}\n");
+			repo.commit("upstream " + i);
+		}
+		if (commits > 0) {
+			repo.git("push", "--quiet", "origin", "main");
+			repo.git("reset", "--quiet", "--hard", "HEAD~" + commits);
+			repo.git("update-ref", "refs/remotes/origin/main", "HEAD");
+		}
 	}
 
 	private void gradleRun(int exitCode, String output) throws IOException {
