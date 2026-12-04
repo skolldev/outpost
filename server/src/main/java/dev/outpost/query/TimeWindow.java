@@ -11,7 +11,8 @@ record TimeWindow(@Nullable Instant from, @Nullable Instant to, boolean clamped)
 	static final TimeWindow ALL_TIME = new TimeWindow(null, null, false);
 
 	static TimeWindow between(@Nullable Instant from, @Nullable Instant to) {
-		return new TimeWindow(from, to, false);
+		boolean backwards = from != null && to != null && from.isAfter(to);
+		return new TimeWindow(backwards ? to : from, to, false);
 	}
 
 	TimeWindow capped(Duration widest) {

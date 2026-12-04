@@ -79,9 +79,6 @@ public class TransactionGroupController {
 			@RequestParam(required = false) List<String> environment, @RequestParam(required = false) String release,
 			@RequestParam(required = false) String query, @RequestParam(defaultValue = DEFAULT_SORT) String sort,
 			@RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) {
-		if (from != null && to != null && !from.isBefore(to)) {
-			return ResponseEntity.badRequest().body(Map.of("detail", "from must be before to"));
-		}
 		if (!SORTS.containsKey(sort)) {
 			return ResponseEntity.badRequest()
 				.body(Map.of("detail", "sort must be one of " + String.join(", ", SORTS.keySet())));
@@ -116,9 +113,6 @@ public class TransactionGroupController {
 			@RequestParam(required = false) String op, @RequestParam(required = false) List<String> environment,
 			@RequestParam(required = false) String release, @RequestParam(required = false) Instant from,
 			@RequestParam(required = false) Instant to) {
-		if (from != null && to != null && !from.isBefore(to)) {
-			return ResponseEntity.badRequest().body(Map.of("detail", "from must be before to"));
-		}
 		if (name.isBlank()) {
 			return ResponseEntity.badRequest().body(Map.of("detail", "name is required"));
 		}
