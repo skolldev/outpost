@@ -78,6 +78,19 @@ class LogRecordFilterTest {
 				"retrying payment");
 	}
 
+	@Test
+	void searchTextMatchesWildcardCharactersLiterally() {
+		List<ProcessedLog> disk = List.of(log("disk 100% full", "prod", "shop@1.0.0", "warn", null, 4, attributes()),
+				log("disk 1000 MB free", "prod", "shop@1.0.0", "info", null, 5, attributes()),
+				log("user_id missing", "prod", "shop@1.0.0", "warn", null, 6, attributes()),
+				log("userXid missing", "prod", "shop@1.0.0", "warn", null, 7, attributes()));
+		store.store(disk);
+		records.addAll(disk);
+
+		assertSelects(filter(null, null, null, null, "100%", null, TimeWindow.ALL_TIME), "disk 100% full");
+		assertSelects(filter(null, null, null, null, "user_id", null, TimeWindow.ALL_TIME), "user_id missing");
+	}
+
 	private void assertSelects(LogRecordFilter filter, String... bodies) {
 		StringBuilder sql = new StringBuilder("SELECT body FROM log_record WHERE 1=1");
 		List<Object> params = new ArrayList<>();

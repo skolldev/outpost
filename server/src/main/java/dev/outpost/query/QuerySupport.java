@@ -24,7 +24,7 @@ final class QuerySupport {
 	}
 
 	static String containing(String text) {
-		return "%" + text + "%";
+		return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 	}
 
 	static JsonNode parseJson(ObjectMapper mapper, String json) {
