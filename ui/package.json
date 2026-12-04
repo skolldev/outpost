@@ -60,7 +60,7 @@
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/user-event": "14.6.8",
     "@types/node": "26.6.11",
-    "angular-eslint": "22.1.0",
+    "angular-eslint": "22.8.0",
     "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "husky": "9.1.7",
