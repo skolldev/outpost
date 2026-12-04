@@ -146,10 +146,31 @@ were removed under ADR-0031. The rules live here instead:
 cd server
 ./gradlew retrievalBenchmark                    # 2M events / 5M logs / 1M txn / 3M spans, ~12 min
 ./gradlew retrievalBenchmark -Pbench.scale=0.1  # a tenth of that, ~5 min
+./gradlew retrievalBenchmark -Pbench.scenario=traces,trace-detail  # only those scenarios
+scripts/bench-db.sh 0.1                         # the same dataset, left running for psql
 ```
 
 Docker required. Each run writes a Markdown table and a JSON copy to
 `server/build/reports/retrieval-benchmark/`.
+
+`-Pbench.scenario` takes the names in the report's `scenario` column, comma
+separated, a space written as a hyphen: `issues`, `logs`, `traces`,
+`trace-detail`, `releases`, `uptime`, `event-detail`, `issues-saturation`. One
+more name, `log-timeline-index`, is `LogTimelineIndexProbe`, which seeds a
+dataset of its own and prints instead of adding rows. Scenarios left out are
+skipped, not driven. The report's dataset is seeded in full whatever the filter,
+so a filter saves the driving and the probe's second seed. The report names what
+ran under `scenarios` in its conditions, and a name no scenario has fails the run
+before it seeds rather than writing an empty table.
+
+To read plans by hand, `scripts/bench-db.sh [scale]` seeds the same dataset into
+a Postgres container of its own, started with the benchmark container's image
+and server settings, and prints the `docker exec … psql` command that queries
+it. The container stays until `scripts/bench-db.sh stop`; running the script
+again replaces it. Gradle runs only while the seeder does, so
+`scripts/check.sh` and `scripts/mutate-diff.sh` work while the database is open.
+The container is named after the checkout's directory, so each worktree has its
+own.
 
 The scale factor moves **row counts only**. Cardinalities — 10 000 distinct users,
 4 000 issues, 20 releases, three environments — and the 60-day retention window

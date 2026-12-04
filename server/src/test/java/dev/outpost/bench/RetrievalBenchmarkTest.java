@@ -169,6 +169,51 @@ class RetrievalBenchmarkTest {
 	}
 
 	@Nested
+	class ScenarioFiltering {
+
+		private static final List<String> KNOWN = List.of("issues", "traces", "trace detail");
+
+		@Test
+		void runsEveryScenarioWhenNoneIsNamed() {
+			for (String unset : new String[] { null, "", "  " }) {
+				ScenarioFilter filter = ScenarioFilter.parse(unset, KNOWN);
+
+				assertThat(KNOWN).allMatch(filter::selects);
+				assertThat(filter.describe()).isEqualTo("all");
+			}
+		}
+
+		@Test
+		void runsOnlyTheNamedScenarios() {
+			ScenarioFilter filter = ScenarioFilter.parse("traces", KNOWN);
+
+			assertThat(filter.selects("traces")).isTrue();
+			assertThat(filter.selects("issues")).isFalse();
+			assertThat(filter.selects("trace detail")).isFalse();
+			assertThat(filter.describe()).isEqualTo("traces");
+		}
+
+		@Test
+		void takesSeveralNamesAndSpellsASpaceAsAHyphen() {
+			ScenarioFilter filter = ScenarioFilter.parse(" Trace-Detail, traces ,traces", KNOWN);
+
+			assertThat(filter.selects("trace detail")).isTrue();
+			assertThat(filter.selects("traces")).isTrue();
+			assertThat(filter.selects("issues")).isFalse();
+			assertThat(filter.describe()).isEqualTo("trace detail, traces");
+		}
+
+		@Test
+		void refusesANameNoScenarioHasRatherThanRunningNothing() {
+			assertThatThrownBy(() -> ScenarioFilter.parse("traces,trace", KNOWN))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("\"trace\"")
+				.hasMessageContaining("issues, traces, trace-detail");
+		}
+
+	}
+
+	@Nested
 	class PlanParsing {
 
 		private final PlanFacts facts = PlanFacts.parse(fixture("plans/log-page-bounded.json"));

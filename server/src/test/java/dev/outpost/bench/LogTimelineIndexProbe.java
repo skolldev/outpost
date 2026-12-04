@@ -1,5 +1,7 @@
 package dev.outpost.bench;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import dev.outpost.db.PartitionManager;
 import dev.outpost.query.QueryPlans;
 import dev.outpost.support.PlanFacts;
@@ -41,6 +43,9 @@ class LogTimelineIndexProbe {
 
 	@BeforeAll
 	void seed() {
+		ScenarioFilter scenarios = ScenarioFilter.ofRetrievalBenchmark();
+		assumeTrue(scenarios.selects(ScenarioFilter.LOG_TIMELINE_INDEX), () -> "-Pbench.scenario="
+				+ scenarios.describe() + " leaves out " + ScenarioFilter.LOG_TIMELINE_INDEX);
 		double scale = Double.parseDouble(System.getProperty("outpost.bench.scale", "1.0"));
 		seeded = new TelemetrySeeder(jdbc, partitions).seed(TelemetrySeeder.Scale.DEFAULT.times(scale));
 	}
