@@ -73,14 +73,15 @@ public final class QueryPlans {
 
 	public static Built logs(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
-		return Built
-			.of(LogController.buildLogQuery(project, environment, level, traceId, release, query, attr, from, to, cursor));
+		return Built.of(LogController.buildLogQuery(
+				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, TimeWindow.between(from, to)),
+				cursor));
 	}
 
 	public static Built logTimeline(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to) {
-		return Built.of(LogController.buildTimelineQuery(project, environment, level, traceId, release, query, attr,
-				from, to));
+		return Built.of(LogController.buildTimelineQuery(
+				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, TimeWindow.between(from, to))));
 	}
 
 	public static Duration timelineBucket(Instant from, Instant to) {
@@ -97,8 +98,8 @@ public final class QueryPlans {
 
 	public static Built transactionGroups(List<Long> project, List<String> environment, String release, String query,
 			String sort, Instant from, Instant to) {
-		return Built
-			.of(TransactionGroupController.buildLeaderboardQuery(project, environment, release, query, sort, from, to));
+		return Built.of(TransactionGroupController.buildLeaderboardQuery(groups(project, environment, release, query, from, to),
+				sort));
 	}
 
 	public static List<String> transactionGroupSorts() {
@@ -107,22 +108,33 @@ public final class QueryPlans {
 
 	public static Built transactionGroupCardinality(List<Long> project, List<String> environment, String release,
 			String query, Instant from, Instant to) {
-		return Built
-			.of(TransactionGroupController.buildDistinctGroupQuery(project, environment, release, query, from, to));
+		return Built.of(
+				TransactionGroupController.buildDistinctGroupQuery(groups(project, environment, release, query, from, to)));
 	}
 
 	public static Built transactionGroupDetail(long project, String name, String op, List<String> environment,
 			String release, Instant from, Instant to) {
-		return Built.of(TransactionGroupController.buildDetailQuery(project, name, op, environment, release, from, to));
+		return Built.of(TransactionGroupController.buildDetailQuery(group(project, name, op, environment, release, from, to)));
 	}
 
 	public static Built transactionGroupTrend(long project, String name, String op, List<String> environment,
 			String release, Instant from, Instant to) {
-		return Built.of(TransactionGroupController.buildTrendQuery(project, name, op, environment, release, from, to));
+		return Built.of(TransactionGroupController.buildTrendQuery(group(project, name, op, environment, release, from, to)));
 	}
 
-	public static TransactionGroupController.Window transactionGroupWindow(Instant from, Instant to) {
-		return TransactionGroupController.window(from, to);
+	public static TimeWindow transactionGroupWindow(Instant from, Instant to) {
+		return TransactionGroupController.window(TimeWindow.between(from, to));
+	}
+
+	private static TransactionFilter groups(List<Long> project, List<String> environment, String release, String query,
+			Instant from, Instant to) {
+		return TransactionFilter.of(project, environment, release, TimeWindow.between(from, to)).containing(query);
+	}
+
+	private static TransactionFilter group(long project, String name, String op, List<String> environment,
+			String release, Instant from, Instant to) {
+		return TransactionFilter.of(List.of(project), environment, release, TimeWindow.between(from, to))
+			.inGroup(name, op);
 	}
 
 	public static Built issueContext(long issueId) {
@@ -170,8 +182,9 @@ public final class QueryPlans {
 
 	public static Built searchLogs(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
-		return Built.of(LogSearchTool.buildLogSearchQuery(project, environment, level, traceId, release, query, attr,
-				from, to, cursor));
+		return Built.of(LogSearchTool.buildLogSearchQuery(
+				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, TimeWindow.between(from, to)),
+				cursor));
 	}
 
 	public static Built eventRaw(UUID id) {
@@ -180,28 +193,28 @@ public final class QueryPlans {
 
 	public static Built performanceOverview(List<Long> project, List<String> environment, String release, String query,
 			String sort, Instant from, Instant to) {
-		return Built.of(PerformanceOverviewTool.buildPerformanceOverviewQuery(project, environment, release, query,
-				sort, from, to));
+		return Built.of(PerformanceOverviewTool
+			.buildPerformanceOverviewQuery(groups(project, environment, release, query, from, to), sort));
 	}
 
 	public static Built performanceCardinality(List<Long> project, List<String> environment, String release,
 			String query, Instant from, Instant to) {
-		return Built.of(PerformanceOverviewTool.buildPerformanceCardinalityQuery(project, environment, release, query,
-				from, to));
+		return Built.of(PerformanceOverviewTool
+			.buildPerformanceCardinalityQuery(groups(project, environment, release, query, from, to)));
 	}
 
 	public static List<String> performanceSorts() {
 		return PerformanceOverviewTool.sortKeys().stream().map(PerformanceOverviewTool::controllerSort).toList();
 	}
 
-	public static TransactionGroupController.Window performanceWindow(Instant from, Instant to) {
-		return TransactionGroupController.window(from, to);
+	public static TimeWindow performanceWindow(Instant from, Instant to) {
+		return TransactionGroupController.window(TimeWindow.between(from, to));
 	}
 
 	public static Built findTransactions(long project, String name, String op, List<String> environment,
 			String release, String sort, Instant from, Instant to, int limit) {
-		return Built.of(TransactionSearchTool.buildTransactionSearchQuery(project, name, op, environment, release,
-				sort, from, to, limit));
+		return Built.of(TransactionSearchTool
+			.buildTransactionSearchQuery(group(project, name, op, environment, release, from, to), sort, limit));
 	}
 
 	public static List<String> findTransactionsSorts() {
@@ -243,7 +256,7 @@ public final class QueryPlans {
 	public static Built traceSearch(List<Long> project, List<String> environment, String release, String query,
 			Double minDuration, Double maxDuration, Boolean hasErrors, Instant from, Instant to, String cursor) {
 		return Built.of(TraceController.buildSearchQuery(
-				traceCriteria(project, environment, release, query, minDuration, maxDuration, from, to), hasErrors,
+				traceFilter(project, environment, release, query, minDuration, maxDuration, from, to), hasErrors,
 				cursor));
 	}
 
@@ -251,7 +264,7 @@ public final class QueryPlans {
 			String release, String query, Double minDuration, Double maxDuration, Boolean hasErrors, Instant from,
 			Instant to, String cursor) {
 		List<Built> ran = new ArrayList<>();
-		TraceController.search(traceCriteria(project, environment, release, query, minDuration, maxDuration, from, to),
+		TraceController.search(traceFilter(project, environment, release, query, minDuration, maxDuration, from, to),
 				hasErrors, cursor, statement -> {
 					Built built = Built.of(statement);
 					ran.add(built);
@@ -260,10 +273,11 @@ public final class QueryPlans {
 		return ran;
 	}
 
-	private static TraceController.Criteria traceCriteria(List<Long> project, List<String> environment,
-			String release, String query, Double minDuration, Double maxDuration, Instant from, Instant to) {
-		return new TraceController.Criteria(project, environment, release, query, null, null, false, minDuration,
-				maxDuration, from, to);
+	private static TransactionFilter traceFilter(List<Long> project, List<String> environment, String release,
+			String query, Double minDuration, Double maxDuration, Instant from, Instant to) {
+		return TransactionFilter.of(project, environment, release, TimeWindow.between(from, to))
+			.containing(query)
+			.lasting(minDuration, maxDuration);
 	}
 
 	public static String traceCursorAtPage(JdbcClient jdbc, int pages, Function<String, Built> build) {

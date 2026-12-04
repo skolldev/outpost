@@ -2,7 +2,6 @@ package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.sql.Array;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -98,17 +97,10 @@ public class PerformanceOverviewTool {
 		String sortedBy = sort(sort);
 		int size = limit(limit);
 
-		TransactionGroupController.Window window = TransactionGroupController.window(requested.fromInstant(),
-				requested.toInstant());
-		if (window.clamped()) {
-			caveats.add("The window was clamped to the 30 days before " + window.to()
-					+ ", which is the widest span these statistics are computed over. Percentiles are computed "
-					+ "live from every Transaction in the window and are never pre-aggregated, so the cap is "
-					+ "what keeps that affordable.");
-		}
+		TimeWindow window = statisticsWindow(requested, caveats);
+		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(query);
 
-		SearchQuery search = buildPerformanceOverviewQuery(projectIds, environments, release, query,
-				SORTS.get(sortedBy), window.from(), window.to());
+		SearchQuery search = buildPerformanceOverviewQuery(filter, SORTS.get(sortedBy));
 		List<TransactionGroupPayload> groups = jdbc.query(search.sql(), (rs, row) -> {
 			Array percentiles = rs.getArray("percentiles");
 			Double[] p = (Double[]) percentiles.getArray();
@@ -120,8 +112,7 @@ public class PerformanceOverviewTool {
 		boolean more = groups.size() > TransactionGroupController.maxGroups() || groups.size() > size;
 		groups = groups.subList(0, Math.min(groups.size(), size));
 
-		SearchQuery cardinality = buildPerformanceCardinalityQuery(projectIds, environments, release, query,
-				window.from(), window.to());
+		SearchQuery cardinality = buildPerformanceCardinalityQuery(filter);
 		long distinct = jdbc.queryForObject(cardinality.sql(), Long.class, cardinality.params().toArray());
 
 		if (more) {
@@ -151,14 +142,23 @@ public class PerformanceOverviewTool {
 				sortedBy, distinct, more, groups, caveats);
 	}
 
-	static SearchQuery buildPerformanceOverviewQuery(List<Long> project, List<String> environment, String release,
-			String query, String sort, Instant from, Instant to) {
-		return TransactionGroupController.buildLeaderboardQuery(project, environment, release, query, sort, from, to);
+	static TimeWindow statisticsWindow(ToolSupport.Window requested, List<String> caveats) {
+		TimeWindow window = TransactionGroupController.window(requested.timeWindow());
+		if (window.clamped()) {
+			caveats.add("The window was clamped to the 30 days before " + window.to()
+					+ ", which is the widest span Transaction Group statistics are computed over. Percentiles are "
+					+ "computed live from every Transaction in the window and are never pre-aggregated, so the cap "
+					+ "is what keeps that affordable.");
+		}
+		return window;
 	}
 
-	static SearchQuery buildPerformanceCardinalityQuery(List<Long> project, List<String> environment, String release,
-			String query, Instant from, Instant to) {
-		return TransactionGroupController.buildDistinctGroupQuery(project, environment, release, query, from, to);
+	static SearchQuery buildPerformanceOverviewQuery(TransactionFilter filter, String sort) {
+		return TransactionGroupController.buildLeaderboardQuery(filter, sort);
+	}
+
+	static SearchQuery buildPerformanceCardinalityQuery(TransactionFilter filter) {
+		return TransactionGroupController.buildDistinctGroupQuery(filter);
 	}
 
 	static List<String> sortKeys() {

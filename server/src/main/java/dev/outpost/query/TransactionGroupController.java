@@ -87,9 +87,9 @@ public class TransactionGroupController {
 				.body(Map.of("detail", "sort must be one of " + String.join(", ", SORTS.keySet())));
 		}
 
-		Window window = Window.resolve(from, to);
-		SearchQuery search = buildLeaderboardQuery(project, environment, release, query, sort, window.from(),
-				window.to());
+		TimeWindow window = window(TimeWindow.between(from, to));
+		TransactionFilter filter = TransactionFilter.of(project, environment, release, window).containing(query);
+		SearchQuery search = buildLeaderboardQuery(filter, sort);
 
 		List<TransactionGroup> groups = jdbc.sql(search.sql()).params(search.params()).query((rs, i) -> {
 			Array percentiles = rs.getArray("percentiles");
@@ -104,8 +104,7 @@ public class TransactionGroupController {
 			groups = groups.subList(0, MAX_GROUPS);
 		}
 
-		SearchQuery cardinality = buildDistinctGroupQuery(project, environment, release, query, window.from(),
-				window.to());
+		SearchQuery cardinality = buildDistinctGroupQuery(filter);
 		long distinctGroups = jdbc.sql(cardinality.sql()).params(cardinality.params()).query(Long.class).single();
 
 		return ResponseEntity
@@ -125,9 +124,10 @@ public class TransactionGroupController {
 		}
 
 		String resolvedOp = op != null && !op.isBlank() ? op : null;
-		Window window = Window.resolve(from, to);
-		SearchQuery search = buildDetailQuery(project, name, resolvedOp, environment, release, window.from(),
-				window.to());
+		TimeWindow window = window(TimeWindow.between(from, to));
+		TransactionFilter filter = TransactionFilter.of(List.of(project), environment, release, window)
+			.inGroup(name, resolvedOp);
+		SearchQuery search = buildDetailQuery(filter);
 
 		Optional<TransactionGroup> group = jdbc.sql(search.sql()).params(search.params()).query((rs, i) -> {
 			long count = rs.getLong("txn_count");
@@ -141,16 +141,16 @@ public class TransactionGroupController {
 
 		return group
 			.<ResponseEntity<?>>map(found -> ResponseEntity.ok(new GroupDetail(window.from(), window.to(),
-					window.clamped(), found, trend(project, name, resolvedOp, environment, release, window))))
+					window.clamped(), found, trend(filter))))
 			.orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
 				.body(new GroupDetailNotFound(window.from(), window.to(), window.clamped(),
 						"no Transactions in this Transaction Group for the current filters")));
 	}
 
-	private Trend trend(long project, String name, String op, List<String> environment, String release,
-			Window window) {
+	private Trend trend(TransactionFilter filter) {
+		TimeWindow window = filter.window();
 		Duration bucket = TimeBuckets.width(window.from(), window.to());
-		SearchQuery search = buildTrendQuery(project, name, op, environment, release, window.from(), window.to());
+		SearchQuery search = buildTrendQuery(filter);
 
 		List<TrendPoint> points = jdbc.sql(search.sql()).params(search.params()).query((rs, i) -> {
 			Double[] p = (Double[]) rs.getArray("percentiles").getArray();
@@ -160,20 +160,7 @@ public class TransactionGroupController {
 		return new Trend(TimeBuckets.alignDown(window.from(), bucket), bucket.toSeconds(), points);
 	}
 
-	public record Window(Instant from, Instant to, boolean clamped) {
-
-		static Window resolve(Instant from, Instant to) {
-			Instant upper = to != null ? to : Instant.now();
-			Instant earliest = upper.minus(MAX_WINDOW);
-			if (from != null && !from.isBefore(earliest)) {
-				return new Window(from, upper, false);
-			}
-			return new Window(earliest, upper, true);
-		}
-	}
-
-	static SearchQuery buildLeaderboardQuery(List<Long> project, List<String> environment, String release, String query,
-			String sort, Instant from, Instant to) {
+	static SearchQuery buildLeaderboardQuery(TransactionFilter filter, String sort) {
 
 		String order = SORTS.get(sort);
 		if (order == null) {
@@ -187,7 +174,7 @@ public class TransactionGroupController {
 				FROM txn WHERE 1=1
 				""".formatted(STATISTICS));
 		List<Object> params = new ArrayList<>();
-		appendFilters(sql, project, environment, release, query, from, to, params);
+		filter.appendTo(sql, params);
 
 		sql.append("""
 
@@ -200,21 +187,18 @@ public class TransactionGroupController {
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	static SearchQuery buildDetailQuery(long project, String name, String op, List<String> environment, String release,
-			Instant from, Instant to) {
+	static SearchQuery buildDetailQuery(TransactionFilter filter) {
 
 		StringBuilder sql = new StringBuilder("""
 				SELECT %s
 				FROM txn WHERE 1=1
 				""".formatted(STATISTICS));
 		List<Object> params = new ArrayList<>();
-		appendFilters(sql, List.of(project), environment, release, null, from, to, params);
-		appendKey(sql, name, op, params);
+		filter.appendTo(sql, params);
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	static SearchQuery buildTrendQuery(long project, String name, String op, List<String> environment, String release,
-			Instant from, Instant to) {
+	static SearchQuery buildTrendQuery(TransactionFilter filter) {
 
 		StringBuilder sql = new StringBuilder("""
 				SELECT date_bin(?::interval, start_ts, ?) AS bucket,
@@ -224,61 +208,29 @@ public class TransactionGroupController {
 				FROM txn WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
-		params.add(TimeBuckets.width(from, to).toSeconds() + " seconds");
+		params.add(TimeBuckets.width(filter.window().from(), filter.window().to()).toSeconds() + " seconds");
 		params.add(TimeBuckets.originParam());
 
-		appendFilters(sql, List.of(project), environment, release, null, from, to, params);
-		appendKey(sql, name, op, params);
+		filter.appendTo(sql, params);
 
 		sql.append("\nGROUP BY bucket ORDER BY bucket");
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	private static void appendKey(StringBuilder sql, String name, String op, List<Object> params) {
-		sql.append(" AND name = ?");
-		params.add(name);
-		if (op == null) {
-			sql.append(" AND op IS NULL");
-		}
-		else {
-			sql.append(" AND op = ?");
-			params.add(op);
-		}
-	}
-
-	static SearchQuery buildDistinctGroupQuery(List<Long> project, List<String> environment, String release,
-			String query, Instant from, Instant to) {
+	static SearchQuery buildDistinctGroupQuery(TransactionFilter filter) {
 
 		StringBuilder inner = new StringBuilder("""
 				SELECT project_id, name, op FROM txn WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
-		appendFilters(inner, project, environment, release, query, from, to, params);
+		filter.appendTo(inner, params);
 		inner.append("\nGROUP BY project_id, name, op");
 
 		return new SearchQuery("SELECT count(*) FROM (%s) g".formatted(inner), params);
 	}
 
-	private static void appendFilters(StringBuilder sql, List<Long> project, List<String> environment, String release,
-			String query, Instant from, Instant to, List<Object> params) {
-		QuerySupport.appendInClause(sql, "project_id", project, params);
-		QuerySupport.appendInClause(sql, "environment", environment, params);
-		if (release != null && !release.isBlank()) {
-			sql.append(" AND release = ?");
-			params.add(release);
-		}
-		if (query != null && !query.isBlank()) {
-			sql.append(" AND name ILIKE ?");
-			params.add("%" + query + "%");
-		}
-		sql.append(" AND start_ts >= ?");
-		params.add(java.sql.Timestamp.from(from));
-		sql.append(" AND start_ts < ?");
-		params.add(java.sql.Timestamp.from(to));
-	}
-
-	static Window window(Instant from, Instant to) {
-		return Window.resolve(from, to);
+	static TimeWindow window(TimeWindow requested) {
+		return requested.capped(MAX_WINDOW);
 	}
 
 	static List<String> sortKeys() {

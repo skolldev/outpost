@@ -23,6 +23,10 @@ final class QuerySupport {
 		params.addAll(values);
 	}
 
+	static String containing(String text) {
+		return "%" + text + "%";
+	}
+
 	static JsonNode parseJson(ObjectMapper mapper, String json) {
 		try {
 			return mapper.readTree(json);

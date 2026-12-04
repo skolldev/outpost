@@ -127,6 +127,10 @@ class ToolSupport {
 		Instant toInstant() {
 			return Instant.parse(to);
 		}
+
+		TimeWindow timeWindow() {
+			return TimeWindow.between(fromInstant(), toInstant());
+		}
 	}
 
 	static Window window(@Nullable String from, @Nullable String to, List<String> caveats) {
