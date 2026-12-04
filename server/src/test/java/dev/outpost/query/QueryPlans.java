@@ -123,7 +123,7 @@ public final class QueryPlans {
 	}
 
 	public static TimeWindow transactionGroupWindow(Instant from, Instant to) {
-		return TransactionGroupController.window(TimeWindow.between(from, to));
+		return TransactionGroupController.statisticsWindow(TimeWindow.between(from, to));
 	}
 
 	private static TransactionFilter groups(List<Long> project, List<String> environment, String release, String query,
@@ -208,7 +208,7 @@ public final class QueryPlans {
 	}
 
 	public static TimeWindow performanceWindow(Instant from, Instant to) {
-		return TransactionGroupController.window(TimeWindow.between(from, to));
+		return TransactionGroupController.statisticsWindow(TimeWindow.between(from, to));
 	}
 
 	public static Built findTransactions(long project, String name, String op, List<String> environment,

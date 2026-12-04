@@ -105,7 +105,7 @@ public class TransactionSearchTool {
 		String groupOp = op == null || op.isBlank() ? null : op;
 
 		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
-		TimeWindow window = PerformanceOverviewTool.statisticsWindow(requested, caveats);
+		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
 
 		SearchQuery search = buildTransactionSearchQuery(
 				TransactionFilter.of(List.of(projectId), environments, release, window).inGroup(name, groupOp),

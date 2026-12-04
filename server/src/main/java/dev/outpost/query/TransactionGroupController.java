@@ -84,7 +84,7 @@ public class TransactionGroupController {
 				.body(Map.of("detail", "sort must be one of " + String.join(", ", SORTS.keySet())));
 		}
 
-		TimeWindow window = window(TimeWindow.between(from, to));
+		TimeWindow window = statisticsWindow(TimeWindow.between(from, to));
 		TransactionFilter filter = TransactionFilter.of(project, environment, release, window).containing(query);
 		SearchQuery search = buildLeaderboardQuery(filter, sort);
 
@@ -118,7 +118,7 @@ public class TransactionGroupController {
 		}
 
 		String resolvedOp = op != null && !op.isBlank() ? op : null;
-		TimeWindow window = window(TimeWindow.between(from, to));
+		TimeWindow window = statisticsWindow(TimeWindow.between(from, to));
 		TransactionFilter filter = TransactionFilter.of(List.of(project), environment, release, window)
 			.inGroup(name, resolvedOp);
 		SearchQuery search = buildDetailQuery(filter);
@@ -223,7 +223,7 @@ public class TransactionGroupController {
 		return new SearchQuery("SELECT count(*) FROM (%s) g".formatted(inner), params);
 	}
 
-	static TimeWindow window(TimeWindow requested) {
+	static TimeWindow statisticsWindow(TimeWindow requested) {
 		return requested.capped(MAX_WINDOW);
 	}
 

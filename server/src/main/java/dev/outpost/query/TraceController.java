@@ -69,16 +69,17 @@ public class TraceController {
 			@RequestParam(required = false) Instant to,
 			@RequestParam(required = false) String cursor) {
 
-		TransactionFilter filter;
+		TransactionFilter.Op chosenOp;
 		try {
-			filter = TransactionFilter.of(project, environment, release, TimeWindow.between(from, to))
-				.containing(query)
-				.named(name, TransactionFilter.Op.chosen(op, noOp))
-				.lasting(minDuration, maxDuration);
+			chosenOp = TransactionFilter.Op.chosen(op, noOp);
 		}
 		catch (IllegalArgumentException e) {
 			return ResponseEntity.badRequest().body(Map.of("detail", e.getMessage()));
 		}
+		TransactionFilter filter = TransactionFilter.of(project, environment, release, TimeWindow.between(from, to))
+			.containing(query)
+			.named(name, chosenOp)
+			.lasting(minDuration, maxDuration);
 		List<Map<String, Object>> rows = search(filter, hasErrors, cursor, this::traceRows);
 
 		KeysetPage.Page page = PAGE.paginate(rows);

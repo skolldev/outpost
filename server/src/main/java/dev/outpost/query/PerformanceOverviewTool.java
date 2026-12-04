@@ -97,7 +97,7 @@ public class PerformanceOverviewTool {
 		String sortedBy = sort(sort);
 		int size = limit(limit);
 
-		TimeWindow window = statisticsWindow(requested, caveats);
+		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
 		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(query);
 
 		SearchQuery search = buildPerformanceOverviewQuery(filter, SORTS.get(sortedBy));
@@ -140,17 +140,6 @@ public class PerformanceOverviewTool {
 
 		return new PerformanceOverviewResult(window.from().toString(), window.to().toString(), window.clamped(),
 				sortedBy, distinct, more, groups, caveats);
-	}
-
-	static TimeWindow statisticsWindow(ToolSupport.Window requested, List<String> caveats) {
-		TimeWindow window = TransactionGroupController.window(requested.timeWindow());
-		if (window.clamped()) {
-			caveats.add("The window was clamped to the 30 days before " + window.to()
-					+ ", which is the widest span Transaction Group statistics are computed over. Percentiles are "
-					+ "computed live from every Transaction in the window and are never pre-aggregated, so the cap "
-					+ "is what keeps that affordable.");
-		}
-		return window;
 	}
 
 	static SearchQuery buildPerformanceOverviewQuery(TransactionFilter filter, String sort) {
