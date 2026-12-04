@@ -29,6 +29,8 @@ public class IssueController {
 	static final int PAGE_SIZE = 50;
 	private static final int SPARKLINE_DAYS = 14;
 
+	static final List<String> STATUSES = List.of("unresolved", "resolved", "ignored");
+
 	private static final KeysetPage BY_LAST_SEEN = KeysetPage.of(KeysetPage.KeyColumn.instant("last_seen"),
 			KeysetPage.KeyColumn.longs("id"), PAGE_SIZE);
 	private static final KeysetPage BY_EVENT_COUNT = KeysetPage.of(KeysetPage.KeyColumn.longs("event_count"),
@@ -90,7 +92,7 @@ public class IssueController {
 
 		StringBuilder sql = new StringBuilder("""
 				SELECT id, project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, event_count,
-				       users_affected
+				       users_affected, ignored_event_count, last_ignored_at
 				FROM issue WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
@@ -110,8 +112,15 @@ public class IssueController {
 			params.add(release);
 		}
 		if (from != null) {
-			sql.append(" AND last_seen >= ?");
-			params.add(java.sql.Timestamp.from(from));
+			java.sql.Timestamp since = java.sql.Timestamp.from(from);
+			if (canReturnIgnored(status)) {
+				sql.append(" AND (last_seen >= ? OR (status = 'ignored' AND last_ignored_at >= ?))");
+				params.add(since);
+			}
+			else {
+				sql.append(" AND last_seen >= ?");
+			}
+			params.add(since);
 		}
 		if (to != null) {
 			sql.append(" AND first_seen <= ?");
@@ -127,6 +136,10 @@ public class IssueController {
 		sql.append(tail.sql());
 		params.addAll(tail.params());
 		return new SearchQuery(sql.toString(), params);
+	}
+
+	private static boolean canReturnIgnored(String status) {
+		return status == null || status.isBlank() || "ignored".equals(status);
 	}
 
 	static SearchQuery buildSparklineQuery(List<Long> issueIds, Instant since) {
@@ -180,7 +193,7 @@ public class IssueController {
 	public ResponseEntity<Map<String, Object>> issue(@PathVariable long id) {
 		List<Map<String, Object>> rows = jdbc.query("""
 				SELECT id, project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, event_count,
-				       users_affected
+				       users_affected, ignored_event_count, last_ignored_at
 				FROM issue WHERE id = ?
 				""", this::mapIssue, id);
 		if (rows.isEmpty()) {
@@ -198,8 +211,8 @@ public class IssueController {
 	public ResponseEntity<Map<String, Object>> updateIssue(@PathVariable long id,
 			@RequestBody Map<String, String> body) {
 		String status = body.get("status");
-		if (!"resolved".equals(status) && !"unresolved".equals(status)) {
-			return ResponseEntity.badRequest().body(Map.of("detail", "status must be resolved or unresolved"));
+		if (!STATUSES.contains(status)) {
+			return ResponseEntity.badRequest().body(Map.of("detail", "status must be unresolved, resolved or ignored"));
 		}
 		int updated = jdbc.update("UPDATE issue SET status = ? WHERE id = ?", status, id);
 		return updated > 0 ? issue(id) : ResponseEntity.notFound().build();
@@ -308,6 +321,9 @@ public class IssueController {
 		row.put("last_seen", rs.getTimestamp("last_seen").toInstant());
 		row.put("event_count", rs.getLong("event_count"));
 		row.put("users_affected", rs.getLong("users_affected"));
+		row.put("ignored_event_count", rs.getLong("ignored_event_count"));
+		java.sql.Timestamp lastIgnoredAt = rs.getTimestamp("last_ignored_at");
+		row.put("last_ignored_at", lastIgnoredAt == null ? null : lastIgnoredAt.toInstant());
 		return row;
 	}
 }

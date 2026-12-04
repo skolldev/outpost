@@ -121,7 +121,7 @@ _Avoid_: Endpoint, function, command
 ### Operations
 
 **Data Retention Policy**:
-The optional installation-wide limit on how long Outpost retains Events, Log Records, Transactions, and Spans. An Issue ceases to exist when none of its Events remain.
+The optional installation-wide limit on how long Outpost retains Events, Log Records, Transactions, and Spans. An Issue ceases to exist when none of its Events remain, unless it is ignored: an ignored Issue survives with no Events so that ignoring it is not forgotten.
 _Avoid_: Uptime retention
 
 ### Error Monitoring
@@ -129,6 +129,10 @@ _Avoid_: Uptime retention
 **Issue**:
 A Project-scoped group of error Events that Outpost considers occurrences of the same underlying failure.
 _Avoid_: Bug, incident
+
+**Issue status**:
+Whether an Issue still needs attention: unresolved, resolved, or ignored. An Event reopens a resolved Issue. An ignored Issue is one known to be noise: Events with its Fingerprint are dropped at ingest without being stored, it is never reopened, and Outpost only counts what it dropped and when the last dropped Event occurred. Un-ignoring returns it to unresolved.
+_Avoid_: Suppressed, muted, snoozed
 
 **Event**:
 One captured error or error-like occurrence belonging to exactly one Issue and one Project.

@@ -23,6 +23,8 @@ const ISSUE: IssueDetail = {
   last_seen: '2026-07-01T00:00:00Z',
   event_count: 42,
   users_affected: 7,
+  ignored_event_count: 0,
+  last_ignored_at: null,
   env_stats: [{ environment: 'prod', event_count: 42, last_seen: '2026-07-01T00:00:00Z' }],
 };
 
@@ -138,5 +140,52 @@ describe('IssueDetailPage', () => {
 
     await waitFor(() => expect(patched).toEqual({ status: 'resolved' }));
     expect(await screen.findByRole('button', { name: 'Unresolve' })).toBeInTheDocument();
+  });
+
+  it('ignores the issue and then says how much it is dropping', async () => {
+    let patched: { status: string } | null = null;
+    seedHandlers();
+    server.use(
+      http.patch(`${BASE}/issues/:id`, async ({ request }) => {
+        patched = (await request.json()) as typeof patched;
+        return HttpResponse.json({ ...ISSUE, status: 'ignored' });
+      }),
+    );
+    await renderDetail();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Ignore' }));
+
+    await waitFor(() => expect(patched).toEqual({ status: 'ignored' }));
+    expect(await screen.findByRole('button', { name: 'Un-ignore' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Ignored · no events dropped yet/)).toBeInTheDocument();
+  });
+
+  it('shows the dropped count of an ignored issue and un-ignores it', async () => {
+    let patched: { status: string } | null = null;
+    seedHandlers({
+      ...ISSUE,
+      status: 'ignored',
+      ignored_event_count: 1234,
+      last_ignored_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    });
+    server.use(
+      http.patch(`${BASE}/issues/:id`, async ({ request }) => {
+        patched = (await request.json()) as typeof patched;
+        return HttpResponse.json({ ...ISSUE, status: 'unresolved' });
+      }),
+    );
+    await renderDetail();
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText(/Ignored · 1,234 events dropped, last 5m ago/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Un-ignore' }));
+
+    await waitFor(() => expect(patched).toEqual({ status: 'unresolved' }));
+    expect(await screen.findByRole('button', { name: 'Resolve' })).toBeInTheDocument();
+    expect(screen.queryByText(/events dropped/)).not.toBeInTheDocument();
   });
 });

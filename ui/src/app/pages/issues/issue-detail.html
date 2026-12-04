@@ -25,15 +25,34 @@
             <span hlmBadge variant="outline">{{ stat.environment }}: {{ stat.event_count }}</span>
           }
         </div>
+        @if (issue.status === 'ignored') {
+          <p class="mt-2 text-xs text-muted-foreground">
+            @if (issue.last_ignored_at) {
+              Ignored · {{ issue.ignored_event_count | number }} events dropped, last
+              {{ timeAgo(issue.last_ignored_at) }}
+            } @else {
+              Ignored · no events dropped yet
+            }
+          </p>
+        }
       </div>
-      <button
-        hlmBtn
-        size="sm"
-        [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
-        (click)="toggleStatus()"
-      >
-        {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
-      </button>
+      <div class="flex items-center gap-2">
+        @if (issue.status === 'ignored') {
+          <button hlmBtn size="sm" variant="outline" (click)="setStatus('unresolved')">
+            Un-ignore
+          </button>
+        } @else {
+          <button
+            hlmBtn
+            size="sm"
+            [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
+            (click)="setStatus(issue.status === 'resolved' ? 'unresolved' : 'resolved')"
+          >
+            {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
+          </button>
+          <button hlmBtn size="sm" variant="outline" (click)="setStatus('ignored')">Ignore</button>
+        }
+      </div>
     </div>
   </div>
 

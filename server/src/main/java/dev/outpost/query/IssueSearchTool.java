@@ -31,11 +31,11 @@ public class IssueSearchTool {
 
 	static final int MAX_LIMIT = IssueController.PAGE_SIZE;
 
-	static final List<String> STATUSES = List.of("unresolved", "resolved");
+	static final List<String> STATUSES = IssueController.STATUSES;
 
 	public enum Status {
 
-		unresolved, resolved
+		unresolved, resolved, ignored
 
 	}
 
@@ -73,7 +73,8 @@ public class IssueSearchTool {
 					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
 			@McpToolParam(required = false, description = "Environment Names from list_projects, e.g. production. "
 					+ "Matched exactly. Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "unresolved (the default) or resolved. There is no value "
+			@McpToolParam(required = false, description = "unresolved (the default), resolved, or ignored "
+					+ "(Events of an ignored Issue are dropped at ingest). There is no value "
 					+ "for both: call twice.") Status status,
 			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
 					+ "shows each Project's recent versions.") String release,
@@ -127,7 +128,14 @@ public class IssueSearchTool {
 					(String) row.get("title"), (String) row.get("culprit"), (String) row.get("level"),
 					row.get("first_seen").toString(), row.get("last_seen").toString(), (Long) row.get("event_count")))
 			.toList();
-		if (issues.isEmpty()) {
+		if (status == Status.ignored) {
+			caveats.add((issues.isEmpty() ? "No Issue matched. " : "")
+					+ "An ignored Issue is in the window when it was last seen or last dropped an Event after "
+					+ window.from() + " and was first seen before " + window.to() + ", so its last_seen can be "
+					+ "older than the window, and one that has dropped nothing in the window is outside it rather "
+					+ "than absent.");
+		}
+		else if (issues.isEmpty()) {
 			caveats.add("No Issue matched. An Issue is in the window when it was last seen after " + window.from()
 					+ " and first seen before " + window.to() + ", so an older Issue that has gone quiet is "
 					+ "outside it rather than absent.");
@@ -151,8 +159,8 @@ public class IssueSearchTool {
 	private static String status(@Nullable Status requested, List<String> caveats) {
 		if (requested == null) {
 			caveats.add("status was not supplied, so the default of '" + DEFAULT_STATUS
-					+ "' was applied, so resolved Issues are not in this result. Call again with status=resolved "
-					+ "to see those.");
+					+ "' was applied, so resolved and ignored Issues are not in this result. Call again with "
+					+ "status=resolved or status=ignored to see those.");
 			return DEFAULT_STATUS;
 		}
 		return requested.name();

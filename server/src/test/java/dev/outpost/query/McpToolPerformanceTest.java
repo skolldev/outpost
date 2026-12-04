@@ -60,9 +60,14 @@ class McpToolPerformanceTest {
 
 				assertThat(sql).as("find_issues, status=%s sort=%s", status, sort)
 					.contains("AND status = ?")
-					.contains("AND last_seen >= ?");
+					.contains(windowPredicate(status));
 			}
 		}
+	}
+
+	private static String windowPredicate(String status) {
+		return "ignored".equals(status) ? "AND (last_seen >= ? OR (status = 'ignored' AND last_ignored_at >= ?))"
+				: "AND last_seen >= ?";
 	}
 
 	@Test
