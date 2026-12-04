@@ -19,7 +19,7 @@ record TimeWindow(@Nullable Instant from, @Nullable Instant to, boolean clamped)
 		Instant upper = to != null ? to : Instant.now();
 		Instant earliest = upper.minus(widest);
 		if (from != null && !from.isBefore(earliest)) {
-			return new TimeWindow(from, upper, false);
+			return new TimeWindow(from.isAfter(upper) ? upper : from, upper, false);
 		}
 		return new TimeWindow(earliest, upper, true);
 	}

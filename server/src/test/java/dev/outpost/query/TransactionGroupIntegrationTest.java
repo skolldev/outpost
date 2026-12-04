@@ -456,6 +456,17 @@ class TransactionGroupIntegrationTest {
 	}
 
 	@Test
+	void aWindowStartingInTheFutureIsClampedToAnEmptyOneEndingNow() {
+		Instant from = Instant.now().plus(1, ChronoUnit.DAYS);
+
+		Map<String, Object> body = leaderboard("&project=" + project + "&from=" + from);
+
+		assertThat(body.get("from")).isEqualTo(body.get("to"));
+		assertThat(Instant.parse((String) body.get("to"))).isBefore(from);
+		assertThat((List<?>) body.get("groups")).isEmpty();
+	}
+
+	@Test
 	void aBlankDetailNameIsRejected() {
 		ResponseEntity<Map> response = get(GROUP + "?project=" + project + "&name=%20", adminCookie);
 
