@@ -1,10 +1,20 @@
 package dev.outpost.bench;
 
+import static dev.outpost.bench.ScenarioFilter.EVENT_DETAIL;
+import static dev.outpost.bench.ScenarioFilter.ISSUES;
+import static dev.outpost.bench.ScenarioFilter.ISSUES_SATURATION;
+import static dev.outpost.bench.ScenarioFilter.LOGS;
+import static dev.outpost.bench.ScenarioFilter.RELEASES;
+import static dev.outpost.bench.ScenarioFilter.TRACES;
+import static dev.outpost.bench.ScenarioFilter.TRACE_DETAIL;
+import static dev.outpost.bench.ScenarioFilter.UPTIME;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import dev.outpost.db.PartitionManager;
+import dev.outpost.query.QueryGuard;
 import dev.outpost.query.QueryPlans;
 import dev.outpost.support.PlanFacts;
 import dev.outpost.support.TelemetrySeeder;
@@ -93,12 +103,15 @@ class RetrievalBenchmark {
 
 	TelemetrySeeder.Seeded seeded;
 
+	ScenarioFilter scenarios;
+
 	String session;
 
 	long datasetRows;
 
 	@BeforeAll
 	void seedOnce() {
+		scenarios = ScenarioFilter.ofRetrievalBenchmark();
 		double scale = Double.parseDouble(System.getProperty("outpost.bench.scale", "1.0"));
 		TelemetrySeeder.Scale target = TelemetrySeeder.Scale.DEFAULT.times(scale);
 		Instant startedAt = Instant.now();
@@ -107,6 +120,7 @@ class RetrievalBenchmark {
 		session = login();
 
 		REPORT.condition("bench_scale", scale);
+		REPORT.condition("scenarios", scenarios.describe());
 		REPORT.condition("dataset_rows", datasetRows);
 		REPORT.condition("events", seeded.events());
 		REPORT.condition("log_records", seeded.logs());
@@ -122,24 +136,27 @@ class RetrievalBenchmark {
 	void writeReport() {
 		driver.close();
 		http.close();
-		REPORT.write();
+		if (seeded != null) {
+			REPORT.write();
+		}
 	}
 
 	@Test
 	@Order(1)
 	void issueList() throws Exception {
-		measure("issues", "page 1", "/issues", "issues", ISSUE_PAGE_SIZE,
+		assumeSelected(ISSUES);
+		measure(ISSUES, "page 1", "/issues", "issues", ISSUE_PAGE_SIZE,
 				issuePagePlan(QueryPlans.issueList(null, null, null, null, null, null, null, "last_seen", null)));
-		measure("issues", "sort=count", "/issues?sort=count", "issues", ISSUE_PAGE_SIZE,
+		measure(ISSUES, "sort=count", "/issues?sort=count", "issues", ISSUE_PAGE_SIZE,
 				issuePagePlan(QueryPlans.issueList(null, null, null, null, null, null, null, "count", null)));
-		measure("issues", "query=", "/issues?query=order", "issues", ANY_SIZE,
+		measure(ISSUES, "query=", "/issues?query=order", "issues", ANY_SIZE,
 				issuePagePlan(QueryPlans.issueList(null, null, null, null, null, null, "order", "last_seen", null)));
-		measure("issues", "release=", "/issues?release=" + seeded.release(), "issues", ANY_SIZE, issuePagePlan(
+		measure(ISSUES, "release=", "/issues?release=" + seeded.release(), "issues", ANY_SIZE, issuePagePlan(
 				QueryPlans.issueList(null, null, null, seeded.release(), null, null, null, "last_seen", null)));
-		measure("issues", "environment=", "/issues?environment=" + seeded.environment(), "issues", ANY_SIZE,
+		measure(ISSUES, "environment=", "/issues?environment=" + seeded.environment(), "issues", ANY_SIZE,
 				issuePagePlan(QueryPlans.issueList(null, List.of(seeded.environment()), null, null, null, null, null,
 						"last_seen", null)));
-		measure("issues", "project=", "/issues?project=" + seeded.projectId(), "issues", ANY_SIZE,
+		measure(ISSUES, "project=", "/issues?project=" + seeded.projectId(), "issues", ANY_SIZE,
 				issuePagePlan(QueryPlans.issueList(List.of(seeded.projectId()), null, null, null, null, null, null,
 						"last_seen", null)));
 	}
@@ -154,40 +171,43 @@ class RetrievalBenchmark {
 	@Test
 	@Order(2)
 	void issueDeepPagination() throws Exception {
+		assumeSelected(ISSUES);
 		CursorWalk walk = walk("/issues", "issues", DEEP_ISSUE_PAGE);
-		measure("issues", "page " + walk.depth(), "/issues?cursor=" + walk.cursor(), "issues",
+		measure(ISSUES, "page " + walk.depth(), "/issues?cursor=" + walk.cursor(), "issues",
 				pageSizeReached(walk, ISSUE_PAGE_SIZE), issuePagePlan(
 						QueryPlans.issueList(null, null, null, null, null, null, null, "last_seen", walk.cursor())));
 	}
 
 	@Test
 	void logStream() throws Exception {
-		measure("logs", "page 1", "/logs", "logs", LOG_PAGE_SIZE,
+		assumeSelected(LOGS);
+		measure(LOGS, "page 1", "/logs", "logs", LOG_PAGE_SIZE,
 				QueryPlans.logs(null, null, null, null, null, null, null, null, null, null));
 		Instant from = uiWindowStart();
-		measure("logs", "page 1, 14d", "/logs?from=" + encode(from.toString()), "logs", LOG_PAGE_SIZE,
+		measure(LOGS, "page 1, 14d", "/logs?from=" + encode(from.toString()), "logs", LOG_PAGE_SIZE,
 				QueryPlans.logs(null, null, null, null, null, null, null, from, null, null));
-		measure("logs", "page 1, 14d, project=", logsInWindow(from), "logs", LOG_PAGE_SIZE, QueryPlans
+		measure(LOGS, "page 1, 14d, project=", logsInWindow(from), "logs", LOG_PAGE_SIZE, QueryPlans
 			.logs(List.of(seeded.projectId()), null, null, null, null, null, null, from, null, null));
-		measure("logs", "query=", "/logs?query=" + encode(seeded.bodyNeedle()), "logs", ANY_SIZE,
+		measure(LOGS, "query=", "/logs?query=" + encode(seeded.bodyNeedle()), "logs", ANY_SIZE,
 				QueryPlans.logs(null, null, null, null, null, seeded.bodyNeedle(), null, null, null, null));
 		String attr = seeded.attributeKey() + "=" + seeded.attributeValue();
-		measure("logs", "attr=", "/logs?attr=" + encode(attr), "logs", ANY_SIZE,
+		measure(LOGS, "attr=", "/logs?attr=" + encode(attr), "logs", ANY_SIZE,
 				QueryPlans.logs(null, null, null, null, null, null, List.of(attr), null, null, null));
-		measure("logs", "trace_id=", "/logs?trace_id=" + seeded.traceId(), "logs", ANY_SIZE,
+		measure(LOGS, "trace_id=", "/logs?trace_id=" + seeded.traceId(), "logs", ANY_SIZE,
 				QueryPlans.logs(null, null, null, seeded.traceId(), null, null, null, null, null, null));
 	}
 
 	@Test
 	void logDeepPagination() throws Exception {
+		assumeSelected(LOGS);
 		CursorWalk walk = walk("/logs", "logs", DEEP_LOG_PAGE);
-		measure("logs", "page " + walk.depth(), "/logs?cursor=" + walk.cursor(), "logs",
+		measure(LOGS, "page " + walk.depth(), "/logs?cursor=" + walk.cursor(), "logs",
 				pageSizeReached(walk, LOG_PAGE_SIZE),
 				QueryPlans.logs(null, null, null, null, null, null, null, null, null, walk.cursor()));
 
 		Instant from = uiWindowStart();
 		CursorWalk scoped = walk(logsInWindow(from), "logs", DEEP_LOG_PAGE);
-		measure("logs", "page " + scoped.depth() + ", 14d, project=",
+		measure(LOGS, "page " + scoped.depth() + ", 14d, project=",
 				logsInWindow(from) + "&cursor=" + scoped.cursor(), "logs", pageSizeReached(scoped, LOG_PAGE_SIZE),
 				QueryPlans.logs(List.of(seeded.projectId()), null, null, null, null, null, null, from, null,
 						scoped.cursor()));
@@ -203,6 +223,7 @@ class RetrievalBenchmark {
 
 	@Test
 	void traceSearch() throws Exception {
+		assumeSelected(TRACES);
 		measureTraces("page 1", "/traces", TRACE_PAGE_SIZE, traceStatements(null, null, null));
 		measureTraces("has_errors=true", "/traces?has_errors=true", ANY_SIZE, traceStatements(true, null, null));
 		Instant from = uiWindowStart();
@@ -217,6 +238,7 @@ class RetrievalBenchmark {
 
 	@Test
 	void traceDeepPagination() throws Exception {
+		assumeSelected(TRACES);
 		measureTracesAtDepth("page %d", "/traces", null, null);
 		measureTracesAtDepth("has_errors=true, page %d", "/traces?has_errors=true", true, null);
 		Instant from = uiWindowStart();
@@ -241,29 +263,44 @@ class RetrievalBenchmark {
 		assertThat(plan.tempBlocks())
 			.as("temp-file blocks for trace search, %s — a page must not sort to disk (#133)%n%s", step, plan.plan())
 			.isZero();
-		measure("traces", step, path, "traces", expectedRows, plan);
+		QueryGuard.assertNoJit(plan, "trace search, " + step);
+		measure(TRACES, step, path, "traces", expectedRows, plan);
 	}
 
 	@Test
 	void traceDetail() throws Exception {
-		measure("trace detail", "4-table fan-out", "/traces/" + seeded.traceId(), "transactions", ANY_SIZE,
+		assumeSelected(TRACE_DETAIL);
+		measure(TRACE_DETAIL, "4-table fan-out", "/traces/" + seeded.traceId(), "transactions", ANY_SIZE,
 				sum(QueryPlans.traceDetail(seeded.traceId())), "spans", "errors", "logs");
 	}
 
 	@Test
 	void otherPages() throws Exception {
-		measure("releases", "list", "/releases?project=" + seeded.projectId(), null, ANY_SIZE,
-				QueryPlans.releaseList(seeded.projectId()));
-		measure("uptime", "overview", "/uptime/overview", null, ANY_SIZE, PlanFacts.NONE);
-		measure("event detail", "+ 2 neighbours", "/events/" + seeded.eventId(), null, ANY_SIZE,
-				sum(QueryPlans.eventDetail(seeded.eventId(), seeded.issueId(), seeded.eventTimestamp())));
+		assumeSelected(RELEASES, UPTIME, EVENT_DETAIL);
+		if (scenarios.selects(RELEASES)) {
+			measure(RELEASES, "list", "/releases?project=" + seeded.projectId(), null, ANY_SIZE,
+					QueryPlans.releaseList(seeded.projectId()));
+		}
+		if (scenarios.selects(UPTIME)) {
+			measure(UPTIME, "overview", "/uptime/overview", null, ANY_SIZE, PlanFacts.NONE);
+		}
+		if (scenarios.selects(EVENT_DETAIL)) {
+			measure(EVENT_DETAIL, "+ 2 neighbours", "/events/" + seeded.eventId(), null, ANY_SIZE,
+					sum(QueryPlans.eventDetail(seeded.eventId(), seeded.issueId(), seeded.eventTimestamp())));
+		}
+	}
+
+	private void assumeSelected(String... anyOf) {
+		assumeTrue(List.of(anyOf).stream().anyMatch(scenarios::selects),
+				() -> "-Pbench.scenario=" + scenarios.describe() + " leaves out " + String.join(", ", anyOf));
 	}
 
 	@Test
 	@Order(Integer.MAX_VALUE)
 	void issueListSaturationLadder() throws Exception {
+		assumeSelected(ISSUES_SATURATION);
 		PlanFacts plan = issuePagePlan(QueryPlans.issueList(null, null, null, null, null, null, null, "last_seen", null));
-		Probe probe = validate("issues saturation", "/issues", "issues", ISSUE_PAGE_SIZE);
+		Probe probe = validate(ISSUES_SATURATION, "/issues", "issues", ISSUE_PAGE_SIZE);
 		int base = Math.max(1, (int) Math.round(1000.0 / Math.max(probe.millis(), 1)));
 
 		for (int multiple : SATURATION_MULTIPLES) {
@@ -271,7 +308,7 @@ class RetrievalBenchmark {
 			LoadDriver.Result result = driver.run(new LoadDriver.Step(rate, STEP_DURATION), () -> request("/issues"));
 			System.out.printf("issue list @ %4d/s → p50 %8.1f ms, p99 %8.1f ms, %d non-200%n", rate, result.p50Millis(),
 					result.p99Millis(), result.offered() - result.status(200));
-			REPORT.add(new RetrievalReport.Row("issues saturation", rate + "/s", result, datasetRows, ISSUE_PAGE_SIZE,
+			REPORT.add(new RetrievalReport.Row(ISSUES_SATURATION, rate + "/s", result, datasetRows, ISSUE_PAGE_SIZE,
 					plan));
 			quiesce(probe);
 		}

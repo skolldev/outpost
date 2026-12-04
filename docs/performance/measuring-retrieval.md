@@ -12,16 +12,16 @@ cost, and does that cost grow with the dataset".
 | --- | --- | --- |
 | Dataset | ~112k telemetry rows, 10 weekly partitions | millions of rows, opt-in scale |
 | Measures | logical I/O and plan shape | latency percentiles over real HTTP |
-| Asserts | buffer ceilings, partition pruning, no seq scan, no temp files | correctness and run validity, plus no temp files for trace search (#133) |
+| Asserts | buffer ceilings, partition pruning, no seq scan, no temp files | correctness and run validity, plus no temp files and no JIT for trace search (#133) |
 | Never asserts | anything wall-clock | anything wall-clock |
 | Runs in CI | yes | no |
 
 The split is about *what* each tier asserts, not whether it asserts anything.
 **Wall-clock latency has no pass/fail threshold anywhere in this repo.** CI gates
 logical I/O and plan invariants; the opt-in run gates correctness, run validity
-and the one plan invariant a smaller dataset cannot reproduce — trace search
-writes no temp files (#133); latency is reported in both cases for same-machine
-before/after comparison only. The percentile tables in `build/reports/retrieval-benchmark/`
+and the two plan invariants a smaller dataset cannot reproduce — a trace search
+page writes no temp files and is not JIT-compiled (#133); latency is reported in
+both cases for same-machine before/after comparison only. The percentile tables in `build/reports/retrieval-benchmark/`
 carry that caveat in their own header, because a percentile table without one
 gets quoted as a capacity claim.
 
@@ -52,7 +52,23 @@ blocks. Those four distinguish an O(rows) plan from a pruning failure from a sor
 spilling to disk from plain cold I/O — four different problems that all read as
 "slow" in a latency figure.
 
-Two notes on reading them. Buffer counts are summed across every plan node, and
+It also reads the two costs those four cannot show, because neither touches a
+block. `planningMillis` is the statement's `Planning Time`. `jitFunctions` and
+`jitMillis` come from the plan's `JIT` section, which Postgres writes only when
+it compiled something: `jitRan()` is whether it did, and the time is
+`Timing.Total`. Both are summed across an endpoint's statements by `merge`, and
+the benchmark report prints them as `planning ms` and `jit ms` beside the block
+columns. They are timings, so they move with the machine and nothing asserts on
+them. Whether JIT ran at all is plan shape, and `QueryGuard.assertNoJit`
+asserts that. Postgres compiles a statement when its *estimated* cost passes
+`jit_above_cost` (100 000 by default), so the assertion can only fail on a
+dataset large enough to carry such an estimate. At guard scale nothing comes
+close, which is why it sits in the benchmark's trace scenarios and not in a
+`*PerformanceTest`: the error-Trace fallback is estimated at 426 000 on the
+full benchmark dataset and at 40 000 on a tenth of it, so the assertion is live
+from roughly a quarter scale up.
+
+Two notes on reading the block counts. Buffer counts are summed across every plan node, and
 Postgres reports them cumulatively up the tree, so the total double-counts a
 child's blocks in each ancestor — it is a comparable *index* of logical I/O, not a
 block count, and it is deliberately the same quantity the text-format regex it
@@ -146,10 +162,31 @@ were removed under ADR-0031. The rules live here instead:
 cd server
 ./gradlew retrievalBenchmark                    # 2M events / 5M logs / 1M txn / 3M spans, ~12 min
 ./gradlew retrievalBenchmark -Pbench.scale=0.1  # a tenth of that, ~5 min
+./gradlew retrievalBenchmark -Pbench.scenario=traces,trace-detail  # only those scenarios
+scripts/bench-db.sh 0.1                         # the same dataset, left running for psql
 ```
 
 Docker required. Each run writes a Markdown table and a JSON copy to
 `server/build/reports/retrieval-benchmark/`.
+
+`-Pbench.scenario` takes the names in the report's `scenario` column, comma
+separated, a space written as a hyphen: `issues`, `logs`, `traces`,
+`trace-detail`, `releases`, `uptime`, `event-detail`, `issues-saturation`. One
+more name, `log-timeline-index`, is `LogTimelineIndexProbe`, which seeds a
+dataset of its own and prints instead of adding rows. Scenarios left out are
+skipped, not driven. The report's dataset is seeded in full whatever the filter,
+so a filter saves the driving and the probe's second seed. The report names what
+ran under `scenarios` in its conditions, and a name no scenario has fails the run
+before it seeds rather than writing an empty table.
+
+To read plans by hand, `scripts/bench-db.sh [scale]` seeds the same dataset into
+a Postgres container of its own, started with the benchmark container's image
+and server settings, and prints the `docker exec … psql` command that queries
+it. The container stays until `scripts/bench-db.sh stop`; running the script
+again replaces it. Gradle runs only while the seeder does, so
+`scripts/check.sh` and `scripts/mutate-diff.sh` work while the database is open.
+The container is named after the checkout's directory, so each worktree has its
+own.
 
 The scale factor moves **row counts only**. Cardinalities — 10 000 distinct users,
 4 000 issues, 20 releases, three environments — and the 60-day retention window
@@ -175,7 +212,7 @@ that was going to say exactly that.
 
 ## Writing a retrieval benchmark that doesn't lie
 
-Eight traps. The harness avoids all of them deliberately; each one produces
+Nine traps. The harness avoids all of them deliberately; each one produces
 *fast, wrong* numbers, which is the dangerous direction.
 
 1. **Uniform events per issue.** Real telemetry is heavily skewed — a few issues
@@ -220,8 +257,23 @@ Eight traps. The harness avoids all of them deliberately; each one produces
    database the product ships rather than one nobody deploys. **Pinning the
    planner in the fixture only is the trap's other face** — that would be
    tuning until the numbers were convenient. Change one and change both.
+9. **Quoting `Execution Time`, or the block counts, as the cost of a statement.**
+   `Execution Time` leaves planning out, and JIT compilation sits inside it
+   looking like query work while every block column stays healthy. Both were
+   measured on the full benchmark dataset through `scripts/bench-db.sh`.
+   Planning a trace search page takes about 10 ms the first time a connection
+   plans against the partitioned tables and 0.7 ms after that, because the
+   catalog entries of every partition are loaded once per connection. A new
+   `psql` session per statement therefore reports the cold figure every time,
+   and the application's pooled connections pay the warm one; say which was
+   measured. JIT is decided by the *estimated* cost of the whole statement, so
+   one expensive branch compiles all of it, executed or not: joined to its
+   fallback as one statement, a 10 ms trace page paid 75 ms of compilation
+   (ADR-0048), and the fallback on its own compiles 191 functions in 62 ms.
+   `PlanFacts` reads both, the report prints them, and `QueryGuard.assertNoJit`
+   fails the benchmark's trace scenarios if a page is compiled again.
 
-A benchmark whose selectivity is a lie is the ninth trap, and it is subtle in
+A benchmark whose selectivity is a lie is the tenth trap, and it is subtle in
 both directions: a body-search needle matching every row makes the planner choose
 a scan on its own, and an attribute value matching half the table tells you
 nothing about whether an index could have been used. Both seeded filters are

@@ -213,7 +213,11 @@ benchmarkTask('ingestBenchmark', 'benchmark & ingest',
 
 benchmarkTask('retrievalBenchmark', 'benchmark & retrieval',
 		'Opt-in retrieval latency benchmark. Not run by `build`. Requires Docker.',
-		['scale'])
+		['scale', 'scenario'])
+
+benchmarkTask('benchDatabase', 'benchmark & scratch',
+		'Seeds the scratch database that scripts/bench-db.sh starts. Run that script, not this task.',
+		['scale', 'jdbcUrl'])
 
 tasks.register('resolveDependencies') {
 	description = 'Downloads every dependency of the jar. The image build runs it in a layer of its own.'

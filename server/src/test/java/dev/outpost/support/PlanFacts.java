@@ -10,9 +10,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 public record PlanFacts(long sharedHits, long sharedReads, long tempReadBlocks, long tempWrittenBlocks,
 		Set<String> relationsScanned, Set<String> sequentiallyScanned, Set<String> indexesUsed, Set<String> nodeTypes,
-		Set<String> correlatedSubplans, String plan) {
+		Set<String> correlatedSubplans, double planningMillis, long jitFunctions, double jitMillis, String plan) {
 
-	public static final PlanFacts NONE = new PlanFacts(0, 0, 0, 0, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), "");
+	public static final PlanFacts NONE = new PlanFacts(0, 0, 0, 0, Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), 0,
+			0, 0, "");
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -29,6 +30,8 @@ public record PlanFacts(long sharedHits, long sharedReads, long tempReadBlocks, 
 		Accumulator accumulator = new Accumulator(planJson);
 		for (JsonNode statement : root.isArray() ? root : List.of(root)) {
 			accumulator.addBuffers(statement.get("Planning"));
+			accumulator.addPlanningTime(statement.get("Planning Time"));
+			accumulator.addJit(statement.get("JIT"));
 			accumulator.visit(statement.get("Plan"));
 		}
 		return accumulator.toFacts();
@@ -47,7 +50,13 @@ public record PlanFacts(long sharedHits, long sharedReads, long tempReadBlocks, 
 		subplans.addAll(other.correlatedSubplans());
 		return new PlanFacts(sharedHits + other.sharedHits(), sharedReads + other.sharedReads(),
 				tempReadBlocks + other.tempReadBlocks(), tempWrittenBlocks + other.tempWrittenBlocks(), relations,
-				sequential, indexes, nodes, subplans, plan.isEmpty() ? other.plan() : plan + "\n" + other.plan());
+				sequential, indexes, nodes, subplans, planningMillis + other.planningMillis(),
+				jitFunctions + other.jitFunctions(), jitMillis + other.jitMillis(),
+				plan.isEmpty() ? other.plan() : plan + "\n" + other.plan());
+	}
+
+	public boolean jitRan() {
+		return jitFunctions > 0;
 	}
 
 	public boolean ran(String nodeType) {
@@ -93,6 +102,12 @@ public record PlanFacts(long sharedHits, long sharedReads, long tempReadBlocks, 
 		private long tempReadBlocks;
 
 		private long tempWrittenBlocks;
+
+		private double planningMillis;
+
+		private long jitFunctions;
+
+		private double jitMillis;
 
 		private final Set<String> relations = new LinkedHashSet<>();
 
@@ -152,6 +167,23 @@ public record PlanFacts(long sharedHits, long sharedReads, long tempReadBlocks, 
 			tempWrittenBlocks += number(node, "Temp Written Blocks");
 		}
 
+		void addPlanningTime(JsonNode millis) {
+			if (millis != null) {
+				planningMillis += millis.asDouble();
+			}
+		}
+
+		void addJit(JsonNode jit) {
+			if (jit == null || !jit.isObject()) {
+				return;
+			}
+			jitFunctions += number(jit, "Functions");
+			JsonNode total = jit.path("Timing").get("Total");
+			if (total != null) {
+				jitMillis += total.asDouble();
+			}
+		}
+
 		private static boolean executed(JsonNode node) {
 			JsonNode loops = node.get("Actual Loops");
 			return loops == null || loops.asLong() > 0;
@@ -170,7 +202,7 @@ public record PlanFacts(long sharedHits, long sharedReads, long tempReadBlocks, 
 		PlanFacts toFacts() {
 			return new PlanFacts(sharedHits, sharedReads, tempReadBlocks, tempWrittenBlocks, new TreeSet<>(relations),
 					new TreeSet<>(sequential), new TreeSet<>(indexes), new TreeSet<>(nodes), new TreeSet<>(subplans),
-					plan);
+					planningMillis, jitFunctions, jitMillis, plan);
 		}
 
 	}

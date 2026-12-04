@@ -10,11 +10,32 @@ mkdir -p build
 started=$(mktemp build/check-started.XXXXXX)
 trap 'rm -f "$started"' EXIT
 
+base="origin/main"
+git fetch --quiet origin main >/dev/null 2>&1 &
+fetch=$!
+
+warn_when_behind_base() {
+  local waited=0 behind
+  while kill -0 "$fetch" 2>/dev/null && [ "$waited" -lt 25 ]; do
+    sleep 0.2
+    waited=$((waited + 1))
+  done
+  kill "$fetch" 2>/dev/null || true
+  wait "$fetch" 2>/dev/null || true
+  behind=$(git rev-list --count "HEAD..$base" 2>/dev/null || echo 0)
+  if [ "$behind" -eq 1 ]; then
+    echo "This branch is 1 commit behind $base: merge or rebase before you diff or review against it."
+  elif [ "$behind" -gt 1 ]; then
+    echo "This branch is $behind commits behind $base: merge or rebase before you diff or review against it."
+  fi
+}
+
 status=0
 ./gradlew "$@" >"$log" 2>&1 || status=$?
 
 if [ "$status" -eq 0 ]; then
   echo "./gradlew $* passed."
+  warn_when_behind_base
   exit 0
 fi
 
@@ -68,4 +89,5 @@ else
 fi
 echo
 echo "Full log: server/$log"
+warn_when_behind_base
 exit "$status"

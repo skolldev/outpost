@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-final class QueryGuard {
+public final class QueryGuard {
 
 	static final List<String> TELEMETRY_TABLES = PartitionManager.TABLES;
 
@@ -38,6 +38,14 @@ final class QueryGuard {
 	static void assertNoTempFiles(PlanFacts facts, String what) {
 		assertThat(facts.tempBlocks()).as("temp-file blocks for %s — a normal page should sort in memory%n%s", what,
 				facts.plan()).isZero();
+	}
+
+	public static void assertNoJit(PlanFacts facts, String what) {
+		assertThat(facts.jitFunctions())
+			.as("functions JIT-compiled for %s (%.1f ms) — some branch of the plan, executed or not, is estimated "
+					+ "above jit_above_cost, and a page pays the compile on every request%n%s", what, facts.jitMillis(),
+					facts.plan())
+			.isZero();
 	}
 
 	static void assertNoSequentialScanOfTelemetry(JdbcClient jdbc, PlanFacts facts, String what) {
