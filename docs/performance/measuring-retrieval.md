@@ -12,15 +12,16 @@ cost, and does that cost grow with the dataset".
 | --- | --- | --- |
 | Dataset | ~112k telemetry rows, 10 weekly partitions | millions of rows, opt-in scale |
 | Measures | logical I/O and plan shape | latency percentiles over real HTTP |
-| Asserts | buffer ceilings, partition pruning, no seq scan, no temp files | correctness and run validity only |
+| Asserts | buffer ceilings, partition pruning, no seq scan, no temp files | correctness and run validity, plus no temp files for trace search (#133) |
 | Never asserts | anything wall-clock | anything wall-clock |
 | Runs in CI | yes | no |
 
 The split is about *what* each tier asserts, not whether it asserts anything.
 **Wall-clock latency has no pass/fail threshold anywhere in this repo.** CI gates
-logical I/O and plan invariants; the opt-in run gates correctness and run
-validity; latency is reported in both cases for same-machine before/after
-comparison only. The percentile tables in `build/reports/retrieval-benchmark/`
+logical I/O and plan invariants; the opt-in run gates correctness, run validity
+and the one plan invariant a smaller dataset cannot reproduce — trace search
+writes no temp files (#133); latency is reported in both cases for same-machine
+before/after comparison only. The percentile tables in `build/reports/retrieval-benchmark/`
 carry that caveat in their own header, because a percentile table without one
 gets quoted as a capacity claim.
 
@@ -34,6 +35,7 @@ gets quoted as a capacity claim.
 | `LogQueryPerformanceTest` | The log stream: ordering, trace lookup, pruning, attribute filters |
 | `ReleaseQueryPerformanceTest` | The releases page: what it reads, and what its cost scales with |
 | `TraceSearchPerformanceTest` | The 350x correlated-subquery regression, still locked out |
+| `TraceSearchOrderingPerformanceTest` | Trace search: a page walks Transactions newest-first and never sorts every Trace in range |
 | `LogTimelinePerformanceTest` | The log timeline: the first query here whose cost is O(matching rows) |
 | `TransactionGroupPerformanceTest` | The Performance leaderboard: the second, and the one whose grouping cannot be hashed |
 
@@ -325,6 +327,12 @@ the same pass: every row landed within ~1 % of the run before it, but the issue 
 are left as recorded rather than half-updated — re-attributing them belongs to whichever
 change next measures them.
 
+**The seven trace-search rows were measured after #133 replaced the `DISTINCT ON` sort
+with a newest-first walk** (2026-12-04, ADR-0048). Before it, on the same dataset: page 1
+2 108 ms, 900 249 blocks and 227 334 temp blocks at All time, and 1 028 ms, 505 689 and
+109 572 at 14 days; `has_errors=true` 1 372 ms, 5 716 938 and 260 379 at All time, and
+815 ms, 5 223 713 and 0 at 14 days.
+
 The issue rows carry the plan facts of **all four** statements a page load issues,
 and each filtered row is paired with the aggregates for *its own* page of issues,
 not for an unfiltered one.
@@ -346,9 +354,13 @@ not for an unfiltered one.
 | Logs, `query=` (0.1 % selective) | 109 ms | 212 ms | 92 119 | 0 |
 | Logs, `attr=` (0.1 % selective)¹ | 66 ms | 80 ms | 282 516 | 0 |
 | Logs by `trace_id` | 11 ms | 17 ms | 175 | 0 |
-| Trace search, page 1 | 2 097 ms | 2 134 ms | 900 534 | **224 130** |
-| Trace search, page 20 | 2 098 ms | 2 122 ms | 900 382 | **224 130** |
-| Trace search, `has_errors=true` | 1 401 ms | 3 186 ms | 6 358 857 | **256 683** |
+| Trace search, page 1, All time | **18 ms** | 26 ms | **36 053** | **0** |
+| Trace search, page 1, 14d (the default) | **19 ms** | 25 ms | **17 653** | **0** |
+| Trace search, page 20, All time | **19 ms** | 27 ms | **36 628** | **0** |
+| Trace search, page 20, 14d | **19 ms** | 26 ms | **17 387** | **0** |
+| Trace search, `has_errors=true`, All time | **18 ms** | 27 ms | **44 525** | **0** |
+| Trace search, `has_errors=true`, 14d | **19 ms** | 24 ms | **23 417** | **0** |
+| Trace search, `has_errors=true`, page 20 | **19 ms** | 28 ms | **47 319** | **0** |
 | Trace detail | 17 ms | 29 ms | 1 699 | 0 |
 | Releases list | **16 ms** | 26 ms | **429** | 0 |
 | Uptime overview | 30 ms | 37 ms | — | — |
@@ -435,12 +447,25 @@ Issue-list saturation ladder, same dataset:
    page-1-versus-page-N latency comparison is confounded on this endpoint, which is
    why the guards compare the list query in isolation.
 
-3. **Trace search sorts 1.75 GB to disk on every page.** `DISTINCT ON (trace_id)`
-   has to order every transaction in range before the `LIMIT` applies, and at a
-   million transactions that does not fit in `work_mem`. Pagination itself is
-   healthy — page 20 costs what page 1 costs, to within noise — the constant is just
-   enormous. This is the finding the `temp` column exists for: it is invisible in
-   the guard tier, where 8 004 transactions sort comfortably in memory. (#133)
+3. **Trace search sorted 1.75 GB to disk on every page — fixed in #133.**
+   `DISTINCT ON (trace_id)` had to order every transaction in range before the
+   `LIMIT` applied, and at a million transactions that did not fit in `work_mem`.
+   Pagination itself was healthy — page 20 cost what page 1 cost, to within noise —
+   the constant was just enormous, and the 14-day default only halved it. This is
+   the finding the `temp` column exists for: it was invisible in the guard tier,
+   where 8 004 transactions sort comfortably in memory. Search now walks
+   `idx_txn_start_id` newest-first and keeps a transaction when no other matching
+   transaction of its trace outranks it, so a page costs a page: 2 108 ms to 18 ms,
+   and no temp blocks. ADR-0048 has the design, what `has_errors=true` does
+   differently and why, and the options that were measured and rejected.
+
+   Two things the fix taught that outlive it. A statement's *estimated* cost can
+   cost real time: a first version kept the old sort as a gated, never-executed
+   branch of the same statement, and its estimate alone switched on JIT compilation
+   — 75 ms on a 10 ms page, visible only as latency, with every plan column healthy.
+   And the walk has no honest ceiling at guard scale, where it reads more blocks
+   than a scan of the table does, so `TraceSearchOrderingPerformanceTest` asserts
+   plan shape and the benchmark's `temp` column carries the acceptance criterion.
 
 4. **The global log stream read everything, every time — fixed in #128.**
    `log_record` had no index serving `("timestamp", id)` descending, so page 1

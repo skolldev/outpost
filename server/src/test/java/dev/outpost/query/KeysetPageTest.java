@@ -57,6 +57,14 @@ class KeysetPageTest {
 	}
 
 	@Test
+	void aTailReadsOneRowPastThePageUnlessToldHowManyRowsToRead() {
+		KeysetPage page = KeysetPage.of(KeyColumn.instant("start_ts"), KeyColumn.uuid("id"), 2);
+
+		assertThat(page.build(null).sql()).isEqualTo(" ORDER BY start_ts DESC, id DESC LIMIT 3");
+		assertThat(page.build(null, 2000).sql()).isEqualTo(" ORDER BY start_ts DESC, id DESC LIMIT 2000");
+	}
+
+	@Test
 	void malformedCursorMissingSeparatorThrows() {
 		KeysetPage page = KeysetPage.of(KeyColumn.longs("event_count"), KeyColumn.longs("id"), 2);
 		String noPipe = Base64.getUrlEncoder().withoutPadding().encodeToString("nopipe".getBytes());

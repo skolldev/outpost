@@ -52,6 +52,10 @@ public final class KeysetPage {
 	}
 
 	public Tail build(String cursor) {
+		return build(cursor, pageSize + 1);
+	}
+
+	public Tail build(String cursor, int rows) {
 		StringBuilder sql = new StringBuilder();
 		List<Object> params = new ArrayList<>();
 		if (cursor != null && !cursor.isBlank()) {
@@ -61,7 +65,7 @@ public final class KeysetPage {
 			params.add(id.bind().apply(parts[1]));
 		}
 		sql.append(" ORDER BY ").append(sort.column()).append(" DESC, ").append(id.column()).append(" DESC LIMIT ")
-			.append(pageSize + 1);
+			.append(rows);
 		return new Tail(sql.toString(), params);
 	}
 

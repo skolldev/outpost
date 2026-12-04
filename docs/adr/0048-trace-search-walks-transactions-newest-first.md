@@ -1,0 +1,23 @@
+# Trace search walks Transactions newest-first
+
+There is no `trace` table (ADR-0024), so trace search picks one Transaction per Trace at query time. It did that with `DISTINCT ON (trace_id)`, which sorts every Transaction in range before the page limit applies. At a million Transactions each page took about two seconds and sorted through temp files (#133). These decisions make the cost follow the page instead of the range, without changing which Transaction represents a Trace (ADR-0026).
+
+## Decisions
+
+- **A Transaction is listed when no other matching Transaction of its Trace outranks it.** The statement walks `txn` newest-first on `idx_txn_start_id (start_ts DESC, id DESC)` and stops when the page is full. Each candidate is checked with a `NOT EXISTS` probe on `idx_txn_trace`. A root outranks a continuation, then the earlier start wins. The filters are repeated inside the probe, so the representative is still chosen among the Transactions that match them.
+- **A tie goes to the lower id.** `DISTINCT ON` left a tie to the sort. `has_errors=true` can answer one page from either of two statements, and two that disagreed on a tie could list one Trace on two pages.
+- **`has_errors=true` looks at the newest 2 000 matching Transactions, and sorts every error Trace only when those don't yield a page and the one row past it.** A page that is exactly full doesn't prove there is no next one. Walking until the page is full has no bound when few Traces in the window have errors: with errors only in Traces older than a 14-day window, the walk took 3 068 ms where the sort took 10 ms. The planner can't see that coming, because it assumes errors are spread evenly over time. The bound caps a miss at about 40 ms, and the fallback is the statement trace search used before, so its worst case is unchanged.
+- **The two halves are two statements, and the controller runs the second only when the first comes back short.** As one statement with the fallback gated off, the fallback's estimated cost still switched on JIT compilation for the whole statement, which added 75 ms to a 10 ms page.
+- **The fallback is not replaced by computing the error Traces first.** That shape answers the rare-error case in 10 ms but takes 1.2 to 2.1 s once a tenth of Traces or more have errors.
+- **The index and `work_mem` options in #133 were measured and rejected.** An index on `(trace_id, parent_span_id, start_ts)`, in literal and in expression form, was never chosen by the planner. `work_mem=256MB` removed the temp files and left 2.1 s and 185 MB of sort memory per request.
+- **A `trace` table stays deferred.** It is the only design that makes `has_errors` and the per-row counts O(page) at every error density. It also moves cost to ingest, backfill and retention, and has to reproduce representative selection across Projects.
+- **No block ceiling guards the walk.** At guard scale it reads more blocks than a scan of `txn`, so a ceiling could not fail (`docs/performance/measuring-retrieval.md`). `TraceSearchOrderingPerformanceTest` asserts the plan shape, and the retrieval benchmark's temp column carries #133's acceptance criterion.
+- **`V26` builds the index under a ShareLock.** Transaction ingest blocks for the build, 270 ms at a million Transactions. It is `IF NOT EXISTS`, so an install that can't take the lock can build it per partition with `CONCURRENTLY` and attach it before upgrading, as with `idx_log_ts_id`.
+
+## Consequences
+
+- A page sorts nothing, so its memory no longer grows with the range. Only the `has_errors=true` fallback still sorts, bounded by `work_mem` as before.
+- A filter that matches few Transactions is walked through the range until the page fills, without a sort. Pages filtered by Project, environment, release or name took 5 to 22 ms on a million Transactions, and a name matching nothing over All time took 285 ms against 230 ms before.
+- A Trace with very many Transactions at the top of the list is walked one Transaction at a time. With 100 000 Transactions in one Trace the page took 52 ms against 2 287 ms before, but read as many blocks as the sort did.
+- `idx_txn_start_id` costs 39 MB per million Transactions, 13 % on top of `txn`'s other indexes. Inserting 200 000 Transactions took 2.70 s with it and 2.56 s without, over three runs each.
+- `has_errors=true` costs what it did before, plus the short first statement, whenever the newest 2 000 matching Transactions after the cursor hold no more than a page of error Traces. That is cheap while error Traces are few. It still sorts to disk when a large window holds very many error Traces and none of them are recent, and at the end of a long list of them.
