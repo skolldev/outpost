@@ -2,4 +2,4 @@
 type: added
 ---
 
-The token list now shows when each token was last used.
+Settings → API tokens now shows when each token was last used.
