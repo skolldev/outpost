@@ -148,6 +148,26 @@ class TraceQueryIntegrationTest {
 	}
 
 	@Test
+	void aTransactionStartingExactlyAtTheWindowsEndIsOutsideIt() {
+		postEnvelope(backendProject, backendKey, transactionEnvelope("GET /orders", "http.server"));
+		awaitSearchCount(1);
+		String start = (String) searchTraces("").get(0).get("start_ts");
+
+		assertThat(searchTraces("&to=" + start)).isEmpty();
+		assertThat(searchTraces("&from=" + start)).hasSize(1);
+	}
+
+	@Test
+	void searchTextMatchesWildcardCharactersLiterally() {
+		postEnvelope(backendProject, backendKey, transactionEnvelope("GET /disk/100%", "http.server"));
+		postEnvelope(backendProject, backendKey, transactionEnvelope("GET /disk/1000", "http.server"));
+		awaitSearchCount(2);
+
+		assertThat(searchTraces("&query=" + encode("100%"))).extracting(t -> t.get("name"))
+			.containsExactly("GET /disk/100%");
+	}
+
+	@Test
 	void nameFilterMatchesTheWholeNameExactly() {
 		postEnvelope(backendProject, backendKey, transactionEnvelope("GET /orders", "http.server"));
 		postEnvelope(backendProject, backendKey, transactionEnvelope("GET /orders/{id}", "http.server"));

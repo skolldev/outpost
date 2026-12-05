@@ -1,8 +1,6 @@
 package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,15 +105,11 @@ public class TransactionSearchTool {
 		String groupOp = op == null || op.isBlank() ? null : op;
 
 		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
-		TransactionGroupController.Window window = TransactionGroupController.window(requested.fromInstant(),
-				requested.toInstant());
-		if (window.clamped()) {
-			caveats.add("The window was clamped to the 30 days before " + window.to()
-					+ ", the same cap performance_overview applies.");
-		}
+		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
 
-		SearchQuery search = buildTransactionSearchQuery(projectId, name, groupOp, environments, release, sortedBy,
-				window.from(), window.to(), size + 1);
+		SearchQuery search = buildTransactionSearchQuery(
+				TransactionFilter.of(List.of(projectId), environments, release, window).inGroup(name, groupOp),
+				sortedBy, size + 1);
 		List<TransactionPayload> rows = jdbc.query(search.sql(),
 				(rs, row) -> new TransactionPayload(rs.getObject("id", UUID.class).toString(),
 						rs.getString("trace_id"), rs.getString("environment"), rs.getString("release"),
@@ -141,29 +135,12 @@ public class TransactionSearchTool {
 				project_slug, name, groupOp, sortedBy, transactions, more, caveats);
 	}
 
-	static SearchQuery buildTransactionSearchQuery(long project, String name, @Nullable String op,
-			@Nullable List<String> environment, @Nullable String release, String sort, Instant from, Instant to,
-			int limit) {
+	static SearchQuery buildTransactionSearchQuery(TransactionFilter filter, String sort, int limit) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT id, trace_id, environment, release, start_ts, duration_ms, status
-				FROM txn WHERE project_id = ? AND name = ?""");
-		List<Object> params = new ArrayList<>(List.of(project, name));
-		if (op == null) {
-			sql.append(" AND op IS NULL");
-		}
-		else {
-			sql.append(" AND op = ?");
-			params.add(op);
-		}
-		QuerySupport.appendInClause(sql, "environment", environment, params);
-		if (release != null && !release.isBlank()) {
-			sql.append(" AND release = ?");
-			params.add(release);
-		}
-		sql.append(" AND start_ts >= ?");
-		params.add(Timestamp.from(from));
-		sql.append(" AND start_ts < ?");
-		params.add(Timestamp.from(to));
+				FROM txn WHERE 1=1""");
+		List<Object> params = new ArrayList<>();
+		filter.appendTo(sql, params);
 		sql.append(" ORDER BY ").append(SORTS.get(sort)).append(" LIMIT ?");
 		params.add(limit);
 		return new SearchQuery(sql.toString(), params);

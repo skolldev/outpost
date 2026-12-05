@@ -45,6 +45,10 @@ class McpToolsIntegrationTest {
 
 	private static final int CHECKOUT_TRANSACTIONS = 6;
 
+	private static final String INVOICE = "POST /api/invoice";
+
+	private static final Duration ARCHIVE_AGE = Duration.ofDays(20);
+
 	@LocalServerPort
 	int port;
 
@@ -61,6 +65,8 @@ class McpToolsIntegrationTest {
 	long shopId;
 	long billingId;
 	String shopKey;
+	long archiveId;
+	String archiveKey;
 	Instant base;
 	long issueId;
 	String eventId;
@@ -88,6 +94,12 @@ class McpToolsIntegrationTest {
 			.param(shopId)
 			.param(shopKey)
 			.update();
+		archiveId = project("archive", "Archive", "python");
+		archiveKey = "fedcba9876543210fedcba9876543210";
+		jdbc.sql("INSERT INTO project_key (project_id, public_key) VALUES (?, ?)")
+			.param(archiveId)
+			.param(archiveKey)
+			.update();
 		token = ApiTokenRows.insert(jdbc, "agent", ApiTokenService.SCOPE_TELEMETRY_READ);
 		base = Instant.now();
 
@@ -98,15 +110,24 @@ class McpToolsIntegrationTest {
 			postEnvelope(transactionEnvelope(CHECKOUT, TRACE_ID, 100 + i * 10));
 		}
 		postEnvelope(transactionEnvelope(RARE, "aaaa" + "0".repeat(28), 500));
+		Instant archiveAt = base.minus(ARCHIVE_AGE);
+		postEnvelope(archiveId, archiveKey, archiveLogEnvelope("a".repeat(LogSearchTool.MAX_BODY_CHARS), 1, archiveAt));
+		postEnvelope(archiveId, archiveKey,
+				archiveLogEnvelope("b".repeat(LogSearchTool.MAX_BODY_CHARS + 1), 1, archiveAt.plusSeconds(1)));
+		postEnvelope(archiveId, archiveKey,
+				archiveLogEnvelope("many attributes", LogSearchTool.MAX_ATTRIBUTES + 1, archiveAt.plusSeconds(2)));
+		for (int i = 0; i < 5; i++) {
+			postEnvelope(archiveId, archiveKey, archiveTransactionEnvelope(archiveAt.plusSeconds(i)));
+		}
 
 		issueId = await("issue", () -> jdbc.sql("SELECT id FROM issue ORDER BY id").query(Long.class).list());
 		eventId = await("event", () -> jdbc.sql("SELECT id::text FROM event WHERE issue_id = ?")
 			.param(issueId)
 			.query(String.class)
 			.list());
-		await("log records", () -> jdbc.sql("SELECT id::text FROM log_record").query(String.class).list(), 2);
+		await("log records", () -> jdbc.sql("SELECT id::text FROM log_record").query(String.class).list(), 5);
 		await("transactions", () -> jdbc.sql("SELECT id::text FROM txn").query(String.class).list(),
-				CHECKOUT_TRANSACTIONS + 1);
+				CHECKOUT_TRANSACTIONS + 1 + 5);
 		jdbc.sql("INSERT INTO environment (project_id, name) VALUES (?, 'staging')").param(shopId).update();
 		seedUptime();
 
@@ -121,7 +142,7 @@ class McpToolsIntegrationTest {
 			.valueStream()
 			.map(project -> project.path("slug").asString())
 			.toList();
-		assertThat(slugs).containsExactly("billing", "shop");
+		assertThat(slugs).containsExactly("archive", "billing", "shop");
 		JsonNode shop = project(result, "shop");
 		assertThat(shop.path("name").asString()).isEqualTo("Shop");
 		assertThat(shop.path("platform").asString()).isEqualTo("java");
@@ -234,6 +255,22 @@ class McpToolsIntegrationTest {
 
 		assertThat(call("find_issues", Map.of("release", "shop@1.0.0")).path("issues")).hasSize(1);
 		assertThat(call("find_issues", Map.of("environments", List.of("staging"))).path("issues")).isEmpty();
+
+		Map<String, Map<String, Object>> others = Map.of("search_logs", Map.of(), "performance_overview", Map.of(),
+				"find_transactions", Map.of("project_slug", "shop", "name", CHECKOUT));
+		others.forEach((tool, required) -> {
+			assertThat(error(tool, with(required, "environments", List.of("production")))).as(tool)
+				.contains("no telemetry has arrived under an Environment named 'production'");
+			assertThat(error(tool, with(required, "release", "shop-1.0.0"))).as(tool)
+				.contains("no Project has received telemetry for a release 'shop-1.0.0'");
+		});
+	}
+
+	@Test
+	void findIssuesMatchesSearchTextAsALiteralSubstring() {
+		assertThat(call("find_issues", Map.of("query", "NO CUSTOMER")).path("issues")).hasSize(1);
+		assertThat(call("find_issues", Map.of("query", "nothing matches this")).path("issues")).isEmpty();
+		assertThat(call("find_issues", Map.of("query", "_")).path("issues")).isEmpty();
 	}
 
 	@Test
@@ -261,6 +298,12 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("common").path("project_slug").asString()).isEqualTo("shop");
 		assertThat(newest.has("project_slug")).isFalse();
+		assertThat(result.path("common").path("environment").asString()).isEqualTo("prod");
+		assertThat(newest.has("environment")).isFalse();
+		assertThat(result.path("common").path("release").asString()).isEqualTo("shop@1.0.0");
+		assertThat(newest.has("release")).isFalse();
+		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("body was longer"))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("attributes and only the first"));
 
 		assertThat(newest.has("id")).isFalse();
 		assertThat(newest.has("severity_number")).isFalse();
@@ -334,6 +377,33 @@ class McpToolsIntegrationTest {
 		assertThat(call("search_logs", Map.of("query", "handling")).path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("body").asString()).isEqualTo("handling checkout"));
 		assertThat(call("search_logs", Map.of("query", "nothing matches this")).path("log_records")).isEmpty();
+	}
+
+	@Test
+	void searchLogsCutsABodyLongerThanItsCapAndSaysSo() {
+		Map<String, Object> archive = Map.of("project_slugs", List.of("archive"), "from", "P30D");
+
+		JsonNode atTheCap = call("search_logs", with(archive, "query", "aaaa"));
+		assertThat(atTheCap.path("log_records")).singleElement()
+			.satisfies(record -> assertThat(record.path("body").asString()).hasSize(LogSearchTool.MAX_BODY_CHARS));
+		assertThat(caveats(atTheCap)).noneSatisfy(caveat -> assertThat(caveat).contains("body was longer"));
+
+		JsonNode overTheCap = call("search_logs", with(archive, "query", "bbbb"));
+		assertThat(overTheCap.path("log_records")).singleElement()
+			.satisfies(record -> assertThat(record.path("body").asString()).hasSize(LogSearchTool.MAX_BODY_CHARS));
+		assertThat(caveats(overTheCap))
+			.anySatisfy(caveat -> assertThat(caveat).contains("At least one body was longer than 2000"));
+	}
+
+	@Test
+	void searchLogsKeepsTheFirstTwentyFiveAttributesAndSaysSo() {
+		JsonNode result = call("search_logs",
+				Map.of("project_slugs", List.of("archive"), "from", "P30D", "query", "many attributes"));
+
+		assertThat(result.path("log_records")).singleElement()
+			.satisfies(record -> assertThat(record.path("attributes").properties()).hasSize(25));
+		assertThat(caveats(result))
+			.anySatisfy(caveat -> assertThat(caveat).contains("carried more than 25 attributes"));
 	}
 
 	@Test
@@ -503,6 +573,46 @@ class McpToolsIntegrationTest {
 		});
 		assertThat(result.path("sorted_by").asString()).isEqualTo("total_ms");
 		assertThat(result.path("range_clamped").asBoolean()).isFalse();
+		assertThat(result.path("more_groups_matched").asBoolean()).isFalse();
+		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("More Transaction Groups matched"))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("No Transaction Group is in this result"))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("clamped to the 30 days"));
+	}
+
+	@Test
+	void performanceOverviewHonoursItsLimitAndSaysWhenItCut() {
+		JsonNode exactlyEnough = call("performance_overview", Map.of("project_slugs", List.of("shop"), "limit", 1));
+		assertThat(exactlyEnough.path("transaction_groups")).hasSize(1);
+		assertThat(exactlyEnough.path("more_groups_matched").asBoolean()).isFalse();
+
+		JsonNode both = call("performance_overview", Map.of("from", "P30D", "limit", 5));
+		assertThat(both.path("transaction_groups")).extracting(group -> group.path("name").asString())
+			.containsExactlyInAnyOrder(CHECKOUT, INVOICE);
+
+		JsonNode cut = call("performance_overview", Map.of("from", "P30D", "limit", 1));
+		assertThat(cut.path("transaction_groups")).hasSize(1);
+		assertThat(cut.path("more_groups_matched").asBoolean()).isTrue();
+		assertThat(caveats(cut)).anySatisfy(caveat -> assertThat(caveat).contains("More Transaction Groups matched"));
+	}
+
+	@Test
+	void performanceOverviewSaysWhyItFoundNoTransactionGroup() {
+		JsonNode result = call("performance_overview", Map.of("project_slugs", List.of("billing")));
+
+		assertThat(result.path("transaction_groups")).isEmpty();
+		assertThat(caveats(result))
+			.anySatisfy(caveat -> assertThat(caveat).contains("No Transaction Group is in this result"));
+	}
+
+	@Test
+	void theThirtyDayCapOnTransactionGroupStatisticsIsDisclosed() {
+		JsonNode overview = call("performance_overview", Map.of("from", "P60D"));
+		assertThat(overview.path("range_clamped").asBoolean()).isTrue();
+		assertThat(caveats(overview)).anySatisfy(caveat -> assertThat(caveat).contains("clamped to the 30 days"));
+
+		JsonNode transactions = call("find_transactions",
+				Map.of("project_slug", "shop", "name", CHECKOUT, "op", "http.server", "from", "P60D"));
+		assertThat(caveats(transactions)).anySatisfy(caveat -> assertThat(caveat).contains("clamped to the 30 days"));
 	}
 
 	@Test
@@ -512,7 +622,7 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("distinct_transaction_groups").asLong()).isEqualTo(2);
 		assertThat(result.path("transaction_groups")).hasSize(1);
 		assertThat(caveats(result))
-			.anySatisfy(caveat -> assertThat(caveat).contains("fewer than").contains("are excluded from this ranking"))
+			.anySatisfy(caveat -> assertThat(caveat).contains("fewer than 5 Transactions").contains("are excluded from this ranking"))
 			.anySatisfy(caveat -> assertThat(caveat).contains("never normalized"));
 	}
 
@@ -567,6 +677,16 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
+	void findTransactionsSaysNothingWasCutWhenTheLimitHoldsTheWholeGroup() {
+		JsonNode result = call("find_transactions", Map.of("project_slug", "shop", "name", CHECKOUT, "op",
+				"http.server", "limit", CHECKOUT_TRANSACTIONS));
+
+		assertThat(result.path("transactions")).hasSize(CHECKOUT_TRANSACTIONS);
+		assertThat(result.path("more_transactions_matched").asBoolean()).isFalse();
+		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("More Transactions matched"));
+	}
+
+	@Test
 	void aNearMissOnTheGroupKeyAnswersEmptyWithTheExactMatchingExplained() {
 		for (Map<String, Object> arguments : List.of(
 				Map.<String, Object>of("project_slug", "shop", "name", "POST /api/checkout/"),
@@ -586,6 +706,12 @@ class McpToolsIntegrationTest {
 
 	private String error(String tool, Map<String, Object> arguments) {
 		return client.callToolExpectingError(token, tool, arguments);
+	}
+
+	private static Map<String, Object> with(Map<String, Object> arguments, String key, Object value) {
+		Map<String, Object> combined = new java.util.HashMap<>(arguments);
+		combined.put(key, value);
+		return combined;
 	}
 
 	private static List<String> caveats(JsonNode result) {
@@ -670,6 +796,7 @@ class McpToolsIntegrationTest {
 				{"items":[{"timestamp":%s,"trace_id":"%s","span_id":"%s","level":"%s","severity_number":9,\
 				"body":"%s","attributes":{"sentry.environment":{"value":"prod","type":"string"},\
 				"sentry.message.template":{"value":"checkout failed for order {}","type":"string"},\
+				"sentry.release":{"value":"shop@1.0.0","type":"string"},\
 				"order.id":{"value":"4711","type":"string"}}}]}"""
 			.formatted(epochSeconds(base.minusSeconds("error".equals(level) ? 1 : 2)), traceId, CHILD_SPAN, level,
 					body);
@@ -678,16 +805,44 @@ class McpToolsIntegrationTest {
 				+ payload.getBytes(StandardCharsets.UTF_8).length + "}\n" + payload + "\n";
 	}
 
+	private String archiveLogEnvelope(String body, int attributes, Instant at) {
+		StringBuilder attributeJson = new StringBuilder("\"sentry.environment\":{\"value\":\"prod\",\"type\":\"string\"}");
+		for (int i = 0; i < attributes; i++) {
+			attributeJson.append(",\"k")
+				.append(i)
+				.append("\":{\"value\":\"v\",\"type\":\"string\"}");
+		}
+		String payload = """
+				{"items":[{"timestamp":%s,"level":"info","body":"%s","attributes":{%s}}]}"""
+			.formatted(epochSeconds(at), body, attributeJson);
+		return "{\"sent_at\":\"" + Instant.now() + "\"}\n"
+				+ "{\"type\":\"log\",\"item_count\":1,\"content_type\":\"application/vnd.sentry.items.log+json\",\"length\":"
+				+ payload.getBytes(StandardCharsets.UTF_8).length + "}\n" + payload + "\n";
+	}
+
+	private String archiveTransactionEnvelope(Instant start) {
+		String txn = """
+				{"type":"transaction","transaction":"%s","platform":"python","environment":"prod",\
+				"start_timestamp":%s,"timestamp":%s,\
+				"contexts":{"trace":{"trace_id":"%s","span_id":"eeee000000000001","op":"http.server"}}}"""
+			.formatted(INVOICE, epochSeconds(start), epochSeconds(start.plusMillis(50)), hexId());
+		return envelope("transaction", txn);
+	}
+
 	private String envelope(String type, String payload) {
 		return "{\"sent_at\":\"" + Instant.now() + "\"}\n" + "{\"type\":\"" + type + "\",\"length\":"
 				+ payload.getBytes(StandardCharsets.UTF_8).length + "}\n" + payload + "\n";
 	}
 
 	private void postEnvelope(String envelope) {
+		postEnvelope(shopId, shopKey, envelope);
+	}
+
+	private void postEnvelope(long projectId, String key, String envelope) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/x-sentry-envelope");
 		ResponseEntity<String> response = client.rest()
-			.exchange(client.url("/api/" + shopId + "/envelope/?sentry_key=" + shopKey), HttpMethod.POST,
+			.exchange(client.url("/api/" + projectId + "/envelope/?sentry_key=" + key), HttpMethod.POST,
 					new HttpEntity<>(envelope.getBytes(StandardCharsets.UTF_8), headers), String.class);
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 	}

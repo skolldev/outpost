@@ -63,12 +63,10 @@ class McpToolQueryReuseTest {
 	void searchLogsRunsTheLogStreamsOwnStatement() {
 		Instant to = Instant.now();
 		Instant from = to.minus(14, ChronoUnit.DAYS);
-		List<String> attr = List.of("order.id=137");
+		LogRecordFilter filter = LogRecordFilter.of(List.of(7L), List.of("production"), List.of("error"), null,
+				"shop@1.0.0", "timeout", List.of("order.id=137"), TimeWindow.between(from, to));
 
-		assertThat(LogSearchTool.buildLogSearchQuery(List.of(7L), List.of("production"), List.of("error"), null,
-				"shop@1.0.0", "timeout", attr, from, to, null))
-			.isEqualTo(LogController.buildLogQuery(List.of(7L), List.of("production"), List.of("error"), null,
-					"shop@1.0.0", "timeout", attr, from, to, null));
+		assertThat(LogSearchTool.buildLogSearchQuery(filter, null)).isEqualTo(LogController.buildLogQuery(filter, null));
 	}
 
 	@Test
@@ -76,28 +74,25 @@ class McpToolQueryReuseTest {
 		Instant at = Instant.now();
 
 		assertThat(IssueContextTool.buildSurroundingLogQuery(7L, at.minus(5, ChronoUnit.MINUTES), at))
-			.isEqualTo(LogController.buildLogQuery(List.of(7L), null, null, null, null, null, null,
-					at.minus(5, ChronoUnit.MINUTES), at, null));
+			.isEqualTo(LogController.buildLogQuery(
+					LogRecordFilter.inProject(7L, TimeWindow.between(at.minus(5, ChronoUnit.MINUTES), at)), null));
 	}
 
 	@Test
 	void performanceOverviewRunsTheLeaderboardsOwnStatements() {
 		Instant to = Instant.now();
 		Instant from = to.minus(7, ChronoUnit.DAYS);
-		List<Long> project = List.of(7L);
-		List<String> environment = List.of("production");
+		TransactionFilter filter = TransactionFilter
+			.of(List.of(7L), List.of("production"), "shop@1.0.0", TimeWindow.between(from, to))
+			.containing("checkout");
 
 		for (String sort : TransactionGroupController.sortKeys()) {
-			assertThat(PerformanceOverviewTool.buildPerformanceOverviewQuery(project, environment, "shop@1.0.0",
-					"checkout", sort, from, to))
+			assertThat(PerformanceOverviewTool.buildPerformanceOverviewQuery(filter, sort))
 				.as("performance_overview sorted by %s", sort)
-				.isEqualTo(TransactionGroupController.buildLeaderboardQuery(project, environment, "shop@1.0.0",
-						"checkout", sort, from, to));
+				.isEqualTo(TransactionGroupController.buildLeaderboardQuery(filter, sort));
 		}
-		assertThat(PerformanceOverviewTool.buildPerformanceCardinalityQuery(project, environment, "shop@1.0.0",
-				"checkout", from, to))
-			.isEqualTo(TransactionGroupController.buildDistinctGroupQuery(project, environment, "shop@1.0.0",
-					"checkout", from, to));
+		assertThat(PerformanceOverviewTool.buildPerformanceCardinalityQuery(filter))
+			.isEqualTo(TransactionGroupController.buildDistinctGroupQuery(filter));
 	}
 
 	@Test

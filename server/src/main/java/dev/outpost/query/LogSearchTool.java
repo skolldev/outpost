@@ -1,7 +1,6 @@
 package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -106,8 +105,8 @@ public class LogSearchTool {
 		ToolSupport.Window window = ToolSupport.window(from, to, caveats);
 		int size = ToolSupport.limit(limit, DEFAULT_LIMIT, MAX_LIMIT, "Log Records", caveats);
 
-		SearchQuery search = buildLogSearchQuery(projectIds, environments, levels, trace_id, release, query,
-				attribute_filters, window.fromInstant(), window.toInstant(), cursor);
+		SearchQuery search = buildLogSearchQuery(LogRecordFilter.of(projectIds, environments, levels, trace_id, release,
+				query, attribute_filters, window.timeWindow()), cursor);
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
 			Map<String, Object> mapped = new LinkedHashMap<>();
 			mapped.put("id", rs.getObject("id", UUID.class));
@@ -181,10 +180,8 @@ public class LogSearchTool {
 		return new LogSearchResult(window, common, records, page.nextCursor(), caveats);
 	}
 
-	static SearchQuery buildLogSearchQuery(List<Long> project, List<String> environment, List<String> level,
-			String traceId, String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
-		return LogController.buildLogQuery(project, environment, level, traceId, release, query, attr, from, to,
-				cursor);
+	static SearchQuery buildLogSearchQuery(LogRecordFilter filter, String cursor) {
+		return LogController.buildLogQuery(filter, cursor);
 	}
 
 	@Nullable

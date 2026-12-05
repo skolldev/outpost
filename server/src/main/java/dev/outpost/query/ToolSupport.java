@@ -127,6 +127,10 @@ class ToolSupport {
 		Instant toInstant() {
 			return Instant.parse(to);
 		}
+
+		TimeWindow timeWindow() {
+			return TimeWindow.between(fromInstant(), toInstant());
+		}
 	}
 
 	static Window window(@Nullable String from, @Nullable String to, List<String> caveats) {
@@ -142,6 +146,17 @@ class ToolSupport {
 					+ "reported in the window field. Supply from to read further back.");
 		}
 		return new Window(lower.toString(), upper.toString(), defaulted);
+	}
+
+	static TimeWindow statisticsWindow(Window requested, List<String> caveats) {
+		TimeWindow window = TransactionGroupController.statisticsWindow(requested.timeWindow());
+		if (window.clamped()) {
+			caveats.add("The window was clamped to the 30 days before " + window.to()
+					+ ", which is the widest span Transaction Group statistics are computed over. Percentiles are "
+					+ "computed live from every Transaction in the window and are never pre-aggregated, so the cap "
+					+ "is what keeps that affordable.");
+		}
+		return window;
 	}
 
 	private static Instant lower(String from, Instant upper) {
