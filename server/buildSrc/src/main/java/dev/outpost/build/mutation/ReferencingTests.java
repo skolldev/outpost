@@ -23,11 +23,11 @@ final class ReferencingTests {
 					Pattern.compile("\\b" + Pattern.quote(simpleName) + "\\b"));
 		}
 
-		Optional<String> reachedFrom(String test) {
-			if (imported.matcher(test).find()) {
+		Optional<String> reachedFrom(String testSource) {
+			if (imported.matcher(testSource).find()) {
 				return Optional.of("imports " + qualifiedName);
 			}
-			return named.matcher(test).find() ? Optional.of("names " + simpleName) : Optional.empty();
+			return named.matcher(testSource).find() ? Optional.of("names " + simpleName) : Optional.empty();
 		}
 	}
 
@@ -37,9 +37,10 @@ final class ReferencingTests {
 	static Map<String, String> find(Path root, List<Target> targets, Collection<String> alreadyRunning)
 			throws IOException {
 		List<ChangedClass> changed = targets.stream()
-			.filter(target -> target.origin() != Target.Origin.USES_A_CHANGED_MEMBER)
-			.map(target -> ChangedClass.of(target.className()))
+			.filter(target -> target.origin() == Target.Origin.CHANGED)
+			.map(Target::className)
 			.distinct()
+			.map(ChangedClass::of)
 			.toList();
 		Path tests = root.resolve(MutateDiff.TEST_SOURCES);
 		Map<String, String> added = new LinkedHashMap<>();

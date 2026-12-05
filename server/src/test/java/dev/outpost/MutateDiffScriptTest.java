@@ -261,6 +261,22 @@ class MutateDiffScriptTest {
 	}
 
 	@Test
+	void aNamedClassRunAndATestOnlyRunAddNoTestsFromOtherPackages() throws Exception {
+		write("server/src/test/java/dev/outpost/uptime/ProberTest.java", "class ProberTest { Greeter greeter; }");
+		commitGreeter();
+
+		String named = run("--class", "Greeter");
+		List<String> namedArguments = gradlewArguments();
+		write("server/src/test/java/dev/outpost/query/GreeterTest.java", "class GreeterTest { int changed; }");
+		String testOnly = run();
+
+		assertThat(namedArguments).contains("-Ppit.tests=dev.outpost.query.GreeterTest,dev.outpost.query.ParserTest");
+		assertThat(gradlewArguments()).contains("-Ppit.tests=dev.outpost.query.GreeterTest,dev.outpost.query.ParserTest");
+		assertThat(named).doesNotContain("Tests added");
+		assertThat(testOnly).doesNotContain("Tests added");
+	}
+
+	@Test
 	void aChangedClassWhosePackageHasNoTestsRunsAgainstTheTestsThatNameIt() throws Exception {
 		write("server/src/test/java/dev/outpost/uptime/ProberTest.java", "class ProberTest { Spool spool; }");
 		repo.commit("add a test that names spool");
@@ -546,6 +562,29 @@ class MutateDiffScriptTest {
 				+ "dev.outpost.ingest.Spool (users of Mood.GRUMPY: sulks), "
 				+ "dev.outpost.uptime.Prober (users of Mood.GRUMPY: grumpy)")
 			.contains("Tests in: dev.outpost.ingest dev.outpost.query dev.outpost.uptime");
+	}
+
+	@Test
+	void aChangedInterfaceConstantBringsInItsUsersInOtherClasses() throws Exception {
+		write("server/src/main/java/dev/outpost/query/Limits.java",
+				"package dev.outpost.query;\n\npublic interface Limits {\n\n\tint PAGE = 50;\n}\n");
+		write("server/src/main/java/dev/outpost/uptime/Pager.java", """
+				package dev.outpost.uptime;
+
+				import dev.outpost.query.Limits;
+
+				class Pager {
+
+					int page() {
+						return Limits.PAGE;
+					}
+				}
+				""");
+		repo.commit("add limits and pager");
+		write("server/src/main/java/dev/outpost/query/Limits.java",
+				"package dev.outpost.query;\n\npublic interface Limits {\n\n\tint PAGE = 100;\n}\n");
+
+		assertThat(run()).contains("dev.outpost.uptime.Pager (users of Limits.PAGE: page)");
 	}
 
 	@Test

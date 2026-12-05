@@ -111,8 +111,9 @@ Once `./gradlew test` is green on a change under `src/main/java` or
 `src/test/java`, and before review, run the `mutation-tester` agent on the
 diff (by hand: `scripts/mutate-diff.sh`). It mutates the methods the diff
 touched, and for a changed field or constant the methods that use it. Kill
-every **gap** and **uncovered** mutant on a changed line, and anywhere in a
-method you changed only by deleting lines, by adding the missing test or
+every **gap** and **uncovered** mutant on a changed line (a line that uses a
+changed field or constant counts), and anywhere in a method you changed only
+by deleting lines, by adding the missing test or
 assertion, or argue in the PR body why the mutant is equivalent. Check that
 the killing test it names for each changed line is the one you meant to pin
 it. Then run the `mutation-testing-feedback` skill to log your field report.

@@ -143,12 +143,14 @@ final class SourceOutline {
 
 		void collect(ClassTree type, String prefix) {
 			boolean isRecord = type.getKind() == Tree.Kind.RECORD;
+			boolean fieldsAreStatic = type.getKind() == Tree.Kind.INTERFACE
+					|| type.getKind() == Tree.Kind.ANNOTATION_TYPE;
 			for (Tree member : type.getMembers()) {
 				if (member instanceof MethodTree method) {
 					methods.add(new Method(prefix + method.getName(), lines(method), prefix, references(method)));
 				}
 				else if (member instanceof VariableTree variable) {
-					boolean isStatic = variable.getModifiers().getFlags().contains(Modifier.STATIC);
+					boolean isStatic = fieldsAreStatic || variable.getModifiers().getFlags().contains(Modifier.STATIC);
 					members.add(new Member(variable.getName().toString(), lines(variable), prefix, isStatic,
 							isRecord && !isStatic));
 				}

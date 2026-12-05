@@ -25,10 +25,11 @@ Run what the caller asked for, from the repository root. It needs Docker.
   It mutates the methods the diff touched and nothing else. A changed field,
   constant or enum constant brings in the methods that use it, in its own
   class and in classes that name it by qualified name or static import (and
-  a field's constructors). A change to the class header, a record component,
+  a field's constructors and initialisers). A change to the class header, a record component,
   a removed or renamed method, or anything else outside a method or field
   widens the scope to the whole class. It runs the tests in the mutated
-  classes' packages plus every test that names or imports a changed class.
+  classes' packages plus every test that names or imports a class the diff
+  changed.
   When the diff changed only tests, it mutates whole the class each changed
   test is named after, and names the changed tests that are named after no
   class.
