@@ -102,8 +102,10 @@ class UptimeIntegrationTest {
 
 	@Test
 	void createValidatesInput() {
-		assertThat(post("/api/internal/uptime/monitors", monitorBody("not-a-url", 60, 10), adminCookie)
-			.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		ResponseEntity<Map> notAUrl = post("/api/internal/uptime/monitors", monitorBody("not-a-url", 60, 10),
+				adminCookie);
+		assertThat(notAUrl.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(notAUrl.getBody().get("detail")).isEqualTo("url must use http or https");
 		assertThat(post("/api/internal/uptime/monitors", monitorBody(stubUrl("/health"), 45, 10), adminCookie)
 			.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
 		assertThat(post("/api/internal/uptime/monitors", monitorBody(stubUrl("/health"), 60, 0), adminCookie)
@@ -112,6 +114,15 @@ class UptimeIntegrationTest {
 				Map.of("project_id", 999_999, "environment", "prod", "url", stubUrl("/health"), "interval_seconds", 60),
 				adminCookie)
 			.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	void connectionTestNamesWhatIsWrongWithTheUrl() {
+		assertThat(testConnectionRejection(Map.of("url", ""))).isEqualTo("url is required");
+		assertThat(testConnectionRejection(Map.of())).isEqualTo("url is required");
+		assertThat(testConnectionRejection(Map.of("url", "http://exa mple.com"))).isEqualTo("url is not a valid URI");
+		assertThat(testConnectionRejection(Map.of("url", "ftp://example.com"))).isEqualTo("url must use http or https");
+		assertThat(testConnectionRejection(Map.of("url", "http:///path"))).isEqualTo("url must have a host");
 	}
 
 	@Test
@@ -656,6 +667,12 @@ class UptimeIntegrationTest {
 		ResponseEntity<Map> created = post("/api/internal/uptime/monitors", body, adminCookie);
 		assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
 		return ((Number) created.getBody().get("id")).longValue();
+	}
+
+	private Object testConnectionRejection(Map<String, ?> body) {
+		ResponseEntity<Map> rejected = post("/api/internal/uptime/monitors/test", body, adminCookie);
+		assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		return rejected.getBody().get("detail");
 	}
 
 	private String stubUrl(String path) {
