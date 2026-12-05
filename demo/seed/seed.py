@@ -249,9 +249,9 @@ def seed_uptime():
           ON i.monitor_id = c.monitor_id AND i.closed_at IS NULL AND c.checked_at >= i.opened_at GROUP BY 1) sub
     WHERE sub.monitor_id = m.id;
     -- The stripes read this rollup, which only the backend's probe path maintains.
-    INSERT INTO uptime_check_daily (monitor_id, day, total, failures, latency_sum_ms)
+    INSERT INTO uptime_check_daily (monitor_id, day, total, failures, success_latency_sum_ms)
     SELECT monitor_id, (checked_at AT TIME ZONE 'UTC')::date, count(*),
-           count(*) FILTER (WHERE NOT success), sum(latency_ms)
+           count(*) FILTER (WHERE NOT success), coalesce(sum(latency_ms) FILTER (WHERE success), 0)
     FROM uptime_check GROUP BY 1, 2;
     """)
     psql("\n".join(statements))
@@ -333,12 +333,13 @@ def go_live():
                     LEFT JOIN uptime_incident i ON i.monitor_id = m.id AND i.closed_at IS NULL
                     RETURNING monitor_id, checked_at, success, latency_ms
                 )
-                INSERT INTO uptime_check_daily (monitor_id, day, total, failures, latency_sum_ms)
-                SELECT monitor_id, (checked_at AT TIME ZONE 'UTC')::date, 1, (NOT success)::int, latency_ms FROM c
+                INSERT INTO uptime_check_daily (monitor_id, day, total, failures, success_latency_sum_ms)
+                SELECT monitor_id, (checked_at AT TIME ZONE 'UTC')::date, 1, (NOT success)::int,
+                       CASE WHEN success THEN latency_ms ELSE 0 END FROM c
                 ON CONFLICT (monitor_id, day) DO UPDATE SET
                     total = uptime_check_daily.total + 1,
                     failures = uptime_check_daily.failures + EXCLUDED.failures,
-                    latency_sum_ms = uptime_check_daily.latency_sum_ms + EXCLUDED.latency_sum_ms;
+                    success_latency_sum_ms = uptime_check_daily.success_latency_sum_ms + EXCLUDED.success_latency_sum_ms;
                 UPDATE uptime_monitor m SET consecutive_failures = consecutive_failures + 1
                 FROM uptime_incident i WHERE i.monitor_id = m.id AND i.closed_at IS NULL;
                 """)

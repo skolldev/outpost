@@ -355,7 +355,7 @@ class UptimeIntegrationTest {
 		insertCheck(id, Instant.now(), true, 200, 100);
 		insertCheck(id, Instant.now(), true, 200, 200);
 		insertCheck(id, Instant.now(), true, 200, 300);
-		insertCheck(id, Instant.now(), false, 503, 40);
+		insertCheck(id, Instant.now(), false, null, 10_000);
 		insertCheck(id, Instant.now().minus(Duration.ofDays(1)), true, 200, 150);
 		insertCheck(id, Instant.now().minus(Duration.ofDays(91)), false, null, 10);
 
@@ -373,7 +373,7 @@ class UptimeIntegrationTest {
 		assertThat(today.get("total")).isEqualTo(4);
 		assertThat(today.get("failures")).isEqualTo(1);
 		assertThat((Double) today.get("uptime_pct")).isEqualTo(75.0);
-		assertThat(today.get("avg_latency_ms")).isEqualTo(160);
+		assertThat(today.get("avg_latency_ms")).isEqualTo(200);
 
 		jdbc.sql("INSERT INTO uptime_incident (monitor_id, last_error) VALUES (?, 'HTTP 503')").param(id).update();
 		Map<String, Object> withIncident = ((List<Map<String, Object>>) exchange(HttpMethod.GET,
@@ -518,8 +518,8 @@ class UptimeIntegrationTest {
 		long id = insertMonitor(stubUrl("/health"), 3600);
 
 		checkService.recordResult(id, 3600, ProbeResult.succeeded(200, 100));
-		checkService.recordResult(id, 3600, new ProbeResult(false, 503, 40, "HTTP 503", FailureKind.HTTP_STATUS, "http://x", "http://x", null,
-				null));
+		checkService.recordResult(id, 3600, new ProbeResult(false, null, 10_000, "request timed out",
+				FailureKind.TIMEOUT, "http://x", "http://x", null, null));
 		checkService.recordResult(id, 3600, ProbeResult.succeeded(200, 300));
 		checkService.recordResult(id, 3600, ProbeResult.succeeded(200, 200));
 
@@ -531,7 +531,20 @@ class UptimeIntegrationTest {
 		assertThat(days.get(0).get("total")).isEqualTo(4);
 		assertThat(days.get(0).get("failures")).isEqualTo(1);
 		assertThat((Double) days.get(0).get("uptime_pct")).isEqualTo(75.0);
-		assertThat(days.get(0).get("avg_latency_ms")).isEqualTo(160);
+		assertThat(days.get(0).get("avg_latency_ms")).isEqualTo(200);
+	}
+
+	@Test
+	void aDayOfOnlyFailedChecksHasNoAverageLatency() {
+		long id = insertMonitor(stubUrl("/health"), 3600);
+
+		checkService.recordResult(id, 3600, new ProbeResult(false, null, 10_000, "request timed out",
+				FailureKind.TIMEOUT, "http://x", "http://x", null, null));
+
+		List<Map<String, Object>> days = (List<Map<String, Object>>) overviewMonitors().get(0).get("days");
+		assertThat(days).hasSize(1);
+		assertThat(days.get(0).get("total")).isEqualTo(1);
+		assertThat(days.get(0)).containsEntry("avg_latency_ms", null);
 	}
 
 	@Test

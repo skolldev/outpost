@@ -218,7 +218,7 @@ public class UptimeStatusService {
 			long failures = rs.getLong("failures");
 			double pct = total == 0 ? 0 : Math.round((total - failures) * 10_000.0 / total) / 100.0;
 			return Map.entry(rs.getLong("monitor_id"), new DayBucket(rs.getObject("day", LocalDate.class), total,
-					failures, pct, rs.getInt("avg_latency_ms")));
+					failures, pct, rs.getObject("avg_latency_ms", Integer.class)));
 		}).list().forEach(entry -> days_.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).add(entry.getValue()));
 
 		Map<Long, Boolean> lastCheck = new HashMap<>();
@@ -277,7 +277,7 @@ public class UptimeStatusService {
 	public static UptimeQuery buildDailyRollupQuery(List<Long> project, List<String> environment, int days, Long monitor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT d.monitor_id, d.day, d.total, d.failures,
-					round(d.latency_sum_ms::numeric / d.total)::int AS avg_latency_ms
+					round(d.success_latency_sum_ms::numeric / nullif(d.total - d.failures, 0))::int AS avg_latency_ms
 				FROM uptime_check_daily d JOIN uptime_monitor m ON m.id = d.monitor_id
 				WHERE d.day >= (now() AT TIME ZONE 'UTC')::date - ?
 				""");
