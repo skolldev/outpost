@@ -1,6 +1,6 @@
 ---
 name: ui-mutation-tester
-description: Runs Stryker mutation testing on the app declarations under ui/src/app a change touched, or on one whole source file for a baseline, and reports each mutant no spec demonstrably kills, classified. Use once the UI specs for a change are green, before review, or when the user asks to baseline a file. UI only.
+description: Runs Stryker mutation testing on the app declarations under ui/src/app a change touched, or on one whole source file for a baseline, and reports each mutant no spec demonstrably kills, classified, with the mutants on changed lines apart from the rest. Use once the UI specs for a change are green, before review, or when the user asks to baseline a file. UI only.
 tools: Bash, Read
 ---
 
@@ -56,10 +56,21 @@ Finish here, reporting the script's own message, when it prints:
   needs a green suite, and the caller has to fix those tests first.
 
 Otherwise the script prints a `Mutating:` line naming each file and its scope
-(the declarations, or `whole file` and why), a count per status, and one line
-per mutant that is not plainly killed:
+(the declarations, or `whole file` and why), then up to two groups, each a
+line with its count per status and one line per mutant:
 `STATUS path:line:column declaration: Mutator → replacement`, then in
 parentheses how tests reach it, when any do.
+
+- `Changed lines, must be killed:` every mutant on a line the diff added, in a
+  declaration the diff changed only by deleting lines, or in a new file,
+  killed ones included. A `KILLED` line ends with the spec and test that
+  killed it: `(killed by <spec path>: <test name>)`. A change run always
+  prints this group, as `no mutants.` when it is empty.
+- `Outside changed lines, a baseline question:` the rest of the scope: the
+  untouched lines of a touched declaration, the readers a changed constant
+  brought in, and every line of a whole-file run the change did not write.
+  It lists only the mutants that are not plainly killed. A spec-only change
+  and a file run print only this group.
 
 ## 2. Read each file's baseline
 
@@ -71,13 +82,15 @@ gh issue list --state all --label mutation-baseline --search '"Mutation baseline
 ```
 
 Take the issue whose title is exactly that; no such issue means the file was
-never baselined. An issue, open or closed, lists mutants under `## Gaps` and
+never baselined. Skip this step when the run printed no `Outside changed
+lines` group. An issue, open or closed, lists mutants under `## Gaps` and
 `## Accepted`, each as its declaration and its mutation, `Mutator →
-replacement`. A printed mutant is **listed** when an entry has the same
-declaration and mutation; the line number may have shifted. Entries that
-share both cover that many printed mutants, in line order. Take a listed
-mutant's class and reason from the issue as they stand, and classify only the
-rest.
+replacement`. A mutant printed outside changed lines is **listed** when an
+entry has the same declaration and mutation; the line number may have
+shifted. Entries that share both cover that many printed mutants, in line
+order. Take a listed mutant's class and reason from the issue as they stand,
+and classify only the rest. A mutant on a changed line is never listed: the
+change must kill it whatever the baseline says, so classify it.
 
 ## 3. Classify
 
@@ -101,9 +114,9 @@ does not tell you:
 - Specs assert through accessible names, text and requests, in jsdom, which
   has no layout (ADR-0036).
 
-So for every printed mutant no baseline lists, read the mutated code,
-whatever uses it (a template, a guard, a route, another page), and the specs
-that reach it. Then put the mutant in the first of these classes that fits:
+So for every printed mutant that is not `KILLED` and no baseline lists, read
+the mutated code, whatever uses it (a template, a guard, a route, another
+page), and the specs that reach it. Then put the mutant in the first of these classes that fits:
 
 - **killed**: `TIMEOUT` or `RUNTIME_ERROR`, and the code shows a spec must
   fail on this mutant. Count these; leave them out of the list.
@@ -123,36 +136,43 @@ For a gap or an uncovered mutant, name the spec file the assertion belongs
 in, the interaction that reaches the code, and the expected outcome that
 would kill the mutant.
 
-Done when every printed mutant is listed or has a class and a reason that
-cites the code you read.
+Done when every printed mutant that is not `KILLED` is listed or has a class
+and a reason that cites the code you read.
 
 ## 4. Report
 
 For a change run, or a file run for a spec-only change, reply with this and
-nothing else:
+nothing else. The caller must close every gap and uncovered mutant under
+item 2; what item 3 holds is not theirs to close in this change.
 
-1. The script's `Mutating:` line, its status counts, and how many `TIMEOUT`
-   and `RUNTIME_ERROR` mutants you classed as killed. Add its
+1. The script's `Mutating:` line, and how many `TIMEOUT` and
+   `RUNTIME_ERROR` mutants you classed as killed. Add its
    `Changed specs named after no source` line when it printed one: the caller
    has to name the file those specs pin.
-2. Per file, its baseline: the issue number and state, or `never baselined`.
-   Code outside the scope on the `Mutating:` line was not mutated, and the
-   baseline is where its survivors are recorded.
-3. The mutants no baseline lists, in the order gap, uncovered, internal,
-   equivalent: `path:line` — the declaration — the mutation — class — the
-   assertion that would kill it, or the reason nothing observable changes.
-   Mutants in one declaration that share a class and a reason share a line,
-   as `path:first-last (n mutants)`.
-4. The listed mutants, in the same form, each with its issue number.
-5. Anything that makes the numbers untrustworthy: a failed run, a `TIMEOUT`
+2. **Changed lines**, when the run printed that group: its status counts;
+   each `KILLED` mutant as `path:line` — the mutation — the spec and test
+   that killed it, mutants killed by the same test sharing a line; then the
+   rest, in the order gap, uncovered, internal, equivalent: `path:line` —
+   the declaration — the mutation — class — the assertion that would kill
+   it, or the reason nothing observable changes.
+3. **Outside changed lines**, when the run printed that group: its status
+   counts; per file, its baseline: the issue number and state, or
+   `never baselined`; the mutants no baseline lists, in the order and form of
+   item 2; then the listed mutants, each with its issue number. Code outside
+   the scope on the `Mutating:` line was not mutated, and the baseline is
+   where its survivors are recorded.
+4. Anything that makes the numbers untrustworthy: a failed run, a `TIMEOUT`
    or `RUNTIME_ERROR` the code does not explain, a spec whose result depends
    on which specs ran before it.
 
+In items 2 and 3, mutants in one declaration that share a class and a reason
+share a line, as `path:first-last (n mutants)`.
+
 For a baseline, reply with the body the caller files as the file's issue,
-then item 5 under a rule of dashes:
+then item 4 under a rule of dashes:
 
 ```markdown
-`<the script's Mutating: line>` at `<git rev-parse --short HEAD>`: <status counts>, <n> timeouts or runtime errors counted as killed.
+`<the script's Mutating: line>` at `<git rev-parse --short HEAD>`: <the group's status counts>, <n> timeouts or runtime errors counted as killed.
 
 ## Gaps
 

@@ -137,11 +137,15 @@ const THEME_PATH = 'ui/src/app/core/theme.ts';
 const reportOf = (
   files: Record<string, Mutant[]>,
   tests: { id: string; name: string }[] = [],
+  testFile = 'output-files/spec-app-pages-login-login.js',
 ): string =>
   JSON.stringify({
     files: Object.fromEntries(Object.entries(files).map(([path, mutants]) => [path, { mutants }])),
-    testFiles: { 'output-files/spec-app-pages-login-login.js': { tests } },
+    testFiles: { [testFile]: { tests } },
   });
+
+const LIST_PAGE_SPECS =
+  '.angular/cache/22.3.0/outpost-ui/unit-test/output-files/spec-app-pages-list.js';
 
 describe('pnpm mutate', () => {
   let root: string;
@@ -262,7 +266,12 @@ process.exitCode = exitCode;
       write('ui/src/app/pages/login/login.spec.ts');
       write('ui/src/app/core/session.spec.ts');
       strykerWrites(
-        reportOf({ 'src/app/core/api.ts': [mutant('Killed'), mutant('Killed', 1, 8)] }),
+        reportOf({
+          'src/app/core/api.ts': [
+            { ...mutant('Killed'), killedBy: ['0'] },
+            { ...mutant('Killed', 1, 8), killedBy: ['0'] },
+          ],
+        }),
       );
 
       const result = mutate();
@@ -280,9 +289,10 @@ process.exitCode = exitCode;
         status: 0,
         stdout: `Mutating: ui/src/app/core/api.ts (answer), ui/src/app/core/session.ts (answer), ui/src/app/pages/login/login.ts (whole file: new file)
 
-2 KILLED
+Changed lines, must be killed: 2 KILLED
 
-Every mutant was killed.
+KILLED ui/src/app/core/api.ts:1:1 answer: BooleanLiteral → false (killed by 0)
+KILLED ui/src/app/core/api.ts:1:8 answer: BooleanLiteral → false (killed by 0)
 
 HTML report: ui/reports/mutation/mutation.html
 `,
@@ -565,7 +575,7 @@ HTML report: ui/reports/mutation/mutation.html
         stdout: `Only specs changed against origin/main: mutating the sources they are named after.
 Mutating: ui/src/app/core/api.ts (whole file: its spec changed)
 
-1 KILLED
+Outside changed lines, a baseline question: 1 KILLED
 
 Every mutant was killed.
 
@@ -633,7 +643,7 @@ Mutating: ui/src/app/core/api.ts (whole file: its spec changed)
         status: 0,
         stdout: `Mutating: ui/src/app/core/session.ts (whole file), ui/src/app/core/api.ts (whole file)
 
-1 KILLED
+Outside changed lines, a baseline question: 1 KILLED
 
 Every mutant was killed.
 
@@ -728,7 +738,7 @@ HTML report: ui/reports/mutation/mutation.html
       expect(mutate().stdout)
         .toBe(`Mutating: ui/src/app/pages/list.ts (whole file: new file), ui/src/app/pages/login/login.ts (whole file: new file)
 
-1 KILLED, 1 NO_COVERAGE, 1 RUNTIME_ERROR, 6 SURVIVED, 1 TIMEOUT
+Changed lines, must be killed: 1 KILLED, 1 NO_COVERAGE, 1 RUNTIME_ERROR, 6 SURVIVED, 1 TIMEOUT
 
 SURVIVED ui/src/app/pages/list.ts:5:19 PAGE_SIZE: BooleanLiteral → false
 RUNTIME_ERROR ui/src/app/pages/list.ts:15:1 ListPage: ObjectLiteral → {}
@@ -737,6 +747,7 @@ SURVIVED ui/src/app/pages/list.ts:21:9 visible: StringLiteral → "" (static: ev
 SURVIVED ui/src/app/pages/list.ts:25:1 constructor: BooleanLiteral → false
 TIMEOUT ui/src/app/pages/list.ts:30:1 load: ArrowFunction → () => undefined
 SURVIVED ui/src/app/pages/list.ts:44:1 label: LogicalOperator → filters.project() !== null || filters.project() !== null || filters.project() !=… (tests reaching it: 1, e.g. LoginPage signs in)
+KILLED ui/src/app/pages/login/login.ts:1:1 top level: BooleanLiteral → false
 NO_COVERAGE ui/src/app/pages/login/login.ts:1:5 top level: BlockStatement → {}
 SURVIVED ui/src/app/pages/login/login.ts:1:30 top level: ConditionalExpression → true (tests reaching it: 2, e.g. LoginPage signs in)
 
@@ -754,8 +765,9 @@ HTML report: ui/reports/mutation/mutation.html
 
       expect(mutate().stdout).toBe(`Mutating: ui/src/app/core/api.ts (answer)
 
-1 KILLED, 1 SURVIVED
+Changed lines, must be killed: 1 KILLED, 1 SURVIVED
 
+KILLED ui/src/app/core/api.ts:1:1 answer: BooleanLiteral → false
 SURVIVED ui/src/app/core/api.ts:1:8 answer: BooleanLiteral → false
 
 HTML report: ui/reports/mutation/mutation.html
@@ -777,6 +789,135 @@ Stryker found nothing to mutate in the code in scope.
         stderr: '',
       });
       expect(existsSync(invocation())).toBe(true);
+    });
+  });
+
+  describe('the split report', () => {
+    const listPageTests = [
+      { id: '0', name: 'ListPage > labels a row' },
+      { id: '1', name: 'ListPage > cuts a long id' },
+    ];
+    const listPageReport = (...mutants: Mutant[]) =>
+      reportOf({ 'src/app/pages/list.ts': mutants }, listPageTests, LIST_PAGE_SPECS);
+
+    it('splits the mutants on changed lines from the rest of each touched declaration, naming the spec that killed each changed-line mutant', () => {
+      listPageOnBase();
+      editListPage(['slice(0,', 'slice(1,']);
+      write('ui/src/app/pages/list.spec.ts');
+      strykerWrites(
+        listPageReport(
+          mutant('Survived', 43),
+          { ...mutant('Killed', 44, 10), killedBy: ['1'] },
+          { ...mutant('Survived', 44, 3), coveredBy: ['0'] },
+          { ...mutant('Killed', 45), killedBy: ['0'] },
+        ),
+      );
+
+      expect(mutate().stdout).toBe(`Mutating: ui/src/app/pages/list.ts (label)
+
+Changed lines, must be killed: 1 KILLED, 1 SURVIVED
+
+SURVIVED ui/src/app/pages/list.ts:44:3 label: BooleanLiteral → false (tests reaching it: 1, e.g. ListPage > labels a row)
+KILLED ui/src/app/pages/list.ts:44:10 label: BooleanLiteral → false (killed by ui/src/app/pages/list.spec.ts: ListPage > cuts a long id)
+
+Outside changed lines, a baseline question: 1 KILLED, 1 SURVIVED
+
+SURVIVED ui/src/app/pages/list.ts:43:1 label: BooleanLiteral → false
+
+HTML report: ui/reports/mutation/mutation.html
+`);
+    });
+
+    it('names the killing test alone when no spec in the app matches the built spec file', () => {
+      listPageOnBase();
+      editListPage(['slice(0,', 'slice(1,']);
+      strykerWrites(listPageReport({ ...mutant('Killed', 44), killedBy: ['1'] }));
+
+      expect(mutate().stdout).toContain(
+        'KILLED ui/src/app/pages/list.ts:44:1 label: BooleanLiteral → false (killed by ListPage > cuts a long id)\n',
+      );
+    });
+
+    it('says so when no mutant is on a changed line', () => {
+      listPageOnBase();
+      editListPage(['slice(0,', 'slice(1,']);
+      strykerWrites(listPageReport(mutant('Survived', 43)));
+
+      expect(mutate().stdout).toContain(`Changed lines, must be killed: no mutants.
+
+Outside changed lines, a baseline question: 1 SURVIVED
+`);
+    });
+
+    it('counts all of a declaration the diff changed only by removing lines as changed lines', () => {
+      listPageOnBase();
+      editListPage(['    if (this.loading()) return;\n', '']);
+      strykerWrites(listPageReport(mutant('Survived', 29), mutant('Survived', 30)));
+
+      const result = mutate();
+
+      expect(result.stdout).toContain(`Changed lines, must be killed: 2 SURVIVED
+
+SURVIVED ui/src/app/pages/list.ts:29:1 load: BooleanLiteral → false
+SURVIVED ui/src/app/pages/list.ts:30:1 load: BooleanLiteral → false
+
+HTML report`);
+      expect(result.stdout).not.toContain('Outside changed lines');
+    });
+
+    it('counts the readers a changed constant brings in as a baseline question', () => {
+      listPageOnBase();
+      editListPage(['PAGE_SIZE = 50', 'PAGE_SIZE = 25']);
+      strykerWrites(listPageReport(mutant('Survived', 5, 7), mutant('Survived', 35)));
+
+      expect(mutate().stdout).toContain(`Changed lines, must be killed: 1 SURVIVED
+
+SURVIVED ui/src/app/pages/list.ts:5:7 PAGE_SIZE: BooleanLiteral → false
+
+Outside changed lines, a baseline question: 1 SURVIVED
+
+SURVIVED ui/src/app/pages/list.ts:35:1 hasMore: BooleanLiteral → false
+`);
+    });
+
+    it('counts only the changed lines of a file widened by its class header', () => {
+      listPageOnBase();
+      editListPage(
+        ['export class ListPage {', 'export class ListPage extends Base {'],
+        ['this.rows.set([]);', "this.rows.set([{ id: '1' }]);"],
+      );
+      strykerWrites(listPageReport(mutant('Survived', 35), mutant('Survived', 39)));
+
+      expect(mutate().stdout).toContain(`Changed lines, must be killed: 1 SURVIVED
+
+SURVIVED ui/src/app/pages/list.ts:39:1 reset: BooleanLiteral → false
+
+Outside changed lines, a baseline question: 1 SURVIVED
+
+SURVIVED ui/src/app/pages/list.ts:35:1 hasMore: BooleanLiteral → false
+`);
+    });
+
+    it('counts the lines a rename edited as changed lines', () => {
+      listPageOnBase();
+      git('mv', LIST_PAGE_PATH, 'ui/src/app/pages/rows.ts');
+      write('ui/src/app/pages/rows.ts', edited(LIST_PAGE, ['slice(0,', 'slice(1,']));
+      strykerWrites(
+        reportOf({ 'src/app/pages/rows.ts': [mutant('Survived', 43), mutant('Survived', 44)] }),
+      );
+
+      expect(mutate().stdout).toBe(`Mutating: ui/src/app/pages/rows.ts (whole file: renamed file)
+
+Changed lines, must be killed: 1 SURVIVED
+
+SURVIVED ui/src/app/pages/rows.ts:44:1 label: BooleanLiteral → false
+
+Outside changed lines, a baseline question: 1 SURVIVED
+
+SURVIVED ui/src/app/pages/rows.ts:43:1 label: BooleanLiteral → false
+
+HTML report: ui/reports/mutation/mutation.html
+`);
     });
   });
 
