@@ -70,10 +70,14 @@ single instance, PostgreSQL only, small teams.
 
 ### Status of the TODO.md (2026-07) items
 
+Item numbers below refer to the July version of `TODO.md`. It has since been
+pruned and renumbered: old #3, #5, #6, #7, #10, #11 and #12 are now #1–#7.
+
 - **Landed on main:** #1 duplicate `event_id` (#110), #4 shutdown drain
   (#112), #8 spool to disk with orphan reaper (#114, #121), #9 DSN echo on auth
-  failure (#113).
-- **Still open:** #2 gzip-bomb cap, #3 allocation copies, #5 grouping
+  failure (#113), #2 gzip-bomb cap (the wire-byte limit is now enforced while
+  spooling, before key validation).
+- **Still open:** #3 allocation copies, #5 grouping
   migration (Bugsink has since shipped the variable-normalising grouping on top
   of that mechanism), #6 per-project rate limits, #7 attachments in JSONB,
   #10 envelope capture, #11 validation, #12 client reports. The roadmap items
