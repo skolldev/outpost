@@ -139,7 +139,8 @@ jobs:
       # this toolchain after a dependency bump, or that the DIFFSCOPE filter
       # in buildSrc still plugs into it (ADR-0047). Touching the signature of
       # one Symbolicator method makes that method the whole diff against
-      # HEAD, and its package has only unit tests, so the run takes seconds.
+      # HEAD, and its package and the one other test that names Symbolicator
+      # have only unit tests, so the run takes seconds.
       # The greps fail the step when the scope was anything but that method,
       # or when PIT killed nothing. shell: bash adds pipefail, so a failing
       # run is not hidden by the tee.

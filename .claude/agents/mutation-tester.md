@@ -22,11 +22,17 @@ Run what the caller asked for, from the repository root. It needs Docker.
   server/scripts/mutate-diff.sh <base-ref>
   ```
 
-  It mutates the methods the diff touched and nothing else, against the tests
-  in the same packages. A change outside any method (a constant, a field, a
-  removed method) widens the scope to the whole class. When the diff changed
-  only tests, it mutates whole the class each changed test is named after,
-  and names the changed tests that are named after no class.
+  It mutates the methods the diff touched and nothing else. A changed field,
+  constant or enum constant brings in the methods that use it, in its own
+  class and in classes that name it by qualified name or static import (and
+  a field's constructors and initialisers). A change to the class header, a record component,
+  a removed or renamed method, or anything else outside a method or field
+  widens the scope to the whole class. It runs the tests in the mutated
+  classes' packages plus every test that names or imports a class the diff
+  changed.
+  When the diff changed only tests, it mutates whole the class each changed
+  test is named after, and names the changed tests that are named after no
+  class.
 - **Class run**, when the caller names the class a test-only change pins:
 
   ```sh
@@ -59,9 +65,20 @@ Finish here, reporting the script's own message, when it prints:
   the caller has to fix the test first.
 
 Otherwise the script prints a `Mutating:` line naming each class and its
-scope (the touched methods, or `whole class` and why), a count per status,
-and one line per mutant that is not plainly killed:
-`STATUS path:line method: description`.
+scope (the touched methods, `users of <member>: <methods>`, or `whole class`
+and why), a `Tests added:` line when tests outside those packages name a
+changed class, and a count per status. Each mutant it lists is one line,
+`STATUS path:line method: description`. A change run lists them in two
+groups:
+
+- `On changed lines (must be killed)`: every mutant on a line the diff
+  added or changed, on a line that uses a changed member, or anywhere in a
+  method the diff changed only by deleting lines. A killed one ends with
+  `(killed by <test>)`.
+- `Elsewhere in scope (a baseline question)`: the mutants not plainly
+  killed in the rest of the scope.
+
+A class run lists only the mutants not plainly killed, in one group.
 
 ## 2. Read each class's baseline
 
@@ -84,7 +101,7 @@ rest.
 PIT's verdict is evidence, and reading settles it. Three limits make it so:
 
 - Without `--all-tests`, the run saw only the tests in the mutated classes'
-  packages.
+  packages and the tests the `Tests added:` line names.
 - PIT starts one Spring context per worker and reuses it across mutants. A
   mutant in code that runs only at startup (a `@Bean` method, a bootstrap
   runner) or behind a cache is never in effect.
@@ -94,9 +111,10 @@ PIT's verdict is evidence, and reading settles it. Three limits make it so:
   mints an API token, so the kill is real when the mutant sits on a path
   that setup uses, and noise otherwise.
 
-So for every printed mutant no baseline lists, read the mutated code and the
-tests that reach it, search the tests in the other packages for one that
-would catch it, and put the mutant in exactly one class:
+So for every printed mutant that is not `KILLED` and that no baseline lists,
+read the mutated code and the tests that reach it, search the tests the run
+left out for one that would catch it, and put the mutant in exactly one
+class:
 
 - **killed**: `KILLED_IN_SETUP` or `TIMED_OUT`, and the code shows a test or
   its setup must fail on this mutant. Count these; leave them out of the
@@ -105,7 +123,7 @@ would catch it, and put the mutant in exactly one class:
   interface (an HTTP response, a request the server sends out) and no test
   anywhere asserts it. Name the interface, the input, and the expected
   outcome that would kill it.
-- **covered elsewhere**: a test in another package asserts the behaviour.
+- **covered elsewhere**: a test the run left out asserts the behaviour.
   Name that test.
 - **uncovered**: `NO_COVERAGE`, a caller can reach the line, and no test in
   any package does. Name the interface and the input that reach it.
@@ -129,20 +147,28 @@ For a change or class run, reply with this and nothing else:
    `KILLED_IN_SETUP` and `TIMED_OUT` mutants you classed as killed. Add its
    `Changed tests named after no production class` line when it printed one:
    the caller has to name the class those tests pin.
+   Add its `Tests added:` line when it printed one.
 2. Per class, its baseline: the issue number and state, or `never
    baselined`. Code outside the scope on the `Mutating:` line was not
    mutated, and the baseline is where its survivors are recorded.
-3. The mutants no baseline lists, one line each in the order gap, uncovered,
-   stale, covered elsewhere, internal, equivalent: `path:line` — the method
-   — the mutation — class — the assertion that would kill it, the test that
-   already does, or the reason it cannot be killed at an interface.
-4. The listed mutants, in the same form, each with its issue number.
-5. Anything that makes the numbers untrustworthy: a failed run, a class
+3. **Must close**: the mutants on changed lines that are not `KILLED`, one
+   line each in the order gap, uncovered, stale, covered elsewhere,
+   internal, equivalent: `path:line` — the method — the mutation — class —
+   the assertion that would kill it, the test that already does, or the
+   reason it cannot be killed at an interface. A baseline entry does not
+   excuse one of these. Then each `KILLED` mutant on a changed line with
+   the test that killed it, so the caller can see whether the test they
+   meant to pin the change is the one doing it.
+4. **Baseline question**: the mutants elsewhere in scope that no baseline
+   lists, in the same form. A class run puts all its mutants here.
+5. The mutants elsewhere in scope that a baseline lists, in the same form,
+   each with its issue number. They are exempt.
+6. Anything that makes the numbers untrustworthy: a failed run, a class
    setup that fails whatever the mutant, a verdict that changed between
    runs.
 
 For a baseline run, reply with the body the caller files as the class's
-issue, then item 5 under a rule of dashes:
+issue, then item 6 under a rule of dashes:
 
 ```markdown
 `<the script's Mutating: line>` at `<git rev-parse --short HEAD>`: <status counts>, <n> setup or timeout kills counted as killed.
