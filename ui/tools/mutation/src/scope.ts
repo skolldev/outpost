@@ -18,7 +18,10 @@ export interface Target {
   path: string;
   scope: string;
   lines: readonly LineRange[];
+  changed?: readonly LineRange[];
 }
+
+const EVERY_LINE: readonly LineRange[] = [{ first: 1, last: Number.MAX_SAFE_INTEGER }];
 
 export class UnknownBase extends Error {}
 
@@ -91,6 +94,29 @@ function source(path: string, text: string): Source {
   return { outline: outline(path, text), isBlank: (line) => (lines[line - 1] ?? '').trim() === '' };
 }
 
+function declarationsLeftByRemovals(now: Source, before: Source, changed: ChangedLines) {
+  return changed.removedFromTheOldSource.flatMap((line) => {
+    const removedFrom = before.isBlank(line) ? undefined : declarationAt(before.outline, line);
+    if (!removedFrom || removedFrom.kind === 'inert') return [];
+    return now.outline.declarations.filter(
+      (declaration) => declaration.kind !== 'inert' && declaration.label === removedFrom.label,
+    );
+  });
+}
+
+function linesChanged(now: Source, before: Source, changed: ChangedLines): LineRange[] {
+  const added = changed.addedInTheNewSource.filter((line) => !now.isBlank(line));
+  const changedOnlyByRemovals = new Set(declarationsLeftByRemovals(now, before, changed));
+  for (const line of added) {
+    const declaration = declarationAt(now.outline, line);
+    if (declaration) changedOnlyByRemovals.delete(declaration);
+  }
+  return [
+    ...added.map((line) => ({ first: line, last: line })),
+    ...[...changedOnlyByRemovals].map((declaration) => declaration.lines),
+  ];
+}
+
 function touched(path: string, now: Source, before: Source, changed: ChangedLines): Target[] {
   const inScope = new Set<Declaration>();
   const read = new Set<string>();
@@ -123,7 +149,8 @@ function touched(path: string, now: Source, before: Source, changed: ChangedLine
     if (stillThere.length === 0) removedFrom.keys.forEach((key) => read.add(key));
   }
 
-  if (headerChange !== undefined) return [wholeFile(path, headerChange)];
+  const lines = linesChanged(now, before, changed);
+  if (headerChange !== undefined) return [{ ...wholeFile(path, headerChange), changed: lines }];
   const readersOutOfScope = () =>
     now.outline.declarations.filter(
       (declaration) =>
@@ -141,6 +168,7 @@ function touched(path: string, now: Source, before: Source, changed: ChangedLine
       path,
       scope: [...new Set(scope.map((declaration) => declaration.label))].join(', '),
       lines: scope.map((declaration) => declaration.lines),
+      changed: lines,
     },
   ];
 }
@@ -156,6 +184,7 @@ export function changedAgainst(root: string, base: string): Changed {
   const mergeBase = mergeBaseWith(root, base);
   const untracked = gitLines(root, ['ls-files', '--others', '--exclude-standard', '--', APP]);
   const status = new Map<string, string>(untracked.map((path) => [path, 'A']));
+  const renamedFrom = new Map<string, string>();
   for (const line of gitLines(root, [
     'diff',
     '--name-status',
@@ -165,19 +194,24 @@ export function changedAgainst(root: string, base: string): Changed {
     APP,
   ])) {
     const fields = line.split('\t');
-    status.set(fields.at(-1) ?? '', (fields[0] ?? '').charAt(0));
+    const path = fields.at(-1) ?? '';
+    status.set(path, (fields[0] ?? '').charAt(0));
+    if (fields.length === 3) renamedFrom.set(path, fields[1] ?? '');
   }
   const sources = [...status.keys()].filter(isAppSource).sort();
 
   const targets = sources.flatMap((path) => {
-    if (status.get(path) === 'A') return [wholeFile(path, 'new file')];
-    if (status.get(path) === 'R') return [wholeFile(path, 'renamed file')];
-    return touched(
-      path,
-      source(path, readFileSync(join(root, path), 'utf8')),
-      source(path, git(root, ['show', `${mergeBase}:${path}`])),
-      changedLines(git(root, ['diff', '-U0', '--no-color', mergeBase, '--', path])),
+    if (status.get(path) === 'A') return [{ ...wholeFile(path, 'new file'), changed: EVERY_LINE }];
+    const before = renamedFrom.get(path) ?? path;
+    const now = source(path, readFileSync(join(root, path), 'utf8'));
+    const old = source(before, git(root, ['show', `${mergeBase}:${before}`]));
+    const changed = changedLines(
+      git(root, ['diff', '-U0', '-M', '--no-color', mergeBase, '--', before, path]),
     );
+    if (status.get(path) === 'R') {
+      return [{ ...wholeFile(path, 'renamed file'), changed: linesChanged(now, old, changed) }];
+    }
+    return touched(path, now, old, changed);
   });
   if (targets.length > 0) {
     return { targets, sourcesChanged: true, specsChanged: false, specsNamedAfterNoSource: [] };

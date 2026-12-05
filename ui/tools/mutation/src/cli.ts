@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, globSync, readFileSync, rmSync } from 'node:fs';
+import { basename, join } from 'node:path';
 
 import { failureExcerpt, sourcesMatched } from './log.ts';
-import { labelAt, type Outline, outline } from './outline.ts';
+import { type LineRange, labelAt, type Outline, outline } from './outline.ts';
 import { type Report, summarise } from './report.ts';
 import {
   changedAgainst,
@@ -78,6 +78,15 @@ function firstMutantOutsideScope(report: Report, targets: readonly Target[]): st
   return undefined;
 }
 
+function specsByBuiltName(directory: string): Map<string, string> {
+  return new Map(
+    globSync('src/**/*.spec.ts', { cwd: directory }).map((spec) => {
+      const underSrc = spec.split('\\').join('/').slice('src/'.length, -'.spec.ts'.length);
+      return [`spec-${underSrc.split('/').join('-')}.js`, `${UI}/src/${underSrc}.spec.ts`];
+    }),
+  );
+}
+
 function main(argv: string[]): void {
   const args = parse(argv);
   const root = repositoryRoot(process.cwd());
@@ -130,7 +139,17 @@ function main(argv: string[]): void {
     outlines.set(path, known);
     return known;
   };
-  const summary = summarise(mutated, UI, (path, line) => labelAt(outlineOf(path), line));
+  const changedLines = new Map<string, readonly LineRange[]>(
+    targets.flatMap(({ path, changed: lines }) => (lines === undefined ? [] : [[path, lines]])),
+  );
+  const specs = specsByBuiltName(directory);
+  const summary = summarise(mutated, UI, {
+    declarationAt: (path, line) => labelAt(outlineOf(path), line),
+    hasChangedLines: changedLines.size > 0,
+    onAChangedLine: (path, line) =>
+      (changedLines.get(path) ?? []).some(({ first, last }) => first <= line && line <= last),
+    specBuiltAs: (testFile) => specs.get(basename(testFile)),
+  });
   if (summary.length === 0) {
     console.log('Stryker found nothing to mutate in the code in scope.');
     return;

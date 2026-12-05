@@ -6,6 +6,7 @@ export interface Mutant {
   replacement?: string;
   static?: boolean;
   coveredBy?: string[];
+  killedBy?: string[];
   location: { start: { line: number; column: number } };
 }
 
@@ -41,14 +42,27 @@ function mutation(mutant: Pick<Mutant, 'mutatorName' | 'replacement'>): string {
   return `${mutant.mutatorName} → ${shorten(oneLine, LONGEST_REPLACEMENT)}`;
 }
 
+interface Test {
+  name: string;
+  spec?: string;
+}
+
 function reach(
   mutant: Pick<Mutant, 'static' | 'coveredBy'>,
-  testNames: ReadonlyMap<string, string>,
+  tests: ReadonlyMap<string, Test>,
 ): string {
   if (mutant.static) return ' (static: every test ran)';
   const [first] = mutant.coveredBy ?? [];
   if (first === undefined) return '';
-  return ` (tests reaching it: ${mutant.coveredBy?.length}, e.g. ${testNames.get(first) ?? first})`;
+  return ` (tests reaching it: ${mutant.coveredBy?.length}, e.g. ${tests.get(first)?.name ?? first})`;
+}
+
+function killer(mutant: Pick<Mutant, 'killedBy'>, tests: ReadonlyMap<string, Test>): string {
+  const [first] = mutant.killedBy ?? [];
+  if (first === undefined) return '';
+  const test = tests.get(first);
+  if (test === undefined) return ` (killed by ${first})`;
+  return ` (killed by ${test.spec === undefined ? '' : `${test.spec}: `}${test.name})`;
 }
 
 function byPosition(one: Located, other: Located): number {
@@ -59,31 +73,55 @@ function byPosition(one: Located, other: Located): number {
   );
 }
 
-export function summarise(
-  report: Report,
-  directory: string,
-  declarationAt: (path: string, line: number) => string,
-): string[] {
-  const mutants = Object.entries(report.files).flatMap(([path, file]) =>
-    file.mutants
-      .filter((mutant) => mutant.status !== 'Ignored')
-      .map((mutant): Located => ({ ...mutant, path: `${directory}/${path}` })),
-  );
-  const testNames = new Map(
-    Object.values(report.testFiles ?? {}).flatMap((file) =>
-      file.tests.map((test) => [test.id, test.name] as const),
+export interface Source {
+  declarationAt: (path: string, line: number) => string;
+  hasChangedLines: boolean;
+  onAChangedLine: (path: string, line: number) => boolean;
+  specBuiltAs: (testFile: string) => string | undefined;
+}
+
+export function summarise(report: Report, directory: string, source: Source): string[] {
+  const mutants = Object.entries(report.files)
+    .flatMap(([path, file]) =>
+      file.mutants
+        .filter((mutant) => mutant.status !== 'Ignored')
+        .map((mutant): Located => ({ ...mutant, path: `${directory}/${path}` })),
+    )
+    .sort(byPosition);
+  const tests = new Map(
+    Object.entries(report.testFiles ?? {}).flatMap(([testFile, file]) =>
+      file.tests.map(
+        (test) => [test.id, { name: test.name, spec: source.specBuiltAs(testFile) }] as const,
+      ),
     ),
   );
 
   if (mutants.length === 0) return [];
 
-  const unkilled = mutants.filter((mutant) => mutant.status !== 'Killed').sort(byPosition);
   const describe = ({ path, location: { start }, ...mutant }: Located) =>
-    `${label(mutant.status)} ${path}:${start.line}:${start.column} ${declarationAt(path, start.line)}: ${mutation(mutant)}${reach(mutant, testNames)}`;
+    `${label(mutant.status)} ${path}:${start.line}:${start.column} ${source.declarationAt(path, start.line)}: ${mutation(mutant)}${
+      mutant.status === 'Killed' ? killer(mutant, tests) : reach(mutant, tests)
+    }`;
+  const onAChangedLine = (mutant: Located) =>
+    source.onAChangedLine(mutant.path, mutant.location.start.line);
+  const changed = mutants.filter(onAChangedLine);
+  const rest = mutants.filter((mutant) => !onAChangedLine(mutant));
+  const restUnkilled = rest.filter((mutant) => mutant.status !== 'Killed');
 
-  return [
-    tally(mutants),
-    '',
-    ...(unkilled.length === 0 ? ['Every mutant was killed.'] : unkilled.map(describe)),
-  ];
+  const groups: string[][] = [];
+  if (source.hasChangedLines) {
+    groups.push(
+      changed.length === 0
+        ? ['Changed lines, must be killed: no mutants.']
+        : [`Changed lines, must be killed: ${tally(changed)}`, '', ...changed.map(describe)],
+    );
+  }
+  if (rest.length > 0) {
+    groups.push([
+      `Outside changed lines, a baseline question: ${tally(rest)}`,
+      '',
+      ...(restUnkilled.length === 0 ? ['Every mutant was killed.'] : restUnkilled.map(describe)),
+    ]);
+  }
+  return groups.flatMap((group, index) => (index === 0 ? group : ['', ...group]));
 }
