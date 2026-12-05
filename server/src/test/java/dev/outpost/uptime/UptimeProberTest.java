@@ -191,6 +191,38 @@ class UptimeProberTest {
 	}
 
 	@Test
+	void probeClosesItsConnectionWhenItReturns() throws Exception {
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 1,
+				java.net.InetAddress.getLoopbackAddress())) {
+			java.util.concurrent.CompletableFuture<Integer> readAfterResponse = java.util.concurrent.CompletableFuture
+				.supplyAsync(() -> {
+					try (java.net.Socket socket = server.accept()) {
+						socket.setSoTimeout(2_000);
+						java.io.BufferedReader request = new java.io.BufferedReader(
+								new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+						request.lines().takeWhile(line -> !line.isEmpty()).count();
+						OutputStream out = socket.getOutputStream();
+						out.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".getBytes(StandardCharsets.US_ASCII));
+						out.flush();
+						return request.read();
+					}
+					catch (java.net.SocketTimeoutException e) {
+						return Integer.MIN_VALUE;
+					}
+					catch (IOException e) {
+						throw new java.io.UncheckedIOException(e);
+					}
+				}, java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+
+			ProbeResult result = prober.probe(
+					"http://" + hostLiteral(server.getInetAddress()) + ":" + server.getLocalPort() + "/", 5);
+
+			assertThat(result.success()).isTrue();
+			assertThat(readAfterResponse.get(5, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(-1);
+		}
+	}
+
+	@Test
 	void binaryBodyIsNamedNotCaptured() {
 		stub.createContext("/img", exchange -> {
 			exchange.getResponseHeaders().add("Content-Type", "image/png");
