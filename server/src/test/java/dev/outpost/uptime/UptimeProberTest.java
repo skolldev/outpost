@@ -214,8 +214,7 @@ class UptimeProberTest {
 					}
 				}, java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
 
-			ProbeResult result = prober.probe(
-					"http://" + hostLiteral(server.getInetAddress()) + ":" + server.getLocalPort() + "/", 5);
+			ProbeResult result = prober.probe(urlOf(server), 5);
 
 			assertThat(result.success()).isTrue();
 			assertThat(readAfterResponse.get(5, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(-1);
@@ -291,15 +290,87 @@ class UptimeProberTest {
 	}
 
 	@Test
+	void connectionClosedWithoutAnAnswerIsOther() throws Exception {
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 1,
+				java.net.InetAddress.getLoopbackAddress())) {
+			Thread.ofVirtual().start(() -> {
+				while (!server.isClosed()) {
+					try (java.net.Socket socket = server.accept()) {
+						readRequestHead(socket);
+					}
+					catch (IOException serverClosed) {
+					}
+				}
+			});
+
+			ProbeResult result = prober.probe(urlOf(server), 5);
+
+			assertThat(result.success()).isFalse();
+			assertThat(result.statusCode()).isNull();
+			assertThat(result.failureKind()).isEqualTo(FailureKind.OTHER);
+		}
+	}
+
+	@Test
+	void errorBodyCutShortStillReportsTheStatus() throws Exception {
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 1,
+				java.net.InetAddress.getLoopbackAddress())) {
+			Thread.ofVirtual().start(() -> {
+				try (java.net.Socket socket = server.accept()) {
+					readRequestHead(socket);
+					OutputStream out = socket.getOutputStream();
+					out.write("""
+							HTTP/1.1 500 Internal Server Error\r
+							Content-Type: text/plain\r
+							Content-Length: 100\r
+							\r
+							short""".getBytes(StandardCharsets.US_ASCII));
+					out.flush();
+				}
+				catch (IOException proberHungUpFirst) {
+				}
+			});
+
+			ProbeResult result = prober.probe(urlOf(server), 5);
+
+			assertThat(result.statusCode()).isEqualTo(500);
+			assertThat(result.failureKind()).isEqualTo(FailureKind.HTTP_STATUS);
+			assertThat(result.responseExcerpt()).isNull();
+		}
+	}
+
+	@Test
+	void contentTypeWithAnEmptyMediaTypeIsBinary() {
+		stub.createContext("/odd", exchange -> {
+			exchange.getResponseHeaders().add("Content-Type", ";+json");
+			respond(exchange, 500, "{}");
+		});
+
+		ProbeResult result = prober.probe(base + "/odd", 5);
+
+		assertThat(result.responseExcerpt()).isEqualTo("binary body ()");
+	}
+
+	@Test
 	void unresolvableHostIsDns() {
 		ProbeResult result = prober.probe("http://outpost-probe-test.invalid/", 5);
 
 		assertThat(result.failureKind()).isEqualTo(FailureKind.DNS);
 	}
 
+	private static String urlOf(java.net.ServerSocket server) {
+		return "http://" + hostLiteral(server.getInetAddress()) + ":" + server.getLocalPort() + "/";
+	}
+
 	private static String hostLiteral(java.net.InetAddress address) {
 		String host = address.getHostAddress();
 		return address instanceof java.net.Inet6Address ? "[" + host + "]" : host;
+	}
+
+	private static void readRequestHead(java.net.Socket socket) throws IOException {
+		java.io.BufferedReader request = new java.io.BufferedReader(
+				new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+		request.lines().takeWhile(line -> !line.isEmpty()).count();
 	}
 
 	private static void respondStalled(com.sun.net.httpserver.HttpExchange exchange, int status, String first,
