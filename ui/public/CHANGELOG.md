@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0 — 2026-12-05
+
+### Added
+
+- API tokens can now expire. New personal tokens default to 90 days.
+- Settings → API tokens now shows when each token was last used.
+- Projects now accept Log Records from OpenTelemetry SDKs and Collectors over OTLP/HTTP. Settings → Projects shows the endpoint and header to configure.
+- Issues can now be ignored from the Issue page, which stops Outpost storing their new Events.
+
+### Changed
+
+- API clients must now update notification channels with PUT, sending the whole channel. PATCH no longer works.
+- API clients must now update uptime monitors with PUT, sending the whole monitor. PATCH no longer works.
+- Incident started and Incident resolved notifications now link to the Uptime Monitor's page instead of the Uptime list.
+- The Traces page now loads faster on installations with large numbers of transactions.
+
+### Fixed
+
+- Stack frames your SDK excludes from your app now stay marked as vendor after source maps are applied.
+- Issues now recognise your own code in JavaScript stack traces from apps whose code isn't in a `src` folder, such as Next.js apps.
+- The get_issue_context MCP tool no longer returns log records written after the Event.
+- The Slow Traces and Typical Traces links on a Transaction Group now list only that group's Traces.
+- Searching Issues, Logs, Traces or Performance for text with %, _ or \ in it, such as 100%, now matches those characters exactly.
+
 ## 0.1.0 — 2026-12-02
 
 ### Added
