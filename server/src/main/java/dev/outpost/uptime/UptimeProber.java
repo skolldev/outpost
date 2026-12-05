@@ -2,7 +2,6 @@ package dev.outpost.uptime;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.UnknownHostException;
@@ -45,28 +44,23 @@ public class UptimeProber {
 
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-	private final HttpClient client = HttpClient.newBuilder()
-		.followRedirects(HttpClient.Redirect.NORMAL)
-		.connectTimeout(Duration.ofSeconds(30))
-		.executor(executor)
-		.build();
-
 	public ProbeResult probe(String url, int timeoutSeconds) {
 		long started = System.nanoTime();
 		long deadline = started + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+		HttpClient client = freshConnectionClient();
 		try {
 			HttpRequest request = HttpRequest.newBuilder(URI.create(url))
 				.timeout(Duration.ofSeconds(timeoutSeconds))
 				.GET()
 				.build();
 			HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+			int latency = elapsedMillis(started);
 			int status = response.statusCode();
 			try (InputStream body = response.body()) {
-				byte[] head = drain(body, deadline);
-				int latency = elapsedMillis(started);
 				if (status < 400) {
 					return ProbeResult.succeeded(status, latency);
 				}
+				byte[] head = readHead(body, deadline);
 				return new ProbeResult(false, status, latency, "HTTP " + status, FailureKind.HTTP_STATUS, url,
 						response.uri().toString(), excerpt(response, head), keptHeaders(response));
 			}
@@ -78,6 +72,17 @@ public class UptimeProber {
 		catch (IOException | RuntimeException e) {
 			return failure(url, started, classify(e), truncate(e.toString()));
 		}
+		finally {
+			client.shutdownNow();
+		}
+	}
+
+	private HttpClient freshConnectionClient() {
+		return HttpClient.newBuilder()
+			.followRedirects(HttpClient.Redirect.NORMAL)
+			.connectTimeout(Duration.ofSeconds(30))
+			.executor(executor)
+			.build();
 	}
 
 	private static ProbeResult failure(String url, long started, FailureKind kind, String error) {
@@ -104,12 +109,10 @@ public class UptimeProber {
 		return FailureKind.OTHER;
 	}
 
-	private byte[] drain(InputStream body, long deadline) {
+	private byte[] readHead(InputStream body, long deadline) {
 		CompletableFuture<byte[]> read = CompletableFuture.supplyAsync(() -> {
 			try {
-				byte[] head = body.readNBytes(MAX_EXCERPT_BYTES);
-				body.transferTo(OutputStream.nullOutputStream());
-				return head;
+				return body.readNBytes(MAX_EXCERPT_BYTES);
 			}
 			catch (IOException e) {
 				return new byte[0];

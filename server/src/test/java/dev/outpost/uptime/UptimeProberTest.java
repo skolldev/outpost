@@ -108,25 +108,118 @@ class UptimeProberTest {
 	}
 
 	@Test
-	void latencyIncludesTheBody() {
-		stub.createContext("/trickle", exchange -> {
-			exchange.sendResponseHeaders(200, 0);
-			try (OutputStream out = exchange.getResponseBody()) {
-				out.write("first".getBytes(StandardCharsets.UTF_8));
-				out.flush();
-				Thread.sleep(400);
-				out.write("last".getBytes(StandardCharsets.UTF_8));
+	void latencyStopsAtTheResponseHeaders() {
+		stub.createContext("/stall", exchange -> respondStalled(exchange, 200, "first", 3_000, ""));
+
+		ProbeResult result = prober.probe(base + "/stall", 2);
+
+		assertThat(result.success()).isTrue();
+		assertThat(result.latencyMs()).isLessThan(1_000);
+	}
+
+	@Test
+	void httpErrorExcerptDoesNotAddToLatency() {
+		stub.createContext("/slow-error", exchange -> {
+			exchange.getResponseHeaders().add("Content-Type", "text/plain");
+			respondStalled(exchange, 500, "server ", 1_500, "exploded");
+		});
+
+		ProbeResult result = prober.probe(base + "/slow-error", 5);
+
+		assertThat(result.responseExcerpt()).isEqualTo("server exploded");
+		assertThat(result.latencyMs()).isLessThan(1_000);
+	}
+
+	@Test
+	void latencyCoversTheWaitForResponseHeaders() {
+		stub.createContext("/think", exchange -> {
+			try {
+				Thread.sleep(300);
 			}
 			catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 			}
-			exchange.close();
+			respond(exchange, 200, "ok");
 		});
 
-		ProbeResult result = prober.probe(base + "/trickle", 5);
+		ProbeResult result = prober.probe(base + "/think", 5);
 
-		assertThat(result.success()).isTrue();
-		assertThat(result.latencyMs()).isGreaterThanOrEqualTo(400);
+		assertThat(result.latencyMs()).isGreaterThanOrEqualTo(300);
+	}
+
+	@Test
+	void status400IsAFailure() {
+		stub.createContext("/bad", exchange -> respond(exchange, 400, ""));
+
+		ProbeResult result = prober.probe(base + "/bad", 5);
+
+		assertThat(result.success()).isFalse();
+		assertThat(result.statusCode()).isEqualTo(400);
+		assertThat(result.failureKind()).isEqualTo(FailureKind.HTTP_STATUS);
+	}
+
+	@Test
+	void errorExcerptGivesUpAtTheProbeDeadline() {
+		stub.createContext("/stalled-error", exchange -> {
+			exchange.getResponseHeaders().add("Content-Type", "text/plain");
+			respondStalled(exchange, 500, "partial", 4_000, "");
+		});
+
+		long started = System.nanoTime();
+		ProbeResult result = prober.probe(base + "/stalled-error", 1);
+		long tookMs = (System.nanoTime() - started) / 1_000_000;
+
+		assertThat(tookMs).isLessThan(3_000);
+		assertThat(result.statusCode()).isEqualTo(500);
+		assertThat(result.failureKind()).isEqualTo(FailureKind.HTTP_STATUS);
+		assertThat(result.responseExcerpt()).isNull();
+	}
+
+	@Test
+	void everyProbeOpensItsOwnConnection() {
+		java.util.Set<Integer> clientPorts = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		stub.createContext("/down", exchange -> {
+			clientPorts.add(exchange.getRemoteAddress().getPort());
+			exchange.getResponseHeaders().add("Content-Type", "text/plain");
+			respond(exchange, 503, "down");
+		});
+
+		prober.probe(base + "/down", 5);
+		prober.probe(base + "/down", 5);
+
+		assertThat(clientPorts).hasSize(2);
+	}
+
+	@Test
+	void probeClosesItsConnectionWhenItReturns() throws Exception {
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 1,
+				java.net.InetAddress.getLoopbackAddress())) {
+			java.util.concurrent.CompletableFuture<Integer> readAfterResponse = java.util.concurrent.CompletableFuture
+				.supplyAsync(() -> {
+					try (java.net.Socket socket = server.accept()) {
+						socket.setSoTimeout(2_000);
+						java.io.BufferedReader request = new java.io.BufferedReader(
+								new java.io.InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+						request.lines().takeWhile(line -> !line.isEmpty()).count();
+						OutputStream out = socket.getOutputStream();
+						out.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok".getBytes(StandardCharsets.US_ASCII));
+						out.flush();
+						return request.read();
+					}
+					catch (java.net.SocketTimeoutException e) {
+						return Integer.MIN_VALUE;
+					}
+					catch (IOException e) {
+						throw new java.io.UncheckedIOException(e);
+					}
+				}, java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+
+			ProbeResult result = prober.probe(
+					"http://" + hostLiteral(server.getInetAddress()) + ":" + server.getLocalPort() + "/", 5);
+
+			assertThat(result.success()).isTrue();
+			assertThat(readAfterResponse.get(5, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(-1);
+		}
 	}
 
 	@Test
@@ -207,6 +300,21 @@ class UptimeProberTest {
 	private static String hostLiteral(java.net.InetAddress address) {
 		String host = address.getHostAddress();
 		return address instanceof java.net.Inet6Address ? "[" + host + "]" : host;
+	}
+
+	private static void respondStalled(com.sun.net.httpserver.HttpExchange exchange, int status, String first,
+			long stallMillis, String last) throws IOException {
+		exchange.sendResponseHeaders(status, 0);
+		try (OutputStream out = exchange.getResponseBody()) {
+			out.write(first.getBytes(StandardCharsets.UTF_8));
+			out.flush();
+			Thread.sleep(stallMillis);
+			out.write(last.getBytes(StandardCharsets.UTF_8));
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+		}
+		exchange.close();
 	}
 
 	private static void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String body)
