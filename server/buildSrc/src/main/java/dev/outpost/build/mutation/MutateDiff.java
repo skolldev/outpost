@@ -34,6 +34,10 @@ public final class MutateDiff {
 
 	private static final String LOG = "server/build/pitest.log";
 
+	private static final String ON_CHANGED_LINES = "On changed lines (must be killed):";
+
+	private static final String ELSEWHERE_IN_SCOPE = "Elsewhere in scope (a baseline question):";
+
 	private static final Pattern CAUSE_OF_A_PIT_FAILURE = Pattern
 		.compile("SEVERE|did not pass without mutation|What went wrong");
 
@@ -136,13 +140,21 @@ public final class MutateDiff {
 		TreeSet<String> packagePaths = targets.stream()
 			.map(target -> target.source().packagePath())
 			.collect(Collectors.toCollection(TreeSet::new));
-		List<String> tests = allTests ? List.of(EVERY_TEST) : testClasses(root, packagePaths);
+		List<String> tests = new ArrayList<>(allTests ? List.of(EVERY_TEST) : testClasses(root, packagePaths));
+		Map<String, String> added = allTests ? Map.of() : ReferencingTests.find(root, targets, tests);
+		tests.addAll(added.keySet());
 
 		out.println("Mutating: " + targets.stream().map(Target::describe).collect(Collectors.joining(", ")));
 		out.println("Tests in: " + (allTests ? "the whole suite"
 				: packagePaths.stream().map(path -> path.replace('/', '.')).collect(Collectors.joining(" "))));
+		if (!added.isEmpty()) {
+			out.println("Tests added: " + added.entrySet()
+				.stream()
+				.map(test -> test.getKey() + " (" + test.getValue() + ")")
+				.collect(Collectors.joining(", ")));
+		}
 		if (tests.isEmpty()) {
-			out.println("No tests sit in the packages of the changed classes.");
+			out.println("No tests sit in the packages of the changed classes, and no other test names them.");
 			return 0;
 		}
 
@@ -186,16 +198,46 @@ public final class MutateDiff {
 		out.println();
 		out.println(mutations.statusCounts());
 		out.println();
-		List<MutationReport.Mutant> unkilled = mutations.notKilledByATestMethod();
-		if (unkilled.isEmpty()) {
-			out.println("Every mutant was killed.");
+		if (targets.stream().anyMatch(Target::reportsChangedLines)) {
+			reportByChangedLines(mutations, targets);
 		}
 		else {
-			unkilled.forEach(out::println);
+			List<MutationReport.Mutant> unkilled = mutations.notKilledByATestMethod();
+			if (unkilled.isEmpty()) {
+				out.println("Every mutant was killed.");
+			}
+			else {
+				unkilled.forEach(out::println);
+			}
 		}
 		out.println();
 		out.println("HTML report: " + REPORT_DIRECTORY + "/index.html");
 		return 0;
+	}
+
+	private void reportByChangedLines(MutationReport mutations, List<Target> targets) {
+		Map<String, List<LineRange>> mustKill = new TreeMap<>();
+		for (Target target : targets) {
+			mustKill.computeIfAbsent(MAIN_SOURCES + "/" + target.source().path(), path -> new ArrayList<>())
+				.addAll(target.mustKill());
+		}
+		List<MutationReport.Mutant> onChangedLines = new ArrayList<>();
+		List<MutationReport.Mutant> elsewhere = new ArrayList<>();
+		for (MutationReport.Mutant mutant : mutations.mutants()) {
+			boolean onAChangedLine = mustKill.getOrDefault(mutant.path(), List.of())
+				.stream()
+				.anyMatch(range -> range.contains(mutant.line()));
+			(onAChangedLine ? onChangedLines : elsewhere).add(mutant);
+		}
+		out.println(ON_CHANGED_LINES + (onChangedLines.isEmpty() ? " PIT made no mutant on them." : ""));
+		onChangedLines.forEach(mutant -> out.println(mutant.withKiller()));
+		out.println();
+		List<MutationReport.Mutant> unkilledElsewhere = elsewhere.stream()
+			.filter(mutant -> !mutant.killedByATestMethod())
+			.toList();
+		out.println(ELSEWHERE_IN_SCOPE + (elsewhere.isEmpty() ? " nothing else was mutated."
+				: unkilledElsewhere.isEmpty() ? " every mutant was killed." : ""));
+		unkilledElsewhere.forEach(out::println);
 	}
 
 	private static List<String> testClasses(Path root, TreeSet<String> packagePaths) throws IOException {

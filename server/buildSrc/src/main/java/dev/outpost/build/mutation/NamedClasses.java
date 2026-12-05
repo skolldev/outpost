@@ -51,7 +51,8 @@ final class NamedClasses {
 	}
 
 	private static Target wholeClass(SourcePath source, String why) {
-		return Target.wholeClass(source.className(source.typeNamedAfterFile()), source, why, List.of());
+		return Target.wholeClass(source.className(source.typeNamedAfterFile()), source, why, List.of(), List.of(),
+				Target.Origin.NAMED);
 	}
 
 	private static SourcePath named(Path sources, String name) throws IOException {

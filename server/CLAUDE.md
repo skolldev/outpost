@@ -110,14 +110,17 @@ a ticket can predate them.
 Once `./gradlew test` is green on a change under `src/main/java` or
 `src/test/java`, and before review, run the `mutation-tester` agent on the
 diff (by hand: `scripts/mutate-diff.sh`). It mutates the methods the diff
-touched. Kill every **gap** and **uncovered** mutant it reports by adding the
-missing test or assertion, or argue in the PR body why the mutant is
-equivalent. Then run the `mutation-testing-feedback` skill to log your field
-report.
+touched, and for a changed field or constant the methods that use it. Kill
+every **gap** and **uncovered** mutant on a changed line, and anywhere in a
+method you changed only by deleting lines, by adding the missing test or
+assertion, or argue in the PR body why the mutant is equivalent. Check that
+the killing test it names for each changed line is the one you meant to pin
+it. Then run the `mutation-testing-feedback` skill to log your field report.
 
-Some runs mutate a whole class: a change outside any method, or a change to
-tests alone, which mutates the class the tests pin (name that class to the
-agent when the test is not named after it). There, kill or argue what the
-class's baseline does not already list. When the class has no baseline, hand
-the user the list and ask whether to baseline the class with
-`/mutation-baseline`. ADR-0047 has the harness decisions.
+The rest of the scope (older code in a method you touched, or a whole class
+when the change touched its header, a record component or a removed method,
+or changed only tests) is a baseline question, not yours to close. What the
+class's baseline lists is exempt. Hand the user the rest and ask whether to
+baseline the class with `/mutation-baseline`. Name the class to the agent
+when a changed test is not named after the class it pins. ADR-0047 has the
+harness decisions.

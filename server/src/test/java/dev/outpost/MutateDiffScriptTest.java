@@ -112,6 +112,36 @@ class MutateDiffScriptTest {
 
 	private static final String GREETER_PATH = "server/src/main/java/dev/outpost/query/Greeter.java";
 
+	private static final String MOOD = """
+			package dev.outpost.query;
+
+			public enum Mood {
+
+				HAPPY("yay"),
+				GRUMPY("meh");
+
+				private final String sound;
+
+				Mood(String sound) {
+					this.sound = sound;
+				}
+
+				String sound() {
+					return sound;
+				}
+
+				static Mood cheerful() {
+					return HAPPY;
+				}
+
+				static boolean isGrumpy(Mood mood) {
+					return mood == GRUMPY;
+				}
+			}
+			""";
+
+	private static final String MOOD_PATH = "server/src/main/java/dev/outpost/query/Mood.java";
+
 	@TempDir
 	Path directory;
 
@@ -203,19 +233,54 @@ class MutateDiffScriptTest {
 	void aPackageWithoutTestsRunsNothing() throws Exception {
 		write("server/src/main/java/dev/outpost/ingest/Spool.java", "package dev.outpost.ingest;\n\npublic class Spool {\n}\n");
 
-		assertThat(run()).endsWith("No tests sit in the packages of the changed classes.");
+		assertThat(run()).endsWith("No tests sit in the packages of the changed classes, and no other test names them.");
 		assertThat(repo.resolve("server/gradlew-arguments")).doesNotExist();
 	}
 
 	@Test
-	void onlyMutantsNoTestMethodKilledAreListedWithTheirSourceLineAndMethod() throws Exception {
-		write(GREETER_PATH, GREETER);
+	void everyTestThatNamesOrImportsAChangedClassJoinsTheRunAndTheRunSaysWhy() throws Exception {
+		commitGreeter();
+		write("server/src/test/java/dev/outpost/uptime/ProberTest.java",
+				"package dev.outpost.uptime;\n\nimport dev.outpost.query.Greeter;\n\nclass ProberTest {}\n");
+		write("server/src/test/java/dev/outpost/ingest/SpoolTest.java", "class SpoolTest { Greeter greeter; }");
+		write("server/src/test/java/dev/outpost/ingest/SpoolIntegrationTest.java",
+				"class SpoolIntegrationTest { Greeters greeters; }");
+		write("server/src/test/java/dev/outpost/support/GreeterFixtures.java", "class GreeterFixtures { Greeter greeter; }");
+		repo.commit("add tests that reach greeter from elsewhere");
+		changeGreet();
+
+		String output = run();
+
+		assertThat(gradlewArguments()).contains("-Ppit.tests=dev.outpost.query.GreeterTest,dev.outpost.query.ParserTest,"
+				+ "dev.outpost.ingest.SpoolTest,dev.outpost.uptime.ProberTest");
+		assertThat(output).contains("""
+				Tests in: dev.outpost.query
+				Tests added: dev.outpost.ingest.SpoolTest (names Greeter), \
+				dev.outpost.uptime.ProberTest (imports dev.outpost.query.Greeter)
+				""");
+	}
+
+	@Test
+	void aChangedClassWhosePackageHasNoTestsRunsAgainstTheTestsThatNameIt() throws Exception {
+		write("server/src/test/java/dev/outpost/uptime/ProberTest.java", "class ProberTest { Spool spool; }");
+		repo.commit("add a test that names spool");
+		write("server/src/main/java/dev/outpost/ingest/Spool.java", "package dev.outpost.ingest;\n\npublic class Spool {\n}\n");
+
+		String output = run();
+
+		assertThat(gradlewArguments()).contains("-Ppit.tests=dev.outpost.uptime.ProberTest");
+		assertThat(output).contains("Tests added: dev.outpost.uptime.ProberTest (names Spool)");
+	}
+
+	@Test
+	void aNamedClassRunListsOnlyMutantsNoTestMethodKilledWithTheirSourceLineAndMethod() throws Exception {
+		commitGreeter();
 		write("pit-report.xml",
 				report(mutation("KILLED", 3, method("GreeterTest", "greets"), "negated conditional"),
 						mutation("SURVIVED", 19, "<killingTest/>", "changed conditional boundary"),
 						mutation("NO_COVERAGE", 15, "<killingTest/>", "removed call to java/util/List::clear")));
 
-		assertThat(run()).contains("""
+		assertThat(run("--class", "Greeter")).contains("""
 				1 KILLED, 1 NO_COVERAGE, 1 SURVIVED
 
 				NO_COVERAGE server/src/main/java/dev/outpost/query/Greeter.java:15 greet: removed call to java/util/List::clear
@@ -225,15 +290,88 @@ class MutateDiffScriptTest {
 	}
 
 	@Test
-	void whenATestMethodKilledEveryMutantNoneIsListed() throws Exception {
-		write(GREETER_PATH, GREETER);
+	void whenATestMethodKilledEveryMutantOfANamedClassNoneIsListed() throws Exception {
+		commitGreeter();
 
-		assertThat(run()).contains("""
+		assertThat(run("--class", "Greeter")).contains("""
 				1 KILLED
 
 				Every mutant was killed.
 
 				HTML report: server/build/reports/pitest/index.html""");
+	}
+
+	@Test
+	void aChangeRunListsEveryMutantOnAChangedLineWithItsKillerApartFromTheRestOfTheScope() throws Exception {
+		commitGreeter();
+		write(GREETER_PATH, GREETER.replace("return \"\";", "return \"?\";"));
+		write("pit-report.xml",
+				report(mutation("KILLED", 25, method("GreeterTest", "shouts"), "replaced return value"),
+						mutation("SURVIVED", 25, "<killingTest/>", "mutated return"),
+						mutation("SURVIVED", 24, "<killingTest/>", "negated conditional"),
+						mutation("KILLED", 27, method("GreeterTest", "shoutsLoudly"), "removed call to toUpperCase")));
+
+		assertThat(run()).contains("""
+				2 KILLED, 2 SURVIVED
+
+				On changed lines (must be killed):
+				KILLED server/src/main/java/dev/outpost/query/Greeter.java:25 greet: replaced return value \
+				(killed by dev.outpost.query.GreeterTest.shouts)
+				SURVIVED server/src/main/java/dev/outpost/query/Greeter.java:25 greet: mutated return
+
+				Elsewhere in scope (a baseline question):
+				SURVIVED server/src/main/java/dev/outpost/query/Greeter.java:24 greet: negated conditional
+
+				HTML report: server/build/reports/pitest/index.html""");
+	}
+
+	@Test
+	void everyMutantInAMethodChangedOnlyByDeletedLinesMustBeKilled() throws Exception {
+		commitGreeter();
+		write(GREETER_PATH, GREETER.replace("""
+					if (name.isBlank()) {
+						return "";
+					}
+			""", ""));
+		write("pit-report.xml", report(mutation("SURVIVED", 24, "<killingTest/>", "removed call to toUpperCase")));
+
+		assertThat(run()).contains("""
+				On changed lines (must be killed):
+				SURVIVED server/src/main/java/dev/outpost/query/Greeter.java:24 greet: removed call to toUpperCase
+
+				Elsewhere in scope (a baseline question): nothing else was mutated.
+				""");
+	}
+
+	@Test
+	void mutantsOnTheLinesThatUseAChangedConstantMustBeKilled() throws Exception {
+		commitGreeter();
+		write(GREETER_PATH, GREETER.replace("LIMIT = 3", "LIMIT = 4"));
+		write("pit-report.xml",
+				report(mutation("SURVIVED", 17, "<killingTest/>", "removed call to limit"),
+						mutation("SURVIVED", 18, "<killingTest/>", "removed call to map"),
+						mutation("KILLED", 19, method("GreeterTest", "greets"), "removed call to toList")));
+
+		assertThat(run()).contains("""
+				On changed lines (must be killed):
+				SURVIVED server/src/main/java/dev/outpost/query/Greeter.java:17 greet: removed call to limit
+
+				Elsewhere in scope (a baseline question):
+				SURVIVED server/src/main/java/dev/outpost/query/Greeter.java:18 greet: removed call to map
+				""");
+	}
+
+	@Test
+	void whenNoMutantSitsOnAChangedLineBothGroupsSaySo() throws Exception {
+		commitGreeter();
+		changeGreet();
+		write("pit-report.xml", report(mutation("KILLED", 19, method("GreeterTest", "greets"), "removed call to toList")));
+
+		assertThat(run()).contains("""
+				On changed lines (must be killed): PIT made no mutant on them.
+
+				Elsewhere in scope (a baseline question): every mutant was killed.
+				""");
 	}
 
 	@Test
@@ -315,14 +453,110 @@ class MutateDiffScriptTest {
 	}
 
 	@Test
-	void aChangedConstantWidensTheScopeToTheWholeClass() throws Exception {
+	void aChangedConstantScopesTheRunToTheMethodsThatUseIt() throws Exception {
 		commitGreeter();
 		write(GREETER_PATH, GREETER.replace("LIMIT = 3", "LIMIT = 4"));
 
 		String output = run();
 
+		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 7-7 15-21");
+		assertThat(output).contains("Mutating: dev.outpost.query.Greeter (users of LIMIT: greet)");
+	}
+
+	@Test
+	void aChangedFieldScopesTheRunToTheMethodsThatUseItAndTheConstructors() throws Exception {
+		commitGreeter();
+		write(GREETER_PATH, GREETER.replace("private final String greeting;", "private String greeting;"));
+
+		String output = run();
+
+		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 9-9 11-13 15-21 23-28");
+		assertThat(output).contains("Mutating: dev.outpost.query.Greeter (users of greeting: <init>, greet, shout)");
+	}
+
+	@Test
+	void aChangedEnumConstantScopesTheRunToTheMethodsThatUseIt() throws Exception {
+		write(MOOD_PATH, MOOD);
+		repo.commit("add mood");
+		write(MOOD_PATH, MOOD.replace("GRUMPY(\"meh\")", "GRUMPY(\"hmph\")"));
+
+		String output = run();
+
+		assertThat(scope()).containsExactly("dev/outpost/query/Mood.java 6-6 22-24");
+		assertThat(output).contains("Mutating: dev.outpost.query.Mood (users of GRUMPY: isGrumpy)");
+	}
+
+	@Test
+	void aMemberUsedByQualifiedNameOrStaticImportInAnotherClassBringsInThoseMethodsAndTheirPackagesTests()
+			throws Exception {
+		write(MOOD_PATH, MOOD);
+		write("server/src/main/java/dev/outpost/uptime/Prober.java", """
+				package dev.outpost.uptime;
+
+				import dev.outpost.query.Mood;
+
+				public class Prober {
+
+					boolean grumpy(Mood mood) {
+						return mood == Mood.GRUMPY;
+					}
+
+					boolean happy(Mood mood) {
+						return mood == Mood.HAPPY;
+					}
+				}
+				""");
+		write("server/src/main/java/dev/outpost/ingest/Spool.java", """
+				package dev.outpost.ingest;
+
+				import static dev.outpost.query.Mood.GRUMPY;
+
+				import dev.outpost.query.Mood;
+
+				public class Spool {
+
+					boolean sulks(Mood mood) {
+						return mood == GRUMPY;
+					}
+				}
+				""");
+		write("server/src/main/java/dev/outpost/ingest/Bystander.java", """
+				package dev.outpost.ingest;
+
+				public class Bystander {
+
+					String grumpy() {
+						return "GRUMPY";
+					}
+				}
+				""");
+		repo.commit("add mood and its users");
+		write(MOOD_PATH, MOOD.replace("GRUMPY(\"meh\")", "GRUMPY(\"hmph\")"));
+
+		String output = run();
+
+		assertThat(gradlewArguments()).containsExactly("pitest",
+				"-Ppit.classes=dev.outpost.query.Mood,dev.outpost.query.Mood$*,dev.outpost.ingest.Spool,"
+						+ "dev.outpost.ingest.Spool$*,dev.outpost.uptime.Prober,dev.outpost.uptime.Prober$*",
+				"-Ppit.tests=dev.outpost.query.GreeterTest,dev.outpost.query.ParserTest,dev.outpost.uptime.ProberTest",
+				"-Ppit.scope=build/mutation-scope.txt");
+		assertThat(scope()).containsExactly("dev/outpost/ingest/Spool.java 9-11", "dev/outpost/query/Mood.java 6-6 22-24",
+				"dev/outpost/uptime/Prober.java 7-9");
+		assertThat(output).contains("Mutating: dev.outpost.query.Mood (users of GRUMPY: isGrumpy), "
+				+ "dev.outpost.ingest.Spool (users of Mood.GRUMPY: sulks), "
+				+ "dev.outpost.uptime.Prober (users of Mood.GRUMPY: grumpy)")
+			.contains("Tests in: dev.outpost.ingest dev.outpost.query dev.outpost.uptime");
+	}
+
+	@Test
+	void aChangedRecordComponentWidensTheScopeToTheWholeClass() throws Exception {
+		commitGreeter();
+		write(GREETER_PATH, GREETER.replace("record Farewell(String name)", "record Farewell(String name, int times)"));
+
+		String output = run();
+
 		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 5-36");
-		assertThat(output).contains("Mutating: dev.outpost.query.Greeter (whole class: line 7 is outside a method)");
+		assertThat(output).contains("Mutating: dev.outpost.query.Greeter (whole class: line 30 declares a record component)");
 	}
 
 	@Test
@@ -414,11 +648,11 @@ class MutateDiffScriptTest {
 
 		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 5-36");
 		assertThat(output)
-			.contains("Mutating: dev.outpost.query.Greeter (whole class: a line outside a method was removed)");
+			.contains("Mutating: dev.outpost.query.Greeter (whole class: a line outside a method or field was removed)");
 	}
 
 	@Test
-	void aFieldRemovedBesideAnEditedMethodStillWidensTheScopeToTheWholeClass() throws Exception {
+	void aRemovedFieldBringsInTheMethodsThatUsedItBeforeTheChange() throws Exception {
 		commitGreeter();
 		write(GREETER_PATH, GREETER.replace("""
 					private final String greeting;
@@ -430,9 +664,8 @@ class MutateDiffScriptTest {
 
 		String output = run();
 
-		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 5-34");
-		assertThat(output)
-			.contains("Mutating: dev.outpost.query.Greeter (whole class: a line outside a method was removed)");
+		assertThat(scope()).containsExactly("dev/outpost/query/Greeter.java 9-11 13-19 21-26");
+		assertThat(output).contains("Mutating: dev.outpost.query.Greeter (<init>; users of greeting: greet, shout)");
 	}
 
 	@Test
@@ -653,6 +886,11 @@ class MutateDiffScriptTest {
 		assertThat(withASurvivor).containsPattern("(?m)^SURVIVED \\S+:19 greet: changed conditional boundary$");
 		assertThat(prompt).contains("`Changed tests named after no production class`");
 		assertThat(withATestNamedAfterNoClass).contains("Changed tests named after no production class: ProberTest.");
+		assertThat(prompt).contains("`On changed lines (must be killed)`")
+			.contains("`Elsewhere in scope (a baseline question)`")
+			.contains("`(killed by <test>)`");
+		assertThat(withASurvivor).contains("On changed lines (must be killed)")
+			.contains("Elsewhere in scope (a baseline question):\nSURVIVED");
 		assertThat(prompt).contains("`whole class`");
 		assertThat(withATestNamedAfterNoClass).contains("(whole class: pinned by GreeterTest)");
 	}
