@@ -308,12 +308,17 @@ class TransactionGroupIntegrationTest {
 	}
 
 	@Test
-	void anInvalidWindowIsRejected() {
-		ResponseEntity<Map> response = get(
-				GROUPS + "?project=" + project + "&from=" + ANCHOR + "&to=" + ANCHOR, adminCookie);
+	void aBackwardsWindowIsClampedToAnEmptyOne() {
+		Instant from = ANCHOR.plus(1, ChronoUnit.DAYS);
+		Instant to = ANCHOR.minus(1, ChronoUnit.DAYS);
 
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-		assertThat(response.getBody()).containsEntry("detail", "from must be before to");
+		Map<String, Object> body = leaderboard("&project=" + project + "&from=" + from + "&to=" + to);
+
+		assertThat(body.get("from")).isEqualTo(to.toString());
+		assertThat(body.get("to")).isEqualTo(to.toString());
+		assertThat(body.get("range_clamped")).isEqualTo(false);
+		assertThat((List<?>) body.get("groups")).isEmpty();
+		assertThat(body.get("distinct_groups")).isEqualTo(0);
 	}
 
 	@Test
@@ -451,12 +456,34 @@ class TransactionGroupIntegrationTest {
 	}
 
 	@Test
-	void anInvalidDetailWindowIsRejected() {
-		ResponseEntity<Map> response = get(GROUP + "?project=" + project + "&name=" + encode(CHECKOUT) + "&from="
-				+ ANCHOR + "&to=" + ANCHOR, adminCookie);
+	void aWindowStartingInTheFutureIsClampedToAnEmptyOneEndingNow() {
+		Instant from = Instant.now().plus(1, ChronoUnit.DAYS);
+
+		Map<String, Object> body = leaderboard("&project=" + project + "&from=" + from);
+
+		assertThat(body.get("from")).isEqualTo(body.get("to"));
+		assertThat(Instant.parse((String) body.get("to"))).isBefore(from);
+		assertThat((List<?>) body.get("groups")).isEmpty();
+	}
+
+	@Test
+	void aBlankDetailNameIsRejected() {
+		ResponseEntity<Map> response = get(GROUP + "?project=" + project + "&name=%20", adminCookie);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-		assertThat(response.getBody()).containsEntry("detail", "from must be before to");
+		assertThat(response.getBody()).containsEntry("detail", "name is required");
+	}
+
+	@Test
+	void aBackwardsDetailWindowIsClampedToAnEmptyOne() {
+		Instant from = ANCHOR.plus(1, ChronoUnit.DAYS);
+		Instant to = ANCHOR.minus(1, ChronoUnit.DAYS);
+
+		ResponseEntity<Map> response = get(GROUP + "?project=" + project + "&name=" + encode(CHECKOUT)
+				+ "&op=http.server&from=" + from + "&to=" + to, adminCookie);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+		assertThat(response.getBody()).containsEntry("from", to.toString()).containsEntry("to", to.toString());
 	}
 
 	@Test

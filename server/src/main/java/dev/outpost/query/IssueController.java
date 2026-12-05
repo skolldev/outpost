@@ -128,8 +128,8 @@ public class IssueController {
 		}
 		if (query != null && !query.isBlank()) {
 			sql.append(" AND (title ILIKE ? OR culprit ILIKE ?)");
-			params.add("%" + query + "%");
-			params.add("%" + query + "%");
+			params.add(QuerySupport.containing(query));
+			params.add(QuerySupport.containing(query));
 		}
 
 		KeysetPage.Tail tail = issuePage(sort).build(cursor);

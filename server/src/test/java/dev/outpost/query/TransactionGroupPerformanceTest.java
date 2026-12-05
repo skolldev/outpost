@@ -230,30 +230,30 @@ class TransactionGroupPerformanceTest {
 	}
 
 	private QueryPlans.Built detail(Group group) {
-		TransactionGroupController.Window window = window(uiShapes().get(0));
+		TimeWindow window = window(uiShapes().get(0));
 		return QueryPlans.transactionGroupDetail(group.project(), group.name(), group.op(), null, null, window.from(),
 				window.to());
 	}
 
 	private QueryPlans.Built trend(Group group) {
-		TransactionGroupController.Window window = window(uiShapes().get(0));
+		TimeWindow window = window(uiShapes().get(0));
 		return QueryPlans.transactionGroupTrend(group.project(), group.name(), group.op(), null, null, window.from(),
 				window.to());
 	}
 
 	private QueryPlans.Built leaderboard(Shape shape) {
-		TransactionGroupController.Window window = window(shape);
+		TimeWindow window = window(shape);
 		return QueryPlans.transactionGroups(shape.project(), shape.environment(), shape.release(), shape.query(),
 				shape.sort(), window.from(), window.to());
 	}
 
 	private QueryPlans.Built cardinality(Shape shape) {
-		TransactionGroupController.Window window = window(shape);
+		TimeWindow window = window(shape);
 		return QueryPlans.transactionGroupCardinality(shape.project(), shape.environment(), shape.release(),
 				shape.query(), window.from(), window.to());
 	}
 
-	private TransactionGroupController.Window window(Shape shape) {
+	private TimeWindow window(Shape shape) {
 		Instant now = Instant.now();
 		Instant from = shape.days() > 0 ? now.minus(shape.days(), ChronoUnit.DAYS) : now.minus(1, ChronoUnit.HOURS);
 		return QueryPlans.transactionGroupWindow(from, now);

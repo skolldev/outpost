@@ -69,14 +69,18 @@ public class TraceController {
 			@RequestParam(required = false) Instant to,
 			@RequestParam(required = false) String cursor) {
 
-		if (noOp && op != null && !op.isBlank()) {
-			return ResponseEntity.badRequest()
-				.body(Map.of("detail", "Choose an op or no op, not both."));
+		TransactionFilter.Op chosenOp;
+		try {
+			chosenOp = TransactionFilter.Op.chosen(op, noOp);
 		}
-
-		Criteria criteria = new Criteria(project, environment, release, query, name, op, noOp, minDuration,
-				maxDuration, from, to);
-		List<Map<String, Object>> rows = search(criteria, hasErrors, cursor, this::traceRows);
+		catch (IllegalArgumentException e) {
+			return ResponseEntity.badRequest().body(Map.of("detail", e.getMessage()));
+		}
+		TransactionFilter filter = TransactionFilter.of(project, environment, release, TimeWindow.between(from, to))
+			.containing(query)
+			.named(name, chosenOp)
+			.lasting(minDuration, maxDuration);
+		List<Map<String, Object>> rows = search(filter, hasErrors, cursor, this::traceRows);
 
 		KeysetPage.Page page = PAGE.paginate(rows);
 		Map<String, Object> body = new LinkedHashMap<>();
@@ -105,25 +109,25 @@ public class TraceController {
 		}, search.params().toArray());
 	}
 
-	static <R> List<R> search(Criteria criteria, Boolean hasErrors, String cursor,
+	static <R> List<R> search(TransactionFilter filter, Boolean hasErrors, String cursor,
 			Function<SearchQuery, List<R>> run) {
-		List<R> rows = run.apply(buildSearchQuery(criteria, hasErrors, cursor));
+		List<R> rows = run.apply(buildSearchQuery(filter, hasErrors, cursor));
 		boolean newestCandidatesLeaveTheNextPageUnproven = Boolean.TRUE.equals(hasErrors) && rows.size() <= PAGE_SIZE;
-		return newestCandidatesLeaveTheNextPageUnproven ? run.apply(buildEveryErrorTraceQuery(criteria, cursor))
+		return newestCandidatesLeaveTheNextPageUnproven ? run.apply(buildEveryErrorTraceQuery(filter, cursor))
 				: rows;
 	}
 
-	static SearchQuery buildSearchQuery(Criteria criteria, Boolean hasErrors, String cursor) {
+	static SearchQuery buildSearchQuery(TransactionFilter filter, Boolean hasErrors, String cursor) {
 		List<Object> params = new ArrayList<>();
 		String pageSql = Boolean.TRUE.equals(hasErrors)
-				? errorTracesAmongTheNewestTransactions(criteria, cursor, params)
-				: newestTransactionsWalkedUntilThePageIsFull(criteria, cursor, params);
+				? errorTracesAmongTheNewestTransactions(filter, cursor, params)
+				: newestTransactionsWalkedUntilThePageIsFull(filter, cursor, params);
 		return new SearchQuery(withCounts(pageSql), params);
 	}
 
-	static SearchQuery buildEveryErrorTraceQuery(Criteria criteria, String cursor) {
+	static SearchQuery buildEveryErrorTraceQuery(TransactionFilter filter, String cursor) {
 		List<Object> params = new ArrayList<>();
-		return new SearchQuery(withCounts(everyErrorTraceSortedThenPaged(criteria, cursor, params)), params);
+		return new SearchQuery(withCounts(everyErrorTraceSortedThenPaged(filter, cursor, params)), params);
 	}
 
 	private static String withCounts(String pageSql) {
@@ -133,46 +137,46 @@ public class TraceController {
 				+ "FROM (" + pageSql + ") p ORDER BY p.start_ts DESC, p.id DESC";
 	}
 
-	private static String newestTransactionsWalkedUntilThePageIsFull(Criteria criteria, String cursor,
+	private static String newestTransactionsWalkedUntilThePageIsFull(TransactionFilter filter, String cursor,
 			List<Object> params) {
 		StringBuilder sql = new StringBuilder("SELECT ").append(REPRESENTATIVE_COLUMNS).append(" FROM txn t WHERE 1=1");
-		criteria.appendTo(sql, "t", params);
-		appendNoMatchingTransactionOutranksT(sql, criteria, params);
+		filter.appendTo(sql, "t", params);
+		appendNoMatchingTransactionOutranksT(sql, filter, params);
 		appendPageTail(sql, cursor, params);
 		return sql.toString();
 	}
 
-	private static String errorTracesAmongTheNewestTransactions(Criteria criteria, String cursor,
+	private static String errorTracesAmongTheNewestTransactions(TransactionFilter filter, String cursor,
 			List<Object> params) {
 		StringBuilder sql = new StringBuilder("SELECT ").append(REPRESENTATIVE_COLUMNS)
 			.append(" FROM (SELECT ")
 			.append(REPRESENTATIVE_COLUMNS)
 			.append(", t.parent_span_id FROM txn t WHERE 1=1");
-		criteria.appendTo(sql, "t", params);
+		filter.appendTo(sql, "t", params);
 		KeysetPage.Tail newestCandidates = PAGE.build(cursor, NEWEST_CANDIDATES);
 		sql.append(newestCandidates.sql());
 		params.addAll(newestCandidates.params());
 		sql.append(") t WHERE ").append(TRACE_OF_T_HAS_ERRORS);
-		appendNoMatchingTransactionOutranksT(sql, criteria, params);
+		appendNoMatchingTransactionOutranksT(sql, filter, params);
 		sql.append(PAGE.build(null).sql());
 		return sql.toString();
 	}
 
-	private static String everyErrorTraceSortedThenPaged(Criteria criteria, String cursor, List<Object> params) {
+	private static String everyErrorTraceSortedThenPaged(TransactionFilter filter, String cursor, List<Object> params) {
 		StringBuilder sql = new StringBuilder("SELECT * FROM (SELECT DISTINCT ON (t.trace_id) ")
 			.append(REPRESENTATIVE_COLUMNS)
 			.append(" FROM txn t WHERE 1=1");
-		criteria.appendTo(sql, "t", params);
+		filter.appendTo(sql, "t", params);
 		sql.append(" AND ").append(TRACE_OF_T_HAS_ERRORS);
 		sql.append(" ORDER BY t.trace_id, (t.parent_span_id IS NULL) DESC, t.start_ts, t.id) traces WHERE 1=1");
 		appendPageTail(sql, cursor, params);
 		return sql.toString();
 	}
 
-	private static void appendNoMatchingTransactionOutranksT(StringBuilder sql, Criteria criteria,
+	private static void appendNoMatchingTransactionOutranksT(StringBuilder sql, TransactionFilter filter,
 			List<Object> params) {
 		sql.append(" AND NOT EXISTS (SELECT 1 FROM txn o WHERE o.trace_id = t.trace_id");
-		criteria.appendTo(sql, "o", params);
+		filter.appendTo(sql, "o", params);
 		sql.append(" AND ").append(O_OUTRANKS_T).append(")");
 	}
 
@@ -180,50 +184,6 @@ public class TraceController {
 		KeysetPage.Tail tail = PAGE.build(cursor);
 		sql.append(tail.sql());
 		params.addAll(tail.params());
-	}
-
-	record Criteria(List<Long> project, List<String> environment, String release, String query, String name,
-			String op, boolean noOp, Double minDuration, Double maxDuration, Instant from, Instant to) {
-
-		void appendTo(StringBuilder sql, String alias, List<Object> params) {
-			QuerySupport.appendInClause(sql, alias + ".project_id", project, params);
-			QuerySupport.appendInClause(sql, alias + ".environment", environment, params);
-			if (release != null && !release.isBlank()) {
-				sql.append(" AND ").append(alias).append(".release = ?");
-				params.add(release);
-			}
-			if (query != null && !query.isBlank()) {
-				sql.append(" AND ").append(alias).append(".name ILIKE ?");
-				params.add("%" + query + "%");
-			}
-			if (name != null && !name.isBlank()) {
-				sql.append(" AND ").append(alias).append(".name = ?");
-				params.add(name);
-			}
-			if (noOp) {
-				sql.append(" AND ").append(alias).append(".op IS NULL");
-			}
-			else if (op != null && !op.isBlank()) {
-				sql.append(" AND ").append(alias).append(".op = ?");
-				params.add(op);
-			}
-			if (minDuration != null) {
-				sql.append(" AND ").append(alias).append(".duration_ms >= ?");
-				params.add(minDuration);
-			}
-			if (maxDuration != null) {
-				sql.append(" AND ").append(alias).append(".duration_ms <= ?");
-				params.add(maxDuration);
-			}
-			if (from != null) {
-				sql.append(" AND ").append(alias).append(".start_ts >= ?");
-				params.add(java.sql.Timestamp.from(from));
-			}
-			if (to != null) {
-				sql.append(" AND ").append(alias).append(".start_ts <= ?");
-				params.add(java.sql.Timestamp.from(to));
-			}
-		}
 	}
 
 	static final String TRANSACTIONS_BY_TRACE = """

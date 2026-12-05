@@ -3,16 +3,13 @@ package dev.outpost.query;
 import tools.jackson.databind.ObjectMapper;
 import dev.outpost.db.PartitionManager;
 import dev.outpost.pipeline.LogTail;
-import dev.outpost.pipeline.ProcessedLog;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Predicate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -53,7 +50,8 @@ public class LogController {
 			@RequestParam(required = false) Instant to,
 			@RequestParam(required = false) String cursor) {
 
-		SearchQuery search = buildLogQuery(project, environment, level, traceId, release, query, attr, from, to, cursor);
+		SearchQuery search = buildLogQuery(LogRecordFilter.of(project, environment, level, traceId, release, query,
+				attr, TimeWindow.between(from, to)), cursor);
 
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, i) -> {
 			Map<String, Object> row = new LinkedHashMap<>();
@@ -82,8 +80,7 @@ public class LogController {
 		return PAGE;
 	}
 
-	static SearchQuery buildLogQuery(List<Long> project, List<String> environment, List<String> level, String traceId,
-			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
+	static SearchQuery buildLogQuery(LogRecordFilter filter, String cursor) {
 
 		StringBuilder sql = new StringBuilder("""
 				SELECT id, project_id, environment, "timestamp", trace_id, span_id, level, severity_number,
@@ -92,44 +89,12 @@ public class LogController {
 				""");
 		List<Object> params = new ArrayList<>();
 
-		appendFilters(sql, params, project, environment, level, traceId, release, query, attr, from, to);
+		filter.appendTo(sql, params);
 
 		KeysetPage.Tail tail = PAGE.build(cursor);
 		sql.append(tail.sql());
 		params.addAll(tail.params());
 		return new SearchQuery(sql.toString(), params);
-	}
-
-	private static void appendFilters(StringBuilder sql, List<Object> params, List<Long> project,
-			List<String> environment, List<String> level, String traceId, String release, String query,
-			List<String> attr, Instant from, Instant to) {
-
-		QuerySupport.appendInClause(sql, "project_id", project, params);
-		QuerySupport.appendInClause(sql, "environment", environment, params);
-		QuerySupport.appendInClause(sql, "level", level, params);
-		if (traceId != null && !traceId.isBlank()) {
-			sql.append(" AND trace_id = ?");
-			params.add(traceId);
-		}
-		if (release != null && !release.isBlank()) {
-			sql.append(" AND release = ?");
-			params.add(release);
-		}
-		if (query != null && !query.isBlank()) {
-			sql.append(" AND body ILIKE ?");
-			params.add("%" + query + "%");
-		}
-		for (LogAttributeFilter filter : LogAttributeFilter.parse(attr)) {
-			filter.appendSql(sql, params);
-		}
-		if (from != null) {
-			sql.append(" AND \"timestamp\" >= ?");
-			params.add(java.sql.Timestamp.from(from));
-		}
-		if (to != null) {
-			sql.append(" AND \"timestamp\" < ?");
-			params.add(java.sql.Timestamp.from(to));
-		}
 	}
 
 	record TimelineBucket(Instant start, Map<String, Long> counts) {
@@ -156,8 +121,8 @@ public class LogController {
 		Duration bucket = TimeBuckets.width(lower, upper);
 		lower = TimeBuckets.alignDown(lower, bucket);
 
-		SearchQuery search = buildTimelineQuery(project, environment, level, traceId, release, query, attr, lower,
-				upper);
+		SearchQuery search = buildTimelineQuery(LogRecordFilter.of(project, environment, level, traceId, release, query,
+				attr, TimeWindow.between(lower, upper)));
 		Map<Instant, Map<String, Long>> buckets = new LinkedHashMap<>();
 		jdbc.query(search.sql(), rs -> {
 			buckets.computeIfAbsent(rs.getTimestamp("bucket").toInstant(), start -> new LinkedHashMap<>())
@@ -168,18 +133,17 @@ public class LogController {
 				buckets.entrySet().stream().map(entry -> new TimelineBucket(entry.getKey(), entry.getValue())).toList());
 	}
 
-	static SearchQuery buildTimelineQuery(List<Long> project, List<String> environment, List<String> level,
-			String traceId, String release, String query, List<String> attr, Instant from, Instant to) {
+	static SearchQuery buildTimelineQuery(LogRecordFilter filter) {
 
 		StringBuilder sql = new StringBuilder("""
 				SELECT date_bin(?::interval, "timestamp", ?) AS bucket, level, count(*) AS n
 				FROM log_record WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
-		params.add(TimeBuckets.width(from, to).toSeconds() + " seconds");
+		params.add(TimeBuckets.width(filter.window().from(), filter.window().to()).toSeconds() + " seconds");
 		params.add(TimeBuckets.originParam());
 
-		appendFilters(sql, params, project, environment, level, traceId, release, query, attr, from, to);
+		filter.appendTo(sql, params);
 
 		sql.append(" GROUP BY bucket, level");
 		return new SearchQuery(sql.toString(), params);
@@ -194,16 +158,8 @@ public class LogController {
 			@RequestParam(required = false) String query,
 			@RequestParam(required = false) List<String> attr) {
 
-		List<LogAttributeFilter> attrFilters = LogAttributeFilter.parse(attr);
-		String bodyNeedle = query != null && !query.isBlank() ? query.toLowerCase(Locale.ROOT) : null;
-		Predicate<ProcessedLog> filter = record -> (project == null || project.isEmpty()
-				|| project.contains(record.projectId()))
-				&& (environment == null || environment.isEmpty() || environment.contains(record.environment()))
-				&& (level == null || level.isEmpty() || level.contains(record.level()))
-				&& (traceId == null || traceId.isBlank() || traceId.equals(record.traceId()))
-				&& (release == null || release.isBlank() || release.equals(record.release()))
-				&& (bodyNeedle == null || record.body().toLowerCase(Locale.ROOT).contains(bodyNeedle))
-				&& attrFilters.stream().allMatch(f -> f.matches(record));
-		return tail.subscribe(filter);
+		LogRecordFilter filter = LogRecordFilter.of(project, environment, level, traceId, release, query, attr,
+				TimeWindow.ALL_TIME);
+		return tail.subscribe(filter::matches);
 	}
 }

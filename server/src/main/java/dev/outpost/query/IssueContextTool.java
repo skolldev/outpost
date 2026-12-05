@@ -194,7 +194,7 @@ public class IssueContextTool {
 	}
 
 	static SearchQuery buildSurroundingLogQuery(long projectId, Instant from, Instant to) {
-		return LogController.buildLogQuery(List.of(projectId), null, null, null, null, null, null, from, to, null);
+		return LogController.buildLogQuery(LogRecordFilter.inProject(projectId, TimeWindow.between(from, to)), null);
 	}
 
 	private static ExceptionPayload exception(Context context, List<String> caveats) {

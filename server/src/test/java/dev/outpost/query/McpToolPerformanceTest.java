@@ -143,7 +143,7 @@ class McpToolPerformanceTest {
 	@Test
 	void everyPerformanceRankingStaysUnderItsCeilingAndPrunesToItsWindow() {
 		QueryGuard.assertCeilingCanFail(jdbc, MAX_PERFORMANCE_BLOCKS, PartitionManager.TXN);
-		TransactionGroupController.Window window = QueryPlans.performanceWindow(from, to);
+		TimeWindow window = QueryPlans.performanceWindow(from, to);
 
 		for (String sort : QueryPlans.performanceSorts()) {
 			PlanFacts facts = performanceOverview(sort);
@@ -158,7 +158,7 @@ class McpToolPerformanceTest {
 
 	@Test
 	void thePerformanceCardinalityCountIsGuardedLikeTheRankingItAnnotates() {
-		TransactionGroupController.Window window = QueryPlans.performanceWindow(from, to);
+		TimeWindow window = QueryPlans.performanceWindow(from, to);
 		PlanFacts facts = performanceCardinality();
 		String what = "the performance_overview cardinality count";
 
@@ -178,7 +178,7 @@ class McpToolPerformanceTest {
 	@Test
 	void findTransactionsReadsOneGroupNotTheTable() {
 		QueryGuard.assertCeilingCanFail(jdbc, MAX_PERFORMANCE_BLOCKS, PartitionManager.TXN);
-		TransactionGroupController.Window window = QueryPlans.performanceWindow(from, to);
+		TimeWindow window = QueryPlans.performanceWindow(from, to);
 
 		for (String sort : QueryPlans.findTransactionsSorts()) {
 			PlanFacts facts = QueryPlans
@@ -246,13 +246,13 @@ class McpToolPerformanceTest {
 	}
 
 	private PlanFacts performanceOverview(String sort) {
-		TransactionGroupController.Window window = QueryPlans.performanceWindow(from, to);
+		TimeWindow window = QueryPlans.performanceWindow(from, to);
 		return QueryPlans.performanceOverview(List.of(), null, null, null, sort, window.from(), window.to())
 			.explain(jdbc);
 	}
 
 	private PlanFacts performanceCardinality() {
-		TransactionGroupController.Window window = QueryPlans.performanceWindow(from, to);
+		TimeWindow window = QueryPlans.performanceWindow(from, to);
 		return QueryPlans.performanceCardinality(List.of(), null, null, null, window.from(), window.to())
 			.explain(jdbc);
 	}

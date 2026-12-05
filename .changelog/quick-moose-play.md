@@ -2,4 +2,4 @@
 type: changed
 ---
 
-Updating a notification channel through the API now takes PUT instead of PATCH, with the whole channel in the body.
+API clients must now update notification channels with PUT, sending the whole channel. PATCH no longer works.
