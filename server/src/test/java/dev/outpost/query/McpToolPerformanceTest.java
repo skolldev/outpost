@@ -7,7 +7,9 @@ import dev.outpost.db.PartitionManager;
 import dev.outpost.support.GuardDataset;
 import dev.outpost.support.PlanFacts;
 import dev.outpost.support.TelemetrySeeder;
+import dev.outpost.uptime.UptimeStatusService;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,9 @@ class McpToolPerformanceTest {
 
 	@Autowired
 	PartitionManager partitions;
+
+	@Autowired
+	UptimeStatusService uptime;
 
 	TelemetrySeeder.Seeded seeded;
 
@@ -231,6 +236,46 @@ class McpToolPerformanceTest {
 				QueryGuard.assertNoTempFiles(built.explain(jdbc), "a uptime_status statement over " + days + " days");
 			}
 		}
+	}
+
+	@Test
+	void findFailedUptimeChecksWalksTheFailedCheckIndexInOrderOnEveryPage() {
+		long monitor = seededMonitor();
+		String cursor = uptime
+			.failedChecks(jdbc, monitor, null, null, null, QueryPlans.uptimeFailedChecksDefaultLimit())
+			.nextCursor();
+		assertThat(cursor).as("the guard dataset has too few failed Uptime Checks to page through").isNotNull();
+
+		for (String page : Arrays.asList(null, cursor)) {
+			PlanFacts facts = QueryPlans.uptimeFailedChecks(monitor, null, page).explain(jdbc);
+
+			QueryGuard.assertWalksIndex(jdbc, facts, "uptime_check", List.of("idx_uptime_check_failed"),
+					"find_failed_uptime_checks, cursor=" + page);
+		}
+	}
+
+	@Test
+	void findFailedUptimeChecksScopedToAnIncidentReadsOnlyAnIndex() {
+		PlanFacts facts = QueryPlans.uptimeFailedChecks(seededMonitor(), Long.MAX_VALUE, null).explain(jdbc);
+
+		assertThat(facts.sequentialScansOf("uptime_check")).as("find_failed_uptime_checks by Incident%n%s",
+				facts.plan()).isEmpty();
+		QueryGuard.assertReadsOnlyIndex(jdbc, facts, "uptime_check",
+				List.of("idx_uptime_check_failed", "idx_uptime_check_incident"), "find_failed_uptime_checks by Incident");
+	}
+
+	@Test
+	void listUptimeIncidentsNeverScansTheChecksBehindThem() {
+		for (Integer limit : Arrays.asList(null, QueryPlans.uptimeIncidentsMaxFetch())) {
+			PlanFacts facts = QueryPlans.uptimeIncidentHistory(seededMonitor(), limit).explain(jdbc);
+
+			assertThat(facts.sequentialScansOf("uptime_check")).as("list_uptime_incidents, limit=%s%n%s", limit,
+					facts.plan()).isEmpty();
+		}
+	}
+
+	private long seededMonitor() {
+		return jdbc.sql("SELECT min(id) FROM uptime_monitor").query(Long.class).single();
 	}
 
 	private PlanFacts findIssues(String status) {

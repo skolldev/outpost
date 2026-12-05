@@ -79,6 +79,10 @@ public class UptimeStatusService {
 	}
 
 	public Optional<Monitor> monitor(long id) {
+		return monitor(jdbc, id);
+	}
+
+	public Optional<Monitor> monitor(JdbcClient jdbc, long id) {
 		UptimeQuery query = buildMonitorQuery(List.of(), List.of(), id);
 		return jdbc.sql(query.sql()).params(query.params()).query(UptimeStatusService::mapMonitor).optional();
 	}
@@ -92,9 +96,14 @@ public class UptimeStatusService {
 	}
 
 	public FailedCheckPage failedChecks(long monitorId, LocalDate day, Long incidentId, String cursor) {
+		return failedChecks(jdbc, monitorId, day, incidentId, cursor, FAILED_CHECK_PAGE_SIZE);
+	}
+
+	public FailedCheckPage failedChecks(JdbcClient jdbc, long monitorId, LocalDate day, Long incidentId, String cursor,
+			int pageSize) {
 		UptimeQuery query;
 		try {
-			query = buildFailedCheckQuery(monitorId, day, incidentId, cursor);
+			query = buildFailedCheckQuery(monitorId, day, incidentId, cursor, pageSize);
 		}
 		catch (IllegalArgumentException | java.time.DateTimeException e) {
 			throw new InvalidCursorException(e);
@@ -111,13 +120,17 @@ public class UptimeStatusService {
 			row.put("check", check);
 			return row;
 		}).list();
-		KeysetPage.Page page = FAILED_CHECK_PAGE.paginate(rows);
+		KeysetPage.Page page = FAILED_CHECK_PAGE.paginate(rows, pageSize);
 		return new FailedCheckPage(page.rows().stream().map(row -> (FailedCheck) row.get("check")).toList(),
 				page.nextCursor());
 	}
 
 	public IncidentHistory incidents(long monitorId, LocalDate day) {
-		UptimeQuery query = buildIncidentHistoryQuery(monitorId, day);
+		return incidents(jdbc, monitorId, day, null);
+	}
+
+	public IncidentHistory incidents(JdbcClient jdbc, long monitorId, LocalDate day, Integer limit) {
+		UptimeQuery query = buildIncidentHistoryQuery(monitorId, day, limit);
 		return new IncidentHistory(jdbc.sql(query.sql())
 			.params(query.params())
 			.query((rs, i) -> new IncidentEntry(rs.getLong("id"), rs.getTimestamp("opened_at").toInstant(),
@@ -126,7 +139,17 @@ public class UptimeStatusService {
 			.list());
 	}
 
-	public static UptimeQuery buildFailedCheckQuery(long monitorId, LocalDate day, Long incidentId, String cursor) {
+	public Optional<Long> incidentMonitor(JdbcClient jdbc, long incidentId) {
+		UptimeQuery query = buildIncidentMonitorQuery(incidentId);
+		return jdbc.sql(query.sql()).params(query.params()).query(Long.class).optional();
+	}
+
+	public static UptimeQuery buildIncidentMonitorQuery(long incidentId) {
+		return new UptimeQuery("SELECT i.monitor_id FROM uptime_incident i WHERE i.id = ?", List.of(incidentId));
+	}
+
+	public static UptimeQuery buildFailedCheckQuery(long monitorId, LocalDate day, Long incidentId, String cursor,
+			int pageSize) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT c.id, c.checked_at, c.status_code, c.latency_ms, c.error, c.failure_kind, c.requested_url,
 					c.final_url, c.response_excerpt, c.response_headers::text AS response_headers, c.incident_id
@@ -146,13 +169,13 @@ public class UptimeStatusService {
 			sql.append(" AND c.incident_id = ?");
 			params.add(incidentId);
 		}
-		KeysetPage.Tail tail = FAILED_CHECK_PAGE.build(cursor);
+		KeysetPage.Tail tail = FAILED_CHECK_PAGE.build(cursor, pageSize + 1);
 		sql.append(tail.sql());
 		params.addAll(tail.params());
 		return new UptimeQuery(sql.toString(), params);
 	}
 
-	public static UptimeQuery buildIncidentHistoryQuery(long monitorId, LocalDate day) {
+	public static UptimeQuery buildIncidentHistoryQuery(long monitorId, LocalDate day, Integer limit) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT * FROM (
 					SELECT i.id, i.opened_at, i.closed_at, i.last_error,
@@ -173,7 +196,11 @@ public class UptimeStatusService {
 			params.add(utcMidnight(day.plusDays(1)));
 			params.add(utcMidnight(day));
 		}
-		sql.append(" ORDER BY opened_at DESC");
+		sql.append(" ORDER BY opened_at DESC, id DESC");
+		if (limit != null) {
+			sql.append(" LIMIT ?");
+			params.add(limit);
+		}
 		return new UptimeQuery(sql.toString(), params);
 	}
 

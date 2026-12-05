@@ -107,8 +107,8 @@ class McpSurfaceIntegrationTest {
 	}
 
 	private static final List<String> TOOLS = List.of("list_projects", "find_issues", "get_issue_context",
-			"search_logs", "get_trace", "get_event_raw", "uptime_status", "performance_overview",
-			"find_transactions");
+			"search_logs", "get_trace", "get_event_raw", "uptime_status", "list_uptime_incidents",
+			"find_failed_uptime_checks", "performance_overview", "find_transactions");
 
 	@Test
 	void theHandshakeNamesTheServerAndAdvertisesToolsOnly() {
