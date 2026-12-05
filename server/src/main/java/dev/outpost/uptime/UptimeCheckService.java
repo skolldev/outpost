@@ -52,13 +52,17 @@ public class UptimeCheckService {
 				.query(Long.class)
 				.single();
 			jdbc.sql("""
-					INSERT INTO uptime_check_daily (monitor_id, day, total, failures, latency_sum_ms)
+					INSERT INTO uptime_check_daily (monitor_id, day, total, failures, success_latency_sum_ms)
 					VALUES (?, (now() AT TIME ZONE 'UTC')::date, 1, ?, ?)
 					ON CONFLICT (monitor_id, day) DO UPDATE SET
 						total = uptime_check_daily.total + 1,
 						failures = uptime_check_daily.failures + EXCLUDED.failures,
-						latency_sum_ms = uptime_check_daily.latency_sum_ms + EXCLUDED.latency_sum_ms
-					""").param(monitorId).param(result.success() ? 0 : 1).param(result.latencyMs()).update();
+						success_latency_sum_ms = uptime_check_daily.success_latency_sum_ms + EXCLUDED.success_latency_sum_ms
+					""")
+				.param(monitorId)
+				.param(result.success() ? 0 : 1)
+				.param(result.success() ? result.latencyMs() : 0)
+				.update();
 			if (result.success()) {
 				jdbc.sql("""
 						UPDATE uptime_monitor SET consecutive_failures = 0,
