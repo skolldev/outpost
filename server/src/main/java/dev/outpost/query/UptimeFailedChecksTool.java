@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 public class UptimeFailedChecksTool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record UptimeFailedChecksResult(long monitor_id, @Nullable String day, @Nullable Long incident_id,
+	public record UptimeFailedChecksResult(long monitor_id, @Nullable String day, @Nullable Integer window_days,
+			@Nullable Long incident_id,
 			List<FailedCheckPayload> failed_checks, @Nullable String next_cursor, List<String> caveats) {
 	}
 
@@ -90,10 +91,14 @@ public class UptimeFailedChecksTool {
 			caveats.add("Failed Uptime Checks without incident_id were followed by a success before three in a row "
 					+ "failed, so they opened no Incident.");
 		}
-		if (scope == null && incident_id == null) {
-			caveats.add("Failed Uptime Checks older than " + UptimeStatusService.WINDOW_DAYS + " days are not read.");
+		if (scope == null) {
+			caveats.add("Failed Uptime Checks older than " + UptimeStatusService.WINDOW_DAYS + " days are not read"
+					+ (incident_id == null ? "."
+							: ", so an Incident that began earlier returns fewer than its failed_checks from "
+									+ "list_uptime_incidents."));
 		}
-		return new UptimeFailedChecksResult(monitor_id, scope == null ? null : scope.toString(), incident_id, checks,
+		return new UptimeFailedChecksResult(monitor_id, scope == null ? null : scope.toString(),
+				scope == null ? UptimeStatusService.WINDOW_DAYS : null, incident_id, checks,
 				page.nextCursor(), caveats);
 	}
 

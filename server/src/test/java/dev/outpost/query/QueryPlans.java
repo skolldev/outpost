@@ -245,14 +245,14 @@ public final class QueryPlans {
 		return new Built(query.sql(), query.params());
 	}
 
-	public static Built uptimeFailedChecks(long monitor, Long incident, String cursor) {
+	public static Built uptimeFailedChecks(long monitor, Long incident, String cursor, int pageSize) {
 		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildFailedCheckQuery(monitor, null, incident, cursor,
-				UptimeFailedChecksTool.MAX_LIMIT);
+				pageSize);
 		return new Built(query.sql(), query.params());
 	}
 
-	public static int uptimeFailedChecksDefaultLimit() {
-		return UptimeFailedChecksTool.DEFAULT_LIMIT;
+	public static List<Integer> uptimeFailedChecksPageSizes() {
+		return List.of(UptimeFailedChecksTool.DEFAULT_LIMIT, UptimeFailedChecksTool.MAX_LIMIT);
 	}
 
 	public static Built uptimeIncidentHistory(long monitor, Integer limit) {

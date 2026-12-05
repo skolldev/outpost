@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 public class UptimeIncidentsTool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record UptimeIncidentsResult(long monitor_id, @Nullable String day, List<IncidentPayload> incidents,
-			List<String> caveats) {
+	public record UptimeIncidentsResult(long monitor_id, @Nullable String day, @Nullable Integer window_days,
+			List<IncidentPayload> incidents, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -77,7 +77,8 @@ public class UptimeIncidentsTool {
 			caveats.add("Incidents that closed more than " + UptimeStatusService.WINDOW_DAYS
 					+ " days ago are not listed.");
 		}
-		return new UptimeIncidentsResult(monitor_id, scope == null ? null : scope.toString(), incidents, caveats);
+		return new UptimeIncidentsResult(monitor_id, scope == null ? null : scope.toString(),
+				scope == null ? UptimeStatusService.WINDOW_DAYS : null, incidents, caveats);
 	}
 
 	@Nullable

@@ -241,27 +241,31 @@ class McpToolPerformanceTest {
 	@Test
 	void findFailedUptimeChecksWalksTheFailedCheckIndexInOrderOnEveryPage() {
 		long monitor = seededMonitor();
-		String cursor = uptime
-			.failedChecks(jdbc, monitor, null, null, null, QueryPlans.uptimeFailedChecksDefaultLimit())
-			.nextCursor();
-		assertThat(cursor).as("the guard dataset has too few failed Uptime Checks to page through").isNotNull();
+		for (int pageSize : QueryPlans.uptimeFailedChecksPageSizes()) {
+			String cursor = uptime.failedChecks(jdbc, monitor, null, null, null, pageSize).nextCursor();
+			assertThat(cursor).as("the guard dataset has too few failed Uptime Checks to page through").isNotNull();
 
-		for (String page : Arrays.asList(null, cursor)) {
-			PlanFacts facts = QueryPlans.uptimeFailedChecks(monitor, null, page).explain(jdbc);
+			for (String page : Arrays.asList(null, cursor)) {
+				PlanFacts facts = QueryPlans.uptimeFailedChecks(monitor, null, page, pageSize).explain(jdbc);
 
-			QueryGuard.assertWalksIndex(jdbc, facts, "uptime_check", List.of("idx_uptime_check_failed"),
-					"find_failed_uptime_checks, cursor=" + page);
+				QueryGuard.assertWalksIndex(jdbc, facts, "uptime_check", List.of("idx_uptime_check_failed"),
+						"find_failed_uptime_checks, page size " + pageSize + ", cursor=" + page);
+			}
 		}
 	}
 
 	@Test
 	void findFailedUptimeChecksScopedToAnIncidentReadsOnlyAnIndex() {
-		PlanFacts facts = QueryPlans.uptimeFailedChecks(seededMonitor(), Long.MAX_VALUE, null).explain(jdbc);
+		for (int pageSize : QueryPlans.uptimeFailedChecksPageSizes()) {
+			PlanFacts facts = QueryPlans.uptimeFailedChecks(seededMonitor(), Long.MAX_VALUE, null, pageSize)
+				.explain(jdbc);
 
-		assertThat(facts.sequentialScansOf("uptime_check")).as("find_failed_uptime_checks by Incident%n%s",
-				facts.plan()).isEmpty();
-		QueryGuard.assertReadsOnlyIndex(jdbc, facts, "uptime_check",
-				List.of("idx_uptime_check_failed", "idx_uptime_check_incident"), "find_failed_uptime_checks by Incident");
+			assertThat(facts.sequentialScansOf("uptime_check")).as("find_failed_uptime_checks by Incident%n%s",
+					facts.plan()).isEmpty();
+			QueryGuard.assertReadsOnlyIndex(jdbc, facts, "uptime_check",
+					List.of("idx_uptime_check_failed", "idx_uptime_check_incident"),
+					"find_failed_uptime_checks by Incident, page size " + pageSize);
+		}
 	}
 
 	@Test

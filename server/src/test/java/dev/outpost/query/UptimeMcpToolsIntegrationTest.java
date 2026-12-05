@@ -70,8 +70,8 @@ class UptimeMcpToolsIntegrationTest {
 		token = ApiTokenRows.insert(jdbc, "uptime-agent-" + suffix, ApiTokenService.SCOPE_TELEMETRY_READ);
 
 		LocalDate today = LocalDate.now(ZoneOffset.UTC);
-		closedDay = today.minusDays(2);
-		openDay = today.minusDays(1);
+		closedDay = today.minusDays(3);
+		openDay = today.minusDays(2);
 		monitorId = monitor(projectId, "https://shop.example.invalid/health");
 		otherMonitorId = monitor(projectId, "https://billing.example.invalid/health");
 
@@ -124,6 +124,7 @@ class UptimeMcpToolsIntegrationTest {
 		assertThat(result.path("incidents")).singleElement()
 			.satisfies(incident -> assertThat(incident.path("id").asLong()).isEqualTo(closedIncidentId));
 		assertThat(result.path("day").asString()).isEqualTo(closedDay.toString());
+		assertThat(result.has("window_days")).isFalse();
 		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("not listed"));
 	}
 
@@ -132,6 +133,7 @@ class UptimeMcpToolsIntegrationTest {
 		JsonNode result = call("list_uptime_incidents", Map.of("monitor_id", monitorId));
 
 		assertThat(result.has("day")).isFalse();
+		assertThat(result.path("window_days").asInt()).isEqualTo(90);
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("Incidents that closed more than 90 days ago are not listed"));
 	}
@@ -248,6 +250,7 @@ class UptimeMcpToolsIntegrationTest {
 
 		assertThat(result.path("failed_checks")).hasSize(OPEN_INCIDENT_CHECKS + 1);
 		assertThat(result.path("day").asString()).isEqualTo(openDay.toString());
+		assertThat(result.has("window_days")).isFalse();
 		JsonNode stray = result.path("failed_checks").get(OPEN_INCIDENT_CHECKS);
 		assertThat(stray.path("checked_at").asString()).isEqualTo(at(openDay, 8, 0).toInstant().toString());
 		assertThat(stray.has("incident_id")).isFalse();
@@ -257,12 +260,22 @@ class UptimeMcpToolsIntegrationTest {
 	}
 
 	@Test
-	void findFailedUptimeChecksSaysHowFarBackItReadsOnlyWhenUnscoped() {
-		assertThat(caveats(call("find_failed_uptime_checks", Map.of("monitor_id", monitorId))))
+	void findFailedUptimeChecksSaysHowFarBackItReadsWhenNoDayIsGiven() {
+		JsonNode result = call("find_failed_uptime_checks", Map.of("monitor_id", monitorId));
+
+		assertThat(result.path("window_days").asInt()).isEqualTo(90);
+		assertThat(caveats(result))
 			.anySatisfy(caveat -> assertThat(caveat).contains("Failed Uptime Checks older than 90 days are not read"));
-		assertThat(caveats(call("find_failed_uptime_checks",
-				Map.of("monitor_id", monitorId, "incident_id", closedIncidentId))))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("are not read"));
+	}
+
+	@Test
+	void findFailedUptimeChecksWarnsThatAnOldIncidentMayReturnFewerChecksThanItCounts() {
+		JsonNode result = call("find_failed_uptime_checks",
+				Map.of("monitor_id", monitorId, "incident_id", closedIncidentId));
+
+		assertThat(result.path("window_days").asInt()).isEqualTo(90);
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("are not read")
+			.contains("fewer than its failed_checks"));
 	}
 
 	@Test
