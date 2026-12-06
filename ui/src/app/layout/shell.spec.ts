@@ -22,6 +22,12 @@ import { Shell } from './shell';
 
 const BASE = '*/api/internal';
 
+beforeEach(() => {
+  server.use(
+    http.get(`${BASE}/auth/password-reset-notice`, () => new HttpResponse(null, { status: 204 })),
+  );
+});
+
 const OUTPOST_VERSION: OutpostVersion = { outpost_version: '0.1.0+abc1234' };
 
 const PROJECTS: Project[] = [

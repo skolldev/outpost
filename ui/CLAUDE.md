@@ -33,8 +33,8 @@ Specs are `*.spec.ts` colocated in `pages/`, using `@testing-library/angular`
 Gotchas:
 
 - MSW handlers must cover **every request the component's constructor makes**
-  (including admin-only loads) — a missing handler rejects the fetch and fails
-  unrelated assertions.
+  (including admin-only loads): `onUnhandledRequest: 'error'` fails the run on
+  an unhandled request, naming its spec file (the "last test" named may be later).
 - `hlm-native-select` puts the labeled `id` on a non-labellable wrapper, so
   `getByLabelText` cannot reach the inner `<select>` — query it via the
   wrapper instead (see the `nativeSelect()` helper in `pages/settings.spec.ts`).

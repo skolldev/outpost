@@ -15,6 +15,12 @@ import { AccountPage } from './account';
 
 const BASE = '*/api/internal';
 
+beforeEach(() => {
+  server.use(
+    http.get(`${BASE}/auth/password-reset-notice`, () => new HttpResponse(null, { status: 204 })),
+  );
+});
+
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
 function fakeSession(role: SessionUser['role']): Session {
@@ -163,6 +169,8 @@ describe('AccountPage reachability', () => {
     server.use(
       http.get(`${BASE}/projects`, () => HttpResponse.json([])),
       http.get(`${BASE}/projects/environments`, () => HttpResponse.json([])),
+      http.get(`${BASE}/outpost-version`, () => HttpResponse.json({ outpost_version: '0.1.0' })),
+      http.get('*/CHANGELOG.md', () => HttpResponse.text('')),
     );
     const { fixture } = await render(App, {
       providers: [
