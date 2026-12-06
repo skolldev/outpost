@@ -86,7 +86,23 @@
           <p class="mt-1 truncate text-sm text-muted-foreground">{{ issue.culprit }}</p>
         }
         <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span class="tabular-nums">{{ issue.event_count | number }} events</span>
+          @if (showProject()) {
+            <app-project-label [projectId]="issue.project_id" />
+            <span aria-hidden="true">·</span>
+          }
+          <span class="tabular-nums"
+            >{{ issue.event_count | number }}
+            {{ issue.event_count === 1 ? 'event' : 'events' }}</span
+          >
+          <span aria-hidden="true">·</span>
+          @if (issue.users_affected > 0) {
+            <span class="tabular-nums"
+              >{{ issue.users_affected | number }}
+              {{ issue.users_affected === 1 ? 'user' : 'users' }}</span
+            >
+          } @else {
+            <span>users not reported</span>
+          }
           <span aria-hidden="true">·</span>
           <span>first seen {{ timeAgo(issue.first_seen) }}</span>
           <span aria-hidden="true">·</span>

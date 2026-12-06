@@ -16,6 +16,12 @@ const LEVEL_ALIASES: Record<string, Level> = {
   information: 'info',
 };
 
+const SPELLING_VARIANTS: Record<string, Level> = {
+  warning: 'warn',
+  err: 'error',
+  information: 'info',
+};
+
 export function resolveLevel(level: string | null | undefined): Level {
   const key = level?.toLowerCase() ?? '';
   return Object.hasOwn(LEVEL_ALIASES, key) ? LEVEL_ALIASES[key] : 'muted';
@@ -39,12 +45,18 @@ const levelBadge = cva('font-semibold uppercase', {
   selector: 'app-level-badge',
   imports: [HlmBadge],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: ` <span hlmBadge variant="outline" [class]="classes()">{{ level() }}</span> `,
+  template: ` <span hlmBadge variant="outline" [class]="classes()">{{ label() }}</span> `,
 })
 export class LevelBadge {
   readonly level = input<string | null | undefined>();
 
   private readonly resolved = computed<Level>(() => resolveLevel(this.level()));
+
+  readonly label = computed(() => {
+    const level = this.level();
+    const key = level?.toLowerCase() ?? '';
+    return Object.hasOwn(SPELLING_VARIANTS, key) ? SPELLING_VARIANTS[key] : level;
+  });
 
   readonly classes = computed(() => hlm(levelBadge({ level: this.resolved() })));
 }
