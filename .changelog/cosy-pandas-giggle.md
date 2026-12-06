@@ -1,5 +1,5 @@
 ---
-type: changed
+type: added
 ---
 
-Resolving, unresolving or ignoring an issue now says what happens next, such as that new events are dropped, and offers Undo.
+On an issue's page, Resolve, Unresolve, Ignore and Un-ignore now say what happens next, such as that new events are dropped, and offer Undo.

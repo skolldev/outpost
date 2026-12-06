@@ -16,7 +16,10 @@ describe('Feedback', () => {
     const success = vi.spyOn(toast, 'success').mockReturnValue(0);
     const undo = vi.fn();
 
-    new Feedback().undoable('Issue ignored.', 'New events are dropped.', undo);
+    new Feedback().undoable(
+      { message: 'Issue ignored.', consequence: 'New events are dropped.' },
+      undo,
+    );
 
     expect(success).toHaveBeenCalledWith('Issue ignored.', {
       description: 'New events are dropped.',

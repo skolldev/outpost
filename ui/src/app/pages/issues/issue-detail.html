@@ -25,31 +25,32 @@
             <span hlmBadge variant="outline">{{ stat.environment }}: {{ stat.event_count }}</span>
           }
         </div>
-        <div role="status" class="text-xs text-muted-foreground">
-          @switch (issue.status) {
-            @case ('ignored') {
-              <p class="mt-2">
-                @if (issue.last_ignored_at) {
-                  Ignored · {{ issue.ignored_event_count | number }} events dropped, last
-                  {{ timeAgo(issue.last_ignored_at) }}
-                } @else {
-                  Ignored · no events dropped yet
-                }
-              </p>
-            }
-            @case ('resolved') {
-              <p class="mt-2">Resolved · reopens if a new event arrives</p>
-            }
+        @switch (issue.status) {
+          @case ('ignored') {
+            <p class="mt-2 text-xs text-muted-foreground">
+              @if (issue.last_ignored_at) {
+                Ignored · {{ issue.ignored_event_count | number }} events dropped, last
+                {{ timeAgo(issue.last_ignored_at) }}
+              } @else {
+                Ignored · no events dropped yet
+              }
+            </p>
           }
-        </div>
+          @case ('resolved') {
+            <p class="mt-2 text-xs text-muted-foreground">
+              Resolved · reopens if a new event arrives
+            </p>
+          }
+        }
+        <p role="status" class="sr-only">{{ announcement() }}</p>
       </div>
-      <div class="flex flex-col items-start gap-1">
-        <div class="flex items-center gap-2">
-          @if (issue.status === 'ignored') {
-            <button hlmBtn size="sm" variant="outline" (click)="setStatus('unresolved')">
-              Un-ignore
-            </button>
-          } @else {
+      @if (issue.status === 'ignored') {
+        <button hlmBtn size="sm" variant="outline" (click)="setStatus('unresolved')">
+          Un-ignore
+        </button>
+      } @else {
+        <div class="flex flex-col items-start gap-1">
+          <div class="flex items-center gap-2">
             <button
               hlmBtn
               size="sm"
@@ -67,14 +68,12 @@
             >
               Ignore
             </button>
-          }
-        </div>
-        @if (issue.status !== 'ignored') {
+          </div>
           <p id="ignore-hint" class="text-xs text-muted-foreground">
             Ignore drops this issue’s new events
           </p>
-        }
-      </div>
+        </div>
+      }
     </div>
   </div>
 

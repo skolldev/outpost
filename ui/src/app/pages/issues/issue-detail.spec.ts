@@ -199,18 +199,20 @@ describe('IssueDetailPage', () => {
     expect(screen.queryByText(/events dropped/)).not.toBeInTheDocument();
   });
 
-  function patchStatus(
-    issueFor: (status: IssueStatus) => IssueDetail = (status) => ({ ...ISSUE, status }),
-  ) {
+  function patchStatus() {
     const patched: IssueStatus[] = [];
     server.use(
       http.patch(`${BASE}/issues/:id`, async ({ request }) => {
         const { status } = (await request.json()) as { status: IssueStatus };
         patched.push(status);
-        return HttpResponse.json(issueFor(status));
+        return HttpResponse.json({ ...ISSUE, status });
       }),
     );
     return patched;
+  }
+
+  function lastUndo(): () => void {
+    return feedback.undoable.mock.lastCall![1] as () => void;
   }
 
   it('confirms Ignore with its consequence, and Undo restores the previous status', async () => {
@@ -223,13 +225,11 @@ describe('IssueDetailPage', () => {
 
     await waitFor(() =>
       expect(feedback.undoable).toHaveBeenCalledWith(
-        'Issue ignored.',
-        'New events are dropped, not stored.',
+        { message: 'Issue ignored.', consequence: 'New events are dropped, not stored.' },
         expect.any(Function),
       ),
     );
-    const undo = feedback.undoable.mock.calls[0][2] as () => void;
-    undo();
+    lastUndo()();
 
     expect(await screen.findByRole('button', { name: 'Resolve' })).toBeInTheDocument();
     expect(patched).toEqual(['ignored', 'unresolved']);
@@ -257,13 +257,16 @@ describe('IssueDetailPage', () => {
       await user.click(await screen.findByRole('button', { name: button }));
 
       await waitFor(() =>
-        expect(feedback.undoable).toHaveBeenCalledWith(message, consequence, expect.any(Function)),
+        expect(feedback.undoable).toHaveBeenCalledWith(
+          { message, consequence },
+          expect.any(Function),
+        ),
       );
       expect(patched).toEqual([to]);
     },
   );
 
-  it('announces the status in a live region', async () => {
+  it('announces each status change, Undo included, in a live region', async () => {
     seedHandlers();
     patchStatus();
     await renderDetail();
@@ -271,12 +274,38 @@ describe('IssueDetailPage', () => {
 
     const region = await screen.findByRole('status');
     expect(region).toHaveTextContent(/^$/);
-    await user.click(screen.getByRole('button', { name: 'Resolve' }));
+    await user.click(screen.getByRole('button', { name: 'Ignore' }));
 
     await waitFor(() =>
-      expect(region).toHaveTextContent('Resolved · reopens if a new event arrives'),
+      expect(region).toHaveTextContent('Issue ignored. New events are dropped, not stored.'),
+    );
+    lastUndo()();
+    await waitFor(() =>
+      expect(region).toHaveTextContent('Issue un-ignored. New events are stored again.'),
     );
     expect(screen.getByRole('status')).toBe(region);
+  });
+
+  it('keeps the shown status out of the live region', async () => {
+    seedHandlers({
+      ...ISSUE,
+      status: 'ignored',
+      ignored_event_count: 3,
+      last_ignored_at: new Date(Date.now() - 60_000).toISOString(),
+    });
+    await renderDetail();
+
+    expect(await screen.findByText(/Ignored · 3 events dropped/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+  });
+
+  it('shows that a resolved issue reopens on a new event', async () => {
+    seedHandlers({ ...ISSUE, status: 'resolved' });
+    await renderDetail();
+
+    expect(
+      await screen.findByText('Resolved · reopens if a new event arrives'),
+    ).toBeInTheDocument();
   });
 
   it('explains what Ignore does on the button', async () => {
@@ -305,12 +334,12 @@ describe('IssueDetailPage', () => {
 
   it('does not let a late Undo overwrite another issue the page has moved on to', async () => {
     seedHandlers();
-    const patched = patchStatus((status) => ({ ...ISSUE, status }));
+    const patched = patchStatus();
     const { rerender } = await renderDetail();
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Resolve' }));
-    await waitFor(() => expect(feedback.undoable).toHaveBeenCalled());
-    const undo = feedback.undoable.mock.calls[0][2] as () => void;
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Issue resolved.'));
+    const undo = lastUndo();
 
     server.use(
       http.get(`${BASE}/issues/:id`, () =>
@@ -319,9 +348,12 @@ describe('IssueDetailPage', () => {
     );
     await rerender({ inputs: { id: '2' }, partialUpdate: true });
     expect(await screen.findByRole('heading', { name: /other issue/ })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
     undo();
 
     await waitFor(() => expect(patched).toEqual(['resolved', 'unresolved']));
     expect(screen.getByRole('heading', { name: /other issue/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resolve' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 });
