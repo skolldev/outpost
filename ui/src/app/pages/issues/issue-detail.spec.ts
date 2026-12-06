@@ -1,5 +1,6 @@
 import { formatDate } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
+import { Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Params, Router, TitleStrategy, provideRouter } from '@angular/router';
 import { render, screen, waitFor, within } from '@testing-library/angular';
@@ -13,12 +14,14 @@ import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { deferred, held } from '../../../mocks/deferred';
 import { Feedback } from '../../core/feedback';
+import { GlobalFilters } from '../../core/filters';
 import { IssueTrail } from '../../core/issue-trail';
 import { PageTitle } from '../../core/page-title';
 import {
   EventDetail,
   EventPage,
   IssueDetail,
+  IssuePage,
   IssueState,
   IssueStatus,
   LogRecord,
@@ -110,6 +113,17 @@ function seedHandlers(issue: IssueDetail = ISSUE, event: EventDetail = EVENT) {
     http.get(`${BASE}/issues/:id`, () => HttpResponse.json(issue)),
     http.get(`${BASE}/issues/:id/events`, () => HttpResponse.json(eventPage())),
     http.get(`${BASE}/events/:id`, () => HttpResponse.json(event)),
+    http.get(`${BASE}/issues`, () => HttpResponse.json(NO_ISSUES)),
+  );
+}
+
+const NO_ISSUES: IssuePage = { issues: [], next_cursor: null };
+
+function nextPages(resolver: Parameters<typeof http.get>[1]) {
+  return http.get(`${BASE}/issues`, (info) =>
+    new URL(info.request.url).searchParams.has('cursor')
+      ? resolver(info)
+      : HttpResponse.json(NO_ISSUES),
   );
 }
 
@@ -1691,7 +1705,7 @@ describe('IssueDetailPage keyboard triage', () => {
     const { user } = await renderFromList();
     listed([5, 1, 7], true);
 
-    expect(await screen.findByText('2 of 3+')).toBeInTheDocument();
+    expect(await screen.findByText('2 of 3+ in Unresolved')).toBeInTheDocument();
     await user.keyboard('j');
     await waitFor(() => expect(url()).toBe('/issues/7'));
     await user.keyboard('k');
@@ -1718,7 +1732,7 @@ describe('IssueDetailPage keyboard triage', () => {
     const { user } = await renderFromList();
     listed([1]);
 
-    expect(await screen.findByText('1 of 1')).toBeInTheDocument();
+    expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Previous issue' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Next issue' })).toBeDisabled();
     await user.keyboard('jk');
@@ -1750,14 +1764,14 @@ describe('IssueDetailPage keyboard triage', () => {
     seedHandlers();
     const requests: URLSearchParams[] = [];
     server.use(
-      http.get(`${BASE}/issues`, ({ request }) => {
+      nextPages(({ request }) => {
         requests.push(new URL(request.url).searchParams);
         return HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null });
       }),
     );
     const { user } = await renderFromList();
     listed([5, 1], true);
-    expect(await screen.findByText('2 of 2+')).toBeInTheDocument();
+    expect(await screen.findByText('2 of 2+ in Unresolved')).toBeInTheDocument();
 
     await user.keyboard('j');
 
@@ -1768,11 +1782,7 @@ describe('IssueDetailPage keyboard triage', () => {
 
   it('loads the next page from the Next issue button at the last loaded issue', async () => {
     seedHandlers();
-    server.use(
-      http.get(`${BASE}/issues`, () =>
-        HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null }),
-      ),
-    );
+    server.use(nextPages(() => HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null })));
     const { user } = await renderFromList();
     listed([5, 1], true);
 
@@ -1783,10 +1793,10 @@ describe('IssueDetailPage keyboard triage', () => {
 
   it('reports a next page that fails to load and stays on the issue', async () => {
     seedHandlers();
-    server.use(http.get(`${BASE}/issues`, () => new HttpResponse(null, { status: 500 })));
+    server.use(nextPages(() => new HttpResponse(null, { status: 500 })));
     const { user } = await renderFromList();
     listed([5, 1], true);
-    await screen.findByText('2 of 2+');
+    await screen.findByText('2 of 2+ in Unresolved');
 
     await user.keyboard('j');
 
@@ -1803,7 +1813,7 @@ describe('IssueDetailPage keyboard triage', () => {
     seedHandlers();
     const { user } = await renderFromList({ status: 'resolved', event: 'evt-1' });
     listed([5, 1, 7]);
-    await screen.findByText('2 of 3');
+    await screen.findByText('2 of 3 in Resolved');
 
     await user.keyboard('j');
 
@@ -1814,7 +1824,7 @@ describe('IssueDetailPage keyboard triage', () => {
     seedHandlers();
     const cursors: (string | null)[] = [];
     server.use(
-      http.get(`${BASE}/issues`, ({ request }) => {
+      nextPages(({ request }) => {
         const cursor = new URL(request.url).searchParams.get('cursor');
         cursors.push(cursor);
         return HttpResponse.json(
@@ -1826,12 +1836,12 @@ describe('IssueDetailPage keyboard triage', () => {
     );
     const { user, rerender } = await renderFromList();
     listed([5, 1], true);
-    await screen.findByText('2 of 2+');
+    await screen.findByText('2 of 2+ in Unresolved');
     await user.keyboard('j');
     await waitFor(() => expect(url()).toBe('/issues/9'));
 
     await rerender({ inputs: { id: '9' }, partialUpdate: true });
-    await waitFor(() => expect(screen.getByText('3 of 3+')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('3 of 3+ in Unresolved')).toBeInTheDocument());
     await user.keyboard('j');
 
     await waitFor(() => expect(url()).toBe('/issues/11'));
@@ -1842,13 +1852,13 @@ describe('IssueDetailPage keyboard triage', () => {
     seedHandlers();
     const nextPage = held();
     server.use(
-      http.get(`${BASE}/issues`, () =>
+      nextPages(() =>
         nextPage.answer(() => HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null })),
       ),
     );
     const { user } = await renderFromList();
     listed([5, 1], true);
-    await screen.findByText('2 of 2+');
+    await screen.findByText('2 of 2+ in Unresolved');
     await user.keyboard('j');
     await nextPage.requested;
 
@@ -1864,14 +1874,14 @@ describe('IssueDetailPage keyboard triage', () => {
     seedHandlers();
     let pageRequests = 0;
     server.use(
-      http.get(`${BASE}/issues`, () => {
+      nextPages(() => {
         pageRequests++;
         return HttpResponse.json({ issues: [], next_cursor: null });
       }),
     );
     const { user } = await renderFromList();
     listed([5, 1, 7], true);
-    await screen.findByText('2 of 3+');
+    await screen.findByText('2 of 3+ in Unresolved');
 
     await user.keyboard('j');
     await waitFor(() => expect(url()).toBe('/issues/7'));
@@ -1885,7 +1895,7 @@ describe('IssueDetailPage keyboard triage', () => {
     seedHandlers();
     const nextPage = held();
     server.use(
-      http.get(`${BASE}/issues`, () =>
+      nextPages(() =>
         nextPage.answer(() => HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null })),
       ),
     );
@@ -2111,23 +2121,23 @@ describe('IssueDetailPage keyboard triage', () => {
     );
     const { user } = await renderFromList({ status: 'resolved' });
     listed([5, 1, 7]);
-    await screen.findByText('2 of 3');
+    await screen.findByText('2 of 3 in Resolved');
 
     await user.keyboard(']');
 
     await waitFor(() => expect(url()).toBe('/?status=resolved&event=evt-0'));
-    expect(screen.getByText('2 of 3')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 in Resolved')).toBeInTheDocument();
   });
 
   it('drops the issue’s place once the list’s filters change', async () => {
     seedHandlers();
     await renderFromList();
     listed([5, 1, 7]);
-    await screen.findByText('2 of 3');
+    await screen.findByText('2 of 3 in Unresolved');
 
     await TestBed.inject(Router).navigate([], { queryParams: { status: 'resolved' } });
 
-    await waitFor(() => expect(screen.queryByText('2 of 3')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('2 of 3 in Unresolved')).not.toBeInTheDocument());
     expect(screen.queryByRole('link', { name: 'Next issue' })).not.toBeInTheDocument();
   });
 
@@ -2135,12 +2145,12 @@ describe('IssueDetailPage keyboard triage', () => {
     seedHandlers();
     await renderFromList({ a: '1', status: 'resolved' });
     listed([5, 1, 7]);
-    await screen.findByText('2 of 3');
+    await screen.findByText('2 of 3 in Resolved');
 
     await TestBed.inject(Router).navigateByUrl('/?status=resolved&a=1');
 
     await waitFor(() => expect(url()).toBe('/?status=resolved&a=1'));
-    expect(screen.getByText('2 of 3')).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 in Resolved')).toBeInTheDocument();
   });
 
   it('finds the issue’s place in a list recorded under other filters once they match', async () => {
@@ -2151,7 +2161,7 @@ describe('IssueDetailPage keyboard triage', () => {
 
     listed([5, 1, 7]);
 
-    expect(await screen.findByText('2 of 3')).toBeInTheDocument();
+    expect(await screen.findByText('2 of 3 in Resolved')).toBeInTheDocument();
   });
 
   it('does nothing on i while the issue is still loading', async () => {
@@ -2247,5 +2257,349 @@ describe('IssueDetailPage keyboard triage', () => {
 
     const heading = await screen.findByRole('heading', { level: 1, name: /other issue/ });
     await waitFor(() => expect(heading).toHaveFocus());
+  });
+});
+
+describe('IssueDetailPage opened without a list', () => {
+  const RECENT = { ...ISSUE, last_seen: new Date().toISOString() };
+
+  async function openDirectly(
+    queryParams: Params = {},
+    filters: Provider = provideGlobalFilters(),
+  ) {
+    const rendered = await startOpening(queryParams, filters);
+    await screen.findByRole('heading', { name: /cannot read x/ });
+    return { ...rendered, user: userEvent.setup() };
+  }
+
+  function startOpening(queryParams: Params = {}, filters: Provider = provideGlobalFilters()) {
+    feedback = { success: vi.fn(), undoable: vi.fn(() => 7), error: vi.fn(), dismiss: vi.fn() };
+    return render(IssueDetailPage, {
+      providers: [
+        provideHttpClient(),
+        provideRouter([]),
+        filters,
+        { provide: Feedback, useValue: feedback },
+      ],
+      ...startAt(
+        queryParams,
+        [
+          { path: 'issues', children: [] },
+          { path: 'issues/:id', children: [] },
+        ],
+        '/issues/1',
+      ),
+      inputs: { id: '1' },
+    });
+  }
+
+  function serveList(pages: Record<string, IssuePage>): URLSearchParams[] {
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        requests.push(params);
+        return HttpResponse.json(pages[params.get('cursor') ?? ''] ?? NO_ISSUES);
+      }),
+    );
+    return requests;
+  }
+
+  function page(ids: number[], next: string | null = null): IssuePage {
+    return { issues: ids.map((id) => ({ ...ISSUE, id })), next_cursor: next };
+  }
+
+  function url(): string {
+    return TestBed.inject(Router).url;
+  }
+
+  it('places a deep-linked issue in the default list, Unresolved by last seen', async () => {
+    seedHandlers(RECENT);
+    const requests = serveList({ '': page([5, 1, 7], 'page-2') });
+    const { user } = await openDirectly();
+
+    expect(await screen.findByText('2 of 3+ in Unresolved')).toBeInTheDocument();
+    const [list] = requests;
+    expect(list.get('status')).toBe('unresolved');
+    expect(list.get('sort')).toBe('last_seen');
+    expect(list.has('project')).toBe(false);
+    const from = Date.parse(list.get('from')!);
+    expect(Date.now() - from).toBeGreaterThan(13.9 * 86_400_000);
+    expect(Date.now() - from).toBeLessThan(14.1 * 86_400_000);
+
+    await user.keyboard('j');
+    await waitFor(() => expect(url()).toBe('/issues/7'));
+  });
+
+  it('rebuilds the list a reloaded page names in its URL', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const requests = serveList({ '': page([5, 1, 7]) });
+    const { user } = await openDirectly({ status: 'resolved', sort: 'count', range: '7d' });
+
+    expect(await screen.findByText('2 of 3 in Resolved, last 7 days')).toBeInTheDocument();
+    expect(requests[0].get('status')).toBe('resolved');
+    expect(requests[0].get('sort')).toBe('count');
+
+    await user.keyboard('u');
+    await waitFor(() => expect(url()).toBe('/issues?status=resolved&sort=count&range=7d'));
+  });
+
+  it('places an issue outside the default list in its own status, and says so', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const requests = serveList({ '': page([1, 4]) });
+    const { user } = await openDirectly();
+
+    expect(await screen.findByText('1 of 2 in Resolved')).toHaveAttribute(
+      'title',
+      'Not in Unresolved. 1 of 2 in Resolved.',
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Not in Unresolved. 1 of 2 in Resolved.',
+      ),
+    );
+    expect(requests.map((params) => params.get('status'))).toEqual(['resolved']);
+    expect(url()).toBe('/issues/1?status=resolved');
+
+    await user.keyboard('u');
+    await waitFor(() => expect(url()).toBe('/issues?status=resolved'));
+  });
+
+  it('widens the time range to all time for an issue last seen before it', async () => {
+    seedHandlers();
+    const requests = serveList({ '': page([3, 1]) });
+    await openDirectly();
+
+    expect(await screen.findByText('2 of 2 in Unresolved, all time')).toBeInTheDocument();
+    expect(requests.map((params) => params.has('from'))).toEqual([false]);
+    expect(url()).toBe('/issues/1?range=all');
+  });
+
+  it('keeps the event in the URL when it widens the list', async () => {
+    seedHandlers({ ...RECENT, status: 'muted' });
+    serveList({ '': page([1]) });
+    await openDirectly({ event: 'evt-1' });
+
+    expect(await screen.findByText('1 of 1 in Muted')).toBeInTheDocument();
+    expect(url()).toBe('/issues/1?event=evt-1&status=muted');
+  });
+
+  it('loads the rebuilt list’s next page when j reaches its end', async () => {
+    seedHandlers(RECENT);
+    const requests = serveList({ '': page([5, 1], 'page-2'), 'page-2': page([9]) });
+    const { user } = await openDirectly();
+    expect(await screen.findByText('2 of 2+ in Unresolved')).toBeInTheDocument();
+
+    await user.keyboard('j');
+
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+    expect(requests.map((params) => params.get('cursor'))).toEqual([null, 'page-2']);
+    expect(requests[1].get('status')).toBe('unresolved');
+  });
+
+  it('searches further pages for the issue before placing it', async () => {
+    seedHandlers(RECENT);
+    serveList({ '': page([5], 'page-2'), 'page-2': page([6, 1], 'page-3') });
+    await openDirectly();
+
+    expect(await screen.findByText('3 of 3+ in Unresolved')).toBeInTheDocument();
+  });
+
+  it('shows no place, and leaves the URL alone, when the issue is not found in the list', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const network = watchNetwork();
+    serveList({
+      '': page([2], 'p2'),
+      p2: page([3], 'p3'),
+      p3: page([4], 'p4'),
+      p4: page([5], 'p5'),
+      p5: page([1]),
+    });
+    await openDirectly();
+    await network.idle();
+
+    expect(network.paths.filter((path) => path === '/issues')).toHaveLength(4);
+    expect(screen.queryByText(/ of /)).not.toBeInTheDocument();
+    expect(url()).toBe('/issues/1');
+  });
+
+  it('shows no place when the list fails to load', async () => {
+    seedHandlers(RECENT);
+    const network = watchNetwork();
+    server.use(http.get(`${BASE}/issues`, () => new HttpResponse(null, { status: 500 })));
+    await openDirectly();
+    await network.idle();
+
+    expect(screen.queryByText(/ of /)).not.toBeInTheDocument();
+    expect(feedback.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps the list it came from over the rebuilt one', async () => {
+    seedHandlers(RECENT);
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([1, 2])))),
+    );
+    await openDirectly();
+    await list.requested;
+
+    TestBed.inject(IssueTrail).record([4, 1, 6], null);
+    list.release();
+    await list.answered;
+
+    expect(await screen.findByText('2 of 3 in Unresolved')).toBeInTheDocument();
+  });
+
+  it('drops a rebuilt list that answers after the page moved to another issue', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const list = held();
+    server.use(http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([1])))));
+    const { rerender } = await openDirectly();
+    await list.requested;
+
+    server.use(
+      http.get(`${BASE}/issues/:id`, () =>
+        HttpResponse.json({ ...RECENT, id: 2, title: 'RangeError: other issue' }),
+      ),
+    );
+    await rerender({ inputs: { id: '2' }, partialUpdate: true });
+    list.release();
+    await list.answered;
+
+    expect(url()).toBe('/issues/1');
+    expect(TestBed.inject(IssueTrail).positionOf(1)).toBeNull();
+  });
+
+  it('drops a rebuilt list that answers after the page closed', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const list = held();
+    server.use(http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([1])))));
+    const { fixture } = await openDirectly();
+    await list.requested;
+
+    fixture.destroy();
+    list.release();
+    await list.answered;
+
+    expect(url()).toBe('/issues/1');
+    expect(TestBed.inject(IssueTrail).positionOf(1)).toBeNull();
+  });
+
+  it('searches no list for an issue whose place a list already gives', async () => {
+    seedHandlers(RECENT);
+    const issue = held();
+    server.use(http.get(`${BASE}/issues/:id`, () => issue.answer(() => HttpResponse.json(RECENT))));
+    const network = watchNetwork();
+    await startOpening();
+    await issue.requested;
+
+    TestBed.inject(IssueTrail).record([4, 1, 6], null);
+    issue.release();
+
+    expect(await screen.findByText('2 of 3 in Unresolved')).toBeInTheDocument();
+    await network.idle();
+    expect(network.paths).not.toContain('/issues');
+  });
+
+  it('widens the list in place, so Back does not return to the narrower link', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const list = held();
+    server.use(http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([1])))));
+    await openDirectly();
+    await list.requested;
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+
+    list.release();
+
+    expect(await screen.findByText('1 of 1 in Resolved')).toBeInTheDocument();
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ replaceUrl: true, queryParamsHandling: 'merge' }),
+    );
+  });
+
+  it('drops a widened list when the page moves to another issue while the URL changes', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const list = held();
+    server.use(http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([1])))));
+    const { rerender } = await openDirectly();
+    await list.requested;
+    const router = TestBed.inject(Router);
+    const realNavigate = router.navigate.bind(router);
+    const navigation = deferred();
+    const navigating = deferred();
+    vi.spyOn(router, 'navigate').mockImplementationOnce((...args) => {
+      navigating.resolve();
+      return navigation.promise.then(() => realNavigate(...args));
+    });
+
+    list.release();
+    await navigating.promise;
+    server.use(
+      http.get(`${BASE}/issues/:id`, () =>
+        HttpResponse.json({ ...RECENT, id: 2, title: 'RangeError: other issue' }),
+      ),
+    );
+    await rerender({ inputs: { id: '2' }, partialUpdate: true });
+    navigation.resolve();
+
+    await waitFor(() => expect(url()).toBe('/issues/1?status=resolved'));
+    expect(TestBed.inject(IssueTrail).positionOf(1)).toBeNull();
+  });
+
+  it('names the list it came from in the label’s tooltip, and announces nothing', async () => {
+    seedHandlers(RECENT);
+    serveList({ '': page([5, 1, 7]) });
+    await openDirectly({ project: '1' });
+
+    expect(await screen.findByText('2 of 3 in Unresolved, filtered')).toHaveAttribute(
+      'title',
+      '2 of 3 in Unresolved, filtered',
+    );
+    expect(screen.getByRole('status').textContent!.trim()).toBe('');
+    expect(url()).toBe('/issues/1?project=1');
+  });
+
+  it('shows the latest event again once widening drops an environment the issue is not in', async () => {
+    seedHandlers(RECENT);
+    serveList({ '': page([1]) });
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, ({ request }) => {
+        const environment = new URL(request.url).searchParams.get('environment');
+        asked.push(environment);
+        return HttpResponse.json(environment ? { events: [], next_cursor: null } : eventPage());
+      }),
+    );
+    await openDirectly({ environment: 'staging' }, GlobalFilters);
+
+    expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
+    expect(url()).toBe('/issues/1');
+    expect(await screen.findByText('checkout')).toBeInTheDocument();
+    expect(asked).toEqual(['staging', null]);
+  });
+
+  it('keeps the shown event when widening leaves the environments alone', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    serveList({ '': page([1]) });
+    const network = watchNetwork();
+    await openDirectly({}, GlobalFilters);
+
+    expect(await screen.findByText('1 of 1 in Resolved')).toBeInTheDocument();
+    await network.idle();
+    expect(network.paths.filter((path) => path === '/issues/1/events')).toHaveLength(1);
+  });
+
+  it('keeps the event the URL names when widening drops an environment', async () => {
+    seedHandlers(RECENT);
+    serveList({ '': page([1]) });
+    const network = watchNetwork();
+    await openDirectly({ environment: 'staging', event: 'evt-1' }, GlobalFilters);
+
+    expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
+    await network.idle();
+    expect(url()).toBe('/issues/1?event=evt-1');
+    expect(network.paths.filter((path) => path.startsWith('/events/'))).toHaveLength(1);
+    expect(network.paths).not.toContain('/issues/1/events');
   });
 });

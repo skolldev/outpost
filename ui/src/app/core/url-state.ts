@@ -88,6 +88,12 @@ export function formatParams<S extends UrlSchema>(
   return params;
 }
 
+export function parseParams<S extends UrlSchema>(schema: S, params: Params): UrlValues<S> {
+  return Object.fromEntries(
+    Object.entries(schema).map(([key, codec]) => [key, codec.parse(occurrences(params, key))]),
+  ) as UrlValues<S>;
+}
+
 export interface UrlState<S extends UrlSchema> {
   select<K extends keyof S>(key: K): Signal<UrlValues<S>[K]>;
 

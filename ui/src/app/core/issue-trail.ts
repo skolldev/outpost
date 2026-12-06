@@ -1,11 +1,19 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
+import { NavigationEnd, Params, Router } from '@angular/router';
 import { filter, firstValueFrom, map } from 'rxjs';
 
+import {
+  IssueListView,
+  issueListView,
+  viewRequest,
+  viewHolding,
+  viewLabel,
+  viewParams,
+} from './issue-list';
 import { KeysetRequest } from './keyset-list';
-import { IssuePage } from './models';
+import { IssueDetail, IssuePage } from './models';
 
 export interface IssuePosition {
   readonly index: number;
@@ -13,15 +21,21 @@ export interface IssuePosition {
   readonly hasMore: boolean;
   readonly previous: number | null;
   readonly next: number | null;
+  readonly listLabel: string;
+  readonly widenedFrom: string | null;
 }
 
 interface Trail {
   readonly listQuery: string;
+  readonly listLabel: string;
+  readonly widenedFrom: string | null;
   readonly ids: readonly number[];
   readonly nextPage: KeysetRequest | null;
 }
 
 const DETAIL_ONLY_PARAMS = ['event'];
+
+const PAGES_SEARCHED_FOR_AN_OPENED_ISSUE = 4;
 
 @Injectable({ providedIn: 'root' })
 export class IssueTrail {
@@ -39,8 +53,41 @@ export class IssueTrail {
     { initialValue: this.listQuery() },
   );
 
-  record(ids: readonly number[], nextPage: KeysetRequest | null): void {
-    this.trail.set({ listQuery: this.listQuery(), ids, nextPage });
+  record(
+    ids: readonly number[],
+    nextPage: KeysetRequest | null,
+    widenedFrom: string | null = null,
+  ): void {
+    this.trail.set({
+      listQuery: this.listQuery(),
+      listLabel: viewLabel(this.view()),
+      widenedFrom,
+      ids,
+      nextPage,
+    });
+  }
+
+  async rebuildFor(issue: IssueDetail, stillShowing: () => boolean): Promise<Rebuilt | null> {
+    if (this.positionOf(issue.id)) return null;
+    const now = Date.now();
+    const asked = this.view();
+    const view = viewHolding(issue, asked, now);
+    const found = await this.search(issue.id, viewRequest(view, now)).catch(() => null);
+    if (!found || !stillShowing() || this.positionOf(issue.id)) return null;
+    const params = viewParams(view);
+    const widened = JSON.stringify(viewParams(asked)) !== JSON.stringify(params);
+    if (widened) {
+      await this.router.navigate([], {
+        queryParams: params,
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+      if (!stillShowing() || this.positionOf(issue.id)) return null;
+    }
+    this.record(found.ids, found.nextPage, widened ? viewLabel(asked) : null);
+    return {
+      environmentsChanged: JSON.stringify(asked.environment) !== JSON.stringify(view.environment),
+    };
   }
 
   positionOf(id: number): IssuePosition | null {
@@ -54,6 +101,8 @@ export class IssueTrail {
       hasMore: trail.nextPage !== null,
       previous: trail.ids[index - 1] ?? null,
       next: trail.ids[index + 1] ?? null,
+      listLabel: trail.listLabel,
+      widenedFrom: trail.widenedFrom,
     };
   }
 
@@ -103,13 +152,48 @@ export class IssueTrail {
     this.trail.set({
       ...trail,
       ids: [...trail.ids, ...page.issues.map((issue) => issue.id)],
-      nextPage: page.next_cursor ? { url, params: { ...params, cursor: page.next_cursor } } : null,
+      nextPage: following(trail.nextPage, page),
     });
   }
 
+  private async search(id: number, first: KeysetRequest): Promise<SearchResult | null> {
+    const ids: number[] = [];
+    let request: KeysetRequest | null = first;
+    for (let page = 0; request && page < PAGES_SEARCHED_FOR_AN_OPENED_ISSUE; page++) {
+      const { url, params }: KeysetRequest = request;
+      const answer: IssuePage = await firstValueFrom(this.http.get<IssuePage>(url, { params }));
+      ids.push(...answer.issues.map((issue) => issue.id));
+      request = following(request, answer);
+      if (ids.includes(id)) return { ids, nextPage: request };
+    }
+    return null;
+  }
+
+  private view(): IssueListView {
+    return issueListView(this.urlParams());
+  }
+
+  private urlParams(): Params {
+    return this.router.parseUrl(this.router.url).queryParams;
+  }
+
   private listQuery(): string {
-    const params = { ...this.router.parseUrl(this.router.url).queryParams };
+    const params: Params = { ...this.urlParams() };
     for (const name of DETAIL_ONLY_PARAMS) delete params[name];
     return JSON.stringify(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
   }
+}
+
+export interface Rebuilt {
+  readonly environmentsChanged: boolean;
+}
+
+function following(request: KeysetRequest, page: IssuePage): KeysetRequest | null {
+  const { url, params } = request;
+  return page.next_cursor ? { url, params: { ...params, cursor: page.next_cursor } } : null;
+}
+
+interface SearchResult {
+  readonly ids: readonly number[];
+  readonly nextPage: KeysetRequest | null;
 }

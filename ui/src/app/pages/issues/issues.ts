@@ -36,12 +36,19 @@ import {
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters, RANGES } from '../../core/filters';
 import { IssueStatusChanges, MUTED, RESOLVED, UNRESOLVED } from '../../core/issue-status';
+import {
+  ISSUE_LIST_PARAMS,
+  IssueListSort,
+  IssueListStatus,
+  STATUS_TABS,
+  issueListRequest,
+} from '../../core/issue-list';
 import { IssueTrail } from '../../core/issue-trail';
 import { KeysetRequest, keysetList } from '../../core/keyset-list';
 import { Issue, IssueDetail, IssueFilters, IssuePage, IssueState } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
-import { param, urlSearch, urlState } from '../../core/url-state';
+import { urlSearch, urlState } from '../../core/url-state';
 import {
   Shortcut,
   ShortcutGroup,
@@ -60,11 +67,8 @@ import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
 
-const STATUSES = ['unresolved', 'resolved', 'muted', ''] as const;
-type Status = (typeof STATUSES)[number];
-
-const SORTS = ['last_seen', 'count', 'first_seen'] as const;
-type Sort = (typeof SORTS)[number];
+type Status = IssueListStatus;
+type Sort = IssueListSort;
 
 const NEW_ISSUE_MS = 3_600_000;
 
@@ -109,17 +113,10 @@ export class IssuesPage {
   private readonly injector = inject(Injector);
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
 
-  readonly statusTabs: { value: Status; label: string; shortcut: Shortcut }[] = [
-    { value: 'unresolved', label: 'Unresolved', shortcut: LIST_KEYS.unresolvedTab },
-    { value: 'resolved', label: 'Resolved', shortcut: LIST_KEYS.resolvedTab },
-    { value: 'muted', label: 'Muted', shortcut: LIST_KEYS.mutedTab },
-    { value: '', label: 'All', shortcut: LIST_KEYS.allTab },
-  ];
+  readonly statusTabs: readonly { value: Status; label: string; shortcut: Shortcut }[] =
+    STATUS_TABS.map((tab) => ({ ...tab, shortcut: TAB_KEYS[tab.value] }));
 
-  private readonly url = urlState({
-    status: param.oneOf(STATUSES, 'unresolved'),
-    sort: param.oneOf(SORTS, 'last_seen'),
-  });
+  private readonly url = urlState(ISSUE_LIST_PARAMS);
 
   readonly status = this.url.select('status');
   readonly sort = this.url.select('sort');
@@ -139,9 +136,8 @@ export class IssuesPage {
   readonly ariaKeys = ariaKeys;
   readonly keyLabel = keyLabel;
 
-  private readonly request = computed(() => ({
-    url: `${BASE}/issues`,
-    params: toQueryParams<IssueFilters>({
+  private readonly request = computed(() =>
+    issueListRequest({
       project: this.filters.project(),
       environment: this.filters.environments(),
       from: this.filters.from(),
@@ -149,7 +145,7 @@ export class IssuesPage {
       sort: this.sort(),
       query: this.search.query(),
     }),
-  }));
+  );
 
   private readonly list = keysetList<IssuePage, Issue>({
     request: () => this.request(),
@@ -520,6 +516,13 @@ const LIST_KEYS = {
 } as const satisfies Record<string, Shortcut>;
 
 type ListCommand = keyof typeof LIST_KEYS;
+
+const TAB_KEYS: Record<Status, Shortcut> = {
+  unresolved: LIST_KEYS.unresolvedTab,
+  resolved: LIST_KEYS.resolvedTab,
+  muted: LIST_KEYS.mutedTab,
+  '': LIST_KEYS.allTab,
+};
 
 const LIST_SHORTCUTS: readonly ShortcutGroup[] = [
   {
