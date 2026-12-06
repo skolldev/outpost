@@ -308,6 +308,25 @@ Worth knowing before adding a seventh index: **nothing in CI will catch it.** Th
 ingest benchmark is excluded from `test` by the `benchmark` tag, so a future index
 on `issue` gets measured only if someone chooses to.
 
+## Index maintenance on `issue`, 6 → 8, measured 2026-12-06
+
+V28 added `(status, first_seen DESC, id DESC)` and `(project_id, status,
+first_seen DESC, id DESC)` for the Issue list's first-seen sort. `first_seen`
+never changes, but the upsert is still never HOT, so both indexes take an entry
+per event. Six alternating before/after pairs of
+`singleVersusMultiProjectThroughput`, stored/s, on one machine (14 CPUs, 2 GB
+heap). The first pair is set aside: its *before* ran cold at 1662/s, 28 % under
+every other run.
+
+| | 1 project, pairs 2–6 | mean | 4 projects, pairs 2–6 | mean |
+| --- | --- | --: | --- | --: |
+| 6 indexes | 2302, 2316, 2302, 2257, 2267 | 2289 | 2788, 2659, 2706, 2736, 2772 | 2732 |
+| 8 indexes | 2247, 2250, 2323, 2277, 2225 | 2264 | 2579, 2810, 2711, 2593, 2845 | 2708 |
+
+**−1.1 % and −0.9 % of means, with the sign flipping between pairs.** Same
+reading as 3 → 6: below what this harness resolves, not zero, with the same two
+caveats.
+
 ## Index maintenance on `log_record`, measured 2026-08-03
 
 #128 took `log_record` from four indexes to six, adding `("timestamp" DESC, id

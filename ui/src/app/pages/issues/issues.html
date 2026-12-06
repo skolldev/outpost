@@ -42,6 +42,7 @@
     <hlm-native-select size="sm" [value]="sort()" (change)="onSortChange($event)">
       <option hlmNativeSelectOption value="last_seen">Sort: last seen</option>
       <option hlmNativeSelectOption value="count">Sort: event count</option>
+      <option hlmNativeSelectOption value="first_seen">Sort: first seen</option>
     </hlm-native-select>
     <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
   </div>
@@ -120,6 +121,15 @@
                   [title]="issue.title"
                   >{{ issue.title }}</a
                 >
+                @if (isNew(issue)) {
+                  <span
+                    hlmBadge
+                    variant="outline"
+                    class="shrink-0"
+                    title="First seen less than an hour ago"
+                    >new</span
+                  >
+                }
                 <app-issue-status-badge [status]="issue.status" />
               </div>
               @if (showProject() || issue.culprit) {

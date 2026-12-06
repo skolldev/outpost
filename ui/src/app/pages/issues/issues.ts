@@ -58,8 +58,10 @@ const BASE = API_BASE;
 const STATUSES = ['unresolved', 'resolved', 'ignored', ''] as const;
 type Status = (typeof STATUSES)[number];
 
-const SORTS = ['last_seen', 'count'] as const;
+const SORTS = ['last_seen', 'count', 'first_seen'] as const;
 type Sort = (typeof SORTS)[number];
+
+const NEW_ISSUE_MS = 3_600_000;
 
 @Component({
   selector: 'app-issues',
@@ -116,6 +118,7 @@ export class IssuesPage {
   readonly search = urlSearch();
 
   readonly timeAgo = timeAgo;
+  readonly isNew = (issue: Issue) => Date.now() - Date.parse(issue.first_seen) < NEW_ISSUE_MS;
   readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
 
   readonly showProject = computed(

@@ -598,6 +598,49 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(seen.at(-1)?.get('sort')).toBe('count'));
   });
 
+  it('reloads newest issues first when sorted by first seen', async () => {
+    const seen = recordRequests();
+    await renderIssues();
+    const user = userEvent.setup();
+    await screen.findByText('TypeError: cannot read x');
+
+    await user.selectOptions(screen.getByRole('combobox'), 'Sort: first seen');
+
+    await waitFor(() => expect(seen.at(-1)?.get('sort')).toBe('first_seen'));
+  });
+
+  describe('new issues', () => {
+    const NOW = new Date('2026-07-01T12:00:00Z');
+    const firstSeenAgo = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(NOW);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('marks an issue first seen less than an hour ago as new, and no older one', async () => {
+      server.use(
+        http.get(`${BASE}/issues`, () =>
+          HttpResponse.json(
+            page([
+              { ...ISSUE, id: 1, title: 'Fresh', first_seen: firstSeenAgo(3_599_999) },
+              { ...ISSUE, id: 2, title: 'Hour old', first_seen: firstSeenAgo(3_600_000) },
+              { ...ISSUE, id: 3, title: 'Old', first_seen: firstSeenAgo(86_400_000) },
+            ]),
+          ),
+        ),
+      );
+      await renderIssues();
+
+      const fresh = (await screen.findByText('Fresh')).closest('tr')!;
+      const badge = within(fresh).getByText('new');
+      expect(badge).toHaveAccessibleDescription('First seen less than an hour ago');
+      expect(within(issueLink('Hour old').closest('tr')!).queryByText('new')).toBeNull();
+      expect(within(issueLink('Old').closest('tr')!).queryByText('new')).toBeNull();
+    });
+  });
+
   it('ignores a sort the page does not offer', async () => {
     const seen = recordRequests();
     await renderIssues({ sort: 'p95', status: 'bogus' });

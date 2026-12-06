@@ -42,6 +42,7 @@ class IssuePaginationIntegrationTest {
 	String sessionCookie;
 	List<Long> idsByLastSeenDesc = new ArrayList<>();
 	List<Long> idsByCountDesc = new ArrayList<>();
+	List<Long> idsByFirstSeenDesc = new ArrayList<>();
 
 	@BeforeEach
 	void setUp() {
@@ -55,6 +56,7 @@ class IssuePaginationIntegrationTest {
 		for (int i = 0; i < ISSUE_COUNT; i++) {
 			long lastSeenOffset = i;
 			long eventCount = ISSUE_COUNT - i;
+			long firstSeenOffset = (i * 7L) % ISSUE_COUNT / 3;
 			Instant lastSeen = base.plusSeconds(lastSeenOffset);
 			long id = jdbc.sql("""
 					INSERT INTO issue (project_id, fingerprint, title, first_seen, last_seen, event_count)
@@ -63,12 +65,12 @@ class IssuePaginationIntegrationTest {
 				.param(project)
 				.param("fp-" + i)
 				.param("boom " + i)
-				.param(java.sql.Timestamp.from(base))
+				.param(java.sql.Timestamp.from(base.minusSeconds(ISSUE_COUNT).plusSeconds(firstSeenOffset)))
 				.param(java.sql.Timestamp.from(lastSeen))
 				.param(eventCount)
 				.query(Long.class)
 				.single();
-			seeded.add(new long[] { id, lastSeenOffset, eventCount });
+			seeded.add(new long[] { id, lastSeenOffset, eventCount, firstSeenOffset });
 		}
 		idsByLastSeenDesc = seeded.stream()
 			.sorted((a, b) -> a[1] != b[1] ? Long.compare(b[1], a[1]) : Long.compare(b[0], a[0]))
@@ -76,6 +78,10 @@ class IssuePaginationIntegrationTest {
 			.toList();
 		idsByCountDesc = seeded.stream()
 			.sorted((a, b) -> a[2] != b[2] ? Long.compare(b[2], a[2]) : Long.compare(b[0], a[0]))
+			.map(r -> r[0])
+			.toList();
+		idsByFirstSeenDesc = seeded.stream()
+			.sorted((a, b) -> a[3] != b[3] ? Long.compare(b[3], a[3]) : Long.compare(b[0], a[0]))
 			.map(r -> r[0])
 			.toList();
 
@@ -97,6 +103,15 @@ class IssuePaginationIntegrationTest {
 		assertThat(walk.pages).isEqualTo(2);
 		assertThat(walk.ids).containsExactlyElementsOf(idsByCountDesc);
 		assertThat(walk.ids).isNotEqualTo(idsByLastSeenDesc);
+	}
+
+	@Test
+	void firstSeenSortWalksBothPagesInFirstSeenOrder() {
+		Walk walk = walkAll("/api/internal/issues?project=" + project + "&sort=first_seen", "issues");
+		assertThat(walk.firstPageSize).isEqualTo(PAGE_SIZE);
+		assertThat(walk.pages).isEqualTo(2);
+		assertThat(walk.ids).containsExactlyElementsOf(idsByFirstSeenDesc);
+		assertThat(walk.ids).isNotEqualTo(idsByLastSeenDesc).isNotEqualTo(idsByCountDesc);
 	}
 
 	@Test

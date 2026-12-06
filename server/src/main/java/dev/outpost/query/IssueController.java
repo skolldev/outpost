@@ -35,6 +35,8 @@ public class IssueController {
 			KeysetPage.KeyColumn.longs("id"), PAGE_SIZE);
 	private static final KeysetPage BY_EVENT_COUNT = KeysetPage.of(KeysetPage.KeyColumn.longs("event_count"),
 			KeysetPage.KeyColumn.longs("id"), PAGE_SIZE);
+	private static final KeysetPage BY_FIRST_SEEN = KeysetPage.of(KeysetPage.KeyColumn.instant("first_seen"),
+			KeysetPage.KeyColumn.longs("id"), PAGE_SIZE);
 
 	private static final KeysetPage EVENTS = KeysetPage.of(KeysetPage.KeyColumn.instant("\"timestamp\"", "timestamp"),
 			KeysetPage.KeyColumn.uuid("id"), PAGE_SIZE);
@@ -72,7 +74,11 @@ public class IssueController {
 	}
 
 	static KeysetPage issuePage(String sort) {
-		return "count".equals(sort) ? BY_EVENT_COUNT : BY_LAST_SEEN;
+		return switch (sort) {
+			case "count" -> BY_EVENT_COUNT;
+			case "first_seen" -> BY_FIRST_SEEN;
+			case null, default -> BY_LAST_SEEN;
+		};
 	}
 
 	static int pageSize() {

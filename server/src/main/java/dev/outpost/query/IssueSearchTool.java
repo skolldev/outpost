@@ -39,13 +39,14 @@ public class IssueSearchTool {
 
 	}
 
-	private static final Map<String, String> SORTS = Map.of("last_seen", "last_seen", "events_received", "count");
+	private static final Map<String, String> SORTS = Map.of("last_seen", "last_seen", "events_received", "count",
+			"first_seen", "first_seen");
 
 	private static final String DEFAULT_SORT = "last_seen";
 
 	public enum Sort {
 
-		last_seen, events_received
+		last_seen, events_received, first_seen
 
 	}
 
@@ -62,11 +63,12 @@ public class IssueSearchTool {
 			annotations = @McpTool.McpAnnotations(title = "Find Issues", readOnlyHint = true, destructiveHint = false,
 					idempotentHint = true, openWorldHint = false),
 			description = """
-					Issues matching a filter, newest activity first. An Issue is a group of Events sharing a \
-					fingerprint. Use this to find an issue_id, then call get_issue_context for its Event, stack, \
-					Log Records and Trace. Filters are combined with AND. Results are paged: pass the returned \
-					next_cursor back as cursor for the next page. Every Issue returned has the status reported as \
-					applied_status, so the Issues themselves do not repeat it. Read the `caveats` array. It names \
+					Issues matching a filter, newest activity first unless sort says otherwise. An Issue is a \
+					group of Events sharing a fingerprint. Use this to find an issue_id, then call \
+					get_issue_context for its Event, stack, Log Records and Trace. Filters are combined with \
+					AND. Results are paged: pass the returned next_cursor back as cursor for the next page. \
+					Every Issue returned has the status reported as applied_status, so the Issues themselves \
+					do not repeat it. Read the `caveats` array. It names \
 					the defaults that were applied when you omitted a parameter.""")
 	public IssueSearchResult findIssues(
 			@McpToolParam(required = false,
@@ -86,7 +88,8 @@ public class IssueSearchTool {
 			@McpToolParam(required = false,
 					description = "End of the window as an ISO-8601 instant. Defaults to now.") String to,
 			@McpToolParam(required = false,
-					description = "last_seen (the default) or events_received.") Sort sort,
+					description = "last_seen (the default), events_received, or first_seen "
+					+ "(newest Issues first).") Sort sort,
 			@McpToolParam(required = false, description = "Issues to return. Defaults to " + DEFAULT_LIMIT
 					+ ", at most " + MAX_LIMIT + ".") Integer limit,
 			@McpToolParam(required = false, description = "next_cursor from a previous call.") String cursor) {
