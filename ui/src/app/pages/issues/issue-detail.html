@@ -104,36 +104,41 @@
             <span>users not reported</span>
           }
           <span aria-hidden="true">·</span>
-          <span>first seen {{ timeAgo(issue.first_seen) }}</span>
+          <span [title]="issue.first_seen | date: STAMP"
+            >first seen {{ timeAgo(issue.first_seen) }}</span
+          >
           <span aria-hidden="true">·</span>
-          <span>last seen {{ timeAgo(issue.last_seen) }}</span>
+          <span [title]="issue.last_seen | date: STAMP"
+            >last seen {{ timeAgo(issue.last_seen) }}</span
+          >
           @for (stat of issue.env_stats; track stat.environment) {
             <span hlmBadge variant="outline" class="tabular-nums"
               >{{ stat.environment }}: {{ stat.event_count | number }}</span
             >
           }
         </div>
-        @switch (issue.status) {
-          @case ('ignored') {
-            <p class="mt-2 text-xs text-muted-foreground">
-              @if (issue.last_ignored_at) {
-                Ignored · {{ issue.ignored_event_count | number }} events dropped, last
-                {{ timeAgo(issue.last_ignored_at) }}
-              } @else {
-                Ignored · no events dropped yet
-              }
-            </p>
-          }
-          @case ('resolved') {
-            <p class="mt-2 text-xs text-muted-foreground">
-              Resolved · reopens if a new event arrives
-            </p>
-          }
+        @if (issue.status !== 'unresolved') {
+          <p class="mt-2 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground">
+            <app-issue-status-badge [status]="issue.status" />&ngsp;
+            @if (issue.status === 'resolved') {
+              <span>Reopens if a new event arrives.</span>
+            } @else if (issue.last_ignored_at) {
+              <span
+                >{{ issue.ignored_event_count | number }}
+                {{ issue.ignored_event_count === 1 ? 'event' : 'events' }} dropped, last
+                <span [title]="issue.last_ignored_at | date: STAMP">{{
+                  timeAgo(issue.last_ignored_at)
+                }}</span>.</span
+              >
+            } @else {
+              <span>No events dropped yet.</span>
+            }
+          </p>
         }
         @if (event(); as event) {
           <nav
             aria-label="Related"
-            class="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm"
+            class="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm [&_a]:rounded-sm [&_a]:text-primary [&_a]:underline-offset-4 [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-3 [&_a]:focus-visible:ring-ring/50"
           >
             <span
               aria-hidden="true"
@@ -141,27 +146,18 @@
               >Related</span
             >
             @if (event.trace_id) {
-              <a
-                class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                [routerLink]="['/traces', event.trace_id]"
-                [queryParams]="filters.linkParams()"
+              <a [routerLink]="['/traces', event.trace_id]" [queryParams]="filters.linkParams()"
                 >Trace →</a
               >
               <span aria-hidden="true" class="text-muted-foreground">·</span>
             }
-            <a
-              class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-              routerLink="/logs"
-              [queryParams]="logsLink()"
-              >{{ event.trace_id ? 'Logs in this trace →' : 'Logs within ±60 s →' }}</a
-            >
+            @if (logScope(); as scope) {
+              <a routerLink="/logs" [queryParams]="scope.link">{{ scope.linkLabel }} →</a>
+            }
             @if (event.release) {
               <span aria-hidden="true" class="text-muted-foreground">·</span>
-              <a
-                class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                routerLink="/releases"
-                [queryParams]="releaseLink()"
-                >Release {{ event.release }} →</a
+              <a routerLink="/releases" [queryParams]="releaseLink()"
+                >Release <span class="font-mono text-xs">{{ event.release }}</span> →</a
               >
             }
           </nav>
@@ -250,11 +246,29 @@
           Older ›
         </button>
       </div>
-      <span class="whitespace-nowrap text-muted-foreground">{{
-        event.timestamp | date: 'medium'
+      <span class="whitespace-nowrap text-muted-foreground tabular-nums">{{
+        event.timestamp | date: STAMP
       }}</span>
       <span hlmBadge variant="outline">{{ event.environment }}</span>
-      <span class="ml-auto font-mono text-xs text-muted-foreground select-all">{{ event.id }}</span>
+      <span class="ml-auto flex min-w-0 items-center gap-1">
+        <span class="truncate font-mono text-xs text-muted-foreground select-all">{{
+          event.id
+        }}</span>
+        <button
+          hlmBtn
+          variant="ghost"
+          size="icon-xs"
+          class="text-muted-foreground"
+          [attr.aria-label]="copiedEventId() === event.id ? 'Event ID copied' : 'Copy event ID'"
+          [title]="copiedEventId() === event.id ? 'Copied' : 'Copy event ID'"
+          (click)="copyEventId(event.id)"
+        >
+          <ng-icon
+            [name]="copiedEventId() === event.id ? 'lucideCheck' : 'lucideCopy'"
+            aria-hidden="true"
+          />
+        </button>
+      </span>
     </div>
 
     @if (symbolicationWarning(); as warning) {
@@ -435,7 +449,9 @@
           <div class="max-h-96 overflow-y-auto">
             @for (crumb of breadcrumbs(); track $index) {
               <div class="flex gap-3 border-b border-border/60 px-4 py-1.5 text-xs last:border-0">
-                <span class="w-14 shrink-0 text-muted-foreground">{{ crumbTime(crumb) }}</span>
+                <span class="w-24 shrink-0 font-mono text-muted-foreground tabular-nums">{{
+                  crumbTime(crumb) | date: 'HH:mm:ss.SSS'
+                }}</span>
                 <span class="w-24 shrink-0 truncate text-muted-foreground">{{
                   crumb.category || crumb.type || '—'
                 }}</span>
@@ -464,17 +480,14 @@
               [class.rotate-90]="logsOpen()"
             />
             Logs around this event
-            <span class="font-normal text-muted-foreground">
-              {{ event.trace_id ? '(same trace)' : '(±60 s, same project)' }}
-            </span>
+            <span class="font-normal text-muted-foreground">({{ logScope()?.panelNote }})</span>
           </button>
         </div>
         @if (logsOpen()) {
           @if (eventLogs(); as records) {
             @if (records.length === 0) {
               <p class="px-4 py-6 text-center text-sm text-muted-foreground">
-                No log records found
-                {{ event.trace_id ? 'for this trace' : 'within ±60 s in this project' }}.
+                No log records found {{ logScope()?.noneFound }}.
               </p>
             } @else {
               <div class="max-h-96 overflow-y-auto font-mono text-xs">
@@ -502,7 +515,16 @@
               <button hlmBtn size="sm" variant="outline" (click)="retryLogs()">Try again</button>
             </div>
           } @else {
-            <p class="px-4 py-6 text-center text-sm text-muted-foreground">Loading logs…</p>
+            <div class="space-y-2 px-4 py-3">
+              <p class="sr-only">Loading logs…</p>
+              @for (row of [0, 1, 2]; track row) {
+                <div aria-hidden="true" class="flex items-center gap-3">
+                  <hlm-skeleton class="h-3 w-24" />
+                  <hlm-skeleton class="h-5 w-12 rounded-full" />
+                  <hlm-skeleton class="h-3 flex-1" />
+                </div>
+              }
+            </div>
           }
         }
       </section>
@@ -516,7 +538,7 @@
         @if (tags().length > 0) {
           <div class="mb-3 flex flex-wrap gap-1.5">
             @for (tag of tags(); track tag[0]) {
-              <span hlmBadge variant="outline">
+              <span hlmBadge variant="outline" class="font-mono font-normal">
                 <span class="text-muted-foreground">{{ tag[0] }}:</span>
                 <span class="text-foreground">{{ tag[1] }}</span>
               </span>
@@ -531,7 +553,7 @@
             <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
               @for (entry of ctx.entries; track entry[0]) {
                 <span class="text-muted-foreground">{{ entry[0] }}</span>
-                <span class="break-all text-foreground">{{ entry[1] }}</span>
+                <span class="font-mono break-all text-foreground">{{ entry[1] }}</span>
               }
             </div>
           </div>
@@ -562,7 +584,15 @@
       <button hlmBtn size="sm" variant="outline" (click)="showEvent()">Try again</button>
     </div>
   } @else {
-    <p class="py-8 text-center text-sm text-muted-foreground">Loading event…</p>
+    <div class="space-y-4 border-t border-border pt-4">
+      <p class="sr-only">Loading event…</p>
+      <div aria-hidden="true" class="flex items-center gap-2">
+        <hlm-skeleton class="bg-border h-8 w-56" />
+        <hlm-skeleton class="bg-border h-4 w-36" />
+        <hlm-skeleton class="bg-border ml-auto h-4 w-48" />
+      </div>
+      <hlm-skeleton aria-hidden="true" class="bg-border h-48 rounded-lg" />
+    </div>
   }
 } @else if (issueProblem(); as problem) {
   <div hlmEmpty class="rounded-lg border border-border">
@@ -591,5 +621,16 @@
     </div>
   </div>
 } @else {
-  <p class="py-12 text-center text-sm text-muted-foreground">Loading…</p>
+  <div class="space-y-3">
+    <p class="sr-only">Loading…</p>
+    <div aria-hidden="true" class="space-y-3">
+      <hlm-skeleton class="bg-border h-4 w-16" />
+      <div class="flex items-center gap-2">
+        <hlm-skeleton class="bg-border h-5 w-14 rounded-full" />
+        <hlm-skeleton class="bg-border h-6 w-96 max-w-full" />
+      </div>
+      <hlm-skeleton class="bg-border h-4 w-48" />
+      <hlm-skeleton class="bg-border h-3 w-80 max-w-full" />
+    </div>
+  </div>
 }

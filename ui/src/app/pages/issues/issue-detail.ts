@@ -19,8 +19,9 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmSkeleton } from '@spartan-ng/helm/skeleton';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
-import { lucideChevronLeft, lucideChevronRight } from '@ng-icons/lucide';
+import { lucideCheck, lucideChevronLeft, lucideChevronRight, lucideCopy } from '@ng-icons/lucide';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
 import {
   HlmEmpty,
@@ -42,6 +43,7 @@ import {
   EventPage,
   IssueDetail,
   IssueStatus,
+  LogFilters,
   LogRecord,
   SentryException,
   StackFrame,
@@ -56,10 +58,11 @@ import {
   isPageShortcut,
   keyLabel,
 } from '../../shared/keyboard';
+import { IssueStatusBadge } from '../../shared/issue-status-badge';
 import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
-import { timeAgo } from '../../shared/ui';
+import { STAMP, timeAgo } from '../../shared/ui';
 
 @Component({
   selector: 'app-issue-detail',
@@ -69,11 +72,13 @@ import { timeAgo } from '../../shared/ui';
     NgTemplateOutlet,
     RouterLink,
     LevelBadge,
+    IssueStatusBadge,
     ProjectLabel,
     HlmButton,
     HlmButtonGroup,
     HlmTooltip,
     HlmBadge,
+    HlmSkeleton,
     NgIconComponent,
     HlmAlert,
     HlmAlertTitle,
@@ -87,7 +92,7 @@ import { timeAgo } from '../../shared/ui';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKeydown($event)' },
-  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight })],
+  providers: [provideIcons({ lucideCheck, lucideChevronLeft, lucideChevronRight, lucideCopy })],
   templateUrl: './issue-detail.html',
 })
 export class IssueDetailPage {
@@ -130,6 +135,8 @@ export class IssueDetailPage {
   readonly loadingMoreIssues = signal(false);
 
   readonly timeAgo = timeAgo;
+  readonly STAMP = STAMP;
+  readonly copiedEventId = signal<string | null>(null);
 
   readonly showProject = computed(
     () => this.projects.severalProjects() && this.filters.project().length !== 1,
@@ -311,13 +318,22 @@ export class IssueDetailPage {
     ];
   }
 
-  crumbTime(crumb: Breadcrumb): string {
-    if (crumb.timestamp == null) return '';
+  crumbTime(crumb: Breadcrumb): Date | null {
+    if (crumb.timestamp == null) return null;
     const date =
       typeof crumb.timestamp === 'number'
         ? new Date(crumb.timestamp * 1000)
         : new Date(crumb.timestamp);
-    return date.toLocaleTimeString(undefined, { hour12: false });
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  copyEventId(id: string): void {
+    void navigator.clipboard.writeText(id).then(() => {
+      this.copiedEventId.set(id);
+      setTimeout(() => {
+        if (this.copiedEventId() === id) this.copiedEventId.set(null);
+      }, 1500);
+    });
   }
 
   crumbText(crumb: Breadcrumb): string {
@@ -460,15 +476,28 @@ export class IssueDetailPage {
     return this.filters.linkParams({ project: [event.project_id], release: event.release });
   });
 
-  readonly logsLink = computed<Params | null>(() => {
+  readonly logScope = computed<LogScope | null>(() => {
     const event = this.event();
     if (!event) return null;
-    if (event.trace_id) return this.filters.linkParams({ trace_id: event.trace_id });
+    if (event.trace_id) {
+      return {
+        query: { trace_id: event.trace_id },
+        link: this.filters.linkParams({ trace_id: event.trace_id }),
+        linkLabel: 'Logs in this trace',
+        panelNote: 'same trace',
+        noneFound: 'for this trace',
+      };
+    }
     const at = new Date(event.timestamp).getTime();
-    return this.filters.linkParams({
-      project: [event.project_id],
-      window: `${new Date(at - 60_000).toISOString()}..${new Date(at + 60_000).toISOString()}`,
-    });
+    const from = new Date(at - LOG_WINDOW_MS).toISOString();
+    const to = new Date(at + LOG_WINDOW_MS).toISOString();
+    return {
+      query: { project: [event.project_id], from, to },
+      link: this.filters.linkParams({ project: [event.project_id], window: `${from}..${to}` }),
+      linkLabel: 'Logs within ±60 s',
+      panelNote: '±60 s, same project',
+      noneFound: 'within ±60 s in this project',
+    };
   });
 
   toggleLogs(): void {
@@ -482,17 +511,11 @@ export class IssueDetailPage {
 
   private async loadEventLogs(): Promise<void> {
     const event = this.event();
-    if (!event) return;
+    const scope = this.logScope();
+    if (!event || !scope) return;
     this.logsFailed.set(false);
-    const filters = event.trace_id
-      ? { trace_id: event.trace_id }
-      : {
-          project: [event.project_id],
-          from: new Date(new Date(event.timestamp).getTime() - 60_000).toISOString(),
-          to: new Date(new Date(event.timestamp).getTime() + 60_000).toISOString(),
-        };
     try {
-      const page = await firstValueFrom(this.api.logs(filters));
+      const page = await firstValueFrom(this.api.logs(scope.query));
       if (this.event() === event) this.eventLogs.set(page.logs);
     } catch {
       if (this.event() === event) this.logsFailed.set(true);
@@ -607,6 +630,16 @@ function frameRows(frames: readonly StackFrame[]): FrameRow[] {
     }
   }
   return rows;
+}
+
+const LOG_WINDOW_MS = 60_000;
+
+interface LogScope {
+  readonly query: LogFilters;
+  readonly link: Params;
+  readonly linkLabel: string;
+  readonly panelNote: string;
+  readonly noneFound: string;
 }
 
 interface EventTicket {

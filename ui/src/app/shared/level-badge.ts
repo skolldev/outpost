@@ -35,7 +35,7 @@ export function resolveLevel(level: string | null | undefined): Level {
   return Object.hasOwn(LEVEL_ALIASES, key) ? LEVEL_ALIASES[key] : 'muted';
 }
 
-const levelBadge = cva('font-semibold uppercase', {
+const levelBadge = cva('font-sans font-semibold uppercase', {
   variants: {
     level: {
       fatal: 'bg-[var(--level-fatal-bg)] text-[var(--level-fatal)] border-[var(--level-fatal-bg)]',

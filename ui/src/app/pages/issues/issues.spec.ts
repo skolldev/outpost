@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Params, Router, provideRouter } from '@angular/router';
@@ -343,6 +344,20 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(seen).toContain('ignored'));
     expect(seen[0]).toBe('unresolved');
     expect(within(screen.getByRole('table')).getByText('ignored')).toBeInTheDocument();
+  });
+
+  it('gives last and first seen their full time on hover', async () => {
+    server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([ISSUE]))));
+    await renderIssues();
+
+    const table = within(await screen.findByRole('table'));
+    expect(await table.findByText(/^first /)).toHaveAttribute(
+      'title',
+      formatDate(ISSUE.first_seen, 'MMM d, y, HH:mm:ss', 'en-US'),
+    );
+    expect(
+      table.getByText(/ ago$|^just now$/, { selector: 'div.text-foreground' }),
+    ).toHaveAttribute('title', formatDate(ISSUE.last_seen, 'MMM d, y, HH:mm:ss', 'en-US'));
   });
 
   it('appends the next page when Load more is clicked', async () => {
