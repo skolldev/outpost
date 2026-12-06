@@ -492,6 +492,40 @@ describe('IssueDetailPage', () => {
       ).toBeInTheDocument();
     });
 
+    it('asks for no frequency until the issue has loaded, nor for an issue that isn’t found', async () => {
+      server.use(http.get(`${BASE}/issues/:id`, () => new HttpResponse(null, { status: 404 })));
+      const requests = frequencyRequests();
+      await renderDetail();
+
+      expect(await screen.findByRole('heading', { name: 'Issue not found' })).toBeInTheDocument();
+      expect(requests).toEqual([]);
+    });
+
+    it('never shows the previous issue’s strip while the next issue’s loads', async () => {
+      seedHandlers();
+      const next = held();
+      let calls = 0;
+      server.use(
+        http.get(`${BASE}/issues/:id/frequency`, () =>
+          ++calls === 1
+            ? HttpResponse.json(FREQUENCY)
+            : next.answer(() =>
+                HttpResponse.json({ ...FREQUENCY, buckets: [{ start: FREQUENCY.to, count: 3 }] }),
+              ),
+        ),
+      );
+      const { rerender } = await renderDetail();
+      await screen.findByRole('img', { name: /^7 events/ });
+
+      await rerender({ inputs: { id: '2' }, partialUpdate: true });
+      await next.requested;
+
+      await screen.findByRole('heading', { name: /cannot read x/ });
+      expect(screen.queryByRole('img', { name: /events/ })).not.toBeInTheDocument();
+      next.release();
+      expect(await screen.findByRole('img', { name: /^3 events/ })).toBeInTheDocument();
+    });
+
     it('offers to try again when the frequency fails to load', async () => {
       seedHandlers();
       let calls = 0;
@@ -622,6 +656,14 @@ describe('IssueDetailPage', () => {
 
       expect(within(crumb).getByText('navigation.history')).toHaveAttribute('title', '');
       expect(within(crumb).getByText(message)).toHaveAttribute('title', '');
+    });
+
+    it('leaves a short breadcrumb with neither category nor type as plain text', async () => {
+      seedCrumbs([{ message: 'ok' }]);
+      await renderDetail();
+
+      expect(await screen.findByText('ok')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /ok/ })).not.toBeInTheDocument();
     });
 
     it('expands a breadcrumb whose message hides its data, however short', async () => {
