@@ -323,18 +323,23 @@ describe('OutpostUsersSettings', () => {
   });
 
   it('still opens Invite user after the users and invitations fail to load', async () => {
-    const failed = held();
-    failed.release();
+    const users = held();
+    const invitations = held();
+    users.release();
+    invitations.release();
     server.use(
-      http.get(`${BASE}/users`, () => failed.answer(() => new HttpResponse(null, { status: 500 }))),
-      http.get(`${BASE}/invitations`, () => new HttpResponse(null, { status: 500 })),
+      http.get(`${BASE}/users`, () => users.answer(() => new HttpResponse(null, { status: 500 }))),
+      http.get(`${BASE}/invitations`, () =>
+        invitations.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
     );
     await renderUsers();
     const user = userEvent.setup();
-    await failed.answered;
-
-    await openInvite(user);
+    await users.answered;
+    await invitations.answered;
 
     expect(screen.queryByText('member@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Pending invitations' })).not.toBeInTheDocument();
+    await openInvite(user);
   });
 });

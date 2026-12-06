@@ -446,8 +446,7 @@ describe('PerformancePage', () => {
       within(select)
         .getAllByRole('option')
         .map((o) => o.textContent?.trim()),
-    ).toContain('shop@9.9.9');
-    expect(screen.queryByRole('option', { name: 'shop@2.0.0' })).not.toBeInTheDocument();
+    ).toEqual(['All releases', 'shop@9.9.9']);
 
     await user.selectOptions(select, '');
 

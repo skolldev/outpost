@@ -304,7 +304,7 @@ describe('UptimeMonitorsSettings', () => {
     expect(screen.getByLabelText('URL')).toHaveValue('');
   });
 
-  it('still opens New monitor after the monitor list fails to load', async () => {
+  it('lists no monitors, and still opens New monitor, after the list fails to load', async () => {
     const failed = held();
     failed.release();
     server.use(
@@ -317,6 +317,7 @@ describe('UptimeMonitorsSettings', () => {
     const user = userEvent.setup();
     await failed.answered;
 
+    expect(screen.queryByRole('button', { name: /Edit|Delete/ })).not.toBeInTheDocument();
     await openNewMonitor(user);
 
     expect(screen.getByRole('combobox', { name: 'Project' })).toBeInTheDocument();

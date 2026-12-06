@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Params, provideRouter, Router } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -274,9 +274,12 @@ describe('Shell environment-intersection bar', () => {
   it('shows the intersection of Environment Names for the in-scope Projects', async () => {
     await renderShell(fakeGlobalFilters({ project: [1, 2] }), () => ['dev', 'qa']);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'dev' })).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'qa' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'local' })).not.toBeInTheDocument();
+    const group = await screen.findByRole('group', { name: 'Environments' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent?.trim()),
+    ).toEqual(['dev', 'qa']);
   });
 });
 
@@ -289,7 +292,7 @@ describe('Shell when the intersection fails', () => {
 
     await waitFor(() => expect(screen.getByText('shop-frontend')).toBeInTheDocument());
     expect(screen.getByText('shop-backend')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'dev' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Environments' })).not.toBeInTheDocument();
   });
 });
 

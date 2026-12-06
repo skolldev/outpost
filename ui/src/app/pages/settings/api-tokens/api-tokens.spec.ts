@@ -404,8 +404,7 @@ describe('ApiTokensSettings', () => {
     const user = userEvent.setup();
     await failed.answered;
 
+    expect(within(screen.getByRole('table')).getByText('No tokens yet.')).toBeInTheDocument();
     await openNewToken(user);
-
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });
