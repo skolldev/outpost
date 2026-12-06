@@ -23,6 +23,7 @@ import {
   HlmEmptyHeader,
   HlmEmptyTitle,
   HlmEmptyDescription,
+  HlmEmptyContent,
 } from '@spartan-ng/helm/empty';
 
 import { Api } from '../../core/api';
@@ -84,6 +85,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyHeader,
     HlmEmptyTitle,
     HlmEmptyDescription,
+    HlmEmptyContent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' },
@@ -173,6 +175,13 @@ export class LogsPage {
   readonly logs = this.list.items;
   readonly loading = this.list.loading;
   readonly nextCursor = this.list.nextCursor;
+  readonly failed = this.list.failed;
+
+  readonly showFailed = computed(() => this.failed() && this.logs().length === 0);
+
+  readonly showEmpty = computed(
+    () => this.logs().length === 0 && !this.loading() && !this.live() && !this.failed(),
+  );
 
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
@@ -225,6 +234,10 @@ export class LogsPage {
 
   loadMore(): void {
     this.list.loadMore();
+  }
+
+  retry(): void {
+    this.list.retry();
   }
 
   toggleLive(): void {

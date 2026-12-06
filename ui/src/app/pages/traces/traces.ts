@@ -12,6 +12,7 @@ import {
   HlmEmptyHeader,
   HlmEmptyTitle,
   HlmEmptyDescription,
+  HlmEmptyContent,
 } from '@spartan-ng/helm/empty';
 
 import { API_BASE } from '../../core/api-base';
@@ -42,6 +43,7 @@ const BASE = API_BASE;
     HlmEmptyHeader,
     HlmEmptyTitle,
     HlmEmptyDescription,
+    HlmEmptyContent,
     FilterChips,
     ProjectLegend,
   ],
@@ -98,6 +100,13 @@ export class TracesPage {
   readonly traces = this.list.items;
   readonly loading = this.list.loading;
   readonly nextCursor = this.list.nextCursor;
+  readonly failed = this.list.failed;
+
+  readonly showFailed = computed(() => this.failed() && this.traces().length === 0);
+
+  readonly showEmpty = computed(
+    () => this.traces().length === 0 && !this.loading() && !this.failed(),
+  );
 
   readonly filterChips = computed<FilterChip[]>(() => {
     const min = this.minDuration();
@@ -123,6 +132,10 @@ export class TracesPage {
 
   loadMore(): void {
     this.list.loadMore();
+  }
+
+  retry(): void {
+    this.list.retry();
   }
 
   removeFilter(key: string): void {

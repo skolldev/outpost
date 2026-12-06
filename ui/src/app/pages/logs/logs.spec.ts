@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { provideGlobalFilters } from '../../../mocks/global-filters';
-import { deferred } from '../../../mocks/deferred';
+import { deferred, held } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { LogsPage } from './logs';
@@ -115,6 +115,77 @@ describe('LogsPage', () => {
     await renderLogs();
 
     expect(await screen.findByText(/No log records match the current filters/)).toBeInTheDocument();
+  });
+
+  it('reports a failed list instead of saying no logs match, and loads it on Try again', async () => {
+    const retried = held();
+    let calls = 0;
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        calls++ === 0
+          ? new HttpResponse(null, { status: 500 })
+          : retried.answer(() => HttpResponse.json(page([LOG]))),
+      ),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole('heading', { name: 'Couldn’t load logs.' })).toBeInTheDocument();
+    expect(screen.queryByText(/No log records match/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await retried.requested;
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'Couldn’t load logs.' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/No log records match/)).not.toBeInTheDocument();
+    retried.release();
+
+    await retried.answered;
+    expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Couldn’t load logs.' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the shown logs when the next page fails, and loads it on Try again', async () => {
+    let failures = 1;
+    server.use(
+      http.get(`${BASE}/logs`, ({ request }) => {
+        if (!new URL(request.url).searchParams.has('cursor'))
+          return HttpResponse.json(page([LOG], 'cursor-2'));
+        return failures-- > 0
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json(page([{ ...LOG, id: 'log-2', body: 'second page record' }]));
+      }),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('Couldn’t load more logs.')).toBeInTheDocument();
+    expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('second page record')).toBeInTheDocument();
+    expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load more logs.')).not.toBeInTheDocument();
+  });
+
+  it('drops the failure report and streams records when live tail starts after a failed list', async () => {
+    server.use(http.get(`${BASE}/logs`, () => new HttpResponse(null, { status: 500 })));
+    await renderLogs();
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Couldn’t load logs.' });
+
+    await user.click(screen.getByRole('switch', { name: 'Live tail' }));
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+    FakeEventSource.instances[0].emit({ ...LOG, id: 'log-4', body: 'streamed after failure' });
+
+    expect(await screen.findByText('streamed after failure')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Couldn’t load logs.' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load more logs.')).not.toBeInTheDocument();
   });
 
   it('reloads with a level filter when a level chip is toggled', async () => {
