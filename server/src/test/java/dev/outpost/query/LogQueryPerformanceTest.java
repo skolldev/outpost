@@ -173,7 +173,7 @@ class LogQueryPerformanceTest {
 	}
 
 	private static Instant windowStart() {
-		return Instant.now().minus(WINDOW_DAYS, ChronoUnit.DAYS);
+		return QueryGuard.startOfPartitionHolding(Instant.now().minus(WINDOW_DAYS, ChronoUnit.DAYS));
 	}
 
 	private QueryPlans.Built pageOne() {
