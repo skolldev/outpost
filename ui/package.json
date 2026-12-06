@@ -6,6 +6,7 @@
     "start": "ng serve",
     "build": "ng build",
     "test": "ng test",
+    "test:report": "node tools/test-report/src/cli.ts",
     "prepare": "cd .. && husky ui/.husky",
     "prettier:check": "prettier --check .",
     "prettier:fix": "prettier --write .",
@@ -16,7 +17,7 @@
     "changelog": "node tools/changelog/src/cli.ts",
     "release": "node tools/changelog/src/cli.ts release",
     "mutate": "node tools/mutation/src/cli.ts",
-    "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json && tsc -p tools/mutation/tsconfig.json && tsc -p tools/tokens/tsconfig.json"
+    "test:tools": "vitest run --config tools/vitest.config.ts && tsc -p tools/changelog/tsconfig.json && tsc -p tools/comments/tsconfig.json && tsc -p tools/mutation/tsconfig.json && tsc -p tools/test-report/tsconfig.json && tsc -p tools/tokens/tsconfig.json"
   },
   "lint-staged": {
     "*": "prettier --write --ignore-unknown"

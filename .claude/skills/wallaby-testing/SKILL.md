@@ -59,6 +59,8 @@ Start by retrieving failing test information:
 - Review error messages and stack traces
 - Note the test ID for further inspection
 
+An empty failing list is not a pass. Confirm with `wallaby_allTestsForFile` on the spec: `No data available` means Wallaby isn't running this checkout, so run the spec from `ui/` with `pnpm -s test:report --include <spec>` instead.
+
 If there are no failing tests but the user is asking about test status or coverage, use `wallaby_allTests` to confirm the current state and to obtain test IDs.
 
 ### Step 2: Locate Related Code (Optional)

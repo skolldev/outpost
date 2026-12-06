@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import type { Mock } from 'vitest';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
+import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { deferred, held } from '../../../mocks/deferred';
@@ -826,14 +827,12 @@ describe('IssueDetailPage', () => {
 
     it('writes the event to the URL when paging, and Latest takes it out', async () => {
       seedTwoEvents();
-      const requests: string[] = [];
-      server.events.on('request:start', ({ request }) => {
-        requests.push(new URL(request.url).pathname.replace(/^.*\/api\/internal/, ''));
-      });
+      const network = watchNetwork();
       await renderDetail({ range: '7d' });
       const user = userEvent.setup();
       await screen.findByText('checkout');
-      requests.length = 0;
+      await network.idle();
+      network.clear();
 
       await user.click(screen.getByRole('button', { name: 'Older ›' }));
 
@@ -844,9 +843,8 @@ describe('IssueDetailPage', () => {
 
       expect(await screen.findByText('checkout')).toBeInTheDocument();
       await waitFor(() => expect(eventParam()).toBeNull());
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      server.events.removeAllListeners();
-      expect(requests).toEqual(['/events/evt-0', '/issues/1/events', '/events/evt-1']);
+      await network.idle();
+      expect(network.paths).toEqual(['/events/evt-0', '/issues/1/events', '/events/evt-1']);
     });
 
     it('ignores a late event list of the issue the page has left', async () => {

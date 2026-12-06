@@ -629,7 +629,7 @@
       },
       {
         "name": "The Uppercase Budget Rule",
-        "body": "Uppercase is limited to severity badges and small, tracked section labels. Never on buttons, titles or nav.",
+        "body": "Uppercase is limited to severity badges and small, tracked section labels, including one that names a group of links. Never on buttons, titles or nav links.",
         "section": "typography"
       },
       {

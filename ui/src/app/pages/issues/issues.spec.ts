@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { deferred, held } from '../../../mocks/deferred';
+import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { IssueTrail } from '../../core/issue-trail';
@@ -250,10 +251,11 @@ describe('IssuesPage', () => {
 
   it('does not ask whether the project has issues while the list has rows', async () => {
     const seen = recordRequests(page([ISSUE]));
+    const network = watchNetwork();
     await renderIssues();
 
     await screen.findByText('TypeError: cannot read x');
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await network.idle();
     expect(seen.every((params) => params.has('sort'))).toBe(true);
   });
 
