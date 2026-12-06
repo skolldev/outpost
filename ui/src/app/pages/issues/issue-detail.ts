@@ -6,10 +6,11 @@ import {
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
@@ -31,12 +32,14 @@ import { GlobalFilters } from '../../core/filters';
 import {
   Breadcrumb,
   EventDetail,
+  EventPage,
   IssueDetail,
   IssueStatus,
   LogRecord,
   SentryException,
   StackFrame,
 } from '../../core/models';
+import { param, urlState } from '../../core/url-state';
 import { LevelBadge } from '../../shared/level-badge';
 import { timeAgo } from '../../shared/ui';
 
@@ -71,10 +74,15 @@ export class IssueDetailPage {
 
   readonly id = input.required<string>();
 
+  private readonly url = urlState({ event: param.string() });
+  readonly eventId = this.url.select('event');
+  private loadedIssue: string | null = null;
+  private shownEventId: string | null = null;
+
   readonly issue = signal<IssueDetail | null>(null);
   readonly issueProblem = signal<'not-found' | 'failed' | null>(null);
   readonly event = signal<EventDetail | null>(null);
-  readonly eventProblem = signal<'none' | 'failed' | null>(null);
+  readonly eventProblem = signal<'none' | 'missing' | 'failed' | null>(null);
   readonly showVendor = signal(true);
   readonly expandedFrames = signal<ReadonlySet<StackFrame>>(new Set());
   readonly logsOpen = signal(false);
@@ -85,7 +93,15 @@ export class IssueDetailPage {
 
   constructor() {
     effect(() => {
-      this.reload();
+      const id = this.id();
+      const eventId = this.eventId();
+      untracked(() => {
+        if (id !== this.loadedIssue) {
+          this.reload();
+        } else if (eventId !== this.shownEventId) {
+          void this.showEvent();
+        }
+      });
     });
   }
 
@@ -209,38 +225,62 @@ export class IssueDetailPage {
       this.issueProblem.set(isNotFound(error) ? 'not-found' : 'failed');
       return;
     }
-    await this.loadLatest();
+    await this.showEvent();
   }
 
   reload(): void {
-    void this.loadIssue(Number(this.id()));
+    this.loadedIssue = this.id();
+    void this.loadIssue(Number(this.loadedIssue));
   }
 
-  async loadLatest(): Promise<void> {
+  async showEvent(): Promise<void> {
+    const wanted = this.eventId();
+    this.shownEventId = wanted;
+    const event = await this.fetch(wanted || null);
+    if (event) this.display(event);
+  }
+
+  async goTo(eventId: string | null): Promise<void> {
+    const event = await this.fetch(eventId);
+    if (!event) return;
+    this.display(event);
+    this.shownEventId = eventId ?? '';
+    this.url.set({ event: eventId ?? '' });
+  }
+
+  private async fetch(eventId: string | null): Promise<EventDetail | null> {
     const issue = this.issue();
-    if (!issue) return;
-    try {
-      const page = await firstValueFrom(
-        this.api.issueEvents(issue.id, this.filters.environments()),
-      );
-      if (page.events.length === 0) {
-        this.eventProblem.set('none');
-        return;
-      }
-      await this.loadEvent(page.events[0].id);
-    } catch {
-      this.eventFailed();
-    }
+    if (!issue) return null;
+    return eventId ? this.fetchEvent(issue.id, eventId) : this.fetchLatest(issue.id);
   }
 
-  async loadEvent(eventId: string): Promise<void> {
+  private async fetchLatest(issueId: number): Promise<EventDetail | null> {
+    let page: EventPage;
+    try {
+      page = await firstValueFrom(this.api.issueEvents(issueId, this.filters.environments()));
+    } catch {
+      return this.eventFailed(issueId, 'failed');
+    }
+    if (this.issue()?.id !== issueId) return null;
+    if (page.events.length === 0) {
+      this.eventProblem.set('none');
+      return null;
+    }
+    return this.fetchEvent(issueId, page.events[0].id);
+  }
+
+  private async fetchEvent(issueId: number, eventId: string): Promise<EventDetail | null> {
     let event: EventDetail;
     try {
       event = await firstValueFrom(this.api.event(eventId));
-    } catch {
-      this.eventFailed();
-      return;
+    } catch (error) {
+      return this.eventFailed(issueId, isNotFound(error) ? 'missing' : 'failed');
     }
+    if (this.issue()?.id !== issueId) return null;
+    return event.issue_id === issueId ? event : this.eventFailed(issueId, 'missing');
+  }
+
+  private display(event: EventDetail): void {
     const frames = [...(event.data.exception?.values?.at(-1)?.stacktrace?.frames ?? [])].reverse();
     const first =
       frames.find((f) => f.in_app && this.hasContext(f)) ?? frames.find((f) => this.hasContext(f));
@@ -251,13 +291,40 @@ export class IssueDetailPage {
     if (this.logsOpen()) void this.loadEventLogs();
   }
 
-  private eventFailed(): void {
+  private eventFailed(issueId: number, problem: 'missing' | 'failed'): null {
+    if (this.issue()?.id !== issueId) return null;
     if (this.event()) {
-      this.feedback.error('Couldn’t load that event. Try again.');
+      this.feedback.error(
+        problem === 'missing'
+          ? 'That event isn’t stored any more.'
+          : 'Couldn’t load that event. Try again.',
+      );
     } else {
-      this.eventProblem.set('failed');
+      this.event.set(null);
+      this.eventProblem.set(problem);
     }
+    return null;
   }
+
+  readonly withoutEvent: Params = { event: null };
+
+  readonly releaseLink = computed<Params | null>(() => {
+    const event = this.event();
+    if (!event?.release) return null;
+    return { ...this.filters.linkParams(), project: [event.project_id], release: event.release };
+  });
+
+  readonly logsLink = computed<Params | null>(() => {
+    const event = this.event();
+    if (!event) return null;
+    if (event.trace_id) return this.filters.linkParams({ trace_id: event.trace_id });
+    const at = new Date(event.timestamp).getTime();
+    return {
+      ...this.filters.linkParams(),
+      project: [event.project_id],
+      window: `${new Date(at - 60_000).toISOString()}..${new Date(at + 60_000).toISOString()}`,
+    };
+  });
 
   toggleLogs(): void {
     this.logsOpen.set(!this.logsOpen());

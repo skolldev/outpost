@@ -2,6 +2,7 @@
   <div class="mb-6">
     <a
       routerLink="/issues"
+      [queryParams]="withoutEvent"
       queryParamsHandling="merge"
       class="text-xs text-muted-foreground hover:text-foreground"
       >← Issues</a
@@ -85,7 +86,7 @@
           variant="outline"
           size="sm"
           [disabled]="!event.next_event_id"
-          (click)="loadLatest()"
+          (click)="goTo(null)"
         >
           « Latest
         </button>
@@ -94,7 +95,7 @@
           variant="outline"
           size="sm"
           [disabled]="!event.next_event_id"
-          (click)="loadEvent(event.next_event_id!)"
+          (click)="goTo(event.next_event_id)"
         >
           ‹ Newer
         </button>
@@ -103,29 +104,42 @@
           variant="outline"
           size="sm"
           [disabled]="!event.prev_event_id"
-          (click)="loadEvent(event.prev_event_id!)"
+          (click)="goTo(event.prev_event_id)"
         >
           Older ›
         </button>
       </div>
       <span class="text-muted-foreground">{{ event.timestamp | date: 'medium' }}</span>
       <span hlmBadge variant="outline">{{ event.environment }}</span>
-      @if (event.release) {
-        <span hlmBadge variant="outline">{{ event.release }}</span>
-      }
-      @if (event.trace_id) {
-        <a
-          hlmBtn
-          variant="outline"
-          size="sm"
-          [routerLink]="['/traces', event.trace_id]"
-          [queryParams]="filters.linkParams()"
-        >
-          View trace →
-        </a>
-      }
       <span class="ml-auto font-mono text-xs text-muted-foreground/70">{{ event.id }}</span>
     </div>
+
+    <nav aria-label="Related" class="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+      @if (event.trace_id) {
+        <a
+          class="text-primary underline-offset-4 hover:underline"
+          [routerLink]="['/traces', event.trace_id]"
+          [queryParams]="filters.linkParams()"
+          >Trace →</a
+        >
+        <span aria-hidden="true" class="text-muted-foreground">·</span>
+      }
+      <a
+        class="text-primary underline-offset-4 hover:underline"
+        routerLink="/logs"
+        [queryParams]="logsLink()"
+        >{{ event.trace_id ? 'Logs in this trace →' : 'Logs within ±60 s →' }}</a
+      >
+      @if (event.release) {
+        <span aria-hidden="true" class="text-muted-foreground">·</span>
+        <a
+          class="text-primary underline-offset-4 hover:underline"
+          routerLink="/releases"
+          [queryParams]="releaseLink()"
+          >Release {{ event.release }} →</a
+        >
+      }
+    </nav>
 
     @if (symbolicationWarning(); as warning) {
       <div
@@ -328,15 +342,6 @@
             {{ event.trace_id ? '(same trace)' : '(±60 s, same project)' }}
           </span>
         </button>
-        @if (event.trace_id) {
-          <a
-            [routerLink]="['/logs']"
-            [queryParams]="filters.linkParams({ trace_id: event.trace_id })"
-            class="text-xs underline"
-            [style.color]="'var(--level-info)'"
-            >Open in Logs →</a
-          >
-        }
       </div>
       @if (logsOpen()) {
         @if (eventLogs(); as records) {
@@ -377,10 +382,15 @@
         This issue has no stored events.
       }
     </p>
+  } @else if (eventProblem() === 'missing') {
+    <div class="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
+      <p>That event isn’t stored any more, or it belongs to another issue.</p>
+      <button hlmBtn size="sm" variant="outline" (click)="goTo(null)">Show the latest event</button>
+    </div>
   } @else if (eventProblem() === 'failed') {
     <div class="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
       <p>Couldn’t load this issue’s events.</p>
-      <button hlmBtn size="sm" variant="outline" (click)="loadLatest()">Try again</button>
+      <button hlmBtn size="sm" variant="outline" (click)="showEvent()">Try again</button>
     </div>
   } @else {
     <p class="py-8 text-center text-sm text-muted-foreground">Loading event…</p>
@@ -400,7 +410,13 @@
       @if (problem === 'failed') {
         <button hlmBtn size="sm" (click)="reload()">Try again</button>
       }
-      <a hlmBtn size="sm" variant="outline" routerLink="/issues" queryParamsHandling="merge"
+      <a
+        hlmBtn
+        size="sm"
+        variant="outline"
+        routerLink="/issues"
+        [queryParams]="withoutEvent"
+        queryParamsHandling="merge"
         >Back to Issues</a
       >
     </div>

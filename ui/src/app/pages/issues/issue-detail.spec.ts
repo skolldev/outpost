@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
-import { Params, provideRouter } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { Params, Router, provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -113,8 +114,47 @@ describe('IssueDetailPage', () => {
       fakeGlobalFilters({ project: [1], range: '7d' }),
     );
 
-    const link = await screen.findByRole('link', { name: /View trace/ });
+    const link = await screen.findByRole('link', { name: 'Trace →' });
     expect(link).toHaveAttribute('href', '/traces/trace-abc?project=1&range=7d');
+  });
+
+  it('links to the logs of the event’s trace', async () => {
+    seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
+    await renderDetail({ event: 'evt-1' }, fakeGlobalFilters({ range: '7d' }));
+
+    expect(await screen.findByRole('link', { name: 'Logs in this trace →' })).toHaveAttribute(
+      'href',
+      '/logs?range=7d&trace_id=trace-abc',
+    );
+  });
+
+  it('links to the project’s logs within 60 s of an event without a trace', async () => {
+    seedHandlers(ISSUE, { ...EVENT, project_id: 3 });
+    await renderDetail({}, fakeGlobalFilters({ project: [1, 2], environments: ['prod'] }));
+
+    const link = await screen.findByRole('link', { name: 'Logs within ±60 s →' });
+    expect(link).toHaveAttribute(
+      'href',
+      '/logs?project=3&environment=prod&window=2026-06-30T23:59:00.000Z..2026-07-01T00:01:00.000Z',
+    );
+  });
+
+  it('links to the event’s release in its project', async () => {
+    seedHandlers(ISSUE, { ...EVENT, project_id: 3 });
+    await renderDetail({}, fakeGlobalFilters({ range: '7d' }));
+
+    expect(await screen.findByRole('link', { name: 'Release shop@1.0.0 →' })).toHaveAttribute(
+      'href',
+      '/releases?project=3&range=7d&release=shop@1.0.0',
+    );
+  });
+
+  it('offers no release link when the event has no release', async () => {
+    seedHandlers(ISSUE, { ...EVENT, release: null });
+    await renderDetail();
+
+    expect(await screen.findByRole('link', { name: /Logs/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Release/ })).not.toBeInTheDocument();
   });
 
   it('shows a symbolication warning when source maps are missing', async () => {
@@ -530,5 +570,180 @@ describe('IssueDetailPage', () => {
     expect(screen.queryByText('This issue has no stored events.')).not.toBeInTheDocument();
     held.resolve();
     expect(await screen.findByText('checkout')).toBeInTheDocument();
+  });
+
+  describe('the event in the URL', () => {
+    const OLDER: EventDetail = { ...EVENT, id: 'evt-0', next_event_id: 'evt-1', data: {} };
+
+    function seedTwoEvents() {
+      seedHandlers(ISSUE, { ...EVENT, prev_event_id: 'evt-0' });
+      server.use(http.get(`${BASE}/events/evt-0`, () => HttpResponse.json(OLDER)));
+    }
+
+    function eventParam(): string | null {
+      return (
+        TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParams['event'] ?? null
+      );
+    }
+
+    it('writes the event to the URL when paging, and Latest takes it out', async () => {
+      seedTwoEvents();
+      await renderDetail({ range: '7d' });
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Older ›' }));
+
+      await waitFor(() => expect(eventParam()).toBe('evt-0'));
+      expect(screen.queryByText('checkout')).not.toBeInTheDocument();
+      expect(TestBed.inject(Router).url).toContain('range=7d');
+      await user.click(screen.getByRole('button', { name: '« Latest' }));
+
+      expect(await screen.findByText('checkout')).toBeInTheDocument();
+      await waitFor(() => expect(eventParam()).toBeNull());
+    });
+
+    it('opens the event the URL names', async () => {
+      let listed = false;
+      seedTwoEvents();
+      server.use(
+        http.get(`${BASE}/issues/:id/events`, () => {
+          listed = true;
+          return HttpResponse.json(eventPage());
+        }),
+      );
+      await renderDetail({ event: 'evt-0' });
+
+      expect(await screen.findByRole('button', { name: '‹ Newer' })).toBeEnabled();
+      expect(screen.getByText('evt-0')).toBeInTheDocument();
+      expect(listed).toBe(false);
+    });
+
+    it('follows Back to the previous event', async () => {
+      seedTwoEvents();
+      await renderDetail();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Older ›' }));
+      expect(await screen.findByText('evt-0')).toBeInTheDocument();
+
+      await TestBed.inject(Router).navigate([], { queryParams: { event: 'evt-1' } });
+
+      expect(await screen.findByText('checkout')).toBeInTheDocument();
+      expect(screen.queryByText('evt-0')).not.toBeInTheDocument();
+    });
+
+    it('leaves the URL alone when paging fails', async () => {
+      seedHandlers(ISSUE, { ...EVENT, prev_event_id: 'evt-0' });
+      server.use(http.get(`${BASE}/events/evt-0`, () => new HttpResponse(null, { status: 500 })));
+      await renderDetail({ event: 'evt-1' });
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Older ›' }));
+
+      await waitFor(() => expect(feedback.error).toHaveBeenCalled());
+      expect(eventParam()).toBe('evt-1');
+    });
+
+    it('says when paging reaches an event that is no longer stored', async () => {
+      seedHandlers(ISSUE, { ...EVENT, prev_event_id: 'evt-0' });
+      server.use(http.get(`${BASE}/events/evt-0`, () => new HttpResponse(null, { status: 404 })));
+      await renderDetail();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Older ›' }));
+
+      await waitFor(() =>
+        expect(feedback.error).toHaveBeenCalledWith('That event isn’t stored any more.'),
+      );
+      expect(screen.getByText('checkout')).toBeInTheDocument();
+    });
+
+    it.each<[string, () => HttpResponse<EventDetail | null>]>([
+      ['is gone', () => new HttpResponse(null, { status: 404 })],
+      ['belongs to another issue', () => HttpResponse.json({ ...EVENT, id: 'evt-9', issue_id: 2 })],
+    ])('says so when the event in the URL %s, and offers the latest', async (_, answer) => {
+      seedHandlers();
+      server.use(http.get(`${BASE}/events/evt-9`, answer));
+      await renderDetail({ event: 'evt-9' });
+      const user = userEvent.setup();
+
+      expect(
+        await screen.findByText(
+          'That event isn’t stored any more, or it belongs to another issue.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('checkout')).not.toBeInTheDocument();
+      expect(feedback.error).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Show the latest event' }));
+
+      expect(await screen.findByText('checkout')).toBeInTheDocument();
+      await waitFor(() => expect(eventParam()).toBeNull());
+    });
+
+    it('tries the event in the URL again after it failed to load', async () => {
+      let calls = 0;
+      seedHandlers();
+      server.use(
+        http.get(`${BASE}/events/evt-0`, () =>
+          ++calls === 1 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(OLDER),
+        ),
+      );
+      await renderDetail({ event: 'evt-0' });
+      const user = userEvent.setup();
+
+      expect(await screen.findByText('Couldn’t load this issue’s events.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByText('evt-0')).toBeInTheDocument();
+      expect(eventParam()).toBe('evt-0');
+    });
+
+    it('leaves the event out of the link back to the Issues list', async () => {
+      seedHandlers();
+      await renderDetail({ event: 'evt-1', status: 'resolved' });
+
+      expect(await screen.findByRole('link', { name: '← Issues' })).toHaveAttribute(
+        'href',
+        '/issues?status=resolved',
+      );
+    });
+
+    it('leaves the event out of Back to Issues on a missing issue', async () => {
+      server.use(http.get(`${BASE}/issues/:id`, () => new HttpResponse(null, { status: 404 })));
+      await renderDetail({ event: 'evt-1', status: 'resolved' });
+
+      expect(await screen.findByRole('link', { name: 'Back to Issues' })).toHaveAttribute(
+        'href',
+        '/issues?status=resolved',
+      );
+    });
+
+    it('ignores a late event of the issue the page has left', async () => {
+      const held = deferred();
+      seedHandlers();
+      server.use(
+        http.get(`${BASE}/events/:id`, async () => {
+          await held.promise;
+          return HttpResponse.json(EVENT);
+        }),
+      );
+      const { rerender } = await renderDetail();
+      expect(await screen.findByText('Loading event…')).toBeInTheDocument();
+      server.use(
+        http.get(`${BASE}/issues/:id`, () =>
+          HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
+        ),
+        http.get(`${BASE}/issues/:id/events`, () =>
+          HttpResponse.json({ events: [], next_cursor: null }),
+        ),
+      );
+
+      await rerender({ inputs: { id: '2' }, partialUpdate: true });
+      expect(await screen.findByText('This issue has no stored events.')).toBeInTheDocument();
+      held.resolve();
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.getByText('This issue has no stored events.')).toBeInTheDocument();
+      expect(screen.queryByText('checkout')).not.toBeInTheDocument();
+    });
   });
 });
