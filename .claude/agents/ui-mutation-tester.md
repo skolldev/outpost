@@ -46,6 +46,8 @@ for a whole 140-line page. Give it a ten-minute timeout.
 
 Finish here, reporting the script's own message, when it prints:
 
+- `Another pnpm mutate run`: a run is already going in this checkout, and
+  the caller runs you again once it finishes.
 - no `Mutating:` line: nothing changed that it can mutate, the changed specs
   are named after no source and the caller has to name one, or it cannot find
   the base ref or a named file.

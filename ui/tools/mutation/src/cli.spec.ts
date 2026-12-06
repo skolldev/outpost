@@ -921,6 +921,70 @@ HTML report: ui/reports/mutation/mutation.html
     });
   });
 
+  describe('with another run in the checkout', () => {
+    const lockFile = () => join(root, 'ui/reports/mutation/run.lock');
+    const holdLock = (pid: number) => write('ui/reports/mutation/run.lock', `${pid}\n`);
+
+    beforeEach(() => write('ui/src/app/core/api.ts', 'export const answer = 43;\n'));
+
+    it('refuses while a running process holds the lock, and leaves its lock alone', () => {
+      holdLock(process.pid);
+
+      const result = mutate();
+
+      expect(result).toEqual({
+        status: 2,
+        stdout: '',
+        stderr: `Another pnpm mutate run (pid ${process.pid}) is using this checkout. Two runs overwrite each other’s build and report: run again when it finishes.\n`,
+      });
+      expect(existsSync(invocation())).toBe(false);
+      expect(readFileSync(lockFile(), 'utf8')).toBe(`${process.pid}\n`);
+    });
+
+    it('takes over a lock whose process has exited, and releases it after the run', () => {
+      const exited = spawnSync(process.execPath, ['-e', '']).pid!;
+      holdLock(exited);
+
+      const result = mutate();
+
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('Mutating: ui/src/app/core/api.ts (answer)');
+      expect(existsSync(invocation())).toBe(true);
+      expect(existsSync(lockFile())).toBe(false);
+    });
+
+    it('takes over a lock that names no process', () => {
+      write('ui/reports/mutation/run.lock', 'garbage\n');
+
+      expect(mutate().status).toBe(0);
+      expect(existsSync(lockFile())).toBe(false);
+    });
+
+    it('releases the lock when Stryker fails', () => {
+      stryker({ output: 'boom\n', exitCode: 1 });
+
+      expect(mutate().status).toBe(1);
+      expect(existsSync(lockFile())).toBe(false);
+    });
+
+    it('holds the lock while Stryker runs', () => {
+      write(
+        'ui/node_modules/.bin/stryker',
+        `#!/usr/bin/env node
+const { readFileSync, writeFileSync } = require('node:fs');
+writeFileSync(${JSON.stringify(invocation())}, readFileSync('reports/mutation/run.lock', 'utf8'));
+process.exitCode = 1;
+`,
+      );
+      chmodSync(join(root, 'ui/node_modules/.bin/stryker'), 0o755);
+
+      mutate();
+
+      expect(readFileSync(invocation(), 'utf8')).toMatch(/^\d+\n$/);
+      expect(readFileSync(invocation(), 'utf8')).not.toBe(`${process.pid}\n`);
+    });
+  });
+
   describe('when the run goes wrong', () => {
     beforeEach(() => write('ui/src/app/core/api.ts', 'export const answer = 43;\n'));
 
