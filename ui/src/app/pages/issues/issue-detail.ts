@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -16,6 +17,13 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmCard } from '@spartan-ng/helm/card';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
+import {
+  HlmEmpty,
+  HlmEmptyContent,
+  HlmEmptyDescription,
+  HlmEmptyHeader,
+  HlmEmptyTitle,
+} from '@spartan-ng/helm/empty';
 
 import { Api } from '../../core/api';
 import { Feedback, Outcome } from '../../core/feedback';
@@ -47,6 +55,11 @@ import { timeAgo } from '../../shared/ui';
     HlmAlertTitle,
     HlmAlertDescription,
     HlmCheckbox,
+    HlmEmpty,
+    HlmEmptyHeader,
+    HlmEmptyTitle,
+    HlmEmptyDescription,
+    HlmEmptyContent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './issue-detail.html',
@@ -59,7 +72,9 @@ export class IssueDetailPage {
   readonly id = input.required<string>();
 
   readonly issue = signal<IssueDetail | null>(null);
+  readonly issueProblem = signal<'not-found' | 'failed' | null>(null);
   readonly event = signal<EventDetail | null>(null);
+  readonly eventProblem = signal<'none' | 'failed' | null>(null);
   readonly showVendor = signal(true);
   readonly expandedFrames = signal<ReadonlySet<StackFrame>>(new Set());
   readonly logsOpen = signal(false);
@@ -70,10 +85,7 @@ export class IssueDetailPage {
 
   constructor() {
     effect(() => {
-      const issueId = Number(this.id());
-      if (!Number.isNaN(issueId)) {
-        void this.loadIssue(issueId);
-      }
+      this.reload();
     });
   }
 
@@ -183,28 +195,68 @@ export class IssueDetailPage {
 
   private async loadIssue(issueId: number): Promise<void> {
     this.announcement.set('');
-    this.issue.set(await firstValueFrom(this.api.issue(issueId)));
+    this.issue.set(null);
+    this.issueProblem.set(null);
+    this.event.set(null);
+    this.eventProblem.set(null);
+    if (!Number.isSafeInteger(issueId) || issueId < 1) {
+      this.issueProblem.set('not-found');
+      return;
+    }
+    try {
+      this.issue.set(await firstValueFrom(this.api.issue(issueId)));
+    } catch (error) {
+      this.issueProblem.set(isNotFound(error) ? 'not-found' : 'failed');
+      return;
+    }
     await this.loadLatest();
+  }
+
+  reload(): void {
+    void this.loadIssue(Number(this.id()));
   }
 
   async loadLatest(): Promise<void> {
     const issue = this.issue();
     if (!issue) return;
-    const page = await firstValueFrom(this.api.issueEvents(issue.id, this.filters.environments()));
-    if (page.events.length > 0) {
+    try {
+      const page = await firstValueFrom(
+        this.api.issueEvents(issue.id, this.filters.environments()),
+      );
+      if (page.events.length === 0) {
+        this.eventProblem.set('none');
+        return;
+      }
       await this.loadEvent(page.events[0].id);
+    } catch {
+      this.eventFailed();
     }
   }
 
   async loadEvent(eventId: string): Promise<void> {
-    const event = await firstValueFrom(this.api.event(eventId));
+    let event: EventDetail;
+    try {
+      event = await firstValueFrom(this.api.event(eventId));
+    } catch {
+      this.eventFailed();
+      return;
+    }
     const frames = [...(event.data.exception?.values?.at(-1)?.stacktrace?.frames ?? [])].reverse();
     const first =
       frames.find((f) => f.in_app && this.hasContext(f)) ?? frames.find((f) => this.hasContext(f));
     this.expandedFrames.set(first ? new Set([first]) : new Set());
+    this.eventProblem.set(null);
     this.event.set(event);
     this.eventLogs.set(null);
     if (this.logsOpen()) void this.loadEventLogs();
+  }
+
+  private eventFailed(): void {
+    if (this.event()) {
+      this.feedback.error('Couldn’t load that event. Try again.');
+    } else {
+      this.eventProblem.set('failed');
+    }
   }
 
   toggleLogs(): void {
@@ -256,6 +308,10 @@ export class IssueDetailPage {
       return null;
     }
   }
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 404;
 }
 
 function statusOutcome(status: IssueStatus, previous: IssueStatus): Outcome {

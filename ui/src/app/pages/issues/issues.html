@@ -30,20 +30,37 @@
       >/</kbd
     >
   </div>
-  <hlm-native-select size="sm" class="ml-auto" [value]="sort()" (change)="onSortChange($event)">
+  <p role="status" class="ml-auto text-xs text-muted-foreground tabular-nums">
+    @if (issues().length > 0) {
+      {{ count() }}
+    }
+  </p>
+  <hlm-native-select size="sm" [value]="sort()" (change)="onSortChange($event)">
     <option hlmNativeSelectOption value="last_seen">Sort: last seen</option>
     <option hlmNativeSelectOption value="count">Sort: event count</option>
   </hlm-native-select>
 </div>
 
-@if (issues().length === 0 && !loading()) {
+@if (showEmpty()) {
   <div hlmEmpty class="rounded-lg border border-border">
     <div hlmEmptyHeader>
-      <h3 hlmEmptyTitle>No issues match the current filters.</h3>
-      <p hlmEmptyDescription>
-        Waiting for the first event? Check the DSN under Settings → Projects.
-      </p>
+      @if (neverReceived()) {
+        <h3 hlmEmptyTitle>No issues yet.</h3>
+        <p hlmEmptyDescription>
+          Waiting for the first event? Check the DSN under Settings → Projects.
+        </p>
+      } @else {
+        <h3 hlmEmptyTitle>{{ emptyTitle() }}</h3>
+        @if (!search.query()) {
+          <p hlmEmptyDescription>Try another status or environment, or a longer time range.</p>
+        }
+      }
     </div>
+    @if (search.query()) {
+      <div hlmEmptyContent>
+        <button hlmBtn size="sm" variant="outline" (click)="search.clear()">Clear search</button>
+      </div>
+    }
   </div>
 } @else {
   <div hlmTableContainer class="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border">
