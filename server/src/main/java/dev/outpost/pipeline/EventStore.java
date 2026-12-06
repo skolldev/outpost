@@ -83,15 +83,15 @@ public class EventStore {
 			  ON e.id = probe.id AND e."timestamp" = probe.ts
 			""";
 
-	private static final String IGNORED_FINGERPRINTS = """
+	private static final String DROPPING_FINGERPRINTS = """
 			SELECT fingerprint FROM issue
-			WHERE project_id = ? AND status = 'ignored' AND fingerprint = ANY (?::text[])
+			WHERE project_id = ? AND drops_new_events AND fingerprint = ANY (?::text[])
 			""";
 
-	private static final String COUNT_IGNORED = """
+	private static final String COUNT_DROPPED = """
 			UPDATE issue SET
-			    ignored_event_count = issue.ignored_event_count + dropped.n,
-			    last_ignored_at = GREATEST(issue.last_ignored_at, dropped.latest)
+			    dropped_event_count = issue.dropped_event_count + dropped.n,
+			    last_dropped_at = GREATEST(issue.last_dropped_at, dropped.latest)
 			FROM (
 			    SELECT fingerprint, count(*) AS n, max(ts) AS latest
 			    FROM unnest(?::text[], ?::timestamptz[]) AS d (fingerprint, ts)
@@ -152,7 +152,7 @@ public class EventStore {
 
 	private void storeAll(List<ProcessedEvent> unfiltered, List<NotificationOccurrence> newIssues) {
 		eventIssueLock.acquire(unfiltered.getFirst().projectId());
-		List<ProcessedEvent> batch = withoutIgnored(firstDeliveries(unfiltered));
+		List<ProcessedEvent> batch = withoutDropped(firstDeliveries(unfiltered));
 		if (batch.isEmpty()) {
 			return;
 		}
@@ -203,26 +203,26 @@ public class EventStore {
 		jdbc.batchUpdate(EVENT_INSERT, eventRows);
 	}
 
-	private List<ProcessedEvent> withoutIgnored(List<ProcessedEvent> batch) {
+	private List<ProcessedEvent> withoutDropped(List<ProcessedEvent> batch) {
 		if (batch.isEmpty()) {
 			return batch;
 		}
 		long projectId = batch.getFirst().projectId();
-		Set<String> ignored = new HashSet<>(jdbc.query(con -> {
-			PreparedStatement statement = con.prepareStatement(IGNORED_FINGERPRINTS);
+		Set<String> dropping = new HashSet<>(jdbc.query(con -> {
+			PreparedStatement statement = con.prepareStatement(DROPPING_FINGERPRINTS);
 			statement.setLong(1, projectId);
 			statement.setArray(2,
 					con.createArrayOf("text", batch.stream().map(ProcessedEvent::fingerprint).distinct().toArray()));
 			return statement;
 		}, (rs, i) -> rs.getString("fingerprint")));
-		if (ignored.isEmpty()) {
+		if (dropping.isEmpty()) {
 			return batch;
 		}
 		List<ProcessedEvent> kept = new ArrayList<>(batch.size());
 		List<String> droppedFingerprints = new ArrayList<>();
 		List<String> droppedTimestamps = new ArrayList<>();
 		for (ProcessedEvent event : batch) {
-			if (ignored.contains(event.fingerprint())) {
+			if (dropping.contains(event.fingerprint())) {
 				droppedFingerprints.add(event.fingerprint());
 				droppedTimestamps.add(event.timestamp().toString());
 			}
@@ -231,7 +231,7 @@ public class EventStore {
 			}
 		}
 		jdbc.update(con -> {
-			PreparedStatement statement = con.prepareStatement(COUNT_IGNORED);
+			PreparedStatement statement = con.prepareStatement(COUNT_DROPPED);
 			statement.setArray(1, con.createArrayOf("text", droppedFingerprints.toArray()));
 			statement.setArray(2, con.createArrayOf("text", droppedTimestamps.toArray()));
 			statement.setLong(3, projectId);

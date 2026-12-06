@@ -63,16 +63,15 @@ class McpToolPerformanceTest {
 			for (String sort : QueryPlans.findIssuesSorts()) {
 				String sql = QueryPlans.findIssues(List.of(), null, status, null, from, to, null, sort, null).sql();
 
-				assertThat(sql).as("find_issues, status=%s sort=%s", status, sort)
-					.contains("AND status = ?")
-					.contains(windowPredicate(status));
+				assertThat(sql).as("find_issues, status=%s sort=%s", status, sort).contains("AND status = ?");
+				if ("muted".equals(status)) {
+					assertThat(sql).as("find_issues, status=muted sort=%s", sort).doesNotContain("last_seen >= ?");
+				}
+				else {
+					assertThat(sql).as("find_issues, status=%s sort=%s", status, sort).contains("AND last_seen >= ?");
+				}
 			}
 		}
-	}
-
-	private static String windowPredicate(String status) {
-		return "ignored".equals(status) ? "AND (last_seen >= ? OR (status = 'ignored' AND last_ignored_at >= ?))"
-				: "AND last_seen >= ?";
 	}
 
 	@Test

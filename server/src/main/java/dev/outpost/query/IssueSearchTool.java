@@ -22,7 +22,8 @@ public class IssueSearchTool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record IssuePayload(long id, @Nullable String project_slug, String title, @Nullable String culprit,
-			String level, String first_seen, String last_seen, long events_received) {
+			String level, String first_seen, String last_seen, long events_received,
+			@Nullable Boolean drops_new_events, @Nullable Long events_dropped, @Nullable String last_dropped) {
 	}
 
 	static final String DEFAULT_STATUS = "unresolved";
@@ -35,7 +36,7 @@ public class IssueSearchTool {
 
 	public enum Status {
 
-		unresolved, resolved, ignored
+		unresolved, resolved, muted
 
 	}
 
@@ -75,9 +76,9 @@ public class IssueSearchTool {
 					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
 			@McpToolParam(required = false, description = "Environment Names from list_projects, e.g. production. "
 					+ "Matched exactly. Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "unresolved (the default), resolved, or ignored "
-					+ "(Events of an ignored Issue are dropped at ingest). There is no value "
-					+ "for both: call twice.") Status status,
+			@McpToolParam(required = false, description = "unresolved (the default), resolved, or muted. "
+					+ "A muted Issue's Events are still stored unless its drops_new_events is true, in which case "
+					+ "they are counted in events_dropped and not stored. There is no value for both: call twice.") Status status,
 			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
 					+ "shows each Project's recent versions.") String release,
 			@McpToolParam(required = false,
@@ -116,6 +117,10 @@ public class IssueSearchTool {
 			mapped.put("first_seen", rs.getTimestamp("first_seen").toInstant());
 			mapped.put("last_seen", rs.getTimestamp("last_seen").toInstant());
 			mapped.put("event_count", rs.getLong("event_count"));
+			mapped.put("drops_new_events", rs.getBoolean("drops_new_events"));
+			mapped.put("dropped_event_count", rs.getLong("dropped_event_count"));
+			java.sql.Timestamp lastDropped = rs.getTimestamp("last_dropped_at");
+			mapped.put("last_dropped_at", lastDropped == null ? null : lastDropped.toInstant().toString());
 			return mapped;
 		}, search.params().toArray());
 
@@ -127,16 +132,12 @@ public class IssueSearchTool {
 		}
 		List<IssuePayload> issues = page.rows()
 			.stream()
-			.map(row -> new IssuePayload((Long) row.get("id"), projects.slug((Long) row.get("project_id")),
-					(String) row.get("title"), (String) row.get("culprit"), (String) row.get("level"),
-					row.get("first_seen").toString(), row.get("last_seen").toString(), (Long) row.get("event_count")))
+			.map(row -> payload(row, projects, status == Status.muted))
 			.toList();
-		if (status == Status.ignored) {
+		if (status == Status.muted) {
 			caveats.add((issues.isEmpty() ? "No Issue matched. " : "")
-					+ "An ignored Issue is in the window when it was last seen or last dropped an Event after "
-					+ window.from() + " and was first seen before " + window.to() + ", so its last_seen can be "
-					+ "older than the window, and one that has dropped nothing in the window is outside it rather "
-					+ "than absent.");
+					+ "Muting is a decision, not telemetry in a window, so every muted Issue matching the other "
+					+ "filters is returned and from/to were not applied.");
 		}
 		else if (issues.isEmpty()) {
 			caveats.add("No Issue matched. An Issue is in the window when it was last seen after " + window.from()
@@ -144,6 +145,15 @@ public class IssueSearchTool {
 					+ "outside it rather than absent.");
 		}
 		return new IssueSearchResult(window, appliedStatus, appliedSort, issues, page.nextCursor(), caveats);
+	}
+
+	private static IssuePayload payload(Map<String, Object> row, ToolSupport.Projects projects, boolean muted) {
+		return new IssuePayload((Long) row.get("id"), projects.slug((Long) row.get("project_id")),
+				(String) row.get("title"), (String) row.get("culprit"), (String) row.get("level"),
+				row.get("first_seen").toString(), row.get("last_seen").toString(), (Long) row.get("event_count"),
+				muted ? (Boolean) row.get("drops_new_events") : null,
+				muted ? (Long) row.get("dropped_event_count") : null,
+				muted ? (String) row.get("last_dropped_at") : null);
 	}
 
 	static SearchQuery buildIssueSearchQuery(List<Long> project, List<String> environment, String status,
@@ -162,8 +172,8 @@ public class IssueSearchTool {
 	private static String status(@Nullable Status requested, List<String> caveats) {
 		if (requested == null) {
 			caveats.add("status was not supplied, so the default of '" + DEFAULT_STATUS
-					+ "' was applied, so resolved and ignored Issues are not in this result. Call again with "
-					+ "status=resolved or status=ignored to see those.");
+					+ "' was applied, so resolved and muted Issues are not in this result. Call again with "
+					+ "status=resolved or status=muted to see those.");
 			return DEFAULT_STATUS;
 		}
 		return requested.name();

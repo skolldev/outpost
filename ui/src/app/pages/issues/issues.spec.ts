@@ -5,14 +5,16 @@ import { Params, Router, provideRouter } from '@angular/router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import type { Mock } from 'vitest';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { deferred, held } from '../../../mocks/deferred';
 import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
+import { Feedback } from '../../core/feedback';
 import { IssueTrail } from '../../core/issue-trail';
-import { Issue, IssuePage, Project } from '../../core/models';
+import { Issue, IssuePage, IssueState, Project } from '../../core/models';
 import { IssuesPage } from './issues';
 
 const BASE = '*/api/internal';
@@ -28,8 +30,9 @@ const ISSUE: Issue = {
   last_seen: '2026-07-01T00:00:00Z',
   event_count: 42,
   users_affected: 3,
-  ignored_event_count: 0,
-  last_ignored_at: null,
+  drops_new_events: false,
+  dropped_event_count: 0,
+  last_dropped_at: null,
   environments: ['prod'],
   sparkline: [1, 2, 3],
 };
@@ -48,6 +51,7 @@ function page(issues: Issue[], next: string | null = null): IssuePage {
 }
 
 let projectsAnswered: Promise<void>;
+let feedback: { success: Mock; undoable: Mock; error: Mock; dismiss: Mock };
 
 async function renderIssues(
   queryParams: Params = {},
@@ -60,8 +64,14 @@ async function renderIssues(
   server.use(
     http.get(`${BASE}/projects`, () => projectsCall.answer(() => HttpResponse.json(projects))),
   );
+  feedback = { success: vi.fn(), undoable: vi.fn(() => 3), error: vi.fn(), dismiss: vi.fn() };
   return render(IssuesPage, {
-    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
+    providers: [
+      provideHttpClient(),
+      provideRouter([]),
+      provideGlobalFilters(filters),
+      { provide: Feedback, useValue: feedback },
+    ],
     ...startAt(queryParams, [
       { path: '', children: [] },
       { path: 'issues/:id', children: [] },
@@ -345,23 +355,30 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(seen).toContain('resolved'));
   });
 
-  it('offers ignored issues behind their own status filter', async () => {
+  it('offers muted issues behind their own status filter, whatever the time range', async () => {
     const seen: (string | null)[] = [];
     server.use(
       http.get(`${BASE}/issues`, ({ request }) => {
         seen.push(new URL(request.url).searchParams.get('status'));
-        return HttpResponse.json(page([{ ...ISSUE, status: 'ignored' }]));
+        return HttpResponse.json(
+          page([
+            { ...ISSUE, status: 'muted' },
+            { ...ISSUE, id: 2, title: 'Noise', status: 'muted', drops_new_events: true },
+          ]),
+        );
       }),
     );
     await renderIssues();
     const user = userEvent.setup();
     await screen.findByText('TypeError: cannot read x');
 
-    await user.click(screen.getByRole('button', { name: 'Ignored' }));
+    await user.click(screen.getByRole('button', { name: 'Muted' }));
 
-    await waitFor(() => expect(seen).toContain('ignored'));
+    await waitFor(() => expect(seen).toContain('muted'));
     expect(seen[0]).toBe('unresolved');
-    expect(within(screen.getByRole('table')).getByText('ignored')).toBeInTheDocument();
+    expect(await within(screen.getByRole('table')).findByText('muted')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('muted, dropping')).toBeInTheDocument();
+    expect(screen.getByText('Every muted issue, whatever the time range.')).toBeInTheDocument();
   });
 
   it('gives last and first seen their full time on hover', async () => {
@@ -538,7 +555,8 @@ describe('IssuesPage', () => {
     await renderIssues();
 
     const headers = within(await screen.findByRole('table')).getAllByRole('columnheader');
-    expect(headers.map((header) => header.textContent!.trim())).toEqual([
+    expect(headers[0]).toHaveAccessibleName('Select all loaded issues');
+    expect(headers.slice(1).map((header) => header.textContent!.trim())).toEqual([
       'Issue',
       'Total events',
       'Total users',
@@ -883,8 +901,24 @@ describe('IssuesPage keyboard triage', () => {
       'Open the issue: Enter',
       'Search: /',
       'From search to the first issue: ↓',
+      'Select or deselect the issue: x',
+      'Extend the selection down: ⇧ J',
+      'Extend the selection up: ⇧ K',
+      'Clear the selection: Esc',
+      'Resolve or unresolve: r or e',
+      'Mute or unmute: m',
+      'Undo the last status change: z',
+      'Unresolved: 1',
+      'Resolved: 2',
+      'Muted: 3',
+      'All: 4',
       'Show these shortcuts: ?',
     ]);
+    expect(
+      within(dialog)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Issues list', 'Triage', 'Status tabs', 'Help']);
     await user.keyboard('j');
     expect(
       screen.getByRole('link', { name: 'TypeError: cannot read x', hidden: true }),
@@ -1178,5 +1212,330 @@ describe('IssuesPage for screen readers', () => {
     expect(
       await screen.findByRole('img', { name: '0 events in the last 14 days' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('IssuesPage list triage', () => {
+  const THIRD: Issue = { ...ISSUE, id: 3, title: 'SyntaxError: bad token' };
+
+  function serveList(issues: Issue[]): string[] {
+    const patched: string[] = [];
+    const byId = new Map(issues.map((issue) => [issue.id, issue]));
+    server.use(
+      http.get(`${BASE}/issues`, () => HttpResponse.json(page(issues))),
+      http.patch(`${BASE}/issues/:id`, async ({ params, request }) => {
+        const state = (await request.json()) as IssueState;
+        patched.push(
+          `${String(params['id'])}:${state.status}${state.drops_new_events ? '+drop' : ''}`,
+        );
+        return HttpResponse.json({ ...byId.get(Number(params['id'])), ...state, env_stats: [] });
+      }),
+    );
+    return patched;
+  }
+
+  async function renderThree(queryParams: Params = {}, issues = [ISSUE, SECOND, THIRD]) {
+    const patched = serveList(issues);
+    await renderIssues(queryParams);
+    await screen.findByText(issues[issues.length - 1].title);
+    return { patched, user: userEvent.setup() };
+  }
+
+  function titles(): string[] {
+    return screen.getAllByRole('link').map((link) => link.textContent!.trim());
+  }
+
+  function selectedBar(): HTMLElement {
+    return screen.getByRole('toolbar', { name: 'Selected issues' });
+  }
+
+  it('resolves the focused row with r, takes it off the list and focuses the next row', async () => {
+    const { patched, user } = await renderThree();
+
+    await user.keyboard('jjr');
+
+    await waitFor(() => expect(titles()).toEqual([ISSUE.title, THIRD.title]));
+    expect(patched).toEqual(['2:resolved']);
+    await waitFor(() => expect(issueLink(THIRD.title)).toHaveFocus());
+    expect(feedback.undoable).toHaveBeenCalledWith(
+      { message: 'Issue resolved.', consequence: 'It reopens if a new event arrives.' },
+      expect.any(Function),
+    );
+  });
+
+  it('focuses the row above when the last row leaves', async () => {
+    const { user } = await renderThree();
+
+    await user.keyboard('km');
+
+    await waitFor(() => expect(titles()).toEqual([ISSUE.title, SECOND.title]));
+    await waitFor(() => expect(issueLink(SECOND.title)).toHaveFocus());
+  });
+
+  it('mutes the focused row with m', async () => {
+    const { patched, user } = await renderThree();
+
+    await user.keyboard('jm');
+
+    await waitFor(() => expect(titles()).toEqual([SECOND.title, THIRD.title]));
+    expect(patched).toEqual(['1:muted']);
+  });
+
+  it('puts a triaged row back in its place with z and focuses it', async () => {
+    const { patched, user } = await renderThree();
+    await user.keyboard('jjr');
+    await waitFor(() => expect(titles()).toHaveLength(2));
+
+    await user.keyboard('z');
+
+    await waitFor(() => expect(titles()).toEqual([ISSUE.title, SECOND.title, THIRD.title]));
+    expect(patched).toEqual(['2:resolved', '2:unresolved']);
+    await waitFor(() => expect(issueLink(SECOND.title)).toHaveFocus());
+    expect(feedback.dismiss).toHaveBeenCalledWith(3);
+  });
+
+  it('puts the row back from the toast’s Undo as well', async () => {
+    const { user } = await renderThree();
+    await user.keyboard('jr');
+    await waitFor(() => expect(titles()).toHaveLength(2));
+
+    (feedback.undoable.mock.lastCall![1] as () => void)();
+
+    await waitFor(() => expect(titles()).toEqual([ISSUE.title, SECOND.title, THIRD.title]));
+  });
+
+  it('does nothing on r or m when no row has focus and nothing is selected', async () => {
+    const { patched, user } = await renderThree();
+
+    await user.keyboard('rm');
+
+    expect(patched).toEqual([]);
+    expect(titles()).toHaveLength(3);
+  });
+
+  it('selects rows with x and extends the selection with shift+j, then resolves them together', async () => {
+    const { patched, user } = await renderThree();
+
+    await user.keyboard('jx');
+    expect(within(selectedBar()).getByText('1 selected')).toBeInTheDocument();
+    await user.keyboard('{Shift>}J{/Shift}');
+    expect(within(selectedBar()).getByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('2 issues selected.');
+    await user.keyboard('r');
+
+    await waitFor(() => expect(titles()).toEqual([THIRD.title]));
+    expect(patched).toEqual(['1:resolved', '2:resolved']);
+    expect(feedback.undoable).toHaveBeenCalledWith(
+      { message: '2 issues resolved.', consequence: 'Each reopens if a new event arrives.' },
+      expect.any(Function),
+    );
+    expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
+  });
+
+  it('restores a whole bulk change in its original order with z', async () => {
+    const { user } = await renderThree();
+    await user.keyboard('jx{Shift>}J{/Shift}m');
+    await waitFor(() => expect(titles()).toEqual([THIRD.title]));
+
+    await user.keyboard('z');
+
+    await waitFor(() => expect(titles()).toEqual([ISSUE.title, SECOND.title, THIRD.title]));
+  });
+
+  it('extends the selection upwards with shift+k', async () => {
+    const { user } = await renderThree();
+
+    await user.keyboard('k{Shift>}K{/Shift}');
+
+    expect(within(selectedBar()).getByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: `Select ${SECOND.title}` })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: `Select ${THIRD.title}` })).toBeChecked();
+  });
+
+  it('deselects a row with x again', async () => {
+    const { user } = await renderThree();
+
+    await user.keyboard('jxx');
+
+    expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
+  });
+
+  it('clears the selection with Esc or the Clear button', async () => {
+    const { user } = await renderThree();
+    await user.keyboard('jx');
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
+    await user.keyboard('x');
+    await user.click(within(selectedBar()).getByRole('button', { name: 'Clear' }));
+
+    expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
+  });
+
+  it('swaps the status tabs and search for the bulk bar while rows are selected', async () => {
+    const { user } = await renderThree();
+
+    await user.keyboard('jx');
+
+    expect(screen.queryByRole('group', { name: 'Status' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    const bar = selectedBar();
+    expect(within(bar).getByRole('button', { name: 'Resolve' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'r e',
+    );
+    expect(within(bar).getByRole('button', { name: 'Mute' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'm',
+    );
+  });
+
+  it('mutes the selection from the bulk bar’s button', async () => {
+    const { patched, user } = await renderThree();
+    await user.keyboard('jx');
+
+    await user.click(within(selectedBar()).getByRole('button', { name: 'Mute' }));
+
+    await waitFor(() => expect(patched).toEqual(['1:muted']));
+  });
+
+  it('selects with a row’s checkbox without opening the issue', async () => {
+    const { user } = await renderThree();
+
+    await user.click(screen.getByRole('checkbox', { name: `Select ${SECOND.title}` }));
+
+    expect(within(selectedBar()).getByText('1 selected')).toBeInTheDocument();
+    expect(currentUrl()).toBe('/');
+  });
+
+  it('selects every loaded row from the header checkbox, and none on a second click', async () => {
+    const { user } = await renderThree();
+    const all = screen.getByRole('checkbox', { name: 'Select all loaded issues' });
+
+    await user.click(all);
+    expect(within(selectedBar()).getByText('3 selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Select all loaded issues' }));
+
+    expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
+  });
+
+  it('marks a selected row', async () => {
+    const { user } = await renderThree();
+
+    await user.keyboard('jx');
+
+    expect(issueLink(ISSUE.title).closest('tr')).toHaveAttribute('data-selected');
+    expect(issueLink(SECOND.title).closest('tr')).not.toHaveAttribute('data-selected');
+  });
+
+  it('offers Unmute and no Resolve for a selection of muted issues', async () => {
+    const muted = [ISSUE, SECOND].map((issue) => ({ ...issue, status: 'muted' as const }));
+    const { patched, user } = await renderThree({ status: 'muted' }, muted);
+
+    await user.keyboard('jx');
+    const bar = selectedBar();
+    expect(within(bar).queryByRole('button', { name: /resolve/i })).not.toBeInTheDocument();
+    await user.keyboard('r');
+    expect(patched).toEqual([]);
+    await user.click(within(bar).getByRole('button', { name: 'Unmute' }));
+
+    await waitFor(() => expect(patched).toEqual(['1:unresolved']));
+  });
+
+  it('offers Unresolve for a selection of resolved issues', async () => {
+    const resolved = [ISSUE, SECOND].map((issue) => ({ ...issue, status: 'resolved' as const }));
+    const { patched, user } = await renderThree({ status: 'resolved' }, resolved);
+
+    await user.keyboard('jx');
+    await user.click(within(selectedBar()).getByRole('button', { name: 'Unresolve' }));
+
+    await waitFor(() => expect(patched).toEqual(['1:unresolved']));
+  });
+
+  it('resolves only the unresolved issues of a mixed selection', async () => {
+    const mixed = [
+      ISSUE,
+      { ...SECOND, status: 'resolved' as const },
+      { ...THIRD, status: 'muted' as const },
+    ];
+    const { patched, user } = await renderThree({ status: '' }, mixed);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select all loaded issues' }));
+    await user.keyboard('r');
+
+    await waitFor(() => expect(patched).toEqual(['1:resolved']));
+  });
+
+  it('keeps a triaged row on the All tab and shows its new status', async () => {
+    const { user } = await renderThree({ status: '' });
+
+    await user.keyboard('jm');
+
+    expect(await within(screen.getByRole('table')).findByText('muted')).toBeInTheDocument();
+    expect(titles()).toHaveLength(3);
+    expect(issueLink(ISSUE.title)).toHaveFocus();
+  });
+
+  it('keeps a row whose status change failed', async () => {
+    serveList([ISSUE, SECOND, THIRD]);
+    server.use(http.patch(`${BASE}/issues/:id`, () => new HttpResponse(null, { status: 500 })));
+    await renderIssues();
+    await screen.findByText(THIRD.title);
+    const user = userEvent.setup();
+
+    await user.keyboard('jr');
+
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith('Couldn’t change the issue’s status. Try again.'),
+    );
+    expect(titles()).toHaveLength(3);
+  });
+
+  it.each([
+    ['1', 'Unresolved', 'resolved'],
+    ['2', 'Resolved', 'unresolved'],
+    ['3', 'Muted', 'unresolved'],
+    ['4', 'All', 'unresolved'],
+  ])('switches to a status tab with %s', async (key, tab, from) => {
+    const { user } = await renderThree({ status: from });
+
+    await user.keyboard(key);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: tab })).toHaveAttribute('aria-pressed', 'true'),
+    );
+  });
+
+  it('names each tab’s key', async () => {
+    await renderThree();
+
+    expect(screen.getByRole('button', { name: 'Muted' })).toHaveAttribute('aria-keyshortcuts', '3');
+  });
+
+  it('drops the selection when the status tab changes', async () => {
+    const { user } = await renderThree();
+    await user.keyboard('jx2');
+
+    await waitFor(() => expect(currentUrl()).toContain('status=resolved'));
+    expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
+  });
+
+  it('clears the selection and focuses the search on /', async () => {
+    const { user } = await renderThree();
+    await user.keyboard('jx');
+
+    await user.keyboard('/');
+
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveFocus());
+    expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
+  });
+
+  it('starts at a row on shift+j when no row has focus', async () => {
+    const { user } = await renderThree();
+
+    await user.keyboard('{Shift>}J{/Shift}');
+
+    expect(issueLink(ISSUE.title)).toHaveFocus();
+    expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
   });
 });

@@ -21,8 +21,16 @@ import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSkeleton } from '@spartan-ng/helm/skeleton';
+import { HlmAlertDialogImports } from '@spartan-ng/helm/alert-dialog';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
-import { lucideCheck, lucideChevronLeft, lucideChevronRight, lucideCopy } from '@ng-icons/lucide';
+import {
+  lucideCheck,
+  lucideChevronLeft,
+  lucideChevronRight,
+  lucideCopy,
+  lucideEllipsis,
+} from '@ng-icons/lucide';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
 import {
   HlmEmpty,
@@ -34,8 +42,16 @@ import {
 
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
-import { Feedback, Outcome } from '../../core/feedback';
+import { Feedback } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
+import {
+  DROPPING,
+  IssueStatusChanges,
+  MUTED,
+  RESOLVED,
+  UNRESOLVED,
+  statusOutcome,
+} from '../../core/issue-status';
 import { IssuePosition, IssueTrail } from '../../core/issue-trail';
 import { PageTitle } from '../../core/page-title';
 import { ProjectsStore } from '../../core/projects';
@@ -46,7 +62,7 @@ import {
   EventFrequencyFilters,
   EventPage,
   IssueDetail,
-  IssueStatus,
+  IssueState,
   LogFilters,
   LogRecord,
   SentryException,
@@ -87,6 +103,8 @@ import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
     HlmTooltip,
     HlmBadge,
     HlmSkeleton,
+    HlmAlertDialogImports,
+    HlmDropdownMenuImports,
     NgIconComponent,
     HlmAlert,
     HlmAlertTitle,
@@ -100,12 +118,21 @@ import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onKeydown($event)' },
-  providers: [provideIcons({ lucideCheck, lucideChevronLeft, lucideChevronRight, lucideCopy })],
+  providers: [
+    provideIcons({
+      lucideCheck,
+      lucideChevronLeft,
+      lucideChevronRight,
+      lucideCopy,
+      lucideEllipsis,
+    }),
+  ],
   templateUrl: './issue-detail.html',
 })
 export class IssueDetailPage {
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
+  private readonly statusChanges = inject(IssueStatusChanges);
   readonly filters = inject(GlobalFilters);
   private readonly projects = inject(ProjectsStore);
   private readonly trail = inject(IssueTrail);
@@ -136,10 +163,13 @@ export class IssueDetailPage {
   readonly eventLogs = signal<LogRecord[] | null>(null);
   readonly logsFailed = signal(false);
   readonly announcement = signal('');
-  readonly statusPending = signal(false);
+  readonly statusPending = this.statusChanges.pending;
+  readonly dropConfirmOpen = signal(false);
   readonly shortcutsOpen = signal(false);
   readonly shortcuts = DETAIL_SHORTCUTS;
   readonly keys = DETAIL_KEYS;
+  readonly MUTED = MUTED;
+  readonly DROPPING = DROPPING;
   readonly ariaKeys = ariaKeys;
   readonly hint = hint;
   readonly loadingMoreIssues = signal(false);
@@ -204,7 +234,7 @@ export class IssueDetailPage {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
+    if (!isPageShortcut(event) || this.shortcutsOpen() || this.dropConfirmOpen()) return;
     const command = commandFor(event.key, DETAIL_KEYS);
     const action = command && this.actionFor(command);
     if (!action) return;
@@ -228,11 +258,13 @@ export class IssueDetailPage {
         return link ? () => link.nativeElement.click() : null;
       }
       case 'resolve':
-        if (!issue || issue.status === 'ignored') return null;
-        return () => this.setStatus(this.resolveTarget(issue.status));
-      case 'ignore':
+        if (!issue || issue.status === 'muted') return null;
+        return () => this.setStatus(this.resolveTarget(issue));
+      case 'mute':
         if (!issue) return null;
-        return () => this.setStatus(issue.status === 'ignored' ? 'unresolved' : 'ignored');
+        return () => this.setStatus(this.muteTarget(issue));
+      case 'undo':
+        return this.statusChanges.canUndo() ? () => void this.statusChanges.undo() : null;
       case 'newerEvent':
         return event?.next_event_id ? () => void this.goTo(event.next_event_id!) : null;
       case 'olderEvent':
@@ -625,46 +657,35 @@ export class IssueDetailPage {
     }
   }
 
-  resolveTarget(status: IssueStatus): IssueStatus {
-    return status === 'resolved' ? 'unresolved' : 'resolved';
+  resolveTarget(issue: IssueState): IssueState {
+    return issue.status === 'resolved' ? UNRESOLVED : RESOLVED;
   }
 
-  statusHint(from: IssueStatus, target: IssueStatus, shortcut: Shortcut): string {
-    const { consequence } = statusOutcome(target, from);
+  muteTarget(issue: IssueState): IssueState {
+    return issue.status === 'muted' ? UNRESOLVED : MUTED;
+  }
+
+  statusHint(from: IssueState, target: IssueState, shortcut: Shortcut): string {
+    const { consequence } = statusOutcome(target, [from]);
     return `${consequence} Shortcut: ${shortcut.keys.map(keyLabel).join(' or ')}`;
   }
 
-  setStatus(status: IssueStatus): void {
-    const issue = this.issue();
-    if (!issue || this.statusPending()) return;
-    const previous = issue.status;
-    this.statusPending.set(true);
-    void this.applyStatus(issue.id, status, previous).then((outcome) => {
-      this.statusPending.set(false);
-      if (!outcome) return;
-      this.feedback.undoable(outcome, () => {
-        void this.applyStatus(issue.id, previous, status);
-      });
-    });
+  confirmDrop(): void {
+    this.dropConfirmOpen.set(false);
+    this.setStatus(DROPPING);
   }
 
-  private async applyStatus(
-    issueId: number,
-    status: IssueStatus,
-    from: IssueStatus,
-  ): Promise<Outcome | null> {
-    try {
-      const updated = await firstValueFrom(this.api.updateIssueStatus(issueId, status));
-      const outcome = statusOutcome(status, from);
-      if (this.issue()?.id === issueId) {
-        this.issue.set(updated);
-        this.announcement.set(`${outcome.message} ${outcome.consequence}`);
-      }
-      return outcome;
-    } catch {
-      this.feedback.error('Couldn’t change the issue’s status. Try again.');
-      return null;
-    }
+  setStatus(target: IssueState): void {
+    const issue = this.issue();
+    if (!issue) return;
+    void this.statusChanges
+      .change([issue], target, (updated) => {
+        const mine = updated.find((candidate) => candidate.id === this.issue()?.id);
+        if (mine) this.issue.set(mine);
+      })
+      .then((outcome) => {
+        if (outcome) this.announcement.set(`${outcome.message} ${outcome.consequence}`);
+      });
   }
 }
 
@@ -683,7 +704,8 @@ const DETAIL_KEYS = {
   previousIssue: { keys: ['k'], action: 'Previous issue in the list' },
   backToList: { keys: ['u'], action: 'Back to the list' },
   resolve: { keys: ['r', 'e'], action: 'Resolve or unresolve' },
-  ignore: { keys: ['i'], action: 'Ignore or un-ignore' },
+  mute: { keys: ['m'], action: 'Mute or unmute' },
+  undo: { keys: ['z'], action: 'Undo the last status change' },
   newerEvent: { keys: ['['], action: 'Newer event' },
   olderEvent: { keys: [']'], action: 'Older event' },
   help: HELP_SHORTCUT,
@@ -699,7 +721,8 @@ const DETAIL_SHORTCUTS: readonly ShortcutGroup[] = [
       DETAIL_KEYS.previousIssue,
       DETAIL_KEYS.backToList,
       DETAIL_KEYS.resolve,
-      DETAIL_KEYS.ignore,
+      DETAIL_KEYS.mute,
+      DETAIL_KEYS.undo,
     ],
   },
   { title: 'Events', shortcuts: [DETAIL_KEYS.newerEvent, DETAIL_KEYS.olderEvent] },
@@ -763,17 +786,4 @@ interface EventTicket {
 
 function isNotFound(error: unknown): boolean {
   return error instanceof HttpErrorResponse && error.status === 404;
-}
-
-function statusOutcome(status: IssueStatus, previous: IssueStatus): Outcome {
-  switch (status) {
-    case 'resolved':
-      return { message: 'Issue resolved.', consequence: 'It reopens if a new event arrives.' };
-    case 'ignored':
-      return { message: 'Issue ignored.', consequence: 'New events are dropped, not stored.' };
-    case 'unresolved':
-      return previous === 'ignored'
-        ? { message: 'Issue un-ignored.', consequence: 'New events are stored again.' }
-        : { message: 'Issue unresolved.', consequence: 'It’s back in the unresolved list.' };
-  }
 }

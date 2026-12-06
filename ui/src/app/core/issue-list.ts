@@ -7,7 +7,7 @@ import { IssueDetail, IssueFilters } from './models';
 import { toQueryParams } from './query-params';
 import { UrlValues, formatParams, param, parseParams } from './url-state';
 
-export const ISSUE_STATUSES = ['unresolved', 'resolved', 'ignored', ''] as const;
+export const ISSUE_STATUSES = ['unresolved', 'resolved', 'muted', ''] as const;
 export type IssueListStatus = (typeof ISSUE_STATUSES)[number];
 
 export const ISSUE_SORTS = ['last_seen', 'count', 'first_seen'] as const;
@@ -16,7 +16,7 @@ export type IssueListSort = (typeof ISSUE_SORTS)[number];
 export const STATUS_TABS: readonly { value: IssueListStatus; label: string }[] = [
   { value: 'unresolved', label: 'Unresolved' },
   { value: 'resolved', label: 'Resolved' },
-  { value: 'ignored', label: 'Ignored' },
+  { value: 'muted', label: 'Muted' },
   { value: '', label: 'All' },
 ];
 
@@ -87,13 +87,13 @@ export function viewLabel(view: IssueListView): string {
 }
 
 function seenSince(issue: IssueDetail, status: IssueListStatus, from: string): boolean {
+  if (status === 'muted') return true;
   const since = Date.parse(from);
   if (Date.parse(issue.last_seen) >= since) return true;
-  const canReturnIgnored = status === '' || status === 'ignored';
   return (
-    canReturnIgnored &&
-    issue.status === 'ignored' &&
-    issue.last_ignored_at !== null &&
-    Date.parse(issue.last_ignored_at) >= since
+    status === '' &&
+    issue.drops_new_events &&
+    issue.last_dropped_at !== null &&
+    Date.parse(issue.last_dropped_at) >= since
   );
 }

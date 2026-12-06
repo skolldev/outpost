@@ -10,6 +10,7 @@ import dev.outpost.support.UptimeDailyRollup;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -211,29 +212,39 @@ class McpToolsIntegrationTest {
 		assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
 
 		assertThat(error("find_issues", Map.of("status", "any"))).contains("/status", "unresolved", "resolved",
-				"ignored");
+				"muted");
 	}
 
 	@Test
-	void findIssuesLeavesIgnoredIssuesOutUnlessAskedForThem() {
-		jdbc.sql("UPDATE issue SET status = 'ignored' WHERE id = ?").param(issueId).update();
+	void findIssuesLeavesMutedIssuesOutUnlessAskedForThemAndReturnsThemWhateverTheWindow() {
+		jdbc.sql("UPDATE issue SET status = 'muted', drops_new_events = true, dropped_event_count = 3 WHERE id = ?")
+			.param(issueId)
+			.update();
 		try {
 			assertThat(call("find_issues", Map.of()).path("issues")).isEmpty();
-			JsonNode ignored = call("find_issues", Map.of("status", "ignored"));
-			assertThat(ignored.path("issues")).singleElement()
-				.satisfies(issue -> assertThat(issue.path("id").asLong()).isEqualTo(issueId));
-			assertThat(caveats(ignored))
-				.anySatisfy(caveat -> assertThat(caveat).startsWith("An ignored Issue").contains("last dropped an Event"));
+			JsonNode muted = call("find_issues", Map.of("status", "muted"));
+			assertThat(muted.path("issues")).singleElement().satisfies(issue -> {
+				assertThat(issue.path("id").asLong()).isEqualTo(issueId);
+				assertThat(issue.path("drops_new_events").asBoolean()).isTrue();
+				assertThat(issue.path("events_dropped").asLong()).isEqualTo(3);
+			});
+			assertThat(caveats(muted))
+				.anySatisfy(caveat -> assertThat(caveat).contains("every muted Issue").contains("from/to were not applied"));
 
 			String beforeTheIssue = base.minus(Duration.ofDays(1)).toString();
-			assertThat(caveats(call("find_issues", Map.of("status", "ignored", "to", beforeTheIssue))))
-				.anySatisfy(caveat -> assertThat(caveat).contains("No Issue matched").contains("last dropped an Event"));
+			assertThat(call("find_issues", Map.of("status", "muted", "to", beforeTheIssue)).path("issues")).hasSize(1);
+			assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
+			jdbc.sql("UPDATE issue SET status = 'resolved', drops_new_events = false WHERE id = ?").param(issueId).update();
+			assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).singleElement()
+				.satisfies(issue -> assertThat(issue.has("drops_new_events")).isFalse());
 			assertThat(caveats(call("find_issues", Map.of("status", "resolved", "to", beforeTheIssue))))
 				.anySatisfy(caveat -> assertThat(caveat).contains("No Issue matched").contains("gone quiet"))
 				.noneSatisfy(caveat -> assertThat(caveat).contains("dropped"));
 		}
 		finally {
-			jdbc.sql("UPDATE issue SET status = 'unresolved' WHERE id = ?").param(issueId).update();
+			jdbc.sql("UPDATE issue SET status = 'unresolved', drops_new_events = false, dropped_event_count = 0 WHERE id = ?")
+				.param(issueId)
+				.update();
 		}
 	}
 
@@ -465,6 +476,32 @@ class McpToolsIntegrationTest {
 
 	private static long eventsReceived(JsonNode frequency) {
 		return frequency.path("buckets").valueStream().mapToLong(bucket -> bucket.path("events_received").asLong()).sum();
+	}
+
+	@Test
+	void getIssueContextReportsWhetherAMutedIssueDropsItsNewEvents() {
+		assertThat(call("get_issue_context", Map.of("issue_id", issueId)).path("issue").has("drops_new_events"))
+			.isFalse();
+		Instant lastDropped = base.truncatedTo(ChronoUnit.SECONDS);
+		jdbc.sql("UPDATE issue SET status = 'muted', drops_new_events = true, dropped_event_count = 4, "
+				+ "last_dropped_at = ? WHERE id = ?")
+			.param(java.sql.Timestamp.from(lastDropped))
+			.param(issueId)
+			.update();
+		try {
+			JsonNode issue = call("get_issue_context", Map.of("issue_id", issueId)).path("issue");
+
+			assertThat(issue.path("status").asString()).isEqualTo("muted");
+			assertThat(issue.path("drops_new_events").asBoolean()).isTrue();
+			assertThat(issue.path("events_dropped").asLong()).isEqualTo(4);
+			assertThat(issue.path("last_dropped").asString()).isEqualTo(lastDropped.toString());
+		}
+		finally {
+			jdbc.sql("UPDATE issue SET status = 'unresolved', drops_new_events = false, dropped_event_count = 0, "
+					+ "last_dropped_at = NULL WHERE id = ?")
+				.param(issueId)
+				.update();
+		}
 	}
 
 	@Test

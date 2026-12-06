@@ -7,7 +7,7 @@ import { IssueStatusBadge } from './issue-status-badge';
 describe('IssueStatusBadge', () => {
   it.each<[IssueStatus, string]>([
     ['resolved', 'resolved'],
-    ['ignored', 'ignored'],
+    ['muted', 'muted'],
     ['unresolved', ''],
   ])('labels a %s issue as “%s”', async (status, label) => {
     const { container } = await render(IssueStatusBadge, { inputs: { status } });
@@ -17,10 +17,18 @@ describe('IssueStatusBadge', () => {
 
   it.each<[IssueStatus, string]>([
     ['resolved', 'text-[var(--level-success)]'],
-    ['ignored', 'text-muted-foreground'],
+    ['muted', 'text-muted-foreground'],
   ])('tints a %s issue’s badge with %s', async (status, tint) => {
     const { getByText } = await render(IssueStatusBadge, { inputs: { status } });
 
     expect(getByText(status)).toHaveClass(tint);
+  });
+
+  it('says when a muted issue drops its new events', async () => {
+    const { container } = await render(IssueStatusBadge, {
+      inputs: { status: 'muted', dropsNewEvents: true },
+    });
+
+    expect(container.textContent!.trim()).toBe('muted, dropping');
   });
 });
