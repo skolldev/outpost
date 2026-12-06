@@ -149,6 +149,7 @@
               type="button"
               class="cursor-pointer"
               [variant]="filters.environments().includes(env) ? 'default' : 'outline'"
+              [attr.aria-pressed]="filters.environments().includes(env)"
               (click)="toggleEnvironment(env)"
             >
               {{ env }}
