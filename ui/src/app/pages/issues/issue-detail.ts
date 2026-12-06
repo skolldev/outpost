@@ -17,6 +17,7 @@ import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
+import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight } from '@ng-icons/lucide';
@@ -53,6 +54,7 @@ import {
   commandFor,
   hint,
   isPageShortcut,
+  keyLabel,
 } from '../../shared/keyboard';
 import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
@@ -70,6 +72,7 @@ import { timeAgo } from '../../shared/ui';
     ProjectLabel,
     HlmButton,
     HlmButtonGroup,
+    HlmTooltip,
     HlmBadge,
     NgIconComponent,
     HlmAlert,
@@ -184,7 +187,7 @@ export class IssueDetailPage {
       }
       case 'resolve':
         if (!issue || issue.status === 'ignored') return null;
-        return () => this.setStatus(issue.status === 'resolved' ? 'unresolved' : 'resolved');
+        return () => this.setStatus(this.resolveTarget(issue.status));
       case 'ignore':
         if (!issue) return null;
         return () => this.setStatus(issue.status === 'ignored' ? 'unresolved' : 'ignored');
@@ -494,6 +497,15 @@ export class IssueDetailPage {
     } catch {
       if (this.event() === event) this.logsFailed.set(true);
     }
+  }
+
+  resolveTarget(status: IssueStatus): IssueStatus {
+    return status === 'resolved' ? 'unresolved' : 'resolved';
+  }
+
+  statusHint(from: IssueStatus, target: IssueStatus, shortcut: Shortcut): string {
+    const { consequence } = statusOutcome(target, from);
+    return `${consequence} Shortcut: ${shortcut.keys.map(keyLabel).join(' or ')}`;
   }
 
   setStatus(status: IssueStatus): void {

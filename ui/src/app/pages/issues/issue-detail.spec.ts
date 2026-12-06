@@ -675,13 +675,38 @@ describe('IssueDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('explains what Ignore does on the button', async () => {
+  it.each<[IssueStatus, string, string]>([
+    ['unresolved', 'Resolve', 'It reopens if a new event arrives. Shortcut: r or e'],
+    ['unresolved', 'Ignore', 'New events are dropped, not stored. Shortcut: i'],
+    ['resolved', 'Unresolve', 'It’s back in the unresolved list. Shortcut: r or e'],
+    ['ignored', 'Un-ignore', 'New events are stored again. Shortcut: i'],
+  ])('describes what %s → %s does, and its keys, on the button', async (status, name, hint) => {
+    seedHandlers({ ...ISSUE, status });
+    await renderDetail();
+
+    expect(await screen.findByRole('button', { name })).toHaveAccessibleDescription(hint);
+  });
+
+  it('keeps the status buttons’ consequences out of the page until asked', async () => {
     seedHandlers();
     await renderDetail();
 
-    expect(await screen.findByRole('button', { name: 'Ignore' })).toHaveAccessibleDescription(
-      'Ignore drops this issue’s new events',
+    await screen.findByRole('button', { name: 'Ignore' });
+    expect(screen.queryByText(/dropped, not stored/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('shows what Ignore does when the button gets keyboard focus', async () => {
+    seedHandlers();
+    await renderDetail();
+    const ignore = await screen.findByRole('button', { name: 'Ignore' });
+
+    ignore.focus();
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'New events are dropped, not stored. Shortcut: i',
     );
+    expect(ignore).toHaveAccessibleDescription('New events are dropped, not stored. Shortcut: i');
   });
 
   it('reports a failed status change and leaves the status as it was', async () => {
@@ -1552,7 +1577,9 @@ describe('IssueDetailPage keyboard triage', () => {
 
     const resolve = screen.getByRole('button', { name: 'Resolve' });
     expect(resolve).toHaveAttribute('aria-keyshortcuts', 'r e');
-    expect(resolve).toHaveAccessibleDescription('Resolve or unresolve (r or e)');
+    expect(resolve).toHaveAccessibleDescription(
+      'It reopens if a new event arrives. Shortcut: r or e',
+    );
   });
 
   it('resolves with e as well as r', async () => {

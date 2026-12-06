@@ -175,42 +175,41 @@
           variant="outline"
           class="shrink-0"
           [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
-          [title]="hint(keys.ignore)"
+          [hlmTooltip]="statusHint(issue.status, 'unresolved', keys.ignore)"
+          [attr.aria-description]="statusHint(issue.status, 'unresolved', keys.ignore)"
           [disabled]="statusPending()"
           (click)="setStatus('unresolved')"
         >
           Un-ignore
         </button>
       } @else {
-        <div class="flex shrink-0 flex-col items-end gap-1">
-          <div class="flex items-center gap-2">
-            <button
-              hlmBtn
-              size="sm"
-              [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
-              [attr.aria-keyshortcuts]="ariaKeys(keys.resolve)"
-              [title]="hint(keys.resolve)"
-              [disabled]="statusPending()"
-              (click)="setStatus(issue.status === 'resolved' ? 'unresolved' : 'resolved')"
-            >
-              {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
-            </button>
-            <button
-              hlmBtn
-              size="sm"
-              variant="ghost"
-              aria-describedby="ignore-hint"
-              [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
-              [title]="hint(keys.ignore)"
-              [disabled]="statusPending()"
-              (click)="setStatus('ignored')"
-            >
-              Ignore
-            </button>
-          </div>
-          <p id="ignore-hint" class="text-xs text-muted-foreground">
-            Ignore drops this issue’s new events
-          </p>
+        <div class="flex shrink-0 items-center gap-2">
+          <button
+            hlmBtn
+            size="sm"
+            [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.resolve)"
+            [hlmTooltip]="statusHint(issue.status, resolveTarget(issue.status), keys.resolve)"
+            [attr.aria-description]="
+              statusHint(issue.status, resolveTarget(issue.status), keys.resolve)
+            "
+            [disabled]="statusPending()"
+            (click)="setStatus(resolveTarget(issue.status))"
+          >
+            {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
+          </button>
+          <button
+            hlmBtn
+            size="sm"
+            variant="ghost"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
+            [hlmTooltip]="statusHint(issue.status, 'ignored', keys.ignore)"
+            [attr.aria-description]="statusHint(issue.status, 'ignored', keys.ignore)"
+            [disabled]="statusPending()"
+            (click)="setStatus('ignored')"
+          >
+            Ignore
+          </button>
         </div>
       }
     </div>
