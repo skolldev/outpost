@@ -16,7 +16,7 @@
 }
 
 @if (incompleteLink()) {
-  <div hlmEmpty class="rounded-lg border border-border">
+  <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
       <h3 hlmEmptyTitle>This link does not name a Transaction Group.</h3>
       <p hlmEmptyDescription>
@@ -31,7 +31,7 @@
     <p hlmAlertDescription>{{ error() }} Try loading the page again.</p>
   </div>
 } @else if (notFound()) {
-  <div hlmEmpty class="rounded-lg border border-border">
+  <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
       <h3 hlmEmptyTitle>No Transactions in this Transaction Group.</h3>
       <p hlmEmptyDescription>

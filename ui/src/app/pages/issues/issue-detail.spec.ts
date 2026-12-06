@@ -143,7 +143,10 @@ function patchStatus() {
 }
 
 beforeEach(() => {
-  server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])));
+  server.use(
+    http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])),
+    http.get(`${BASE}/logs`, () => HttpResponse.json({ logs: [], next_cursor: null })),
+  );
 });
 
 describe('IssueDetailPage', () => {
@@ -217,17 +220,30 @@ describe('IssueDetailPage', () => {
     expect(screen.getByText('prod: 1,563')).toBeInTheDocument();
   });
 
-  it('says whether the logs around the event are expanded', async () => {
+  it('opens the logs around the event and says when they are collapsed', async () => {
     seedHandlers();
-    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json({ logs: [], next_cursor: null })));
     await renderDetail();
     const user = userEvent.setup();
     const toggle = await screen.findByRole('button', { name: /logs around this event/i });
 
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText(/No log records found/)).toBeInTheDocument();
     await user.click(toggle);
 
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/No log records found/)).not.toBeInTheDocument();
+  });
+
+  it('groups the trace, logs and release links under Related', async () => {
+    seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
+    await renderDetail();
+
+    const related = await screen.findByRole('navigation', { name: 'Related' });
+    expect(
+      within(related)
+        .getAllByRole('link')
+        .map((link) => link.textContent!.trim()),
+    ).toEqual(['Trace →', 'Logs in this trace →', 'Release shop@1.0.0 →']);
   });
 
   it('says the logs around the event are loading until they answer', async () => {
@@ -239,11 +255,9 @@ describe('IssueDetailPage', () => {
       ),
     );
     await renderDetail();
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /logs around this event/i }));
 
     await logs.requested;
-    expect(screen.getByText('Loading logs…')).toBeInTheDocument();
+    expect(await screen.findByText('Loading logs…')).toBeInTheDocument();
     expect(screen.queryByText('Couldn’t load the logs around this event.')).not.toBeInTheDocument();
     logs.release();
 
@@ -263,7 +277,6 @@ describe('IssueDetailPage', () => {
     );
     await renderDetail();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /logs around this event/i }));
 
     expect(
       await screen.findByText('Couldn’t load the logs around this event.'),
@@ -805,10 +818,9 @@ describe('IssueDetailPage', () => {
         );
         await renderDetail();
         const user = userEvent.setup();
-        await user.click(await screen.findByRole('button', { name: /logs around this event/i }));
         await first.requested;
 
-        await user.click(screen.getByRole('button', { name: 'Older ›' }));
+        await user.click(await screen.findByRole('button', { name: 'Older ›' }));
         await second.requested;
         first.release();
         await first.answered;
@@ -824,6 +836,52 @@ describe('IssueDetailPage', () => {
         expect(screen.getByText('fresh record')).toBeInTheDocument();
       },
     );
+
+    it('clears the previous event’s logs while the next event’s logs load', async () => {
+      seedTwoEvents();
+      const second = held();
+      let calls = 0;
+      server.use(
+        http.get(`${BASE}/logs`, () =>
+          ++calls === 1
+            ? HttpResponse.json({ logs: [logRecord('first record')], next_cursor: null })
+            : second.answer(() => HttpResponse.json({ logs: [], next_cursor: null })),
+        ),
+      );
+      await renderDetail();
+      const user = userEvent.setup();
+      expect(await screen.findByText('first record')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Older ›' }));
+      await second.requested;
+
+      expect(await screen.findByText('Loading logs…')).toBeInTheDocument();
+      expect(screen.queryByText('first record')).not.toBeInTheDocument();
+      second.release();
+      await second.answered;
+    });
+
+    it('loads no logs while the panel is collapsed, and loads them once on reopening', async () => {
+      seedTwoEvents();
+      const network = watchNetwork();
+      await renderDetail();
+      const user = userEvent.setup();
+      const toggle = await screen.findByRole('button', { name: /logs around this event/i });
+      await screen.findByText(/No log records found/);
+      await user.click(toggle);
+      await network.idle();
+      network.clear();
+
+      await user.click(screen.getByRole('button', { name: 'Older ›' }));
+      await waitFor(() => expect(eventParam()).toBe('evt-0'));
+      await network.idle();
+      expect(network.paths).toEqual(['/events/evt-0']);
+      await user.click(toggle);
+
+      expect(await screen.findByText(/No log records found/)).toBeInTheDocument();
+      await network.idle();
+      expect(network.paths).toEqual(['/events/evt-0', '/logs']);
+    });
 
     it('writes the event to the URL when paging, and Latest takes it out', async () => {
       seedTwoEvents();
@@ -844,7 +902,13 @@ describe('IssueDetailPage', () => {
       expect(await screen.findByText('checkout')).toBeInTheDocument();
       await waitFor(() => expect(eventParam()).toBeNull());
       await network.idle();
-      expect(network.paths).toEqual(['/events/evt-0', '/issues/1/events', '/events/evt-1']);
+      expect(network.paths).toEqual([
+        '/events/evt-0',
+        '/logs',
+        '/issues/1/events',
+        '/events/evt-1',
+        '/logs',
+      ]);
     });
 
     it('ignores a late event list of the issue the page has left', async () => {
