@@ -121,7 +121,7 @@ class LogTimelinePerformanceTest {
 	}
 
 	private static Instant windowStart() {
-		return Instant.now().minus(WINDOW_DAYS, ChronoUnit.DAYS);
+		return QueryGuard.startOfPartitionHolding(Instant.now().minus(WINDOW_DAYS, ChronoUnit.DAYS));
 	}
 
 }

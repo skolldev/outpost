@@ -1,5 +1,6 @@
 package dev.outpost.query;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -7,6 +8,7 @@ import dev.outpost.support.PlanFacts;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class QueryGuardTest {
@@ -27,6 +29,20 @@ class QueryGuardTest {
 		PlanFacts interpreted = PlanFacts.parse(fixture("plans/log-page-bounded.json"));
 
 		assertThatCode(() -> QueryGuard.assertNoJit(interpreted, "log page")).doesNotThrowAnyException();
+	}
+
+	@Test
+	void aWindowStartLateOnSundayWidensToTheMondayItsWeeklyPartitionStartsOn() {
+		Instant sundayNight = Instant.parse("2026-11-22T21:18:27Z");
+
+		assertThat(QueryGuard.startOfPartitionHolding(sundayNight)).isEqualTo(Instant.parse("2026-11-16T00:00:00Z"));
+	}
+
+	@Test
+	void aWindowStartOnAPartitionBoundaryStaysPut() {
+		Instant monday = Instant.parse("2026-11-23T00:00:00Z");
+
+		assertThat(QueryGuard.startOfPartitionHolding(monday)).isEqualTo(monday);
 	}
 
 	private static String fixture(String path) {
