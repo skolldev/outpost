@@ -52,6 +52,23 @@ class TimeBucketsTest {
 		assertThat(Duration.between(TimeBuckets.ORIGIN, aligned).toSeconds() % bucket.toSeconds()).isZero();
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "72, 1000", "72, 5000", "150, 20000" })
+	void widthWithinWidensATooLongWindowByWholeWeeks(int maxBuckets, long windowDays) {
+		Instant from = NOW.minus(windowDays, ChronoUnit.DAYS);
+
+		Duration bucket = TimeBuckets.widthWithin(from, NOW, maxBuckets);
+
+		assertThat(bucket.toDays() % 7).isZero();
+		assertThat(drawn(from, NOW, bucket)).isBetween(1L, (long) maxBuckets);
+		assertThat(drawn(from, NOW, bucket.minusDays(7))).isGreaterThan(maxBuckets);
+	}
+
+	private static long drawn(Instant from, Instant to, Duration bucket) {
+		Instant aligned = TimeBuckets.alignDown(from, bucket);
+		return Math.ceilDiv(to.getEpochSecond() - aligned.getEpochSecond(), bucket.toSeconds());
+	}
+
 	private static long bucketsDrawn(Instant from, Instant to) {
 		Duration bucket = TimeBuckets.width(from, to);
 		Instant aligned = TimeBuckets.alignDown(from, bucket);

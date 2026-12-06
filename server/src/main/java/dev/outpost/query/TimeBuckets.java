@@ -30,6 +30,15 @@ final class TimeBuckets {
 		return RUNGS.getLast();
 	}
 
+	static Duration widthWithin(Instant from, Instant to, int maxBuckets) {
+		Duration width = width(from, to, maxBuckets);
+		long multiple = 1;
+		while (count(from, to, width.multipliedBy(multiple)) > maxBuckets) {
+			multiple++;
+		}
+		return width.multipliedBy(multiple);
+	}
+
 	private static long count(Instant from, Instant to, Duration rung) {
 		long width = rung.toSeconds();
 		long span = to.getEpochSecond() - alignDown(from, rung).getEpochSecond();

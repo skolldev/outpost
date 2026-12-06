@@ -139,8 +139,7 @@ class IssueQueryPerformanceTest {
 		PlanFacts facts = QueryPlans.issueFrequency(seeded.issueId(), null, from, to).explain(jdbc);
 		String what = "the issue-detail event frequency";
 
-		QueryGuard.assertPrunesFrom(jdbc, facts, "event", TimeBuckets.alignDown(from,
-				TimeBuckets.width(from, to, IssueController.FREQUENCY_MAX_BUCKETS)), what);
+		QueryGuard.assertPrunesFrom(jdbc, facts, "event", from, what);
 		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
 		QueryGuard.assertWalksIndex(jdbc, facts, "event", List.of("idx_event_issue_ts"), what);
 		QueryGuard.assertNoTempFiles(facts, what);

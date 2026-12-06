@@ -37,7 +37,7 @@ public class IssueContextTool {
 			String level, String status, String first_seen, String last_seen, long events_received,
 			@Nullable String first_release, @Nullable String last_release) {
 
-		IssuePayload withEdgeReleases(IssueController.EdgeReleases releases) {
+		IssuePayload withEdgeReleases(IssueActivityService.EdgeReleases releases) {
 			return new IssuePayload(id, project_id, project_slug, project_name, project_platform, fingerprint, title,
 					culprit, level, status, first_seen, last_seen, events_received, releases.first(), releases.last());
 		}
@@ -86,6 +86,11 @@ public class IssueContextTool {
 			long transactions_received, long spans_received, long error_events_received) {
 	}
 
+	static final String EDGE_RELEASES_CAVEAT = "first_release and last_release are the releases of the Events "
+			+ "received at first_seen and last_seen, in any Environment; they are absent when that Event carried no "
+			+ "release or is no longer stored. Once retention removes an Issue's oldest Events, first_seen moves to "
+			+ "the oldest Event kept, and first_release with it.";
+
 	static final int DEFAULT_LOG_WINDOW_MINUTES = 5;
 
 	static final int MAX_LOG_WINDOW_MINUTES = 60;
@@ -107,10 +112,13 @@ public class IssueContextTool {
 
 	private final ObjectMapper mapper;
 
-	public IssueContextTool(ToolSupport support, ObjectMapper mapper) {
+	private final IssueActivityService activity;
+
+	public IssueContextTool(ToolSupport support, ObjectMapper mapper, IssueActivityService activity) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 		this.mapper = mapper;
+		this.activity = activity;
 	}
 
 	@McpTool(name = "get_issue_context", title = "Get Issue context", generateOutputSchema = true,
@@ -150,7 +158,8 @@ public class IssueContextTool {
 			.orElseThrow(() -> new IllegalArgumentException("no Issue with id " + issue_id));
 
 		List<String> caveats = new ArrayList<>();
-		IssuePayload issue = context.issue().withEdgeReleases(IssueController.edgeReleases(jdbc, issue_id));
+		IssuePayload issue = context.issue().withEdgeReleases(activity.edgeReleases(issue_id));
+		caveats.add(EDGE_RELEASES_CAVEAT);
 		EventFrequencyPayload frequency = frequency(issue_id, scopedEnvironment, from, to, caveats);
 		if (context.eventId() == null) {
 			caveats.add(scopedEnvironment == null
@@ -181,14 +190,15 @@ public class IssueContextTool {
 	private EventFrequencyPayload frequency(long issueId, @Nullable String environment, @Nullable String from,
 			@Nullable String to, List<String> caveats) {
 		ToolSupport.Window window = ToolSupport.window(from, to, new ArrayList<>());
-		IssueController.EventFrequency frequency = IssueController.eventFrequency(jdbc, issueId,
+		IssueActivityService.EventFrequency frequency = activity.eventFrequency(issueId,
 				environment == null ? null : List.of(environment), window.fromInstant(), window.toInstant());
 		caveats.add("event_frequency counts the Events of this Issue stored in each bucket"
 				+ (environment == null ? "" : " in Environment '" + environment + "'") + ", from "
 				+ frequency.from() + " to " + frequency.to()
 				+ (window.defaulted() ? " (from was not supplied, so the last " + ToolSupport.DEFAULT_WINDOW_DAYS
 						+ " days were read)" : "")
-				+ ". Events dropped while the Issue was ignored, and Events past retention, are not counted.");
+				+ ". The first bucket starts at or before `from` and counts only Events from `from` "
+				+ "on. Events dropped while the Issue was ignored, and Events past retention, are not counted.");
 		return new EventFrequencyPayload(frequency.from().toString(), frequency.to().toString(),
 				frequency.bucketSeconds(),
 				frequency.buckets()

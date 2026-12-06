@@ -81,6 +81,28 @@ class IssueFrequencyIntegrationTest {
 	}
 
 	@Test
+	void aReleaseAtTheEdgeWinsOverATiedEventWithoutOne() {
+		store.store(List.of(event("prod", null, HOUR), event("prod", "1.0.0", HOUR), event("prod", null, HOUR)));
+
+		Map<String, Object> issue = getJson("/api/internal/issues/" + issueId());
+
+		assertThat(issue).containsEntry("first_release", "1.0.0").containsEntry("last_release", "1.0.0");
+	}
+
+	@Test
+	void theFirstBucketCountsOnlyEventsInsideTheWindow() {
+		store.store(List.of(event("prod", null, HOUR.plusSeconds(30)), event("prod", null, HOUR.plusSeconds(200))));
+		Instant from = HOUR.plusSeconds(120);
+
+		Map<String, Object> body = getJson("/api/internal/issues/" + issueId() + "/frequency?from=" + from + "&to="
+				+ HOUR.plus(6, ChronoUnit.HOURS));
+
+		assertThat(body).containsEntry("from", from.toString());
+		assertThat(firstBucketStart(body)).isEqualTo(HOUR.toString());
+		assertThat(counts(body).get(0)).isEqualTo(1L);
+	}
+
+	@Test
 	void frequencyCountsEveryBucketOfTheWindowIncludingEmptyOnes() {
 		store.store(List.of(event("prod", null, HOUR.plusSeconds(60)), event("prod", null, HOUR.plusSeconds(120)),
 				event("prod", null, HOUR.plus(3, ChronoUnit.HOURS))));
@@ -128,6 +150,11 @@ class IssueFrequencyIntegrationTest {
 
 	private long issueId() {
 		return jdbc.sql("SELECT id FROM issue WHERE project_id = ?").param(projectId).query(Long.class).single();
+	}
+
+	private String firstBucketStart(Map<String, Object> body) {
+		List<Map<String, Object>> buckets = cast(body.get("buckets"));
+		return (String) buckets.get(0).get("start");
 	}
 
 	private List<Long> counts(Map<String, Object> body) {

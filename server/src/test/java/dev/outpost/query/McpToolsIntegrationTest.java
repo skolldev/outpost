@@ -433,6 +433,7 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("issue").path("first_release").asString()).isEqualTo("shop@1.0.0");
 		assertThat(result.path("issue").path("last_release").asString()).isEqualTo("shop@1.0.0");
+		assertThat(caveats(result)).contains(IssueContextTool.EDGE_RELEASES_CAVEAT);
 	}
 
 	@Test
@@ -440,12 +441,8 @@ class McpToolsIntegrationTest {
 		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId));
 
 		JsonNode frequency = result.path("event_frequency");
-		long total = 0;
-		for (JsonNode bucket : frequency.path("buckets")) {
-			total += bucket.path("events_received").asLong();
-		}
-		assertThat(total).isEqualTo(1);
-		assertThat(frequency.path("buckets").size()).isLessThanOrEqualTo(IssueController.FREQUENCY_MAX_BUCKETS + 1);
+		assertThat(eventsReceived(frequency)).isEqualTo(1);
+		assertThat(frequency.path("buckets").size()).isLessThanOrEqualTo(IssueActivityService.FREQUENCY_MAX_BUCKETS + 1);
 		assertThat(Duration.between(Instant.parse(frequency.path("from").asString()),
 				Instant.parse(frequency.path("to").asString())))
 			.isGreaterThanOrEqualTo(Duration.ofDays(ToolSupport.DEFAULT_WINDOW_DAYS));
@@ -461,13 +458,13 @@ class McpToolsIntegrationTest {
 
 		JsonNode frequency = result.path("event_frequency");
 		assertThat(frequency.path("bucket_seconds").asLong()).isEqualTo(60);
-		long total = 0;
-		for (JsonNode bucket : frequency.path("buckets")) {
-			total += bucket.path("events_received").asLong();
-		}
-		assertThat(total).isZero();
+		assertThat(eventsReceived(frequency)).isZero();
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("in Environment 'staging'")
 			.doesNotContain("from was not supplied"));
+	}
+
+	private static long eventsReceived(JsonNode frequency) {
+		return frequency.path("buckets").valueStream().mapToLong(bucket -> bucket.path("events_received").asLong()).sum();
 	}
 
 	@Test
