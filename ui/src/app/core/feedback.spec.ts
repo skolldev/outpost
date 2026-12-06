@@ -17,12 +17,12 @@ describe('Feedback', () => {
     const undo = vi.fn();
 
     new Feedback().undoable(
-      { message: 'Issue ignored.', consequence: 'New events are dropped.' },
+      { message: 'Issue muted.', consequence: 'New events are still stored.' },
       undo,
     );
 
-    expect(success).toHaveBeenCalledWith('Issue ignored.', {
-      description: 'New events are dropped.',
+    expect(success).toHaveBeenCalledWith('Issue muted.', {
+      description: 'New events are still stored.',
       duration: 10_000,
       action: { label: 'Undo', onClick: expect.any(Function) },
     });
@@ -30,6 +30,19 @@ describe('Feedback', () => {
     success.mock.calls[0][1]!.action!.onClick(new MouseEvent('click'));
     expect(undo).toHaveBeenCalledOnce();
     success.mockRestore();
+  });
+
+  it('returns the Undo toast’s id so it can be dismissed', () => {
+    const success = vi.spyOn(toast, 'success').mockReturnValue('t1');
+    const dismiss = vi.spyOn(toast, 'dismiss').mockReturnValue('t1');
+    const feedback = new Feedback();
+
+    const id = feedback.undoable({ message: 'm', consequence: 'c' }, vi.fn());
+    feedback.dismiss(id);
+
+    expect(dismiss).toHaveBeenCalledWith('t1');
+    success.mockRestore();
+    dismiss.mockRestore();
   });
 
   it('emits an error toast that persists for 10s', () => {

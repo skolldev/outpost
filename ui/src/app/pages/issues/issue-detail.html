@@ -121,19 +121,24 @@
         </div>
         @if (issue.status !== 'unresolved') {
           <p class="mt-2 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground">
-            <app-issue-status-badge [status]="issue.status" />&ngsp;
+            <app-issue-status-badge
+              [status]="issue.status"
+              [dropsNewEvents]="issue.drops_new_events"
+            />&ngsp;
             @if (issue.status === 'resolved') {
               <span>Reopens if a new event arrives.</span>
-            } @else if (issue.last_ignored_at) {
+            } @else if (!issue.drops_new_events) {
+              <span>New events are still stored.</span>
+            } @else if (issue.last_dropped_at) {
               <span
-                >{{ issue.ignored_event_count | number }}
-                {{ issue.ignored_event_count === 1 ? 'event' : 'events' }} dropped, last
-                <span [title]="issue.last_ignored_at | date: FULL_TIMESTAMP">{{
-                  timeAgo(issue.last_ignored_at)
+                >Dropping new events: {{ issue.dropped_event_count | number }}
+                {{ issue.dropped_event_count === 1 ? 'event' : 'events' }} dropped, last
+                <span [title]="issue.last_dropped_at | date: FULL_TIMESTAMP">{{
+                  timeAgo(issue.last_dropped_at)
                 }}</span>.</span
               >
             } @else {
-              <span>No events dropped yet.</span>
+              <span>Dropping new events. None dropped yet.</span>
             }
           </p>
         }
@@ -168,50 +173,96 @@
         }
         <p role="status" class="sr-only">{{ announcement() }}</p>
       </div>
-      @if (issue.status === 'ignored') {
-        <button
-          hlmBtn
-          size="sm"
-          variant="outline"
-          class="shrink-0 self-start"
-          [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
-          [hlmTooltip]="statusHint(issue.status, 'unresolved', keys.ignore)"
-          [attr.aria-description]="statusHint(issue.status, 'unresolved', keys.ignore)"
-          [disabled]="statusPending()"
-          (click)="setStatus('unresolved')"
-        >
-          Un-ignore
-        </button>
-      } @else {
-        <div class="flex shrink-0 items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2 self-start">
+        @if (issue.status === 'muted') {
+          <button
+            hlmBtn
+            size="sm"
+            variant="outline"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.mute)"
+            [hlmTooltip]="statusHint(issue, muteTarget(issue), keys.mute)"
+            [attr.aria-description]="statusHint(issue, muteTarget(issue), keys.mute)"
+            [disabled]="statusPending()"
+            (click)="setStatus(muteTarget(issue))"
+          >
+            Unmute
+          </button>
+        } @else {
           <button
             hlmBtn
             size="sm"
             [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
             [attr.aria-keyshortcuts]="ariaKeys(keys.resolve)"
-            [hlmTooltip]="statusHint(issue.status, resolveTarget(issue.status), keys.resolve)"
-            [attr.aria-description]="
-              statusHint(issue.status, resolveTarget(issue.status), keys.resolve)
-            "
+            [hlmTooltip]="statusHint(issue, resolveTarget(issue), keys.resolve)"
+            [attr.aria-description]="statusHint(issue, resolveTarget(issue), keys.resolve)"
             [disabled]="statusPending()"
-            (click)="setStatus(resolveTarget(issue.status))"
+            (click)="setStatus(resolveTarget(issue))"
           >
             {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
           </button>
           <button
             hlmBtn
             size="sm"
-            variant="ghost"
-            [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
-            [hlmTooltip]="statusHint(issue.status, 'ignored', keys.ignore)"
-            [attr.aria-description]="statusHint(issue.status, 'ignored', keys.ignore)"
+            variant="outline"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.mute)"
+            [hlmTooltip]="statusHint(issue, muteTarget(issue), keys.mute)"
+            [attr.aria-description]="statusHint(issue, muteTarget(issue), keys.mute)"
             [disabled]="statusPending()"
-            (click)="setStatus('ignored')"
+            (click)="setStatus(muteTarget(issue))"
           >
-            Ignore
+            Mute
           </button>
-        </div>
-      }
+        }
+        <button
+          hlmBtn
+          size="icon-sm"
+          variant="ghost"
+          aria-label="More status actions"
+          [disabled]="statusPending()"
+          [hlmDropdownMenuTrigger]="statusMenu"
+        >
+          <ng-icon name="lucideEllipsis" aria-hidden="true" />
+        </button>
+        <ng-template #statusMenu>
+          <hlm-dropdown-menu class="w-52">
+            @if (issue.drops_new_events) {
+              <button hlmDropdownMenuItem (triggered)="setStatus(MUTED)">
+                Store new events again
+              </button>
+            } @else {
+              <button
+                hlmDropdownMenuItem
+                variant="destructive"
+                (triggered)="dropConfirmOpen.set(true)"
+              >
+                Drop new events…
+              </button>
+            }
+          </hlm-dropdown-menu>
+        </ng-template>
+      </div>
+      <hlm-alert-dialog
+        [state]="dropConfirmOpen() ? 'open' : 'closed'"
+        (closed)="dropConfirmOpen.set(false)"
+      >
+        <hlm-alert-dialog-content *hlmAlertDialogPortal class="sm:max-w-md">
+          <hlm-alert-dialog-header>
+            <h2 hlmAlertDialogTitle>Drop new events for this issue?</h2>
+            <p hlmAlertDialogDescription>
+              Outpost will stop storing new events for this issue and mute it. It counts what it
+              drops and when, but the dropped events can’t be recovered.
+              {{ issue.event_count | number }} stored
+              {{ issue.event_count === 1 ? 'event stays' : 'events stay' }}.
+            </p>
+          </hlm-alert-dialog-header>
+          <hlm-alert-dialog-footer>
+            <button hlmAlertDialogCancel>Cancel</button>
+            <button hlmAlertDialogAction variant="destructive" (click)="confirmDrop()">
+              Drop new events
+            </button>
+          </hlm-alert-dialog-footer>
+        </hlm-alert-dialog-content>
+      </hlm-alert-dialog>
     </div>
   </div>
 

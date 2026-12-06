@@ -146,7 +146,7 @@ class McpSurfaceIntegrationTest {
 		connect();
 
 		JsonNode tools = rpc("tools/list", Map.of()).path("tools");
-		assertThat(enumValues(tools, "find_issues", "status")).containsExactly("unresolved", "resolved", "ignored");
+		assertThat(enumValues(tools, "find_issues", "status")).containsExactly("unresolved", "resolved", "muted");
 		assertThat(enumValues(tools, "find_issues", "sort")).containsExactly("last_seen", "events_received", "first_seen");
 		assertThat(enumValues(tools, "find_transactions", "sort")).containsExactly("duration_ms", "start_ts");
 		assertThat(enumValues(tools, "performance_overview", "sort")).containsExactly("total_ms", "p95_ms", "p50_ms",

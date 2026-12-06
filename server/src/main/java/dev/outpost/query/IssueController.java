@@ -29,7 +29,9 @@ public class IssueController {
 	static final int PAGE_SIZE = 50;
 	private static final int SPARKLINE_DAYS = 14;
 
-	static final List<String> STATUSES = List.of("unresolved", "resolved", "ignored");
+	static final String MUTED = "muted";
+
+	static final List<String> STATUSES = List.of("unresolved", "resolved", MUTED);
 
 	private static final KeysetPage BY_LAST_SEEN = KeysetPage.of(KeysetPage.KeyColumn.instant("last_seen"),
 			KeysetPage.KeyColumn.longs("id"), PAGE_SIZE);
@@ -98,7 +100,7 @@ public class IssueController {
 
 		StringBuilder sql = new StringBuilder("""
 				SELECT id, project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, event_count,
-				       users_affected, ignored_event_count, last_ignored_at
+				       users_affected, drops_new_events, dropped_event_count, last_dropped_at
 				FROM issue WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
@@ -117,10 +119,11 @@ public class IssueController {
 			sql.append(" AND EXISTS (SELECT 1 FROM issue_release_stats s WHERE s.issue_id = issue.id AND s.release = ?)");
 			params.add(release);
 		}
-		if (from != null) {
+		boolean windowed = !MUTED.equals(status);
+		if (windowed && from != null) {
 			java.sql.Timestamp since = java.sql.Timestamp.from(from);
-			if (canReturnIgnored(status)) {
-				sql.append(" AND (last_seen >= ? OR (status = 'ignored' AND last_ignored_at >= ?))");
+			if (canReturnDropping(status)) {
+				sql.append(" AND (last_seen >= ? OR (drops_new_events AND last_dropped_at >= ?))");
 				params.add(since);
 			}
 			else {
@@ -128,7 +131,7 @@ public class IssueController {
 			}
 			params.add(since);
 		}
-		if (to != null) {
+		if (windowed && to != null) {
 			sql.append(" AND first_seen <= ?");
 			params.add(java.sql.Timestamp.from(to));
 		}
@@ -144,8 +147,8 @@ public class IssueController {
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	private static boolean canReturnIgnored(String status) {
-		return status == null || status.isBlank() || "ignored".equals(status);
+	private static boolean canReturnDropping(String status) {
+		return status == null || status.isBlank();
 	}
 
 	static SearchQuery buildSparklineQuery(List<Long> issueIds, Instant since) {
@@ -199,7 +202,7 @@ public class IssueController {
 	public ResponseEntity<Map<String, Object>> issue(@PathVariable long id) {
 		List<Map<String, Object>> rows = jdbc.query("""
 				SELECT id, project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, event_count,
-				       users_affected, ignored_event_count, last_ignored_at
+				       users_affected, drops_new_events, dropped_event_count, last_dropped_at
 				FROM issue WHERE id = ?
 				""", this::mapIssue, id);
 		if (rows.isEmpty()) {
@@ -215,13 +218,37 @@ public class IssueController {
 
 	@PatchMapping("/issues/{id}")
 	public ResponseEntity<Map<String, Object>> updateIssue(@PathVariable long id,
-			@RequestBody Map<String, String> body) {
-		String status = body.get("status");
-		if (!STATUSES.contains(status)) {
-			return ResponseEntity.badRequest().body(Map.of("detail", "status must be unresolved, resolved or ignored"));
+			@RequestBody Map<String, Object> body) {
+		Object status = body.get("status");
+		Object drops = body.get("drops_new_events");
+		if (status != null && !STATUSES.contains(status)) {
+			return badRequest("status must be unresolved, resolved or muted");
 		}
-		int updated = jdbc.update("UPDATE issue SET status = ? WHERE id = ?", status, id);
-		return updated > 0 ? issue(id) : ResponseEntity.notFound().build();
+		if (drops != null && !(drops instanceof Boolean)) {
+			return badRequest("drops_new_events must be true or false");
+		}
+		if (status == null && drops == null) {
+			return badRequest("send status, drops_new_events, or both");
+		}
+		List<String> current = jdbc.query("SELECT status FROM issue WHERE id = ?", (rs, i) -> rs.getString("status"),
+				id);
+		if (current.isEmpty()) {
+			return ResponseEntity.notFound().build();
+		}
+		String nextStatus = status == null ? current.get(0) : (String) status;
+		if (Boolean.TRUE.equals(drops) && !MUTED.equals(nextStatus)) {
+			return badRequest("drops_new_events applies only to a muted Issue");
+		}
+		jdbc.update("""
+				UPDATE issue SET status = ?,
+				    drops_new_events = CASE WHEN ?::text <> 'muted' THEN false ELSE COALESCE(?::boolean, drops_new_events) END
+				WHERE id = ?
+				""", nextStatus, nextStatus, drops, id);
+		return issue(id);
+	}
+
+	private static ResponseEntity<Map<String, Object>> badRequest(String detail) {
+		return ResponseEntity.badRequest().body(Map.of("detail", detail));
 	}
 
 	@GetMapping("/issues/{id}/events")
@@ -327,9 +354,10 @@ public class IssueController {
 		row.put("last_seen", rs.getTimestamp("last_seen").toInstant());
 		row.put("event_count", rs.getLong("event_count"));
 		row.put("users_affected", rs.getLong("users_affected"));
-		row.put("ignored_event_count", rs.getLong("ignored_event_count"));
-		java.sql.Timestamp lastIgnoredAt = rs.getTimestamp("last_ignored_at");
-		row.put("last_ignored_at", lastIgnoredAt == null ? null : lastIgnoredAt.toInstant());
+		row.put("drops_new_events", rs.getBoolean("drops_new_events"));
+		row.put("dropped_event_count", rs.getLong("dropped_event_count"));
+		java.sql.Timestamp lastDroppedAt = rs.getTimestamp("last_dropped_at");
+		row.put("last_dropped_at", lastDroppedAt == null ? null : lastDroppedAt.toInstant());
 		return row;
 	}
 }

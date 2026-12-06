@@ -15,8 +15,9 @@ const ISSUE: IssueDetail = {
   last_seen: new Date(NOW - DAY).toISOString(),
   event_count: 1,
   users_affected: 0,
-  ignored_event_count: 0,
-  last_ignored_at: null,
+  drops_new_events: false,
+  dropped_event_count: 0,
+  last_dropped_at: null,
   env_stats: [{ environment: 'prod', event_count: 1, last_seen: '2026-12-05T12:00:00Z' }],
 };
 
@@ -44,7 +45,7 @@ describe('viewHolding', () => {
   });
 
   it('switches to the issue’s own status', () => {
-    expect(viewHolding({ ...ISSUE, status: 'ignored' }, view(), NOW).status).toBe('ignored');
+    expect(viewHolding({ ...ISSUE, status: 'muted' }, view(), NOW).status).toBe('muted');
   });
 
   it('widens to all time for an issue last seen before the range', () => {
@@ -58,49 +59,61 @@ describe('viewHolding', () => {
     expect(viewHolding(edge, view(), NOW).range).toBe('14d');
   });
 
-  it('keeps the range for an ignored issue ignored within it', () => {
-    const ignored = {
+  it('keeps the range on the Muted tab, which lists every muted issue whatever the range', () => {
+    const quiet = {
       ...ISSUE,
-      status: 'ignored' as const,
+      status: 'muted' as const,
       last_seen: new Date(NOW - 20 * DAY).toISOString(),
-      last_ignored_at: new Date(NOW - DAY).toISOString(),
     };
-    expect(viewHolding(ignored, view({ status: 'ignored' }), NOW).range).toBe('14d');
-    expect(viewHolding(ignored, view({ status: '' }), NOW).range).toBe('14d');
+    expect(viewHolding(quiet, view({ status: 'muted' }), NOW).range).toBe('14d');
+    expect(viewHolding(quiet, view(), NOW)).toMatchObject({ status: 'muted', range: '14d' });
+  });
+
+  it('keeps the range on All for an issue that dropped an event within it', () => {
+    const dropping = {
+      ...ISSUE,
+      status: 'muted' as const,
+      drops_new_events: true,
+      last_seen: new Date(NOW - 20 * DAY).toISOString(),
+      last_dropped_at: new Date(NOW - DAY).toISOString(),
+    };
+    expect(viewHolding(dropping, view({ status: '' }), NOW).range).toBe('14d');
     expect(
-      viewHolding({ ...ignored, last_ignored_at: null }, view({ status: '' }), NOW).range,
+      viewHolding({ ...dropping, last_dropped_at: null }, view({ status: '' }), NOW).range,
     ).toBe('all');
   });
 
-  it('widens to all time for an ignored issue ignored before the range', () => {
-    const ignored = {
+  it('widens All to all time for an issue that dropped its last event before the range', () => {
+    const dropping = {
       ...ISSUE,
-      status: 'ignored' as const,
+      status: 'muted' as const,
+      drops_new_events: true,
       last_seen: new Date(NOW - 20 * DAY).toISOString(),
-      last_ignored_at: new Date(NOW - 20 * DAY).toISOString(),
+      last_dropped_at: new Date(NOW - 20 * DAY).toISOString(),
     };
-    expect(viewHolding(ignored, view({ status: 'ignored' }), NOW).range).toBe('all');
+    expect(viewHolding(dropping, view({ status: '' }), NOW).range).toBe('all');
   });
 
-  it('widens to all time for an issue ignored within the range but no longer ignored', () => {
+  it('widens to all time for an issue that dropped events within the range but no longer does', () => {
     const once = {
       ...ISSUE,
       status: 'resolved' as const,
       last_seen: new Date(NOW - 20 * DAY).toISOString(),
-      last_ignored_at: new Date(NOW - DAY).toISOString(),
+      last_dropped_at: new Date(NOW - DAY).toISOString(),
     };
     expect(viewHolding(once, view({ status: '' }), NOW).range).toBe('all');
     expect(viewHolding(once, view(), NOW).range).toBe('all');
   });
 
-  it('counts an issue ignored exactly at the start of the range as inside it', () => {
-    const ignored = {
+  it('counts an issue that dropped an event exactly at the start of the range as inside it', () => {
+    const dropping = {
       ...ISSUE,
-      status: 'ignored' as const,
+      status: 'muted' as const,
+      drops_new_events: true,
       last_seen: new Date(NOW - 20 * DAY).toISOString(),
-      last_ignored_at: new Date(NOW - 14 * DAY).toISOString(),
+      last_dropped_at: new Date(NOW - 14 * DAY).toISOString(),
     };
-    expect(viewHolding(ignored, view({ status: 'ignored' }), NOW).range).toBe('14d');
+    expect(viewHolding(dropping, view({ status: '' }), NOW).range).toBe('14d');
   });
 
   it('keeps several environments when the issue is in one of them', () => {
@@ -140,7 +153,7 @@ describe('viewParams', () => {
 describe('viewLabel', () => {
   it('names the status tab, and the range when it is not the default', () => {
     expect(viewLabel(view())).toBe('Unresolved');
-    expect(viewLabel(view({ status: 'ignored', range: '24h' }))).toBe('Ignored, last 24 hours');
+    expect(viewLabel(view({ status: 'muted', range: '24h' }))).toBe('Muted, last 24 hours');
     expect(viewLabel(view({ status: '' }))).toBe('All issues');
   });
 

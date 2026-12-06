@@ -22,6 +22,7 @@ import {
   EventPage,
   IssueDetail,
   IssuePage,
+  IssueState,
   IssueStatus,
   LogRecord,
   Project,
@@ -30,6 +31,8 @@ import {
 import { IssueDetailPage } from './issue-detail';
 
 const BASE = '*/api/internal';
+
+const UNRESOLVED_STATE: IssueState = { status: 'unresolved', drops_new_events: false };
 
 const ISSUE: IssueDetail = {
   id: 1,
@@ -42,8 +45,9 @@ const ISSUE: IssueDetail = {
   last_seen: '2026-07-01T00:00:00Z',
   event_count: 42,
   users_affected: 7,
-  ignored_event_count: 0,
-  last_ignored_at: null,
+  drops_new_events: false,
+  dropped_event_count: 0,
+  last_dropped_at: null,
   env_stats: [{ environment: 'prod', event_count: 42, last_seen: '2026-07-01T00:00:00Z' }],
 };
 
@@ -123,7 +127,7 @@ function nextPages(resolver: Parameters<typeof http.get>[1]) {
   );
 }
 
-let feedback: { success: Mock; undoable: Mock; error: Mock };
+let feedback: { success: Mock; undoable: Mock; error: Mock; dismiss: Mock };
 
 function shortcutRows(dialog: HTMLElement): string[] {
   return [...dialog.querySelectorAll('dt')].map((term) => {
@@ -133,7 +137,7 @@ function shortcutRows(dialog: HTMLElement): string[] {
 }
 
 async function renderDetail(queryParams: Params = {}, filters = fakeGlobalFilters()) {
-  feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
+  feedback = { success: vi.fn(), undoable: vi.fn(() => 7), error: vi.fn(), dismiss: vi.fn() };
   return render(IssueDetailPage, {
     providers: [
       provideHttpClient(),
@@ -147,12 +151,12 @@ async function renderDetail(queryParams: Params = {}, filters = fakeGlobalFilter
 }
 
 function patchStatus() {
-  const patched: IssueStatus[] = [];
+  const patched: string[] = [];
   server.use(
     http.patch(`${BASE}/issues/:id`, async ({ request }) => {
-      const { status } = (await request.json()) as { status: IssueStatus };
-      patched.push(status);
-      return HttpResponse.json({ ...ISSUE, status });
+      const state = (await request.json()) as IssueState;
+      patched.push(state.drops_new_events ? `${state.status}, dropping` : state.status);
+      return HttpResponse.json({ ...ISSUE, ...state });
     }),
   );
   return patched;
@@ -721,29 +725,36 @@ describe('IssueDetailPage', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Resolve' }));
 
-    await waitFor(() => expect(patched).toEqual({ status: 'resolved' }));
+    await waitFor(() => expect(patched).toEqual({ status: 'resolved', drops_new_events: false }));
     expect(await screen.findByRole('button', { name: 'Unresolve' })).toBeInTheDocument();
   });
 
   function statusLine(): HTMLElement {
-    return screen.getByText(/^(resolved|ignored)$/, { selector: '[hlmBadge]' }).closest('p')!;
+    return screen
+      .getByText(/^(resolved|muted|muted, dropping)$/, { selector: '[hlmBadge]' })
+      .closest('p')!;
   }
 
   async function findStatusLine(): Promise<HTMLElement> {
-    await screen.findByText(/^(resolved|ignored)$/, { selector: '[hlmBadge]' });
+    await screen.findByText(/^(resolved|muted|muted, dropping)$/, { selector: '[hlmBadge]' });
     return statusLine();
   }
 
+  const DROPPING_ISSUE: IssueDetail = {
+    ...ISSUE,
+    status: 'muted',
+    drops_new_events: true,
+    dropped_event_count: 1234,
+    last_dropped_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+  };
+
   it('says one dropped event in the singular', async () => {
-    seedHandlers({
-      ...ISSUE,
-      status: 'ignored',
-      ignored_event_count: 1,
-      last_ignored_at: new Date(Date.now() - 5 * 60_000).toISOString(),
-    });
+    seedHandlers({ ...DROPPING_ISSUE, dropped_event_count: 1 });
     await renderDetail();
 
-    expect(await findStatusLine()).toHaveTextContent(/^ignored 1 event dropped, last 5m ago\.$/);
+    expect(await findStatusLine()).toHaveTextContent(
+      /^muted, dropping Dropping new events: 1 event dropped, last 5m ago\.$/,
+    );
   });
 
   it('shows no status line for an unresolved issue', async () => {
@@ -752,96 +763,215 @@ describe('IssueDetailPage', () => {
 
     await screen.findByRole('button', { name: 'Resolve' });
     expect(
-      screen.queryByText(/^(resolved|ignored)$/, { selector: '[hlmBadge]' }),
+      screen.queryByText(/^(resolved|muted)/, { selector: '[hlmBadge]' }),
     ).not.toBeInTheDocument();
   });
 
-  it('ignores the issue and then says how much it is dropping', async () => {
-    let patched: { status: string } | null = null;
+  it('mutes the issue and says its new events are still stored', async () => {
     seedHandlers();
-    server.use(
-      http.patch(`${BASE}/issues/:id`, async ({ request }) => {
-        patched = (await request.json()) as typeof patched;
-        return HttpResponse.json({ ...ISSUE, status: 'ignored' });
-      }),
-    );
+    const patched = patchStatus();
     await renderDetail();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Ignore' }));
+    await user.click(await screen.findByRole('button', { name: 'Mute' }));
 
-    await waitFor(() => expect(patched).toEqual({ status: 'ignored' }));
-    expect(await screen.findByRole('button', { name: 'Un-ignore' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Unmute' })).toBeInTheDocument();
+    expect(patched).toEqual(['muted']);
     expect(screen.queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument();
-    expect(statusLine()).toHaveTextContent(/^ignored No events dropped yet\.$/);
+    expect(statusLine()).toHaveTextContent(/^muted New events are still stored\.$/);
   });
 
-  it('shows the dropped count of an ignored issue and un-ignores it', async () => {
-    let patched: { status: string } | null = null;
-    seedHandlers({
-      ...ISSUE,
-      status: 'ignored',
-      ignored_event_count: 1234,
-      last_ignored_at: new Date(Date.now() - 5 * 60_000).toISOString(),
-    });
-    server.use(
-      http.patch(`${BASE}/issues/:id`, async ({ request }) => {
-        patched = (await request.json()) as typeof patched;
-        return HttpResponse.json({ ...ISSUE, status: 'unresolved' });
-      }),
-    );
+  it('shows the dropped count of a dropping issue and unmutes it', async () => {
+    seedHandlers(DROPPING_ISSUE);
+    const patched = patchStatus();
     await renderDetail();
     const user = userEvent.setup();
 
     expect(await findStatusLine()).toHaveTextContent(
-      /^ignored 1,234 events dropped, last 5m ago\.$/,
+      /^muted, dropping Dropping new events: 1,234 events dropped, last 5m ago\.$/,
     );
-    await user.click(screen.getByRole('button', { name: 'Un-ignore' }));
+    await user.click(screen.getByRole('button', { name: 'Unmute' }));
 
-    await waitFor(() => expect(patched).toEqual({ status: 'unresolved' }));
     expect(await screen.findByRole('button', { name: 'Resolve' })).toBeInTheDocument();
+    expect(patched).toEqual(['unresolved']);
     expect(screen.queryByText(/events dropped/)).not.toBeInTheDocument();
+  });
+
+  it('says a dropping issue has dropped nothing yet', async () => {
+    seedHandlers({ ...DROPPING_ISSUE, dropped_event_count: 0, last_dropped_at: null });
+    await renderDetail();
+
+    expect(await findStatusLine()).toHaveTextContent(
+      /^muted, dropping Dropping new events\. None dropped yet\.$/,
+    );
+  });
+
+  async function openStatusMenu(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+    await user.click(await screen.findByRole('button', { name: 'More status actions' }));
+    return screen.findByRole('menu');
+  }
+
+  it('drops new events only after a confirmation that says what dropping does', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    const menu = await openStatusMenu(user);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Drop new events…' }));
+
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Drop new events for this issue?',
+    });
+    expect(dialog).toHaveAccessibleDescription(
+      'Outpost will stop storing new events for this issue and mute it. It counts what it drops and when, but the dropped events can’t be recovered. 42 stored events stay.',
+    );
+    expect(patched).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Drop new events' }));
+
+    await waitFor(() =>
+      expect(feedback.undoable).toHaveBeenCalledWith(
+        {
+          message: 'Issue drops new events.',
+          consequence: 'Outpost counts them but doesn’t store them.',
+        },
+        expect.any(Function),
+      ),
+    );
+    expect(patched).toEqual(['muted, dropping']);
+    expect(await findStatusLine()).toHaveTextContent(/^muted, dropping/);
+  });
+
+  it('leaves the issue as it was when the drop confirmation is cancelled', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    const menu = await openStatusMenu(user);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Drop new events…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    await user.keyboard('r');
+    await screen.findByRole('button', { name: 'Unresolve' });
+    expect(patched).toEqual(['resolved']);
+  });
+
+  it('takes no keys while the drop confirmation is open', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    const menu = await openStatusMenu(user);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Drop new events…' }));
+    await screen.findByRole('alertdialog');
+    await user.keyboard('rm');
+
+    expect(patched).toEqual([]);
+  });
+
+  it('stores new events again for a dropping issue, without confirmation, and keeps it muted', async () => {
+    seedHandlers(DROPPING_ISSUE);
+    const patched = patchStatus();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    const menu = await openStatusMenu(user);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Store new events again' }));
+
+    await waitFor(() =>
+      expect(feedback.undoable).toHaveBeenCalledWith(
+        { message: 'Issue stores new events again.', consequence: 'It stays muted.' },
+        expect.any(Function),
+      ),
+    );
+    expect(patched).toEqual(['muted']);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   function lastUndo(): () => void {
     return feedback.undoable.mock.lastCall![1] as () => void;
   }
 
-  it('confirms Ignore with its consequence, and Undo restores the previous status', async () => {
+  it('confirms Mute with its consequence, and Undo restores the previous status', async () => {
     seedHandlers();
     const patched = patchStatus();
     await renderDetail();
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Ignore' }));
+    await user.click(await screen.findByRole('button', { name: 'Mute' }));
 
     await waitFor(() =>
       expect(feedback.undoable).toHaveBeenCalledWith(
-        { message: 'Issue ignored.', consequence: 'New events are dropped, not stored.' },
+        {
+          message: 'Issue muted.',
+          consequence: 'New events are still stored. It stays out of Unresolved.',
+        },
         expect.any(Function),
       ),
     );
     lastUndo()();
 
     expect(await screen.findByRole('button', { name: 'Resolve' })).toBeInTheDocument();
-    expect(patched).toEqual(['ignored', 'unresolved']);
+    expect(patched).toEqual(['muted', 'unresolved']);
     expect(feedback.undoable).toHaveBeenCalledOnce();
+    expect(feedback.dismiss).toHaveBeenCalledWith(7);
+    expect(feedback.success).toHaveBeenCalledWith(
+      'Status change undone. The issue is back as it was.',
+    );
   });
 
-  it.each<[IssueStatus, string, string, string, string]>([
-    ['unresolved', 'Resolve', 'Issue resolved.', 'It reopens if a new event arrives.', 'resolved'],
+  it('undoes a drop back to storing events, not just to muted', async () => {
+    seedHandlers({ ...ISSUE, status: 'muted' });
+    const patched = patchStatus();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    const menu = await openStatusMenu(user);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Drop new events…' }));
+    await user.click(await screen.findByRole('button', { name: 'Drop new events' }));
+    await waitFor(() => expect(feedback.undoable).toHaveBeenCalled());
+    lastUndo()();
+
+    await waitFor(() => expect(patched).toEqual(['muted, dropping', 'muted']));
+  });
+
+  it.each<[IssueState, string, string, string, string]>([
     [
+      UNRESOLVED_STATE,
+      'Resolve',
+      'Issue resolved.',
+      'It reopens if a new event arrives.',
       'resolved',
+    ],
+    [
+      { status: 'resolved', drops_new_events: false },
       'Unresolve',
       'Issue unresolved.',
       'It’s back in the unresolved list.',
       'unresolved',
     ],
-    ['ignored', 'Un-ignore', 'Issue un-ignored.', 'New events are stored again.', 'unresolved'],
+    [
+      { status: 'muted', drops_new_events: false },
+      'Unmute',
+      'Issue unmuted.',
+      'It’s back in the unresolved list.',
+      'unresolved',
+    ],
+    [
+      { status: 'muted', drops_new_events: true },
+      'Unmute',
+      'Issue unmuted.',
+      'New events are stored again. It’s back in the unresolved list.',
+      'unresolved',
+    ],
   ])(
-    'from %s, %s confirms with its consequence',
+    'from %o, %s confirms with its consequence',
     async (from, button, message, consequence, to) => {
-      seedHandlers({ ...ISSUE, status: from });
+      seedHandlers({ ...ISSUE, ...from });
       const patched = patchStatus();
       await renderDetail();
       const user = userEvent.setup();
@@ -858,7 +988,7 @@ describe('IssueDetailPage', () => {
     },
   );
 
-  it('announces each status change, Undo included, in a live region', async () => {
+  it('announces each status change in a live region', async () => {
     seedHandlers();
     patchStatus();
     await renderDetail();
@@ -866,28 +996,21 @@ describe('IssueDetailPage', () => {
 
     const region = await screen.findByRole('status');
     expect(region).toHaveTextContent(/^$/);
-    await user.click(screen.getByRole('button', { name: 'Ignore' }));
+    await user.click(screen.getByRole('button', { name: 'Mute' }));
 
     await waitFor(() =>
-      expect(region).toHaveTextContent('Issue ignored. New events are dropped, not stored.'),
-    );
-    lastUndo()();
-    await waitFor(() =>
-      expect(region).toHaveTextContent('Issue un-ignored. New events are stored again.'),
+      expect(region).toHaveTextContent(
+        'Issue muted. New events are still stored. It stays out of Unresolved.',
+      ),
     );
     expect(screen.getByRole('status')).toBe(region);
   });
 
   it('keeps the shown status out of the live region', async () => {
-    seedHandlers({
-      ...ISSUE,
-      status: 'ignored',
-      ignored_event_count: 3,
-      last_ignored_at: new Date(Date.now() - 60_000).toISOString(),
-    });
+    seedHandlers(DROPPING_ISSUE);
     await renderDetail();
 
-    expect(await findStatusLine()).toHaveTextContent(/^ignored 3 events dropped/);
+    expect(await findStatusLine()).toHaveTextContent(/1,234 events dropped/);
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
@@ -900,9 +1023,9 @@ describe('IssueDetailPage', () => {
 
   it.each<[IssueStatus, string, string]>([
     ['unresolved', 'Resolve', 'It reopens if a new event arrives. Shortcut: r or e'],
-    ['unresolved', 'Ignore', 'New events are dropped, not stored. Shortcut: i'],
+    ['unresolved', 'Mute', 'New events are still stored. It stays out of Unresolved. Shortcut: m'],
     ['resolved', 'Unresolve', 'It’s back in the unresolved list. Shortcut: r or e'],
-    ['ignored', 'Un-ignore', 'New events are stored again. Shortcut: i'],
+    ['muted', 'Unmute', 'It’s back in the unresolved list. Shortcut: m'],
   ])('describes what %s → %s does, and its keys, on the button', async (status, name, hint) => {
     seedHandlers({ ...ISSUE, status });
     await renderDetail();
@@ -914,22 +1037,21 @@ describe('IssueDetailPage', () => {
     seedHandlers();
     await renderDetail();
 
-    await screen.findByRole('button', { name: 'Ignore' });
-    expect(screen.queryByText(/dropped, not stored/)).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Mute' });
+    expect(screen.queryByText(/still stored/)).not.toBeInTheDocument();
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('shows what Ignore does when the button gets keyboard focus', async () => {
+  it('shows what Mute does when the button gets keyboard focus', async () => {
     seedHandlers();
     await renderDetail();
-    const ignore = await screen.findByRole('button', { name: 'Ignore' });
+    const mute = await screen.findByRole('button', { name: 'Mute' });
 
-    ignore.focus();
+    mute.focus();
 
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'New events are dropped, not stored. Shortcut: i',
-    );
-    expect(ignore).toHaveAccessibleDescription('New events are dropped, not stored. Shortcut: i');
+    const hint = 'New events are still stored. It stays out of Unresolved. Shortcut: m';
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
+    expect(mute).toHaveAccessibleDescription(hint);
   });
 
   it('reports a failed status change and leaves the status as it was', async () => {
@@ -1000,7 +1122,10 @@ describe('IssueDetailPage', () => {
           provideHttpClient(),
           provideRouter([]),
           provideGlobalFilters(fakeGlobalFilters()),
-          { provide: Feedback, useValue: { success: vi.fn(), undoable: vi.fn(), error: vi.fn() } },
+          {
+            provide: Feedback,
+            useValue: { success: vi.fn(), undoable: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
+          },
         ],
         inputs: { id },
       });
@@ -1546,7 +1671,7 @@ describe('IssueDetailPage', () => {
 
 describe('IssueDetailPage keyboard triage', () => {
   async function renderFromList(queryParams: Params = {}) {
-    feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
+    feedback = { success: vi.fn(), undoable: vi.fn(() => 7), error: vi.fn(), dismiss: vi.fn() };
     const rendered = await render(IssueDetailPage, {
       providers: [
         provideHttpClient(),
@@ -1827,18 +1952,63 @@ describe('IssueDetailPage keyboard triage', () => {
     expect(patched).toEqual(['resolved', 'unresolved']);
   });
 
-  it('ignores with i and un-ignores with i, leaving r alone while ignored', async () => {
+  it('mutes with m and unmutes with m, leaving r alone while muted', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+
+    await user.keyboard('m');
+    await screen.findByRole('button', { name: 'Unmute' });
+    await user.keyboard('r');
+    await user.keyboard('m');
+
+    await screen.findByRole('button', { name: 'Resolve' });
+    expect(patched).toEqual(['muted', 'unresolved']);
+  });
+
+  it('no longer changes the status on i', async () => {
     seedHandlers();
     const patched = patchStatus();
     const { user } = await renderFromList();
 
     await user.keyboard('i');
-    await screen.findByRole('button', { name: 'Un-ignore' });
+
+    expect(patched).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
+  });
+
+  it('undoes the last status change with z while its Undo is offered', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+
+    await user.keyboard('z');
+    expect(patched).toEqual([]);
     await user.keyboard('r');
-    await user.keyboard('i');
+    await screen.findByRole('button', { name: 'Unresolve' });
+    await user.keyboard('z');
 
     await screen.findByRole('button', { name: 'Resolve' });
-    expect(patched).toEqual(['ignored', 'unresolved']);
+    expect(patched).toEqual(['resolved', 'unresolved']);
+    expect(feedback.dismiss).toHaveBeenCalledWith(7);
+    await user.keyboard('z');
+    expect(patched).toEqual(['resolved', 'unresolved']);
+  });
+
+  it('lets z go once the Undo window has passed', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+    await user.keyboard('r');
+    await screen.findByRole('button', { name: 'Unresolve' });
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 10_001);
+    await user.keyboard('z');
+    clock.mockRestore();
+
+    expect(patched).toEqual(['resolved']);
+    expect(screen.getByRole('button', { name: 'Unresolve' })).toBeInTheDocument();
   });
 
   it('sends one status change at a time', async () => {
@@ -1847,7 +2017,7 @@ describe('IssueDetailPage keyboard triage', () => {
     const patched: IssueStatus[] = [];
     server.use(
       http.patch(`${BASE}/issues/:id`, async ({ request }) => {
-        const { status } = (await request.json()) as { status: IssueStatus };
+        const { status } = (await request.json()) as IssueState;
         patched.push(status);
         return change.answer(() => HttpResponse.json({ ...ISSUE, status }));
       }),
@@ -1857,7 +2027,7 @@ describe('IssueDetailPage keyboard triage', () => {
     await user.keyboard('r');
     await change.requested;
     expect(screen.getByRole('button', { name: 'Resolve' })).toBeDisabled();
-    await user.keyboard('ri');
+    await user.keyboard('rm');
     change.release();
 
     await change.answered;
@@ -1918,7 +2088,8 @@ describe('IssueDetailPage keyboard triage', () => {
       'Previous issue in the list: k',
       'Back to the list: u',
       'Resolve or unresolve: r or e',
-      'Ignore or un-ignore: i',
+      'Mute or unmute: m',
+      'Undo the last status change: z',
       'Newer event: [',
       'Older event: ]',
       'Show these shortcuts: ?',
@@ -1998,7 +2169,7 @@ describe('IssueDetailPage keyboard triage', () => {
     seedHandlers();
     const patched = patchStatus();
     server.use(http.get(`${BASE}/issues/:id`, () => issue.answer(() => HttpResponse.json(ISSUE))));
-    feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
+    feedback = { success: vi.fn(), undoable: vi.fn(() => 7), error: vi.fn(), dismiss: vi.fn() };
     await render(IssueDetailPage, {
       providers: [
         provideHttpClient(),
@@ -2043,7 +2214,7 @@ describe('IssueDetailPage keyboard triage', () => {
         HttpResponse.json({ ...EVENT, id: 'evt-0', next_event_id: 'evt-1' }),
       ),
     );
-    feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
+    feedback = { success: vi.fn(), undoable: vi.fn(() => 7), error: vi.fn(), dismiss: vi.fn() };
     await render(IssueDetailPage, {
       providers: [
         provideHttpClient(),
@@ -2102,7 +2273,7 @@ describe('IssueDetailPage opened without a list', () => {
   }
 
   function startOpening(queryParams: Params = {}, filters: Provider = provideGlobalFilters()) {
-    feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
+    feedback = { success: vi.fn(), undoable: vi.fn(() => 7), error: vi.fn(), dismiss: vi.fn() };
     return render(IssueDetailPage, {
       providers: [
         provideHttpClient(),
@@ -2205,12 +2376,12 @@ describe('IssueDetailPage opened without a list', () => {
   });
 
   it('keeps the event in the URL when it widens the list', async () => {
-    seedHandlers({ ...RECENT, status: 'ignored' });
+    seedHandlers({ ...RECENT, status: 'muted' });
     serveList({ '': page([1]) });
     await openDirectly({ event: 'evt-1' });
 
-    expect(await screen.findByText('1 of 1 in Ignored')).toBeInTheDocument();
-    expect(url()).toBe('/issues/1?event=evt-1&status=ignored');
+    expect(await screen.findByText('1 of 1 in Muted')).toBeInTheDocument();
+    expect(url()).toBe('/issues/1?event=evt-1&status=muted');
   });
 
   it('loads the rebuilt list’s next page when j reaches its end', async () => {

@@ -2,9 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   afterRenderEffect,
   computed,
   inject,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -19,6 +22,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmNativeSelect, HlmNativeSelectOption } from '@spartan-ng/helm/native-select';
 import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import { HlmSkeleton } from '@spartan-ng/helm/skeleton';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import {
@@ -31,6 +35,7 @@ import {
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters, RANGES } from '../../core/filters';
+import { IssueStatusChanges, MUTED, RESOLVED, UNRESOLVED } from '../../core/issue-status';
 import {
   ISSUE_LIST_PARAMS,
   IssueListSort,
@@ -40,7 +45,7 @@ import {
 } from '../../core/issue-list';
 import { IssueTrail } from '../../core/issue-trail';
 import { KeysetRequest, keysetList } from '../../core/keyset-list';
-import { Issue, IssueFilters, IssuePage } from '../../core/models';
+import { Issue, IssueDetail, IssueFilters, IssuePage, IssueState } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
 import { urlSearch, urlState } from '../../core/url-state';
@@ -85,6 +90,7 @@ const NEW_ISSUE_MS = 3_600_000;
     HlmNativeSelect,
     HlmNativeSelectOption,
     HlmBadge,
+    HlmCheckbox,
     HlmSkeleton,
     HlmTableImports,
     HlmEmpty,
@@ -103,9 +109,12 @@ export class IssuesPage {
   private readonly projects = inject(ProjectsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly trail = inject(IssueTrail);
-  private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
+  private readonly statusChanges = inject(IssueStatusChanges);
+  private readonly injector = inject(Injector);
+  private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
 
-  readonly statusTabs = STATUS_TABS;
+  readonly statusTabs: readonly { value: Status; label: string; shortcut: Shortcut }[] =
+    STATUS_TABS.map((tab) => ({ ...tab, shortcut: TAB_KEYS[tab.value] }));
 
   private readonly url = urlState(ISSUE_LIST_PARAMS);
 
@@ -148,6 +157,27 @@ export class IssuesPage {
   readonly nextCursor = this.list.nextCursor;
   readonly failed = this.list.failed;
 
+  readonly statusPending = this.statusChanges.pending;
+  private readonly removed = new Map<number, { readonly row: Issue; readonly index: number }>();
+
+  readonly selected = linkedSignal<unknown, ReadonlySet<number>>({
+    source: () => this.request(),
+    computation: () => new Set(),
+  });
+  readonly selectedIssues = computed(() =>
+    this.issues().filter((issue) => this.selected().has(issue.id)),
+  );
+  readonly allSelected = computed(
+    () => this.issues().length > 0 && this.selectedIssues().length === this.issues().length,
+  );
+  readonly selectionAnnouncement = computed(() => {
+    const count = this.selectedIssues().length;
+    if (count === 0) return '';
+    return count === 1 ? '1 issue selected.' : `${count} issues selected.`;
+  });
+  readonly resolvePlan = computed(() => resolvePlan(this.selectedIssues()));
+  readonly mutePlan = computed(() => mutePlan(this.selectedIssues()));
+
   private readonly anyIssue = httpResource<IssuePage>(() =>
     this.issues().length === 0 && !this.loading()
       ? {
@@ -175,7 +205,8 @@ export class IssuesPage {
     const environments = this.filters.environments();
     const inEnvironments = environments.length > 0 ? ` in ${environments.join(', ')}` : '';
     const range = RANGES.find((r) => r.value === this.filters.range());
-    const within = range?.hours ? ` in the ${range.label.toLowerCase()}` : '';
+    const within =
+      range?.hours && this.status() !== 'muted' ? ` in the ${range.label.toLowerCase()}` : '';
     return `No ${status}issues${inEnvironments}${within}.`;
   });
 
@@ -229,13 +260,107 @@ export class IssuesPage {
     this.url.set({ status });
   }
 
+  toggleSelected(id: number, selected: boolean): void {
+    this.selected.update((current) => {
+      const next = new Set(current);
+      if (selected) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  selectAll(selected: boolean): void {
+    this.selected.set(new Set(selected ? this.issues().map((issue) => issue.id) : []));
+  }
+
+  clearSelection(): void {
+    this.selected.set(new Set());
+  }
+
+  triage(kind: 'resolve' | 'mute'): void {
+    const targets = this.triageTargets();
+    const plan = kind === 'resolve' ? resolvePlan(targets) : mutePlan(targets);
+    if (!plan) return;
+    void this.statusChanges.change(plan.issues, plan.target, (updated) =>
+      this.applyUpdates(updated),
+    );
+  }
+
+  private triageTargets(): Issue[] {
+    const selected = this.selectedIssues();
+    if (selected.length > 0) return selected;
+    const focused = this.focusedIssueId();
+    return this.issues().filter((issue) => issue.id === focused);
+  }
+
+  private focusedIssueId(): number | null {
+    const link = this.rowLinks()[this.focusedRow()];
+    return link ? Number(link.dataset['issueId']) : null;
+  }
+
+  private applyUpdates(updated: readonly IssueDetail[]): void {
+    const status = this.status();
+    const belongs = (issue: IssueDetail) => status === '' || issue.status === status;
+    const focusedId = this.focusedIssueId();
+    const original = this.issues();
+    const rows = [...original];
+    const focusedIndex = rows.findIndex((row) => row.id === focusedId);
+    const reinserted: number[] = [];
+    let focusLost = false;
+    const byOriginalPlace = [...updated].sort(
+      (a, b) => (this.removed.get(a.id)?.index ?? 0) - (this.removed.get(b.id)?.index ?? 0),
+    );
+    for (const issue of byOriginalPlace) {
+      const index = rows.findIndex((row) => row.id === issue.id);
+      if (index >= 0 && belongs(issue)) {
+        rows[index] = withState(rows[index], issue);
+      } else if (index >= 0) {
+        this.removed.set(issue.id, {
+          row: rows[index],
+          index: original.findIndex((row) => row.id === issue.id),
+        });
+        rows.splice(index, 1);
+        focusLost ||= issue.id === focusedId;
+      } else if (belongs(issue)) {
+        const gone = this.removed.get(issue.id);
+        if (!gone) continue;
+        this.removed.delete(issue.id);
+        rows.splice(Math.min(gone.index, rows.length), 0, withState(gone.row, issue));
+        reinserted.push(issue.id);
+      }
+    }
+    this.issues.set(rows);
+    const changed = new Set(updated.map((issue) => issue.id));
+    this.selected.update((current) => new Set([...current].filter((id) => !changed.has(id))));
+    if (reinserted.length > 0) {
+      this.afterRender(() => this.focusIssue(reinserted[0]));
+    } else if (focusLost) {
+      this.afterRender(() => this.focusIndex(focusedIndex));
+    }
+  }
+
+  private afterRender(focus: () => void): void {
+    afterNextRender(focus, { injector: this.injector });
+  }
+
+  private focusIssue(id: number): void {
+    this.rowLinks()
+      .find((link) => link.dataset['issueId'] === String(id))
+      ?.focus();
+  }
+
+  private focusIndex(index: number): void {
+    const links = this.rowLinks();
+    if (links.length > 0) links[Math.min(Math.max(index, 0), links.length - 1)].focus();
+  }
+
   onSortChange(event: Event): void {
     this.url.set({ sort: (event.target as HTMLSelectElement).value as Sort });
   }
 
   openFromRow(event: MouseEvent): void {
     const target = event.target as Element;
-    if (target.closest('a, button')) return;
+    if (target.closest('a, button, [data-select-cell]')) return;
     if (window.getSelection()?.toString()) return;
     (event.currentTarget as Element)
       .querySelector<HTMLAnchorElement>('a[data-issue-link]')
@@ -244,7 +369,7 @@ export class IssuesPage {
 
   onKeydown(event: KeyboardEvent): void {
     if (
-      event.target === this.searchBox().nativeElement &&
+      event.target === this.searchBox()?.nativeElement &&
       matches(LIST_KEYS.fromSearch, event.key)
     ) {
       event.preventDefault();
@@ -252,20 +377,68 @@ export class IssuesPage {
       return;
     }
     if (!isPageShortcut(event) || this.shortcutsOpen()) return;
-    const command = commandFor(event.key, LIST_KEYS);
-    if (command === 'search') {
+    const extend = event.shiftKey ? EXTEND_KEYS[shifted(event.key)] : undefined;
+    if (extend) {
       event.preventDefault();
-      this.searchBox().nativeElement.focus();
-    } else if (command === 'help') {
-      event.preventDefault();
-      this.shortcutsOpen.set(true);
-    } else if (
-      (command === 'nextIssue' || command === 'previousIssue') &&
-      (isLetterKey(event.key) || this.focusedRow() >= 0)
-    ) {
-      event.preventDefault();
-      this.focusRow(command === 'nextIssue' ? 1 : -1);
+      this.extendSelection(extend);
+      return;
     }
+    const command = commandFor(event.key, LIST_KEYS);
+    const action = command && this.actionFor(command, event.key);
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+
+  private actionFor(command: ListCommand, key: string): (() => void) | null {
+    switch (command) {
+      case 'search':
+        return () => {
+          this.clearSelection();
+          this.afterRender(() => this.searchBox()?.nativeElement.focus());
+        };
+      case 'help':
+        return () => this.shortcutsOpen.set(true);
+      case 'nextIssue':
+      case 'previousIssue':
+        return isLetterKey(key) || this.focusedRow() >= 0
+          ? () => this.focusRow(command === 'nextIssue' ? 1 : -1)
+          : null;
+      case 'select': {
+        const id = this.focusedIssueId();
+        return id === null ? null : () => this.toggleSelected(id, !this.selected().has(id));
+      }
+      case 'resolve':
+        return () => this.triage('resolve');
+      case 'mute':
+        return () => this.triage('mute');
+      case 'undo':
+        return this.statusChanges.canUndo() ? () => void this.statusChanges.undo() : null;
+      case 'clearSelection':
+        return this.selected().size > 0 ? () => this.clearSelection() : null;
+      case 'unresolvedTab':
+      case 'resolvedTab':
+      case 'mutedTab':
+      case 'allTab': {
+        const shortcut = LIST_KEYS[command];
+        const tab = this.statusTabs.find((candidate) => candidate.shortcut === shortcut);
+        return tab ? () => this.setStatus(tab.value) : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  private extendSelection(step: 1 | -1): void {
+    const from = this.focusedIssueId();
+    if (from === null) {
+      this.focusRow(step);
+      return;
+    }
+    this.toggleSelected(from, true);
+    this.focusRow(step);
+    const to = this.focusedIssueId();
+    if (to !== null) this.toggleSelected(to, true);
   }
 
   private stillLoadingTowardsReturn(): boolean {
@@ -307,9 +480,20 @@ export class IssuesPage {
   }
 }
 
+function shifted(key: string): string {
+  return isLetterKey(key) ? key.toUpperCase() : key;
+}
+
 function isLetterKey(key: string): boolean {
   return key.length === 1;
 }
+
+const EXTEND_KEYS: Partial<Record<string, 1 | -1>> = {
+  J: 1,
+  ArrowDown: 1,
+  K: -1,
+  ArrowUp: -1,
+};
 
 const LIST_KEYS = {
   nextIssue: { keys: ['j', 'ArrowDown'], action: 'Next issue' },
@@ -317,9 +501,93 @@ const LIST_KEYS = {
   open: { keys: ['Enter'], action: 'Open the issue' },
   search: { keys: ['/'], action: 'Search' },
   fromSearch: { keys: ['ArrowDown'], action: 'From search to the first issue' },
+  select: { keys: ['x'], action: 'Select or deselect the issue' },
+  extendDown: { keys: ['J'], action: 'Extend the selection down' },
+  extendUp: { keys: ['K'], action: 'Extend the selection up' },
+  clearSelection: { keys: ['Escape'], action: 'Clear the selection' },
+  resolve: { keys: ['r', 'e'], action: 'Resolve or unresolve' },
+  mute: { keys: ['m'], action: 'Mute or unmute' },
+  undo: { keys: ['z'], action: 'Undo the last status change' },
+  unresolvedTab: { keys: ['1'], action: 'Unresolved' },
+  resolvedTab: { keys: ['2'], action: 'Resolved' },
+  mutedTab: { keys: ['3'], action: 'Muted' },
+  allTab: { keys: ['4'], action: 'All' },
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 
+type ListCommand = keyof typeof LIST_KEYS;
+
+const TAB_KEYS: Record<Status, Shortcut> = {
+  unresolved: LIST_KEYS.unresolvedTab,
+  resolved: LIST_KEYS.resolvedTab,
+  muted: LIST_KEYS.mutedTab,
+  '': LIST_KEYS.allTab,
+};
+
 const LIST_SHORTCUTS: readonly ShortcutGroup[] = [
-  { title: 'Issues list', shortcuts: Object.values(LIST_KEYS) },
+  {
+    title: 'Issues list',
+    shortcuts: [
+      LIST_KEYS.nextIssue,
+      LIST_KEYS.previousIssue,
+      LIST_KEYS.open,
+      LIST_KEYS.search,
+      LIST_KEYS.fromSearch,
+    ],
+  },
+  {
+    title: 'Triage',
+    shortcuts: [
+      LIST_KEYS.select,
+      LIST_KEYS.extendDown,
+      LIST_KEYS.extendUp,
+      LIST_KEYS.clearSelection,
+      LIST_KEYS.resolve,
+      LIST_KEYS.mute,
+      LIST_KEYS.undo,
+    ],
+  },
+  {
+    title: 'Status tabs',
+    shortcuts: [
+      LIST_KEYS.unresolvedTab,
+      LIST_KEYS.resolvedTab,
+      LIST_KEYS.mutedTab,
+      LIST_KEYS.allTab,
+    ],
+  },
+  { title: 'Help', shortcuts: [LIST_KEYS.help] },
 ];
+
+interface TriagePlan {
+  readonly issues: readonly Issue[];
+  readonly target: IssueState;
+}
+
+function resolvePlan(issues: readonly Issue[]): TriagePlan | null {
+  const candidates = issues.filter((issue) => issue.status !== 'muted');
+  if (candidates.length === 0) return null;
+  if (candidates.every((issue) => issue.status === 'resolved')) {
+    return { issues: candidates, target: UNRESOLVED };
+  }
+  return {
+    issues: candidates.filter((issue) => issue.status !== 'resolved'),
+    target: RESOLVED,
+  };
+}
+
+function mutePlan(issues: readonly Issue[]): TriagePlan | null {
+  if (issues.length === 0) return null;
+  if (issues.every((issue) => issue.status === 'muted')) return { issues, target: UNRESOLVED };
+  return { issues: issues.filter((issue) => issue.status !== 'muted'), target: MUTED };
+}
+
+function withState(row: Issue, updated: IssueDetail): Issue {
+  return {
+    ...row,
+    status: updated.status,
+    drops_new_events: updated.drops_new_events,
+    dropped_event_count: updated.dropped_event_count,
+    last_dropped_at: updated.last_dropped_at,
+  };
+}

@@ -25,7 +25,7 @@ export interface ProjectKey {
   otlp_logs_endpoint: string;
 }
 
-export type IssueStatus = 'unresolved' | 'resolved' | 'ignored';
+export type IssueStatus = 'unresolved' | 'resolved' | 'muted';
 
 export interface Issue {
   id: number;
@@ -39,10 +39,13 @@ export interface Issue {
   event_count: number;
   sparkline?: number[];
   users_affected: number;
-  ignored_event_count: number;
-  last_ignored_at: string | null;
+  drops_new_events: boolean;
+  dropped_event_count: number;
+  last_dropped_at: string | null;
   environments?: string[];
 }
+
+export type IssueState = Pick<Issue, 'status' | 'drops_new_events'>;
 
 export interface IssueDetail extends Issue {
   env_stats: { environment: string; event_count: number; last_seen: string }[];
