@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { OS_PREFERS_DARK, Theme, THEME_STORAGE_KEY } from './theme';
+import { OS_PREFERS_DARK, Theme, THEME_STORAGE_KEY, THEME_SWITCHING_CLASS } from './theme';
 
 class FakeColorSchemeQuery extends EventTarget {
   readonly media = OS_PREFERS_DARK;
@@ -39,6 +39,8 @@ beforeEach(() => {
   osPrefersDark(false);
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('Theme', () => {
   it('follows a dark OS when nothing has been chosen', () => {
     osPrefersDark(true);
@@ -67,6 +69,23 @@ describe('Theme', () => {
 
     expect(html()).toHaveClass('dark');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+  });
+
+  it('switches theme with transitions off, so colours do not fade between themes', () => {
+    const theme = startTheme();
+    const classesWhenStyled: string[] = [];
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      if (element === html()) classesWhenStyled.push(html().className);
+      return realGetComputedStyle(element);
+    });
+
+    theme.choose('dark');
+    TestBed.tick();
+
+    expect(classesWhenStyled).toEqual([`${THEME_SWITCHING_CLASS} dark`]);
+    expect(html()).toHaveClass('dark');
+    expect(html()).not.toHaveClass(THEME_SWITCHING_CLASS);
   });
 
   it('follows the OS live while on System', () => {

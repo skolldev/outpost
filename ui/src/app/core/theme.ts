@@ -20,7 +20,7 @@ export class Theme {
   });
 
   constructor() {
-    effect(() => document.documentElement.classList.toggle('dark', this.isDark()));
+    effect(() => applyWithoutTransitions(this.isDark()));
 
     const followOs = (): void => this.osPrefersDark.set(this.osQuery.matches);
     this.osQuery.addEventListener('change', followOs);
@@ -41,6 +41,20 @@ export class Theme {
     this.chosen.set(choice);
     saveChoiceIfStorageAllows(choice);
   }
+}
+
+export const THEME_SWITCHING_CLASS = 'theme-switching';
+
+function applyWithoutTransitions(dark: boolean): void {
+  const root = document.documentElement;
+  root.classList.add(THEME_SWITCHING_CLASS);
+  root.classList.toggle('dark', dark);
+  flushStylesSoNewColoursApplyWithoutTransitions(root);
+  root.classList.remove(THEME_SWITCHING_CLASS);
+}
+
+function flushStylesSoNewColoursApplyWithoutTransitions(element: Element): void {
+  void getComputedStyle(element).color;
 }
 
 function asThemeChoice(value: string | null): ThemeChoice {

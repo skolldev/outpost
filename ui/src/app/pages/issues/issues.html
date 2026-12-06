@@ -89,7 +89,13 @@
       }
       <span class="sr-only">{{ selectionAnnouncement() }}</span>
     </p>
-    <hlm-native-select size="sm" [value]="sort()" (change)="onSortChange($event)">
+    <label class="sr-only" for="issues-sort">Sort Issues</label>
+    <hlm-native-select
+      size="sm"
+      selectId="issues-sort"
+      [value]="sort()"
+      (change)="onSortChange($event)"
+    >
       <option hlmNativeSelectOption value="last_seen">Sort: last seen</option>
       <option hlmNativeSelectOption value="count">Sort: event count</option>
       <option hlmNativeSelectOption value="first_seen">Sort: first seen</option>
@@ -204,10 +210,12 @@
                     >new</span
                   >
                 }
-                <app-issue-status-badge
-                  [status]="issue.status"
-                  [dropsNewEvents]="issue.drops_new_events"
-                />
+                @if (issue.status !== status() || issue.drops_new_events) {
+                  <app-issue-status-badge
+                    [status]="issue.status"
+                    [dropsNewEvents]="issue.drops_new_events"
+                  />
+                }
               </div>
               @if (showProject() || issue.culprit) {
                 <div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
