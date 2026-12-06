@@ -164,6 +164,10 @@ item 2; what item 3 holds is not theirs to close in this change.
 4. Anything that makes the numbers untrustworthy: a failed run, a `TIMEOUT`
    or `RUNTIME_ERROR` the code does not explain, a spec whose result depends
    on which specs ran before it.
+5. When item 3 lists a mutant in a file marked `never baselined`, a last
+   line per such file: `Ask the user whether to baseline <path> with
+   /mutation-baseline.` Until it is baselined, every run reports and
+   classifies those mutants again.
 
 In items 2 and 3, mutants in one declaration that share a class and a reason
 share a line, as `path:first-last (n mutants)`.
