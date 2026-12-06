@@ -37,6 +37,8 @@
     <p role="status" class="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
       @if (issues().length > 0) {
         {{ count() }}
+      } @else if (outcomeTitle(); as title) {
+        <span class="sr-only">{{ title }}</span>
       }
     </p>
     <hlm-native-select size="sm" [value]="sort()" (change)="onSortChange($event)">
@@ -51,7 +53,7 @@
 @if (showFailed()) {
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
-      <h3 hlmEmptyTitle>Couldn’t load issues.</h3>
+      <h3 hlmEmptyTitle>{{ outcomeTitle() }}</h3>
       <p hlmEmptyDescription>Outpost didn’t respond as expected. Try again in a moment.</p>
     </div>
     <div hlmEmptyContent>
@@ -64,12 +66,12 @@
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
       @if (neverReceived()) {
-        <h3 hlmEmptyTitle>No issues yet.</h3>
+        <h3 hlmEmptyTitle>{{ outcomeTitle() }}</h3>
         <p hlmEmptyDescription>
           Waiting for the first event? Check the DSN under Settings → Projects.
         </p>
       } @else {
-        <h3 hlmEmptyTitle>{{ emptyTitle() }}</h3>
+        <h3 hlmEmptyTitle>{{ outcomeTitle() }}</h3>
         @if (!search.query()) {
           <p hlmEmptyDescription>Try another status or environment, or a longer time range.</p>
         }

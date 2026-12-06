@@ -287,6 +287,23 @@ describe('Shell environment-intersection bar', () => {
         .map((b) => b.textContent?.trim()),
     ).toEqual(['dev', 'qa']);
   });
+
+  it('marks the Environments in the filter as pressed', async () => {
+    await renderShell(fakeGlobalFilters({ project: [1, 2], environments: ['qa'] }), () => [
+      'dev',
+      'qa',
+    ]);
+
+    const group = await screen.findByRole('group', { name: 'Environments' });
+    expect(within(group).getByRole('button', { name: 'qa' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(group).getByRole('button', { name: 'dev' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
 });
 
 describe('Shell when the intersection fails', () => {

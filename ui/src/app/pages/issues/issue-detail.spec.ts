@@ -199,6 +199,43 @@ describe('IssueDetailPage', () => {
     );
   });
 
+  it('names the scrollable breadcrumb and log panels and lets the keyboard reach them', async () => {
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      data: { ...EVENT.data, breadcrumbs: [{ message: 'clicked checkout' }] },
+    });
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        HttpResponse.json({
+          logs: [
+            {
+              id: 'cart',
+              project_id: 1,
+              environment: 'prod',
+              timestamp: '2026-07-01T00:00:00Z',
+              trace_id: null,
+              span_id: null,
+              level: 'info',
+              severity_number: null,
+              body: 'cart loaded',
+              attributes: {},
+              release: null,
+            } satisfies LogRecord,
+          ],
+          next_cursor: null,
+        }),
+      ),
+    );
+    await renderDetail();
+
+    const breadcrumbs = await screen.findByRole('region', { name: 'Breadcrumbs' });
+    expect(within(breadcrumbs).getByText('clicked checkout')).toBeInTheDocument();
+    expect(breadcrumbs).toHaveAttribute('tabindex', '0');
+    const logs = await screen.findByRole('region', { name: 'Logs around this event' });
+    expect(within(logs).getByText('cart loaded')).toBeInTheDocument();
+    expect(logs).toHaveAttribute('tabindex', '0');
+  });
+
   it('shows breadcrumb times on a 24-hour clock with milliseconds', async () => {
     const seconds = Date.parse('2026-07-01T15:04:05.250Z') / 1000;
     seedHandlers(ISSUE, {

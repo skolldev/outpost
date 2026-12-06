@@ -314,7 +314,7 @@
         "role": "semantic",
         "displayName": "Level Success",
         "cssVar": "--level-success",
-        "canonical": "oklch(0.55 0.15 150)",
+        "canonical": "oklch(0.48 0.13 150)",
         "dark": "oklch(0.75 0.15 150)",
         "tonalRamp": [
           "oklch(0.150 0.074 150)",
@@ -473,8 +473,8 @@
       },
       {
         "name": "focus-ring",
-        "value": "0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent)",
-        "purpose": "Focus-visible on every interactive element."
+        "value": "2px solid var(--ring)",
+        "purpose": "Focus-visible outline on every interactive element, offset 2px (ADR-0050)."
       }
     ],
     "motion": [
@@ -523,7 +523,7 @@
       "refersTo": "button-primary",
       "description": "The one primary action on a view.",
       "html": "<button class=\"ds-btn-primary\">Create monitor</button>",
-      "css": ".ds-btn-primary { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); cursor: pointer; transition: all 150ms; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary) 80%, transparent); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); border-color: var(--ring); } .ds-btn-primary:active { transform: translateY(1px); }"
+      "css": ".ds-btn-primary { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); cursor: pointer; transition: all 150ms; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary) 80%, transparent); } .ds-btn-primary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-color: var(--ring); } .ds-btn-primary:active { transform: translateY(1px); }"
     },
     {
       "name": "Outline Button",
@@ -531,7 +531,7 @@
       "refersTo": "button-outline",
       "description": "Secondary actions and toolbar controls.",
       "html": "<button class=\"ds-btn-outline\">Export</button>",
-      "css": ".ds-btn-outline { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: all 150ms; } .ds-btn-outline:hover { background: var(--muted); } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); border-color: var(--ring); } .ds-btn-outline:active { transform: translateY(1px); }"
+      "css": ".ds-btn-outline { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: all 150ms; } .ds-btn-outline:hover { background: var(--muted); } .ds-btn-outline:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-color: var(--ring); } .ds-btn-outline:active { transform: translateY(1px); }"
     },
     {
       "name": "Destructive Button",
@@ -539,7 +539,7 @@
       "refersTo": "button-destructive",
       "description": "Delete and revoke; a tint, never solid red.",
       "html": "<button class=\"ds-btn-destructive\">Revoke token</button>",
-      "css": ".ds-btn-destructive { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid transparent; background: color-mix(in oklch, var(--destructive) 10%, transparent); color: var(--destructive); cursor: pointer; } .ds-btn-destructive:hover { background: color-mix(in oklch, var(--destructive) 20%, transparent); } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 20%, transparent); }"
+      "css": ".ds-btn-destructive { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid transparent; background: color-mix(in oklch, var(--destructive) 10%, transparent); color: var(--destructive); cursor: pointer; } .ds-btn-destructive:hover { background: color-mix(in oklch, var(--destructive) 20%, transparent); } .ds-btn-destructive:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }"
     },
     {
       "name": "Search Input",
@@ -547,7 +547,7 @@
       "refersTo": "input",
       "description": "Toolbar search and form text fields.",
       "html": "<input class=\"ds-input\" placeholder=\"Search title or culprit…\">",
-      "css": ".ds-input { font: 400 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; width: 18rem; padding: 4px 10px; border-radius: 6.4px; border: 1px solid var(--input); background: transparent; color: var(--foreground); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: var(--muted-foreground); } .ds-input:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); border-color: var(--ring); }"
+      "css": ".ds-input { font: 400 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; width: 18rem; padding: 4px 10px; border-radius: 6.4px; border: 1px solid var(--input); background: transparent; color: var(--foreground); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: var(--muted-foreground); } .ds-input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-color: var(--ring); }"
     },
     {
       "name": "Section Nav",
@@ -555,7 +555,7 @@
       "refersTo": "nav-link",
       "description": "Header section links; active section on Sand Accent.",
       "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link is-active\" href=\"#\">Issues</a><a class=\"ds-nav-link\" href=\"#\">Logs</a><a class=\"ds-nav-link\" href=\"#\">Traces</a><a class=\"ds-nav-link\" href=\"#\">Uptime</a></nav>",
-      "css": ".ds-nav { display: flex; gap: 4px; font: 400 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; } .ds-nav-link { padding: 6px 12px; border-radius: 6.4px; color: var(--muted-foreground); text-decoration: none; } .ds-nav-link:hover { color: var(--foreground); } .ds-nav-link.is-active { background: var(--accent); color: var(--accent-foreground); } .ds-nav-link:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }"
+      "css": ".ds-nav { display: flex; gap: 4px; font: 400 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; } .ds-nav-link { padding: 6px 12px; border-radius: 6.4px; color: var(--muted-foreground); text-decoration: none; } .ds-nav-link:hover { color: var(--foreground); } .ds-nav-link.is-active { background: var(--accent); color: var(--accent-foreground); } .ds-nav-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }"
     },
     {
       "name": "Level Badges",
@@ -571,7 +571,7 @@
       "refersTo": "filter-chip",
       "description": "Active attribute filter; click removes it.",
       "html": "<button class=\"ds-filter-chip\">http.method = GET <span aria-hidden=\"true\">✕</span></button>",
-      "css": ".ds-filter-chip { height: 20px; padding: 2px 8px; border-radius: 20.8px; font: 500 0.75rem/1.33 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: var(--level-info-bg); color: var(--level-info); border: 1px solid color-mix(in oklch, var(--level-info) 40%, transparent); cursor: pointer; } .ds-filter-chip:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }"
+      "css": ".ds-filter-chip { height: 20px; padding: 2px 8px; border-radius: 20.8px; font: 500 0.75rem/1.33 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: var(--level-info-bg); color: var(--level-info); border: 1px solid color-mix(in oklch, var(--level-info) 40%, transparent); cursor: pointer; } .ds-filter-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }"
     },
     {
       "name": "Issue Table",
@@ -649,7 +649,7 @@
       "**Do** set machine-produced text (frames, logs, IDs, attributes, versions) in mono.",
       "**Do** show severity with the level badge and level colours, and nothing else.",
       "**Do** right-align numbers in tables with tabular figures.",
-      "**Do** keep a visible 3px Signal Blue focus ring on every interactive element (WCAG 2.2 AA and keyboard-first triage are commitments).",
+      "**Do** keep a visible, solid 2px Signal Blue focus outline (offset 2px, ≥3:1) on every interactive element (WCAG 2.2 AA and keyboard-first triage are commitments).",
       "**Do** use hairline-bordered panels for content and reserve shadows for cards, controls and floating layers."
     ],
     "donts": [
