@@ -126,13 +126,17 @@
   --duration-p95: oklch(0.76 0.16 35);
 }
 
+@utility focus-outline {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;
   }
   :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+    @apply focus-outline;
   }
   body {
     @apply bg-background text-foreground;
@@ -142,12 +146,20 @@
 :is(
   [class*='focus-visible:ring']:not([class*='focus-visible:ring-0']):focus-visible,
   [class*='[&_a]:focus-visible:ring'] a:focus-visible,
-  [class*='focus-within:ring']:not([class*='focus-within:ring-0']):focus-within,
-  [class*='focus-visible]:ring']:has(:focus-visible)
+  [data-slot='combobox-chips']:focus-within,
+  [data-slot='input-group']:has([data-slot='input-group-control']:focus-visible):not(
+      [data-slot='combobox-content'] *
+    ),
+  [data-slot='radio-group-item']:has(:focus-visible) [data-slot='radio-group-indicator'],
+  .group\/day[data-focused='true'] [class*='group-data-[focused=true]/day:ring']
 ) {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  --tw-ring-color: transparent;
+  @apply focus-outline;
+
+  &:not([aria-invalid='true'], [data-matches-spartan-invalid='true']):not(
+      :has([data-matches-spartan-invalid='true'])
+    ) {
+    --tw-ring-color: transparent;
+  }
 }
 
 [class*='focus-visible:ring-inset']:focus-visible {

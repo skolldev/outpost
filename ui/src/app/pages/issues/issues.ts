@@ -173,7 +173,7 @@ export class IssuesPage {
       this.issues().length === 0 && !this.loading() && !this.failed() && !this.anyIssue.isLoading(),
   );
 
-  readonly emptyTitle = computed(() => {
+  private readonly emptyTitle = computed(() => {
     const status = this.status() ? `${this.status()} ` : '';
     const query = this.search.query();
     if (query) return `No ${status}issues match “${query}”.`;
@@ -184,7 +184,7 @@ export class IssuesPage {
     return `No ${status}issues${inEnvironments}${within}.`;
   });
 
-  readonly outcomeAnnouncement = computed(() => {
+  readonly outcomeTitle = computed(() => {
     if (this.showFailed()) return 'Couldn’t load issues.';
     if (!this.showEmpty()) return '';
     return this.neverReceived() ? 'No issues yet.' : this.emptyTitle();
