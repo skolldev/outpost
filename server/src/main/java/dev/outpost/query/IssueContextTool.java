@@ -34,7 +34,8 @@ public class IssueContextTool {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record IssuePayload(long id, long project_id, String project_slug, String project_name,
 			@Nullable String project_platform, String fingerprint, String title, @Nullable String culprit,
-			String level, String status, String first_seen, String last_seen, long events_received) {
+			String level, String status, String first_seen, String last_seen, long events_received,
+			@Nullable Boolean drops_new_events, @Nullable Long events_dropped, @Nullable String last_dropped) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -107,7 +108,9 @@ public class IssueContextTool {
 					Everything needed to reason about one Outpost Issue in a single call: the Issue itself, its \
 					latest Event (optionally the latest within one Environment), that Event's exception and stack \
 					frames, the breadcrumbs leading up to it, the Log Records recorded around it, and a summary of \
-					its Trace. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
+					its Trace. The Issue's status is unresolved, resolved, or muted; a muted Issue also reports \
+					drops_new_events, and when that is true its new Events are counted in events_dropped and not \
+					stored. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
 					array: it names what was truncated, defaulted, or omitted, including which parts of the raw \
 					event payload are not returned here.""")
 	public IssueContextResult getIssueContext(
@@ -163,7 +166,7 @@ public class IssueContextTool {
 		return new SearchQuery("""
 				SELECT i.id, i.project_id, p.slug AS project_slug, p.name AS project_name, p.platform,
 				       i.fingerprint, i.title, i.culprit, i.level, i.status, i.first_seen, i.last_seen,
-				       i.event_count,
+				       i.event_count, i.drops_new_events, i.dropped_event_count, i.last_dropped_at,
 				       e.id AS event_id, e."timestamp" AS event_timestamp, e.environment, e.release,
 				       e.level AS event_level, e.message, e.exception_type, e.user_ident, e.trace_id,
 				       e.symbolication_status, e.data
@@ -367,11 +370,15 @@ public class IssueContextTool {
 	}
 
 	private Context mapContext(ResultSet rs, int rowNum) throws SQLException {
+		boolean muted = IssueController.MUTED.equals(rs.getString("status"));
+		java.sql.Timestamp lastDropped = muted ? rs.getTimestamp("last_dropped_at") : null;
 		IssuePayload issue = new IssuePayload(rs.getLong("id"), rs.getLong("project_id"),
 				rs.getString("project_slug"), rs.getString("project_name"), rs.getString("platform"),
 				rs.getString("fingerprint"), rs.getString("title"), rs.getString("culprit"), rs.getString("level"),
 				rs.getString("status"), rs.getTimestamp("first_seen").toInstant().toString(),
-				rs.getTimestamp("last_seen").toInstant().toString(), rs.getLong("event_count"));
+				rs.getTimestamp("last_seen").toInstant().toString(), rs.getLong("event_count"),
+				muted ? rs.getBoolean("drops_new_events") : null, muted ? rs.getLong("dropped_event_count") : null,
+				lastDropped == null ? null : lastDropped.toInstant().toString());
 
 		UUID eventId = rs.getObject("event_id", UUID.class);
 		if (eventId == null) {

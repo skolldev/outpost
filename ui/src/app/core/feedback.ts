@@ -6,18 +6,24 @@ export interface Outcome {
   readonly consequence: string;
 }
 
+export const UNDO_WINDOW_MS = 10_000;
+
 @Injectable({ providedIn: 'root' })
 export class Feedback {
   success(message: string): void {
     toast.success(message);
   }
 
-  undoable({ message, consequence }: Outcome, undo: () => void): void {
-    toast.success(message, {
+  undoable({ message, consequence }: Outcome, undo: () => void): string | number {
+    return toast.success(message, {
       description: consequence,
-      duration: 10_000,
+      duration: UNDO_WINDOW_MS,
       action: { label: 'Undo', onClick: () => undo() },
     });
+  }
+
+  dismiss(id: string | number): void {
+    toast.dismiss(id);
   }
 
   error(message: string): void {

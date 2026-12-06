@@ -18,12 +18,15 @@ import { IssueStatus } from '../core/models';
           >resolved</span
         >
       }
-      @case ('ignored') {
-        <span hlmBadge variant="outline" class="text-muted-foreground">ignored</span>
+      @case ('muted') {
+        <span hlmBadge variant="outline" class="text-muted-foreground">{{
+          dropsNewEvents() ? 'muted, dropping' : 'muted'
+        }}</span>
       }
     }
   `,
 })
 export class IssueStatusBadge {
   readonly status = input.required<IssueStatus>();
+  readonly dropsNewEvents = input(false);
 }

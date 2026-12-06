@@ -55,7 +55,7 @@ import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
 
-const STATUSES = ['unresolved', 'resolved', 'ignored', ''] as const;
+const STATUSES = ['unresolved', 'resolved', 'muted', ''] as const;
 type Status = (typeof STATUSES)[number];
 
 const SORTS = ['last_seen', 'count', 'first_seen'] as const;
@@ -104,7 +104,7 @@ export class IssuesPage {
   readonly statusTabs: { value: Status; label: string }[] = [
     { value: 'unresolved', label: 'Unresolved' },
     { value: 'resolved', label: 'Resolved' },
-    { value: 'ignored', label: 'Ignored' },
+    { value: 'muted', label: 'Muted' },
     { value: '', label: 'All' },
   ];
 
@@ -180,7 +180,8 @@ export class IssuesPage {
     const environments = this.filters.environments();
     const inEnvironments = environments.length > 0 ? ` in ${environments.join(', ')}` : '';
     const range = RANGES.find((r) => r.value === this.filters.range());
-    const within = range?.hours ? ` in the ${range.label.toLowerCase()}` : '';
+    const within =
+      range?.hours && this.status() !== 'muted' ? ` in the ${range.label.toLowerCase()}` : '';
     return `No ${status}issues${inEnvironments}${within}.`;
   });
 

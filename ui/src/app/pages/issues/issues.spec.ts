@@ -28,8 +28,9 @@ const ISSUE: Issue = {
   last_seen: '2026-07-01T00:00:00Z',
   event_count: 42,
   users_affected: 3,
-  ignored_event_count: 0,
-  last_ignored_at: null,
+  drops_new_events: false,
+  dropped_event_count: 0,
+  last_dropped_at: null,
   environments: ['prod'],
   sparkline: [1, 2, 3],
 };
@@ -345,23 +346,30 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(seen).toContain('resolved'));
   });
 
-  it('offers ignored issues behind their own status filter', async () => {
+  it('offers muted issues behind their own status filter, whatever the time range', async () => {
     const seen: (string | null)[] = [];
     server.use(
       http.get(`${BASE}/issues`, ({ request }) => {
         seen.push(new URL(request.url).searchParams.get('status'));
-        return HttpResponse.json(page([{ ...ISSUE, status: 'ignored' }]));
+        return HttpResponse.json(
+          page([
+            { ...ISSUE, status: 'muted' },
+            { ...ISSUE, id: 2, title: 'Noise', status: 'muted', drops_new_events: true },
+          ]),
+        );
       }),
     );
     await renderIssues();
     const user = userEvent.setup();
     await screen.findByText('TypeError: cannot read x');
 
-    await user.click(screen.getByRole('button', { name: 'Ignored' }));
+    await user.click(screen.getByRole('button', { name: 'Muted' }));
 
-    await waitFor(() => expect(seen).toContain('ignored'));
+    await waitFor(() => expect(seen).toContain('muted'));
     expect(seen[0]).toBe('unresolved');
-    expect(within(screen.getByRole('table')).getByText('ignored')).toBeInTheDocument();
+    expect(await within(screen.getByRole('table')).findByText('muted')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('muted, dropping')).toBeInTheDocument();
+    expect(screen.getByText('Every muted issue, whatever the time range.')).toBeInTheDocument();
   });
 
   it('gives last and first seen their full time on hover', async () => {

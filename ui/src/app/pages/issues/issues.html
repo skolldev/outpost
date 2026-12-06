@@ -33,6 +33,9 @@
       >{{ keyLabel(keys.search.keys[0]) }}</kbd
     >
   </div>
+  @if (status() === 'muted') {
+    <p class="text-xs text-muted-foreground">Every muted issue, whatever the time range.</p>
+  }
   <div class="ml-auto flex items-center gap-3">
     <p role="status" class="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
       @if (issues().length > 0) {
@@ -73,7 +76,13 @@
       } @else {
         <h3 hlmEmptyTitle>{{ outcomeTitle() }}</h3>
         @if (!search.query()) {
-          <p hlmEmptyDescription>Try another status or environment, or a longer time range.</p>
+          <p hlmEmptyDescription>
+            {{
+              status() === 'muted'
+                ? 'Muted issues stay out of Unresolved. Press m on an issue to mute it.'
+                : 'Try another status or environment, or a longer time range.'
+            }}
+          </p>
         }
       }
     </div>
@@ -132,7 +141,10 @@
                     >new</span
                   >
                 }
-                <app-issue-status-badge [status]="issue.status" />
+                <app-issue-status-badge
+                  [status]="issue.status"
+                  [dropsNewEvents]="issue.drops_new_events"
+                />
               </div>
               @if (showProject() || issue.culprit) {
                 <div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

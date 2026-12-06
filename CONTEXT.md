@@ -121,7 +121,7 @@ _Avoid_: Endpoint, function, command
 ### Operations
 
 **Data Retention Policy**:
-The optional installation-wide limit on how long Outpost retains Events, Log Records, Transactions, and Spans. An Issue ceases to exist when none of its Events remain, unless it is ignored: an ignored Issue survives with no Events so that ignoring it is not forgotten.
+The optional installation-wide limit on how long Outpost retains Events, Log Records, Transactions, and Spans. An Issue ceases to exist when none of its Events remain, unless it is muted: a muted Issue survives with no Events so that muting it is not forgotten.
 _Avoid_: Uptime retention
 
 ### Error Monitoring
@@ -131,8 +131,12 @@ A Project-scoped group of error Events that Outpost considers occurrences of the
 _Avoid_: Bug, incident
 
 **Issue status**:
-Whether an Issue still needs attention: unresolved, resolved, or ignored. An Event reopens a resolved Issue. An ignored Issue is one known to be noise: Events with its Fingerprint are dropped at ingest without being stored, it is never reopened, and Outpost only counts what it dropped and when the last dropped Event occurred. Un-ignoring returns it to unresolved.
-_Avoid_: Suppressed, muted, snoozed
+Whether an Issue still needs attention: unresolved, resolved, or muted. An Event reopens a resolved Issue. A muted Issue is one known to be noise: it stays out of the unresolved list and is never reopened, but its Events are still stored unless it drops new Events. Unmuting returns it to unresolved.
+_Avoid_: Ignored, suppressed, snoozed, archived
+
+**Dropping new Events**:
+A choice, made only for a muted Issue and confirmed separately, that Events with its Fingerprint are discarded at ingest instead of stored. Outpost counts what it dropped and when the last dropped Event occurred, but the dropped Events themselves cannot be recovered. Unmuting an Issue stops it dropping.
+_Avoid_: Ignoring, filtering, discarding (as the name of the choice)
 
 **Event**:
 One captured error or error-like occurrence belonging to exactly one Issue and one Project.
