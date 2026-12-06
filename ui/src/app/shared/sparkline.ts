@@ -7,6 +7,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 })
 export class Sparkline {
   readonly data = input<number[]>([]);
+  readonly label = input<string>();
 
   readonly width = 84;
   readonly height = 24;
