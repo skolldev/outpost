@@ -2,8 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  afterRenderEffect,
   computed,
   inject,
+  signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
@@ -24,13 +27,18 @@ import {
   HlmEmptyDescription,
   HlmEmptyContent,
 } from '@spartan-ng/helm/empty';
+import { NgIconComponent, provideIcons } from '@ng-icons/core';
+import { lucideKeyboard } from '@ng-icons/lucide';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters, RANGES } from '../../core/filters';
+import { IssueTrail } from '../../core/issue-trail';
 import { keysetList } from '../../core/keyset-list';
 import { Issue, IssueFilters, IssuePage } from '../../core/models';
 import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
+import { isPageShortcut } from '../../shared/keyboard';
+import { ShortcutGroup, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { Sparkline } from '../../shared/sparkline';
 import { LevelBadge } from '../../shared/level-badge';
 import { timeAgo } from '../../shared/ui';
@@ -64,7 +72,10 @@ type Sort = (typeof SORTS)[number];
     HlmEmptyTitle,
     HlmEmptyDescription,
     HlmEmptyContent,
+    NgIconComponent,
+    ShortcutsHelp,
   ],
+  providers: [provideIcons({ lucideKeyboard })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
   templateUrl: './issues.html',
@@ -72,6 +83,7 @@ type Sort = (typeof SORTS)[number];
 export class IssuesPage {
   readonly filters = inject(GlobalFilters);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly trail = inject(IssueTrail);
   private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
 
   readonly statusTabs: { value: Status; label: string }[] = [
@@ -91,6 +103,9 @@ export class IssuesPage {
   readonly search = urlSearch();
 
   readonly timeAgo = timeAgo;
+
+  readonly shortcutsOpen = signal(false);
+  readonly shortcuts = LIST_SHORTCUTS;
 
   private readonly list = keysetList<IssuePage, Issue>({
     request: () => ({
@@ -149,6 +164,26 @@ export class IssuesPage {
     return shown === 1 ? '1 issue' : `${shown} issues`;
   });
 
+  constructor() {
+    afterRenderEffect(() => {
+      const issues = this.issues();
+      const more = this.nextCursor() !== null;
+      if (issues.length === 0 || this.loading()) return;
+      untracked(() => {
+        this.focusReturningRow();
+        this.trail.record(
+          issues.map((issue) => issue.id),
+          more,
+        );
+      });
+    });
+  }
+
+  sparklineLabel(issue: Issue): string {
+    const total = (issue.sparkline ?? []).reduce((sum, count) => sum + count, 0);
+    return total === 1 ? '1 event in the last 14 days' : `${total} events in the last 14 days`;
+  }
+
   loadMore(): void {
     this.list.loadMore();
   }
@@ -175,15 +210,34 @@ export class IssuesPage {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (isTyping(event.target)) return;
+    if (event.target === this.searchBox().nativeElement && event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.focusRow(1);
+      return;
+    }
+    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
     const step = ROW_STEPS[event.key];
     if (event.key === '/') {
       event.preventDefault();
       this.searchBox().nativeElement.focus();
+    } else if (event.key === '?') {
+      event.preventDefault();
+      this.shortcutsOpen.set(true);
     } else if (step !== undefined && (isLetterKey(event.key) || this.focusedRow() >= 0)) {
       event.preventDefault();
       this.focusRow(step);
+    }
+  }
+
+  private focusReturningRow(): void {
+    const candidates = this.trail.takeReturn();
+    const links = this.rowLinks();
+    for (const id of candidates) {
+      const link = links.find((l) => l.dataset['issueId'] === String(id));
+      if (link) {
+        link.focus();
+        return;
+      }
     }
   }
 
@@ -215,9 +269,16 @@ function isLetterKey(key: string): boolean {
   return key.length === 1;
 }
 
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  );
-}
+const LIST_SHORTCUTS: readonly ShortcutGroup[] = [
+  {
+    title: 'Issues list',
+    shortcuts: [
+      { keys: ['j', '↓'], action: 'Next issue' },
+      { keys: ['k', '↑'], action: 'Previous issue' },
+      { keys: ['Enter'], action: 'Open the issue' },
+      { keys: ['/'], action: 'Search' },
+      { keys: ['↓'], action: 'From search to the first issue' },
+      { keys: ['?'], action: 'Show these shortcuts' },
+    ],
+  },
+];

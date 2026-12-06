@@ -9,6 +9,7 @@ import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-f
 import { deferred, held } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
+import { IssueTrail } from '../../core/issue-trail';
 import { Issue, IssuePage } from '../../core/models';
 import { IssuesPage } from './issues';
 
@@ -56,6 +57,13 @@ async function renderTwoIssues(queryParams: Params = {}) {
 
 function issueLink(title: string): HTMLElement {
   return screen.getByRole('link', { name: title });
+}
+
+function shortcutRows(dialog: HTMLElement): string[] {
+  return [...dialog.querySelectorAll('dt')].map((term) => {
+    const keys = [...term.nextElementSibling!.querySelectorAll('kbd')].map((k) => k.textContent);
+    return `${term.textContent!.trim()}: ${keys.join(' or ')}`;
+  });
 }
 
 function currentUrl(): string {
@@ -641,5 +649,185 @@ describe('IssuesPage keyboard triage', () => {
     await user.keyboard('jk');
 
     expect(document.body).toHaveFocus();
+  });
+
+  it('moves from the search box to the first issue with the down arrow', async () => {
+    const user = await renderTwoIssues();
+    await user.click(screen.getByRole('searchbox', { name: 'Search issues' }));
+
+    await user.keyboard('{ArrowDown}');
+
+    expect(issueLink('TypeError: cannot read x')).toHaveFocus();
+  });
+
+  it('lists the shortcuts in a dialog on ?, and takes no row keys while it is open', async () => {
+    const user = await renderTwoIssues();
+
+    await user.keyboard('?');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(dialog).getByRole('heading', { name: 'Issues list' })).toBeInTheDocument();
+    expect(shortcutRows(dialog)).toEqual([
+      'Next issue: j or ↓',
+      'Previous issue: k or ↑',
+      'Open the issue: Enter',
+      'Search: /',
+      'From search to the first issue: ↓',
+      'Show these shortcuts: ?',
+    ]);
+    await user.keyboard('j');
+    expect(
+      screen.getByRole('link', { name: 'TypeError: cannot read x', hidden: true }),
+    ).not.toHaveFocus();
+  });
+
+  it('takes row keys again once the shortcuts dialog closes', async () => {
+    const user = await renderTwoIssues();
+    await user.keyboard('?');
+    await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.keyboard('j');
+    expect(issueLink('TypeError: cannot read x')).toHaveFocus();
+  });
+
+  it('opens the shortcuts dialog from its button', async () => {
+    const user = await renderTwoIssues();
+
+    await user.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+  });
+
+  it('gives an issue opened from the list its place in the listed order', async () => {
+    await renderTwoIssues({ status: 'resolved' });
+
+    await waitFor(() =>
+      expect(TestBed.inject(IssueTrail).positionOf(2)).toEqual({
+        index: 1,
+        total: 2,
+        more: false,
+        previous: 1,
+        next: null,
+      }),
+    );
+  });
+
+  it('says the listed order goes on when more issues can be loaded', async () => {
+    server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([ISSUE], 'next'))));
+    await renderIssues();
+    await screen.findByText('TypeError: cannot read x');
+
+    await waitFor(() => expect(TestBed.inject(IssueTrail).positionOf(1)?.more).toBe(true));
+  });
+
+  async function renderReturningTo(id: number, issues: Issue[], listedBefore?: number[]) {
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page(issues)))),
+    );
+    await renderIssues();
+    await list.requested;
+    const trail = TestBed.inject(IssueTrail);
+    if (listedBefore) trail.record(listedBefore, false);
+    trail.visited(id);
+    list.release();
+    await list.answered;
+    return trail;
+  }
+
+  it('focuses the issue the reader comes back from', async () => {
+    await renderReturningTo(2, [ISSUE, SECOND]);
+
+    await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
+  });
+
+  it('focuses the issue that took the place of one that left the list', async () => {
+    await renderReturningTo(1, [SECOND], [1, 2]);
+
+    await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
+  });
+
+  it('starts the returning candidates at the issue the reader left', async () => {
+    await renderReturningTo(2, [ISSUE, SECOND], [1, 2]);
+
+    await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
+  });
+
+  it('keeps the returning issue until the list has rows to focus', async () => {
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([ISSUE, SECOND])))),
+    );
+    await render(IssuesPage, {
+      providers: [
+        provideHttpClient(),
+        provideRouter([]),
+        provideGlobalFilters(fakeGlobalFilters()),
+        {
+          provide: IssueTrail,
+          useFactory: () => {
+            const trail = new IssueTrail();
+            trail.visited(2);
+            return trail;
+          },
+        },
+      ],
+      ...startAt({}, [{ path: '', children: [] }]),
+    });
+    await list.requested;
+    list.release();
+
+    await list.answered;
+    await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
+  });
+
+  it('focuses the returning issue only once', async () => {
+    const trail = await renderReturningTo(2, [ISSUE, SECOND]);
+    await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
+
+    expect(trail.takeReturn()).toEqual([]);
+  });
+});
+
+describe('IssuesPage for screen readers', () => {
+  it('names the page and the status filter', async () => {
+    await renderTwoIssues();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Issues' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Status' })).toBeInTheDocument();
+  });
+
+  it('reads each sparkline as the issue’s events over the last 14 days', async () => {
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        HttpResponse.json(
+          page([
+            { ...ISSUE, sparkline: [1, 2, 3] },
+            { ...SECOND, sparkline: [0, 1, 0] },
+          ]),
+        ),
+      ),
+    );
+    await renderIssues();
+    await screen.findByText('RangeError: too deep');
+
+    expect(screen.getByRole('img', { name: '6 events in the last 14 days' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '1 event in the last 14 days' })).toBeInTheDocument();
+  });
+
+  it('reads an issue without a sparkline as no events', async () => {
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        HttpResponse.json(page([{ ...ISSUE, sparkline: undefined }])),
+      ),
+    );
+    await renderIssues();
+
+    expect(
+      await screen.findByRole('img', { name: '0 events in the last 14 days' }),
+    ).toBeInTheDocument();
   });
 });

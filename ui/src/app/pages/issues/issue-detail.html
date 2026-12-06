@@ -1,15 +1,80 @@
 @if (issue(); as issue) {
   <div class="mb-6">
-    <a
-      routerLink="/issues"
-      [queryParams]="withoutEvent"
-      queryParamsHandling="merge"
-      class="rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-      >← Issues</a
-    >
+    <div class="flex items-center justify-between gap-4">
+      <a
+        #backLink
+        routerLink="/issues"
+        [queryParams]="withoutEvent"
+        queryParamsHandling="merge"
+        aria-keyshortcuts="u"
+        class="rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+        >← Issues</a
+      >
+      <div class="flex items-center gap-1">
+        @if (position(); as position) {
+          <span class="mr-1 text-xs text-muted-foreground tabular-nums"
+            >{{ position.index + 1 | number }} of {{ position.total | number
+            }}{{ position.more ? '+' : '' }}</span
+          >
+          @if (position.previous !== null) {
+            <a
+              #previousIssue
+              hlmBtn
+              variant="outline"
+              size="icon-xs"
+              aria-label="Previous issue"
+              aria-keyshortcuts="k"
+              title="Previous issue (k)"
+              [routerLink]="['/issues', position.previous]"
+              [queryParams]="withoutEvent"
+              queryParamsHandling="merge"
+              ><ng-icon name="lucideChevronLeft" aria-hidden="true"
+            /></a>
+          } @else {
+            <button hlmBtn variant="outline" size="icon-xs" aria-label="Previous issue" disabled>
+              <ng-icon name="lucideChevronLeft" aria-hidden="true" />
+            </button>
+          }
+          @if (position.next !== null) {
+            <a
+              #nextIssue
+              hlmBtn
+              variant="outline"
+              size="icon-xs"
+              aria-label="Next issue"
+              aria-keyshortcuts="j"
+              title="Next issue (j)"
+              [routerLink]="['/issues', position.next]"
+              [queryParams]="withoutEvent"
+              queryParamsHandling="merge"
+              ><ng-icon name="lucideChevronRight" aria-hidden="true"
+            /></a>
+          } @else {
+            <button hlmBtn variant="outline" size="icon-xs" aria-label="Next issue" disabled>
+              <ng-icon name="lucideChevronRight" aria-hidden="true" />
+            </button>
+          }
+        }
+        <button
+          hlmBtn
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Keyboard shortcuts"
+          aria-keyshortcuts="?"
+          title="Keyboard shortcuts (?)"
+          (click)="shortcutsOpen.set(true)"
+        >
+          <ng-icon name="lucideKeyboard" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
     <div class="mt-2 flex items-start justify-between gap-6">
       <div class="min-w-0 flex-1">
-        <h1 class="flex items-start gap-2 text-lg font-semibold text-foreground">
+        <h1
+          #heading
+          tabindex="-1"
+          class="flex items-start gap-2 text-lg font-semibold text-foreground outline-none"
+        >
           <app-level-badge class="mt-1 shrink-0" [level]="issue.level" />
           <span class="line-clamp-2 min-w-0 break-words" [title]="issue.title">{{
             issue.title
@@ -55,6 +120,9 @@
           size="sm"
           variant="outline"
           class="shrink-0"
+          aria-keyshortcuts="i"
+          title="Un-ignore (i)"
+          [disabled]="statusPending()"
           (click)="setStatus('unresolved')"
         >
           Un-ignore
@@ -66,6 +134,9 @@
               hlmBtn
               size="sm"
               [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
+              aria-keyshortcuts="r"
+              [title]="(issue.status === 'resolved' ? 'Unresolve' : 'Resolve') + ' (r)'"
+              [disabled]="statusPending()"
               (click)="setStatus(issue.status === 'resolved' ? 'unresolved' : 'resolved')"
             >
               {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
@@ -75,6 +146,9 @@
               size="sm"
               variant="ghost"
               aria-describedby="ignore-hint"
+              aria-keyshortcuts="i"
+              title="Ignore (i)"
+              [disabled]="statusPending()"
               (click)="setStatus('ignored')"
             >
               Ignore
@@ -105,6 +179,8 @@
           variant="outline"
           size="sm"
           [disabled]="!event.next_event_id"
+          aria-keyshortcuts="["
+          title="Newer event ([)"
           (click)="goTo(event.next_event_id!)"
         >
           ‹ Newer
@@ -114,6 +190,8 @@
           variant="outline"
           size="sm"
           [disabled]="!event.prev_event_id"
+          aria-keyshortcuts="]"
+          title="Older event (])"
           (click)="goTo(event.prev_event_id!)"
         >
           Older ›
@@ -467,3 +545,5 @@
 } @else {
   <p class="py-12 text-center text-sm text-muted-foreground">Loading…</p>
 }
+
+<app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />

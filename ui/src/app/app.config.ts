@@ -10,11 +10,12 @@ import {
   provideHttpClient,
   withInterceptors,
 } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, TitleStrategy } from '@angular/router';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 
 import { routes } from './app.routes';
+import { PageTitle } from './core/page-title';
 import { Theme } from './core/theme';
 import { provideSpartanHlm } from '@spartan-ng/helm/utils';
 
@@ -40,6 +41,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withInterceptors([unauthorizedInterceptor])),
     provideSpartanHlm(),
+    { provide: TitleStrategy, useClass: PageTitle },
     provideAppInitializer(() => {
       inject(Theme);
     }),
