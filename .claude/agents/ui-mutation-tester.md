@@ -89,8 +89,10 @@ lines` group. An issue, open or closed, lists mutants under `## Gaps` and
 `## Accepted`, each as its declaration and its mutation, `Mutator →
 replacement`. A mutant printed outside changed lines is **listed** when an
 entry has the same declaration and mutation; the line number may have
-shifted. A declaration the diff renamed keeps its entries: when
-`git diff -M <base-ref> -- <path>` removes a declaration and adds one under
+shifted. A renamed declaration keeps its entries, whether the diff or an
+earlier commit renamed it. The issue's first line names the commit it was
+written at (`` at `<sha>` ``). When an entry's declaration no longer exists
+in the file, and `git diff -M <sha> -- <path>` removes it and adds one under
 a new name with the same body, match the new name's mutants against the old
 name's entries. Entries that share both cover that many printed mutants, in line
 order. Take a listed mutant's class and reason from the issue as they stand,
@@ -141,14 +143,22 @@ For a gap or an uncovered mutant, name the spec file the assertion belongs
 in, the interaction that reaches the code, and the expected outcome that
 would kill the mutant.
 
+A mutant outside changed lines is **in reach** of the change when the diff
+makes its code run where it did not before. An example is a reader of a
+signal or constant whose default the diff changed, so a branch that used to
+need a click now runs on load. Tag such a mutant `in reach`, listed or not,
+and say what now runs it.
+
 Done when every printed mutant that is not `KILLED` is listed or has a class
-and a reason that cites the code you read.
+and a reason that cites the code you read, and every mutant in reach is
+tagged.
 
 ## 4. Report
 
 For a change run, or a file run for a spec-only change, reply with this and
 nothing else. The caller must close every gap and uncovered mutant under
-item 2; what item 3 holds is not theirs to close in this change.
+item 2, and every gap or uncovered mutant tagged `in reach` under item 3.
+The rest of item 3 is not theirs to close in this change.
 
 1. The script's `Mutating:` line, and how many `TIMEOUT` and
    `RUNTIME_ERROR` mutants you classed as killed. Add its
@@ -165,7 +175,10 @@ item 2; what item 3 holds is not theirs to close in this change.
    `never baselined`; the mutants no baseline lists, in the order and form of
    item 2; then the listed mutants, each with its issue number. Code outside
    the scope on the `Mutating:` line was not mutated, and the baseline is
-   where its survivors are recorded.
+   where its survivors are recorded. List the `in reach` mutants first in
+   each group. When an entry matched under a renamed declaration, add the
+   line `Baseline #<n> names <old>, now <new>: refresh it with
+   /mutation-baseline.`
 4. Anything that makes the numbers untrustworthy: a failed run, a `TIMEOUT`
    or `RUNTIME_ERROR` the code does not explain, a spec whose result depends
    on which specs ran before it.

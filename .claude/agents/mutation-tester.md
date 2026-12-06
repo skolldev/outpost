@@ -92,10 +92,13 @@ gh issue list --state all --label mutation-baseline --search '"Mutation baseline
 No issue means the class was never baselined. An issue, open or closed,
 lists mutants under `## Gaps` and `## Accepted`, each as its method and
 mutation description. A printed mutant is **listed** when an entry has the
-same method and description; the line number may have shifted. A method
-the diff renamed keeps its entries: when `git diff -M <base-ref> --` the
-class's file removes a method and adds one under a new name with the same
-body, match the new name's mutants against the old name's entries. Take a listed
+same method and description; the line number may have shifted. A renamed
+method keeps its entries, whether the diff or an earlier commit renamed it.
+The issue's first line names the commit it was written at
+(`` at `<sha>` ``). When an entry's method no longer exists in the class,
+and `git diff -M <sha> --` the class's file removes it and adds one under a
+new name with the same body, match the new name's mutants against the old
+name's entries. Take a listed
 mutant's class and reason from the issue as they stand, and classify only the
 rest.
 
@@ -163,9 +166,15 @@ For a change or class run, reply with this and nothing else:
    the test that killed it, so the caller can see whether the test they
    meant to pin the change is the one doing it.
 4. **Baseline question**: the mutants elsewhere in scope that no baseline
-   lists, in the same form. A class run puts all its mutants here.
+   lists, in the same form. A class run puts all its mutants here. Tag a
+   mutant `in reach`, here or in item 5, when the diff makes its code run
+   where it did not before, such as a caller of a method whose default the
+   diff changed, and say what now runs it; list those first. The caller
+   closes the gap and uncovered ones in reach in this change. When an entry
+   matched under a renamed method, add the line `Baseline #<n> names
+   <old>, now <new>: refresh it with /mutation-baseline.`
 5. The mutants elsewhere in scope that a baseline lists, in the same form,
-   each with its issue number. They are exempt.
+   each with its issue number. They are exempt unless tagged `in reach`.
 6. Anything that makes the numbers untrustworthy: a failed run, a class
    setup that fails whatever the mutant, a verdict that changed between
    runs.

@@ -18,7 +18,7 @@ Comments are banned in `server/` and `ui/` (ADR-0031). Each side has a baseline 
 | Delete | `./gradlew -q stripComments -Pfiles=<scope>` | `pnpm comments strip <scope>` |
 | Lower baseline | `./gradlew -q updateCommentBaseline` | `pnpm comments:baseline` |
 | Quick check | `./gradlew compileJava compileTestJava` | `pnpm lint && npx tsc --noEmit -p tsconfig.app.json && npx tsc --noEmit -p tsconfig.spec.json` |
-| Full check | `./gradlew build` in the background (Testcontainers; Docker must be running) | `npx ng test --watch=false`, `npx prettier --check .` |
+| Full check | `./gradlew build` in the background (Testcontainers; Docker must be running) | `pnpm -s test:report`, `npx prettier --check .` |
 | Issue label | `java` | `javascript` |
 
 Run each command from its side's directory, with `<scope>` relative to it.

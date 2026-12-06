@@ -28,8 +28,9 @@ with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
 - Frontend typecheck/build: `cd ui && npx tsc --noEmit -p tsconfig.app.json`
   (+ `-p tsconfig.spec.json`) and `npx ng build --configuration development`.
 - Frontend tests: Wallaby is the working loop (details in `ui/CLAUDE.md`).
-  `cd ui && npx ng test --watch=false` runs the whole suite once — use it
-  where Wallaby isn't connected, and before opening a PR.
+  `cd ui && pnpm -s test:report [--include <spec>]` runs the suite once and
+  prints one line, or each failing test with its message and spec line. Use
+  it where Wallaby isn't connected, and before opening a PR.
 - Diff and review against `origin/main` (fetched at session start); local
   `main` is often behind.
 

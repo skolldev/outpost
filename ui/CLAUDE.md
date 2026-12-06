@@ -12,15 +12,17 @@ page loads data.
 
 ## Testing
 
-Drive tests through Wallaby while iterating. `npx ng test --watch=false` runs
-the whole suite once in a few seconds: use it where Wallaby isn't connected,
-and for a whole-suite result before a PR. Bare `npx vitest` fails every app
-spec under `src/`: the Angular builder behind `ng test` is their only CLI entry.
-Specs under `tools/` are plain Vitest; run one with
+Drive tests through Wallaby while iterating: start with
+`wallaby_allTestsForFile` on the spec. `No data available` means Wallaby
+isn't running this checkout (in a `.claude/worktrees/*` session it never is,
+because it is attached to the main checkout), so run specs from `ui/` with
+`pnpm -s test:report --include <spec>`. It prints one line on success, or
+each failing test with its message and spec line, with the full log in
+`ui/tmp/test.log`. Without `--include` it runs the whole suite, which you
+also do before a PR. Bare `npx vitest` fails every app spec under `src/`:
+the Angular builder behind `ng test` is their only CLI entry. Specs under
+`tools/` are plain Vitest; run one with
 `npx vitest run --config tools/vitest.config.ts <spec>`.
-
-In a `.claude/worktrees/*` session Wallaby is attached to the main checkout, so
-run specs with `cd ui && npx ng test --watch=false --include <spec>`.
 
 `Denied ID …?raw` in Wallaby: see ADR 0036 and `vitest.wallaby.config.ts`
 (wired via `runnerConfig: true` in `angular.json`); a Wallaby restart clears it.
@@ -42,10 +44,14 @@ Gotchas:
 - `getByText` on short labels (e.g. "1m") can collide with `<option>` text;
   scope table assertions with `within(screen.getByRole('table'))`.
 - To hold a request in flight, answer it through `held()`
-  (`src/mocks/deferred.ts`): await `requested` before asserting the waiting
-  state, and `answered` before asserting what the answer left on screen. Both
-  are events, so a spec that awaits them tests the order it claims, where a
-  timed sleep can pass before the request was ever made.
+  (`src/mocks/deferred.ts`): await `requested`, then assert the waiting state
+  with `findBy…`, because the request can go out before the page renders.
+  Await `answered` before asserting what the answer left on screen. Both are
+  events, so a spec that awaits them tests the order it claims, where a timed
+  sleep can pass before the request was ever made.
+- To assert which requests went out, or that none did, record them with
+  `watchNetwork()` (`src/mocks/network.ts`) and `await network.idle()` before
+  asserting `network.paths`.
 - Run `npx prettier --check` on touched files; ESLint (angular-eslint) is
   enforced.
 
@@ -62,8 +68,10 @@ assertion, or argue in the PR body why the mutant is equivalent. Then run the
 `mutation-testing-feedback` skill to log your field report. Templates and
 styles are not mutated, so a change to those alone skips this step.
 
-Mutants outside changed lines are a baseline question, not part of the
-change: the rest of a touched declaration, the readers it brought in, and a
+A mutant outside changed lines that the agent tags `in reach` runs only
+because of the change, such as a reader of a signal whose default it
+changed: kill it like one on a changed line. The other mutants outside
+changed lines are a baseline question, not part of the change: the rest of a touched declaration, the readers it brought in, and a
 whole file the change did not write (a renamed file, a changed class header,
 or a change to specs alone, which mutates the source the specs are named
 after; name that file to the agent when the spec is not named after it).

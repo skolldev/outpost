@@ -274,7 +274,8 @@ Numbers in tables use tabular figures and right alignment.
 with weight (500/600) and Field Ink against Weathered Grey, not with bigger type.
 
 **The Uppercase Budget Rule.** Uppercase is limited to severity badges and small,
-tracked section labels. Never on buttons, titles or nav.
+tracked section labels, including one that names a group of links. Never on
+buttons, titles or nav links.
 
 ## Layout
 

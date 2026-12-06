@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import type { Mock } from 'vitest';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
+import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { deferred, held } from '../../../mocks/deferred';
@@ -862,38 +863,34 @@ describe('IssueDetailPage', () => {
 
     it('loads no logs while the panel is collapsed, and loads them once on reopening', async () => {
       seedTwoEvents();
-      const logRequests: string[] = [];
-      server.events.on('request:start', ({ request }) => {
-        if (new URL(request.url).pathname.endsWith('/logs')) logRequests.push(request.url);
-      });
+      const network = watchNetwork();
       await renderDetail();
       const user = userEvent.setup();
       const toggle = await screen.findByRole('button', { name: /logs around this event/i });
       await screen.findByText(/No log records found/);
       await user.click(toggle);
-      logRequests.length = 0;
+      await network.idle();
+      network.clear();
 
       await user.click(screen.getByRole('button', { name: 'Older ›' }));
       await waitFor(() => expect(eventParam()).toBe('evt-0'));
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(logRequests).toHaveLength(0);
+      await network.idle();
+      expect(network.paths).toEqual(['/events/evt-0']);
       await user.click(toggle);
 
       expect(await screen.findByText(/No log records found/)).toBeInTheDocument();
-      server.events.removeAllListeners();
-      expect(logRequests).toHaveLength(1);
+      await network.idle();
+      expect(network.paths).toEqual(['/events/evt-0', '/logs']);
     });
 
     it('writes the event to the URL when paging, and Latest takes it out', async () => {
       seedTwoEvents();
-      const requests: string[] = [];
-      server.events.on('request:start', ({ request }) => {
-        requests.push(new URL(request.url).pathname.replace(/^.*\/api\/internal/, ''));
-      });
+      const network = watchNetwork();
       await renderDetail({ range: '7d' });
       const user = userEvent.setup();
       await screen.findByText('checkout');
-      requests.length = 0;
+      await network.idle();
+      network.clear();
 
       await user.click(screen.getByRole('button', { name: 'Older ›' }));
 
@@ -904,9 +901,8 @@ describe('IssueDetailPage', () => {
 
       expect(await screen.findByText('checkout')).toBeInTheDocument();
       await waitFor(() => expect(eventParam()).toBeNull());
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      server.events.removeAllListeners();
-      expect(requests).toEqual([
+      await network.idle();
+      expect(network.paths).toEqual([
         '/events/evt-0',
         '/logs',
         '/issues/1/events',
