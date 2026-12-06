@@ -92,7 +92,10 @@ gh issue list --state all --label mutation-baseline --search '"Mutation baseline
 No issue means the class was never baselined. An issue, open or closed,
 lists mutants under `## Gaps` and `## Accepted`, each as its method and
 mutation description. A printed mutant is **listed** when an entry has the
-same method and description; the line number may have shifted. Take a listed
+same method and description; the line number may have shifted. A method
+the diff renamed keeps its entries: when `git diff -M <base-ref> --` the
+class's file removes a method and adds one under a new name with the same
+body, match the new name's mutants against the old name's entries. Take a listed
 mutant's class and reason from the issue as they stand, and classify only the
 rest.
 

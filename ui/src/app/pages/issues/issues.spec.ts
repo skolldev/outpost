@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
-import { deferred } from '../../../mocks/deferred';
+import { deferred, held } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { Issue, IssuePage } from '../../core/models';
@@ -82,21 +82,23 @@ describe('IssuesPage', () => {
     expect(screen.getByText('cart.service.ts')).toBeInTheDocument();
   });
 
-  function emptyListButProjectHasIssues(): URLSearchParams[] {
+  function emptyListButProjectHasIssues(probe = held()): URLSearchParams[] {
     const probes: URLSearchParams[] = [];
+    probe.release();
     server.use(
       http.get(`${BASE}/issues`, ({ request }) => {
         const params = new URL(request.url).searchParams;
         if (params.has('sort')) return HttpResponse.json(page([]));
         probes.push(params);
-        return HttpResponse.json(page([ISSUE]));
+        return probe.answer(() => HttpResponse.json(page([ISSUE])));
       }),
     );
     return probes;
   }
 
   it('names the status and range when filters empty the list, without the DSN hint', async () => {
-    emptyListButProjectHasIssues();
+    const probe = held();
+    emptyListButProjectHasIssues(probe);
     await renderIssues();
 
     expect(
@@ -105,7 +107,7 @@ describe('IssuesPage', () => {
     expect(
       screen.getByText('Try another status or environment, or a longer time range.'),
     ).toBeInTheDocument();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await probe.answered;
     expect(screen.queryByText(/Check the DSN/)).not.toBeInTheDocument();
   });
 
@@ -137,20 +139,20 @@ describe('IssuesPage', () => {
   });
 
   it('shows no empty-state copy until it knows whether the project has any issues', async () => {
-    const probe = deferred();
+    const probe = held();
     server.use(
-      http.get(`${BASE}/issues`, async ({ request }) => {
-        if (new URL(request.url).searchParams.has('sort')) return HttpResponse.json(page([]));
-        await probe.promise;
-        return HttpResponse.json(page([]));
-      }),
+      http.get(`${BASE}/issues`, ({ request }) =>
+        new URL(request.url).searchParams.has('sort')
+          ? HttpResponse.json(page([]))
+          : probe.answer(() => HttpResponse.json(page([]))),
+      ),
     );
     await renderIssues();
 
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await probe.requested;
     expect(screen.queryByRole('heading', { name: /No unresolved issues/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'No issues yet.' })).not.toBeInTheDocument();
-    probe.resolve();
+    probe.release();
 
     expect(await screen.findByRole('heading', { name: 'No issues yet.' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /No unresolved issues/ })).not.toBeInTheDocument();

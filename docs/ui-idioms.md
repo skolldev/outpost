@@ -10,7 +10,9 @@ from; the ADRs it cites hold the reasons.
   section binds `[queryParams]="filters.linkParams({...})"` — the global filters
   plus what the link names; only links within a section (list ↔ its detail)
   use `queryParamsHandling="merge"`, so page-local filters never leak across
-  sections (ADR 0032).
+  sections (ADR 0032). Naming `project` in `linkParams` replaces the header's
+  Project filter for every page after it; a page's own project identity takes
+  its own key, as a Transaction Group's `group_project` does (ADR 0032).
 - URL state: declare a page's query params once with `urlState({...})` and the
   `param.*` codecs (`core/url-state.ts`) — it gives typed, validated signals
   and `set(patch)`; ESLint rejects reading or writing the router's query params
