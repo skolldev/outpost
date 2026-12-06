@@ -9,6 +9,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 
 import { Api } from '../../../core/api';
+import { valueOr } from '../../../core/value-or';
 import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
 import { UptimeMonitor, UptimeTestResult } from '../../../core/models';
@@ -39,7 +40,7 @@ export class UptimeMonitorsSettings {
     () => `${API_BASE}/uptime/monitors`,
     { defaultValue: [] },
   );
-  readonly monitors = this.monitorsResource.value;
+  readonly monitors = valueOr(this.monitorsResource, []);
 
   readonly testResult = signal<UptimeTestResult | 'pending' | null>(null);
   readonly failureHeadline = failureHeadline;
@@ -101,7 +102,7 @@ export class UptimeMonitorsSettings {
     },
     { defaultValue: [] },
   );
-  readonly monitorEnvs = this.envsResource.value;
+  readonly monitorEnvs = valueOr(this.envsResource, []);
 
   readonly projectOptions = computed(() =>
     this.projectsStore.projects().map((project) => ({

@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { held } from '../../../../mocks/deferred';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { AppUser, Invitation } from '../../../core/models';
@@ -319,5 +320,26 @@ describe('OutpostUsersSettings', () => {
     const table = within(await screen.findByRole('table', { name: 'Outpost users' }));
 
     expect(await table.findByText(/Password reset by admin@example\.com on/)).toBeInTheDocument();
+  });
+
+  it('still opens Invite user after the users and invitations fail to load', async () => {
+    const users = held();
+    const invitations = held();
+    users.release();
+    invitations.release();
+    server.use(
+      http.get(`${BASE}/users`, () => users.answer(() => new HttpResponse(null, { status: 500 }))),
+      http.get(`${BASE}/invitations`, () =>
+        invitations.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderUsers();
+    const user = userEvent.setup();
+    await users.answered;
+    await invitations.answered;
+
+    expect(screen.queryByText('member@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Pending invitations' })).not.toBeInTheDocument();
+    await openInvite(user);
   });
 });

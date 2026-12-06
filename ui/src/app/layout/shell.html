@@ -142,7 +142,7 @@
       </hlm-combobox-multiple>
 
       @if (environments().length > 0) {
-        <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1.5" role="group" aria-label="Environments">
           @for (env of environments(); track env) {
             <button
               hlmBadge

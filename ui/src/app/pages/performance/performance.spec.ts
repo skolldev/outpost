@@ -10,7 +10,7 @@ import {
   fakeGlobalFilters,
   provideGlobalFilters,
 } from '../../../mocks/global-filters';
-import { deferred } from '../../../mocks/deferred';
+import { deferred, held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
 import { Project, Release, TransactionGroup, TransactionGroupPage } from '../../core/models';
@@ -102,9 +102,10 @@ async function renderPerformance(
   filters: FakeGlobalFilters = fakeGlobalFilters(),
   projects: Project[] = PROJECTS,
   queryParams: Record<string, string> = {},
+  releases: () => Response | Promise<Response> = () => HttpResponse.json(RELEASES),
 ) {
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(projects)));
-  server.use(http.get(`${BASE}/releases`, () => HttpResponse.json(RELEASES)));
+  server.use(http.get(`${BASE}/releases`, releases));
   return render(PerformancePage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
     ...startAt(queryParams, [
@@ -427,5 +428,28 @@ describe('PerformancePage', () => {
     await renderPerformance(fakeGlobalFilters({ from: '2026-08-05T00:00:00Z' }));
 
     await waitFor(() => expect(seen).toContain('2026-08-05T00:00:00Z'));
+  });
+
+  it('still filters by Release after the Release list fails to load', async () => {
+    const failed = held();
+    failed.release();
+    const seen = recordParam('release', page([CHECKOUT]));
+    await renderPerformance(fakeGlobalFilters(), PROJECTS, { release: 'shop@9.9.9' }, () =>
+      failed.answer(() => new HttpResponse(null, { status: 500 })),
+    );
+    const user = userEvent.setup();
+    await failed.answered;
+    await screen.findByText('GET /api/checkout/{id}');
+
+    const select = screen.getByLabelText('Filter by Release');
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((o) => o.textContent?.trim()),
+    ).toEqual(['All releases', 'shop@9.9.9']);
+
+    await user.selectOptions(select, '');
+
+    await waitFor(() => expect(seen).toContain(null));
   });
 });

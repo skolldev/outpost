@@ -5,7 +5,7 @@ import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
-import { deferred } from '../../../mocks/deferred';
+import { deferred, held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
 import { Project, Release, ReleaseArtifact } from '../../core/models';
@@ -196,5 +196,43 @@ describe('ReleasesPage', () => {
     await user.click(await screen.findByRole('option', { name: 'admin' }));
 
     await waitFor(() => expect(query()).toEqual({ project: '2' }));
+  });
+
+  it('keeps the project picker working after the release list fails to load', async () => {
+    const failed = held();
+    failed.release();
+    server.use(
+      http.get(`${BASE}/releases`, () =>
+        failed.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderReleases();
+    const user = userEvent.setup();
+
+    await selectProject(user);
+    await failed.answered;
+
+    expect(await screen.findByText(/No releases yet/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toHaveTextContent('shop');
+  });
+
+  it('keeps the release list working after its bundles fail to load', async () => {
+    const failed = held();
+    failed.release();
+    server.use(
+      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])),
+      http.get(`${BASE}/releases/:version/artifacts`, () =>
+        failed.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderReleases();
+    const user = userEvent.setup();
+
+    await selectProject(user);
+    await user.click(await screen.findByText('shop@1.0.0'));
+    await failed.answered;
+
+    expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
+    expect(query()['release']).toBe('shop@1.0.0');
   });
 });

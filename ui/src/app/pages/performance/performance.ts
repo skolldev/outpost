@@ -25,6 +25,7 @@ import {
   TransactionGroupSort,
 } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
+import { valueOr } from '../../core/value-or';
 import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
 import { ProjectLegend } from '../../shared/project-legend';
@@ -104,8 +105,10 @@ export class PerformancePage {
     { defaultValue: [] },
   );
 
+  private readonly releaseRows = valueOr(this.releaseList, []);
+
   readonly releases = computed<string[]>(() => {
-    const versions = this.releaseList.value().map((release) => release.version);
+    const versions = this.releaseRows().map((release) => release.version);
     const chosen = this.release();
     return chosen && !versions.includes(chosen) ? [chosen, ...versions] : versions;
   });

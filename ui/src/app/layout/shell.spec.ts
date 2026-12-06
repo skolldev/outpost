@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Params, provideRouter, Router } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -11,7 +11,7 @@ import {
   fakeGlobalFilters,
   provideGlobalFilters,
 } from '../../mocks/global-filters';
-import { deferred } from '../../mocks/deferred';
+import { deferred, held } from '../../mocks/deferred';
 import { server } from '../../mocks/node';
 import { startAt } from '../../mocks/initial-route';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
@@ -280,9 +280,25 @@ describe('Shell environment-intersection bar', () => {
   it('shows the intersection of Environment Names for the in-scope Projects', async () => {
     await renderShell(fakeGlobalFilters({ project: [1, 2] }), () => ['dev', 'qa']);
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'dev' })).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'qa' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'local' })).not.toBeInTheDocument();
+    const group = await screen.findByRole('group', { name: 'Environments' });
+    expect(
+      within(group)
+        .getAllByRole('button')
+        .map((b) => b.textContent?.trim()),
+    ).toEqual(['dev', 'qa']);
+  });
+});
+
+describe('Shell when the intersection fails', () => {
+  it('still renders the header and the in-scope Projects', async () => {
+    const failed = held();
+    failed.release();
+    await renderShell(fakeGlobalFilters({ project: [1, 2] }), () => failed.answer(() => 'error'));
+    await failed.answered;
+
+    await waitFor(() => expect(screen.getByText('shop-frontend')).toBeInTheDocument());
+    expect(screen.getByText('shop-backend')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Environments' })).not.toBeInTheDocument();
   });
 });
 
