@@ -75,9 +75,9 @@
         <h1
           #heading
           tabindex="-1"
-          class="flex items-start gap-2 rounded-sm text-lg font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          class="flex items-baseline gap-2 rounded-sm text-lg font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <app-level-badge class="mt-1 shrink-0" [level]="issue.level" />
+          <app-level-badge class="shrink-0" [level]="issue.level" />
           <span class="line-clamp-2 min-w-0 break-words" [title]="issue.title">{{
             issue.title
           }}</span>
