@@ -60,6 +60,15 @@ class McpToolQueryReuseTest {
 	}
 
 	@Test
+	void everyFindIssuesSortReachesAnOrderOfItsOwn() {
+		assertThat(IssueSearchTool.sortKeys().stream()
+			.map(IssueSearchTool::controllerSort)
+			.map(IssueController::issuePage)
+			.distinct()).as("issue list orders reached by the find_issues sorts %s", IssueSearchTool.sortKeys())
+			.hasSameSizeAs(IssueSearchTool.sortKeys());
+	}
+
+	@Test
 	void searchLogsRunsTheLogStreamsOwnStatement() {
 		Instant to = Instant.now();
 		Instant from = to.minus(14, ChronoUnit.DAYS);

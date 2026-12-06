@@ -35,7 +35,7 @@ class IssueQueryPerformanceTest {
 
 	private static final List<String> STATUSES = List.of("unresolved", "resolved");
 
-	private static final List<String> SORTS = List.of("last_seen", "count");
+	private static final List<String> SORTS = List.of("last_seen", "count", "first_seen");
 
 	private static final int UI_RANGE_DAYS = 14;
 
@@ -90,6 +90,11 @@ class IssueQueryPerformanceTest {
 			assertWalks("status=" + status + "&project=&sort=count",
 					explainWithoutSort(uiList(project, status, "count", null)),
 					"idx_issue_project_status_event_count_id");
+			assertWalks("status=" + status + "&sort=first_seen",
+					explainWithoutSort(uiList(null, status, "first_seen", null)), "idx_issue_status_first_seen_id");
+			assertWalks("status=" + status + "&project=&sort=first_seen",
+					explainWithoutSort(uiList(project, status, "first_seen", null)),
+					"idx_issue_project_status_first_seen_id");
 		}
 	}
 
