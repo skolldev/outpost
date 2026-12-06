@@ -4,6 +4,7 @@ import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { held } from '../../../mocks/deferred';
 import { provideGlobalFilters } from '../../../mocks/global-filters';
 import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
@@ -72,6 +73,66 @@ describe('TracesPage', () => {
     await renderTraces();
 
     expect(await screen.findByText(/No traces match the current filters/)).toBeInTheDocument();
+  });
+
+  it('reports a failed list instead of saying no traces match, and loads it on Try again', async () => {
+    const retried = held();
+    let calls = 0;
+    server.use(
+      http.get(`${BASE}/traces`, () =>
+        calls++ === 0
+          ? new HttpResponse(null, { status: 500 })
+          : retried.answer(() => HttpResponse.json(page([TRACE]))),
+      ),
+    );
+    await renderTraces();
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Couldn’t load traces.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No traces match/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await retried.requested;
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('heading', { name: 'Couldn’t load traces.' }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/No traces match/)).not.toBeInTheDocument();
+    retried.release();
+
+    await retried.answered;
+    expect(screen.getByText('/checkout')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Couldn’t load traces.' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the shown traces when the next page fails, and loads it on Try again', async () => {
+    let failures = 1;
+    server.use(
+      http.get(`${BASE}/traces`, ({ request }) => {
+        if (!new URL(request.url).searchParams.has('cursor'))
+          return HttpResponse.json(page([TRACE], 'cursor-2'));
+        return failures-- > 0
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json(page([{ ...TRACE, id: 'txn-2', name: '/cart' }]));
+      }),
+    );
+    await renderTraces();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('Couldn’t load more traces.')).toBeInTheDocument();
+    expect(screen.getByText('/checkout')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('/cart')).toBeInTheDocument();
+    expect(screen.getByText('/checkout')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load more traces.')).not.toBeInTheDocument();
   });
 
   it('reloads with has_errors when the toggle is switched on', async () => {
