@@ -10,7 +10,7 @@ import { latestValue } from './latest-value';
 
 const URL = '*/api/internal/things';
 
-function setup(held: string) {
+function setup(held: string, subject?: () => unknown) {
   const heldResponse = deferred();
   server.use(
     http.get(URL, async ({ request }) => {
@@ -28,7 +28,9 @@ function setup(held: string) {
       return q === undefined ? undefined : { url: '/api/internal/things', params: { q } };
     }),
   );
-  const latest = TestBed.runInInjectionContext(() => latestValue(resource));
+  const latest = TestBed.runInInjectionContext(() =>
+    subject ? latestValue(resource, subject) : latestValue(resource),
+  );
   return { query, resource, latest, release: heldResponse.resolve };
 }
 
@@ -70,5 +72,34 @@ describe('latestValue', () => {
     query.set(undefined);
 
     await settled(latest, undefined);
+  });
+});
+
+describe('latestValue with a subject', () => {
+  it('holds the last value while the same subject reloads', async () => {
+    const owner = signal('issue-1');
+    const { query, latest, release } = setup('b', () => owner());
+    await settled(latest, { q: 'a' });
+
+    query.set('b');
+    TestBed.tick();
+
+    expect(latest()).toEqual({ q: 'a' });
+    release();
+    await settled(latest, { q: 'b' });
+  });
+
+  it('drops the last value when the subject changes', async () => {
+    const owner = signal('issue-1');
+    const { query, latest, release } = setup('b', () => owner());
+    await settled(latest, { q: 'a' });
+
+    owner.set('issue-2');
+    query.set('b');
+    TestBed.tick();
+
+    expect(latest()).toBeUndefined();
+    release();
+    await settled(latest, { q: 'b' });
   });
 });

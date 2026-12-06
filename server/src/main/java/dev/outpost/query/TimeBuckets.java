@@ -18,12 +18,25 @@ final class TimeBuckets {
 	static final Instant ORIGIN = Instant.parse("1970-01-05T00:00:00Z");
 
 	static Duration width(Instant from, Instant to) {
+		return width(from, to, MAX_BUCKETS);
+	}
+
+	static Duration width(Instant from, Instant to, int maxBuckets) {
 		for (Duration rung : RUNGS) {
-			if (count(from, to, rung) <= MAX_BUCKETS) {
+			if (count(from, to, rung) <= maxBuckets) {
 				return rung;
 			}
 		}
 		return RUNGS.getLast();
+	}
+
+	static Duration widthWithin(Instant from, Instant to, int maxBuckets) {
+		Duration width = width(from, to, maxBuckets);
+		long multiple = 1;
+		while (count(from, to, width.multipliedBy(multiple)) > maxBuckets) {
+			multiple++;
+		}
+		return width.multipliedBy(multiple);
 	}
 
 	private static long count(Instant from, Instant to, Duration rung) {

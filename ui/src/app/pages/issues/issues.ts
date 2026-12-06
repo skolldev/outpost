@@ -34,7 +34,7 @@ import {
 } from '@spartan-ng/helm/empty';
 
 import { API_BASE } from '../../core/api-base';
-import { GlobalFilters, RANGES } from '../../core/filters';
+import { GlobalFilters } from '../../core/filters';
 import { IssueStatusChanges, MUTED, RESOLVED, UNRESOLVED } from '../../core/issue-status';
 import {
   ISSUE_LIST_PARAMS,
@@ -204,9 +204,8 @@ export class IssuesPage {
     if (query) return `No ${status}issues match “${query}”.`;
     const environments = this.filters.environments();
     const inEnvironments = environments.length > 0 ? ` in ${environments.join(', ')}` : '';
-    const range = RANGES.find((r) => r.value === this.filters.range());
-    const within =
-      range?.hours && this.status() !== 'muted' ? ` in the ${range.label.toLowerCase()}` : '';
+    const range = this.filters.rangePhrase();
+    const within = range && this.status() !== 'muted' ? ` ${range}` : '';
     return `No ${status}issues${inEnvironments}${within}.`;
   });
 

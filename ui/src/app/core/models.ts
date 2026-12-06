@@ -49,6 +49,25 @@ export type IssueState = Pick<Issue, 'status' | 'drops_new_events'>;
 
 export interface IssueDetail extends Issue {
   env_stats: { environment: string; event_count: number; last_seen: string }[];
+  first_release: string | null;
+  last_release: string | null;
+}
+
+export interface FrequencyBucket {
+  start: string;
+  count: number;
+}
+
+export interface EventFrequency {
+  from: string;
+  to: string;
+  bucket_seconds: number;
+  buckets: FrequencyBucket[];
+}
+
+export interface EventFrequencyFilters {
+  environment?: string[];
+  from?: string;
 }
 
 export interface IssuePage {

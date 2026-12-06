@@ -13,7 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -41,6 +41,7 @@ import {
 } from '@spartan-ng/helm/empty';
 
 import { Api } from '../../core/api';
+import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
 import {
@@ -57,6 +58,8 @@ import { ProjectsStore } from '../../core/projects';
 import {
   Breadcrumb,
   EventDetail,
+  EventFrequency,
+  EventFrequencyFilters,
   EventPage,
   IssueDetail,
   IssueState,
@@ -65,7 +68,9 @@ import {
   SentryException,
   StackFrame,
 } from '../../core/models';
+import { toQueryParams } from '../../core/query-params';
 import { param, urlState } from '../../core/url-state';
+import { latestValue } from '../../core/latest-value';
 import {
   Shortcut,
   ShortcutGroup,
@@ -75,6 +80,7 @@ import {
   isPageShortcut,
   keyLabel,
 } from '../../shared/keyboard';
+import { FrequencyStrip } from '../../shared/frequency-strip';
 import { IssueStatusBadge } from '../../shared/issue-status-badge';
 import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
@@ -90,6 +96,7 @@ import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
     RouterLink,
     LevelBadge,
     IssueStatusBadge,
+    FrequencyStrip,
     ProjectLabel,
     HlmButton,
     HlmButtonGroup,
@@ -150,6 +157,7 @@ export class IssueDetailPage {
   readonly event = signal<EventDetail | null>(null);
   readonly eventProblem = signal<'none' | 'missing' | 'failed' | null>(null);
   readonly openVendorRuns = signal<ReadonlySet<StackFrame>>(new Set());
+  readonly expandedCrumbs = signal<ReadonlySet<Breadcrumb>>(new Set());
   readonly expandedFrames = signal<ReadonlySet<StackFrame>>(new Set());
   readonly logsOpen = signal(true);
   readonly eventLogs = signal<LogRecord[] | null>(null);
@@ -169,6 +177,30 @@ export class IssueDetailPage {
   readonly timeAgo = timeAgo;
   readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
   readonly copiedEventId = signal<string | null>(null);
+
+  private readonly frequencyResource = httpResource<EventFrequency>(() => {
+    if (!this.issue()) return undefined;
+    return {
+      url: `${API_BASE}/issues/${this.id()}/frequency`,
+      params: toQueryParams<EventFrequencyFilters>({
+        environment: this.filters.environments(),
+        from: this.filters.from(),
+      }),
+    };
+  });
+
+  readonly frequency = latestValue(this.frequencyResource, () => this.id());
+  readonly frequencyFailed = computed(() => this.frequencyResource.status() === 'error');
+
+  readonly frequencyPeriod = computed(() => {
+    const when = this.filters.rangePhrase() ?? 'since first seen';
+    const environments = this.filters.environments();
+    return environments.length > 0 ? `${when} in ${environments.join(', ')}` : when;
+  });
+
+  retryFrequency(): void {
+    this.frequencyResource.reload();
+  }
 
   readonly showProject = computed(
     () => this.projects.severalProjects() && this.filters.project().length !== 1,
@@ -374,6 +406,23 @@ export class IssueDetailPage {
     );
   }
 
+  crumbExpandable(crumb: Breadcrumb): boolean {
+    const category = crumb.category || crumb.type || '';
+    return (
+      category.length > CRUMB_CATEGORY_FITS ||
+      this.crumbText(crumb).length > CRUMB_TEXT_FITS ||
+      (!!crumb.message && this.crumbData(crumb).length > 0)
+    );
+  }
+
+  toggleCrumb(crumb: Breadcrumb): void {
+    this.expandedCrumbs.set(toggled(this.expandedCrumbs(), crumb));
+  }
+
+  crumbData(crumb: Breadcrumb): [string, string][] {
+    return crumb.data ? this.flatten(crumb.data) : [];
+  }
+
   crumbText(crumb: Breadcrumb): string {
     if (crumb.message) return crumb.message;
     if (crumb.data) {
@@ -497,6 +546,7 @@ export class IssueDetailPage {
     const first =
       frames.find((f) => f.in_app && this.hasContext(f)) ?? frames.find((f) => this.hasContext(f));
     this.expandedFrames.set(first ? new Set([first]) : new Set());
+    this.expandedCrumbs.set(new Set());
     const hidingFirst = frameRows(frames).find(
       (row): row is VendorRun =>
         row.kind === 'vendor' && first !== undefined && row.frames.includes(first),
@@ -528,8 +578,38 @@ export class IssueDetailPage {
   readonly releaseLink = computed<Params | null>(() => {
     const event = this.event();
     if (!event?.release) return null;
-    return this.filters.linkParams({ project: [event.project_id], release: event.release });
+    return this.releaseParams(event.project_id, event.release);
   });
+
+  releaseParams(projectId: number, release: string): Params {
+    return this.filters.linkParams({ project: [projectId], release });
+  }
+
+  logRecordLink(record: LogRecord): Params {
+    const at = Date.parse(record.timestamp);
+    const window = `${new Date(at).toISOString()}..${new Date(at + 1).toISOString()}`;
+    return this.filters.linkParams({
+      project: [record.project_id],
+      environment: [record.environment],
+      trace_id: record.trace_id ?? undefined,
+      window,
+    });
+  }
+
+  tagLink(key: string, value: string): { path: string; params: Params } | null {
+    const event = this.event();
+    if (!event) return null;
+    if (key === 'environment') {
+      return {
+        path: '/issues',
+        params: this.filters.linkParams({ project: [event.project_id], environment: [value] }),
+      };
+    }
+    if (key === 'release') {
+      return { path: '/releases', params: this.releaseParams(event.project_id, value) };
+    }
+    return null;
+  }
 
   readonly logScope = computed<LogScope | null>(() => {
     const event = this.event();
@@ -687,6 +767,9 @@ function frameRows(frames: readonly StackFrame[]): FrameRow[] {
 }
 
 const LOG_WINDOW_MS = 60_000;
+
+const CRUMB_CATEGORY_FITS = 14;
+const CRUMB_TEXT_FITS = 40;
 
 interface LogScope {
   readonly query: LogFilters;

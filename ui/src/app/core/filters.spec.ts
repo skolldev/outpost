@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
-import { GlobalFilters } from './filters';
+import { GlobalFilters, RANGES, rangePhrase } from './filters';
 
 const DAY = 24 * 3600_000;
 const T0 = new Date('2026-11-01T12:00:00Z');
@@ -65,5 +65,29 @@ describe('GlobalFilters.from', () => {
     await router.navigateByUrl('/issues?range=7d');
 
     expect(filters.from()).toBe(isoAgo(later, 7 * DAY));
+  });
+});
+
+describe('rangePhrase', () => {
+  it.each([
+    ['1h', 'in the last hour'],
+    ['24h', 'in the last 24 hours'],
+    ['14d', 'in the last 14 days'],
+  ] as const)('reads %s as “%s”', (range, phrase) => {
+    expect(rangePhrase(range)).toBe(phrase);
+  });
+
+  it('has no phrase for all time', () => {
+    expect(rangePhrase('all')).toBeNull();
+  });
+
+  it('follows the selected range', async () => {
+    const { router, filters } = await at('/issues?range=7d');
+    expect(filters.rangePhrase()).toBe('in the last 7 days');
+
+    await router.navigateByUrl('/issues?range=all');
+
+    expect(filters.rangePhrase()).toBeNull();
+    expect(RANGES.map((r) => rangePhrase(r.value)).filter(Boolean)).toHaveLength(RANGES.length - 1);
   });
 });

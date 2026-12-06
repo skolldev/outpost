@@ -19,6 +19,8 @@ const ISSUE: IssueDetail = {
   dropped_event_count: 0,
   last_dropped_at: null,
   env_stats: [{ environment: 'prod', event_count: 1, last_seen: '2026-12-05T12:00:00Z' }],
+  first_release: null,
+  last_release: null,
 };
 
 function view(params: Record<string, string | string[]> = {}): IssueListView {

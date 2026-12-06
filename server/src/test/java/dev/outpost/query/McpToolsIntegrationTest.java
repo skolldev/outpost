@@ -439,6 +439,46 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
+	void getIssueContextNamesTheReleaseOfTheIssuesFirstAndLastEvent() {
+		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId));
+
+		assertThat(result.path("issue").path("first_release").asString()).isEqualTo("shop@1.0.0");
+		assertThat(result.path("issue").path("last_release").asString()).isEqualTo("shop@1.0.0");
+		assertThat(caveats(result)).contains(IssueContextTool.EDGE_RELEASES_CAVEAT);
+	}
+
+	@Test
+	void getIssueContextCountsTheIssuesEventsPerBucketOverTheDefaultWindowAndSaysSo() {
+		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId));
+
+		JsonNode frequency = result.path("event_frequency");
+		assertThat(eventsReceived(frequency)).isEqualTo(1);
+		assertThat(frequency.path("buckets").size()).isLessThanOrEqualTo(IssueActivityService.FREQUENCY_MAX_BUCKETS + 1);
+		assertThat(Duration.between(Instant.parse(frequency.path("from").asString()),
+				Instant.parse(frequency.path("to").asString())))
+			.isGreaterThanOrEqualTo(Duration.ofDays(ToolSupport.DEFAULT_WINDOW_DAYS));
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("event_frequency counts the Events of this Issue")
+			.contains("from was not supplied"));
+	}
+
+	@Test
+	void getIssueContextReadsEventFrequencyOverTheWindowItWasGiven() {
+		JsonNode result = call("get_issue_context",
+				Map.of("issue_id", issueId, "from", "PT1H", "environment", "staging"));
+
+		JsonNode frequency = result.path("event_frequency");
+		assertThat(frequency.path("bucket_seconds").asLong()).isEqualTo(60);
+		assertThat(eventsReceived(frequency)).isZero();
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("in Environment 'staging'")
+			.doesNotContain("from was not supplied"));
+	}
+
+	private static long eventsReceived(JsonNode frequency) {
+		return frequency.path("buckets").valueStream().mapToLong(bucket -> bucket.path("events_received").asLong()).sum();
+	}
+
+	@Test
 	void getIssueContextReportsWhetherAMutedIssueDropsItsNewEvents() {
 		assertThat(call("get_issue_context", Map.of("issue_id", issueId)).path("issue").has("drops_new_events"))
 			.isFalse();

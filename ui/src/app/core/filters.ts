@@ -42,6 +42,8 @@ export class GlobalFilters {
 
   readonly range = this.url.select('range');
 
+  readonly rangePhrase = computed(() => rangePhrase(this.range()));
+
   readonly from = computed<string | undefined>(() => {
     this.path();
     return rangeStart(this.range(), Date.now());
@@ -62,4 +64,9 @@ export class GlobalFilters {
   setRange(range: RangeKey): void {
     this.url.set({ range });
   }
+}
+
+export function rangePhrase(range: RangeKey): string | null {
+  const option = RANGES.find((r) => r.value === range);
+  return option?.hours ? `in the ${option.label.toLowerCase()}` : null;
 }

@@ -45,10 +45,12 @@ public class IssueController {
 
 	private final JdbcTemplate jdbc;
 	private final ObjectMapper mapper;
+	private final IssueActivityService activity;
 
-	public IssueController(JdbcTemplate jdbc, ObjectMapper mapper) {
+	public IssueController(JdbcTemplate jdbc, ObjectMapper mapper, IssueActivityService activity) {
 		this.jdbc = jdbc;
 		this.mapper = mapper;
+		this.activity = activity;
 	}
 
 	@GetMapping("/issues")
@@ -209,11 +211,24 @@ public class IssueController {
 			return ResponseEntity.notFound().build();
 		}
 		Map<String, Object> issue = rows.get(0);
+		IssueActivityService.EdgeReleases releases = activity.edgeReleases(id);
+		issue.put("first_release", releases.first());
+		issue.put("last_release", releases.last());
 		issue.put("env_stats", jdbc.query("""
 				SELECT environment, event_count, last_seen FROM issue_env_stats WHERE issue_id = ? ORDER BY environment
 				""", (rs, i) -> Map.of("environment", rs.getString("environment"), "event_count",
 				rs.getLong("event_count"), "last_seen", rs.getTimestamp("last_seen").toInstant()), id));
 		return ResponseEntity.ok(issue);
+	}
+
+	@GetMapping("/issues/{id}/frequency")
+	public ResponseEntity<IssueActivityService.EventFrequency> frequency(@PathVariable long id,
+			@RequestParam(required = false) List<String> environment,
+			@RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) {
+		return activity.firstSeen(id)
+			.map(firstSeen -> ResponseEntity.ok(activity.eventFrequency(id, environment,
+					from != null ? from : firstSeen, to != null ? to : Instant.now())))
+			.orElse(ResponseEntity.notFound().build());
 	}
 
 	@PatchMapping("/issues/{id}")

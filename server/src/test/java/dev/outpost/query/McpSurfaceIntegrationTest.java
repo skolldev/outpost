@@ -178,18 +178,19 @@ class McpSurfaceIntegrationTest {
 			.orElseThrow();
 		JsonNode properties = tool.path("inputSchema").path("properties");
 		assertThat(properties.propertyNames()).containsExactlyInAnyOrder("issue_id", "environment",
-				"log_window_minutes");
+				"log_window_minutes", "from", "to");
 		assertThat(tool.path("inputSchema").path("required")).singleElement()
 			.satisfies(required -> assertThat(required.asString()).isEqualTo("issue_id"));
 
 		JsonNode outputSchema = tool.path("outputSchema");
 		assertThat(outputSchema.path("type").asString()).isEqualTo("object");
 		assertThat(outputSchema.path("properties").propertyNames()).containsExactlyInAnyOrder("issue", "latest_event",
-				"exception", "breadcrumbs", "log_window", "log_records", "trace", "caveats");
+				"exception", "breadcrumbs", "log_window", "log_records", "trace", "event_frequency", "caveats");
 		assertThat(outputSchema.path("required").valueStream().map(JsonNode::asString).toList())
-			.containsExactlyInAnyOrder("issue", "breadcrumbs", "log_records", "caveats");
+			.containsExactlyInAnyOrder("issue", "breadcrumbs", "log_records", "event_frequency", "caveats");
 		assertThat(outputSchema.toString()).contains("events_received", "symbolication_status", "frames_in_stack",
-				"minutes_before_event", "transactions_received", "error_events_received");
+				"minutes_before_event", "transactions_received", "error_events_received", "first_release",
+				"last_release", "bucket_seconds");
 	}
 
 	@Test

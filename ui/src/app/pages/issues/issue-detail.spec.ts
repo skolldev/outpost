@@ -19,6 +19,7 @@ import { IssueTrail } from '../../core/issue-trail';
 import { PageTitle } from '../../core/page-title';
 import {
   EventDetail,
+  EventFrequency,
   EventPage,
   IssueDetail,
   IssuePage,
@@ -49,6 +50,19 @@ const ISSUE: IssueDetail = {
   dropped_event_count: 0,
   last_dropped_at: null,
   env_stats: [{ environment: 'prod', event_count: 42, last_seen: '2026-07-01T00:00:00Z' }],
+  first_release: null,
+  last_release: null,
+};
+
+const FREQUENCY: EventFrequency = {
+  from: '2026-06-17T00:00:00Z',
+  to: '2026-07-01T00:00:00Z',
+  bucket_seconds: 21_600,
+  buckets: [
+    { start: '2026-06-30T12:00:00Z', count: 0 },
+    { start: '2026-06-30T18:00:00Z', count: 5 },
+    { start: '2026-07-01T00:00:00Z', count: 2 },
+  ],
 };
 
 const EVENT: EventDetail = {
@@ -129,6 +143,14 @@ function nextPages(resolver: Parameters<typeof http.get>[1]) {
 
 let feedback: { success: Mock; undoable: Mock; error: Mock; dismiss: Mock };
 
+async function impactCount(text: string): Promise<HTMLElement> {
+  const impact = await screen.findByLabelText('Impact');
+  return within(impact).getByText(
+    (_, element) =>
+      element?.tagName === 'SPAN' && element.textContent?.replace(/\s+/g, ' ').trim() === text,
+  );
+}
+
 function shortcutRows(dialog: HTMLElement): string[] {
   return [...dialog.querySelectorAll('dt')].map((term) => {
     const keys = [...term.nextElementSibling!.querySelectorAll('kbd')].map((k) => k.textContent);
@@ -166,6 +188,7 @@ beforeEach(() => {
   server.use(
     http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])),
     http.get(`${BASE}/logs`, () => HttpResponse.json({ logs: [], next_cursor: null })),
+    http.get(`${BASE}/issues/:id/frequency`, () => HttpResponse.json(FREQUENCY)),
   );
 });
 
@@ -183,11 +206,12 @@ describe('IssueDetailPage', () => {
     seedHandlers();
     await renderDetail();
 
-    expect(await screen.findByText(/^first seen /)).toHaveAttribute(
+    const timing = await screen.findByLabelText('Timing');
+    expect(within(timing).getByText(/^First seen/).firstElementChild).toHaveAttribute(
       'title',
       formatDate(ISSUE.first_seen, 'MMM d, y, HH:mm:ss', 'en-US'),
     );
-    expect(screen.getByText(/^last seen /)).toHaveAttribute(
+    expect(within(timing).getByText(/^Last seen/).firstElementChild).toHaveAttribute(
       'title',
       formatDate(ISSUE.last_seen, 'MMM d, y, HH:mm:ss', 'en-US'),
     );
@@ -305,16 +329,436 @@ describe('IssueDetailPage', () => {
     seedHandlers({ ...ISSUE, event_count: 1, users_affected: 1 });
     await renderDetail();
 
-    expect(await screen.findByText('1 event')).toBeInTheDocument();
-    expect(screen.getByText('1 user')).toBeInTheDocument();
+    expect(await impactCount('1 event')).toBeInTheDocument();
+    expect(await impactCount('1 user')).toBeInTheDocument();
   });
 
   it('pluralizes several events and users', async () => {
     seedHandlers({ ...ISSUE, event_count: 1200, users_affected: 7 });
     await renderDetail();
 
-    expect(await screen.findByText('1,200 events')).toBeInTheDocument();
-    expect(screen.getByText('7 users')).toBeInTheDocument();
+    expect(await impactCount('1,200 events')).toBeInTheDocument();
+    expect(await impactCount('7 users')).toBeInTheDocument();
+  });
+
+  it('names the release of the issue’s first and last event, linked to the release', async () => {
+    seedHandlers({
+      ...ISSUE,
+      project_id: 3,
+      first_release: 'shop@0.9.0',
+      last_release: 'shop@1.1.0',
+    });
+    await renderDetail({}, fakeGlobalFilters({ range: '7d' }));
+
+    const timing = await screen.findByLabelText('Timing');
+    expect(within(timing).getByRole('link', { name: 'shop@0.9.0' })).toHaveAttribute(
+      'href',
+      '/releases?project=3&range=7d&release=shop@0.9.0',
+    );
+    expect(within(timing).getByRole('link', { name: 'shop@1.1.0' })).toHaveAttribute(
+      'href',
+      '/releases?project=3&range=7d&release=shop@1.1.0',
+    );
+    expect(within(timing).getByText(/^First seen/)).toHaveTextContent(/in shop@0\.9\.0$/);
+  });
+
+  it('leaves a release out of the timing when the edge event carried none', async () => {
+    seedHandlers({ ...ISSUE, first_release: null, last_release: 'shop@1.1.0' });
+    await renderDetail();
+
+    const timing = await screen.findByLabelText('Timing');
+    expect(within(timing).getByText(/^First seen/)).not.toHaveTextContent(/ in /);
+    expect(within(timing).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('keeps impact apart from timing', async () => {
+    seedHandlers();
+    await renderDetail();
+
+    const impact = await screen.findByLabelText('Impact');
+    expect(impact).toHaveTextContent('42 events');
+    expect(impact).toHaveTextContent('prod: 42');
+    expect(impact).not.toHaveTextContent(/seen/);
+    expect(screen.getByLabelText('Timing')).not.toHaveTextContent(/events/);
+  });
+
+  describe('event frequency', () => {
+    function frequencyRequests(answer = () => HttpResponse.json(FREQUENCY)) {
+      const requests: { path: string; params: URLSearchParams }[] = [];
+      server.use(
+        http.get(`${BASE}/issues/:id/frequency`, ({ request }) => {
+          const url = new URL(request.url);
+          requests.push({ path: url.pathname, params: url.searchParams });
+          return answer();
+        }),
+      );
+      return requests;
+    }
+
+    it('charts how many events arrived per bucket of the selected range', async () => {
+      seedHandlers();
+      await renderDetail({}, fakeGlobalFilters({ range: '14d' }));
+
+      const strip = await screen.findByRole('img', { name: /7 events in the last 14 days/ });
+      expect(strip).toHaveAccessibleName(
+        '7 events in the last 14 days. Peak 5 events per 6 hours; 2 events in the latest 6 hours.',
+      );
+      expect(strip.children).toHaveLength(3);
+      const figure = strip.closest('figure')!;
+      expect(within(figure).getByText('peak 5 per 6 hours')).toBeInTheDocument();
+      expect(within(figure).getByText('now')).toBeInTheDocument();
+    });
+
+    it('scales each bar to the busiest bucket and keeps empty buckets on the baseline', async () => {
+      seedHandlers();
+      await renderDetail();
+
+      const bars = [
+        ...(await screen.findByRole('img', { name: /events/ })).children,
+      ] as HTMLElement[];
+      expect(bars.map((bar) => bar.style.height)).toEqual(['2px', '100%', '40%']);
+      expect(bars[0]).toHaveClass('bg-border');
+      expect(bars[1]).toHaveClass('bg-primary/80');
+    });
+
+    it('lifts a lone event above the baseline so it stays visible', async () => {
+      seedHandlers();
+      server.use(
+        http.get(`${BASE}/issues/:id/frequency`, () =>
+          HttpResponse.json({
+            ...FREQUENCY,
+            buckets: [
+              { start: '2026-06-30T18:00:00Z', count: 1 },
+              { start: '2026-07-01T00:00:00Z', count: 100 },
+            ],
+          }),
+        ),
+      );
+      await renderDetail();
+
+      const bars = [
+        ...(await screen.findByRole('img', { name: /events/ })).children,
+      ] as HTMLElement[];
+      expect(bars.map((bar) => bar.style.height)).toEqual(['12%', '100%']);
+    });
+
+    it('asks for the selected range and environments of this issue', async () => {
+      seedHandlers();
+      const requests = frequencyRequests();
+      await renderDetail(
+        {},
+        fakeGlobalFilters({ environments: ['prod', 'staging'], from: '2026-06-17T00:00:00.000Z' }),
+      );
+
+      expect(
+        await screen.findByRole('img', { name: /7 events in the last 14 days in prod, staging/ }),
+      ).toBeInTheDocument();
+      expect(requests.map((r) => r.path)).toEqual(['/api/internal/issues/1/frequency']);
+      expect(requests[0].params.getAll('environment')).toEqual(['prod', 'staging']);
+      expect(requests[0].params.get('from')).toBe('2026-06-17T00:00:00.000Z');
+    });
+
+    it('reads since first seen when the range is all time', async () => {
+      seedHandlers();
+      const requests = frequencyRequests();
+      await renderDetail({}, fakeGlobalFilters({ range: 'all' }));
+
+      expect(
+        await screen.findByRole('img', { name: /^7 events since first seen\./ }),
+      ).toBeInTheDocument();
+      expect(requests[0].params.has('from')).toBe(false);
+    });
+
+    it('names a single event in the singular', async () => {
+      seedHandlers();
+      server.use(
+        http.get(`${BASE}/issues/:id/frequency`, () =>
+          HttpResponse.json({ ...FREQUENCY, buckets: [{ start: FREQUENCY.to, count: 1 }] }),
+        ),
+      );
+      await renderDetail();
+
+      const strip = await screen.findByRole('img', { name: /^1 event in/ });
+      expect(within(strip.closest('figure')!).getByText(/^event in the last/)).toBeInTheDocument();
+    });
+
+    it('keeps the strip on screen while a changed filter reloads it', async () => {
+      seedHandlers();
+      const reload = held();
+      let calls = 0;
+      server.use(
+        http.get(`${BASE}/issues/:id/frequency`, () =>
+          ++calls === 1
+            ? HttpResponse.json(FREQUENCY)
+            : reload.answer(() =>
+                HttpResponse.json({ ...FREQUENCY, buckets: [{ start: FREQUENCY.to, count: 9 }] }),
+              ),
+        ),
+      );
+      const filters = fakeGlobalFilters();
+      await renderDetail({}, filters);
+      await screen.findByRole('img', { name: /^7 events/ });
+
+      filters.environments.set(['staging']);
+      await reload.requested;
+
+      expect(screen.getByRole('img', { name: /^7 events/ })).toBeInTheDocument();
+      reload.release();
+      await reload.answered;
+      expect(
+        await screen.findByRole('img', { name: /^9 events .* in staging/ }),
+      ).toBeInTheDocument();
+    });
+
+    it('asks for no frequency until the issue has loaded, nor for an issue that isn’t found', async () => {
+      server.use(http.get(`${BASE}/issues/:id`, () => new HttpResponse(null, { status: 404 })));
+      const requests = frequencyRequests();
+      await renderDetail();
+
+      expect(await screen.findByRole('heading', { name: 'Issue not found' })).toBeInTheDocument();
+      expect(requests).toEqual([]);
+    });
+
+    it('never shows the previous issue’s strip while the next issue’s loads', async () => {
+      seedHandlers();
+      const next = held();
+      let calls = 0;
+      server.use(
+        http.get(`${BASE}/issues/:id/frequency`, () =>
+          ++calls === 1
+            ? HttpResponse.json(FREQUENCY)
+            : next.answer(() =>
+                HttpResponse.json({ ...FREQUENCY, buckets: [{ start: FREQUENCY.to, count: 3 }] }),
+              ),
+        ),
+      );
+      const { rerender } = await renderDetail();
+      await screen.findByRole('img', { name: /^7 events/ });
+
+      await rerender({ inputs: { id: '2' }, partialUpdate: true });
+      await next.requested;
+
+      await screen.findByRole('heading', { name: /cannot read x/ });
+      expect(screen.queryByRole('img', { name: /events/ })).not.toBeInTheDocument();
+      next.release();
+      expect(await screen.findByRole('img', { name: /^3 events/ })).toBeInTheDocument();
+    });
+
+    it('offers to try again when the frequency fails to load', async () => {
+      seedHandlers();
+      let calls = 0;
+      server.use(
+        http.get(`${BASE}/issues/:id/frequency`, () =>
+          ++calls === 1 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(FREQUENCY),
+        ),
+      );
+      await renderDetail();
+      const user = userEvent.setup();
+
+      expect(
+        await screen.findByText('Couldn’t load how often this issue occurs.'),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByRole('img', { name: /7 events/ })).toBeInTheDocument();
+      expect(
+        screen.queryByText('Couldn’t load how often this issue occurs.'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('logs around the event', () => {
+    const RECORD: LogRecord = {
+      id: 'log-1',
+      project_id: 3,
+      environment: 'staging',
+      timestamp: '2026-07-01T00:00:00.250Z',
+      trace_id: null,
+      span_id: null,
+      level: 'info',
+      severity_number: null,
+      body: 'charging card '.repeat(20).trim(),
+      attributes: {},
+      release: null,
+    };
+
+    function serveLogs(records: LogRecord[]) {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json({ logs: records, next_cursor: null })),
+      );
+    }
+
+    it('links each record to the Logs page pinned to that record', async () => {
+      seedHandlers();
+      serveLogs([RECORD]);
+      await renderDetail({}, fakeGlobalFilters({ environments: ['prod'], range: '7d' }));
+
+      const row = await screen.findByRole('link', { name: /charging card/ });
+      expect(row).toHaveAttribute(
+        'href',
+        '/logs?project=3&environment=staging&range=7d&window=2026-07-01T00:00:00.250Z..2026-07-01T00:00:00.251Z',
+      );
+    });
+
+    it('carries the record’s trace into its link', async () => {
+      seedHandlers();
+      serveLogs([{ ...RECORD, trace_id: 'trace-abc' }]);
+      await renderDetail();
+
+      const row = await screen.findByRole('link', { name: /charging card/ });
+      expect(new URL(row.getAttribute('href')!, 'http://x').searchParams.get('trace_id')).toBe(
+        'trace-abc',
+      );
+    });
+
+    it('gives a long body two lines and the whole of it on hover', async () => {
+      seedHandlers();
+      serveLogs([RECORD]);
+      await renderDetail();
+
+      const row = await screen.findByRole('link', { name: /charging card/ });
+      expect(row).toHaveAttribute('title', RECORD.body);
+      expect(within(row).getByText(RECORD.body)).toHaveClass('line-clamp-2');
+    });
+  });
+
+  describe('breadcrumbs', () => {
+    function seedCrumbs(breadcrumbs: NonNullable<EventDetail['data']['breadcrumbs']>) {
+      seedHandlers(ISSUE, { ...EVENT, data: { ...EVENT.data, breadcrumbs } });
+    }
+
+    it('expands a long breadcrumb to its whole category, message and data', async () => {
+      const message = 'GET https://api.example.com/v1/carts/12345/items?include=prices&expand=all';
+      seedCrumbs([
+        {
+          category: 'navigation.history',
+          message,
+          data: { status_code: 500, method: 'GET', nested: { skipped: true } },
+        },
+      ]);
+      await renderDetail();
+      const user = userEvent.setup();
+
+      const crumb = await screen.findByRole('button', { name: /navigation\.history/ });
+      expect(crumb).toHaveAttribute('aria-expanded', 'false');
+      expect(within(crumb).getByText('navigation.history')).toHaveClass('truncate');
+      expect(within(crumb).queryByText('status_code')).not.toBeInTheDocument();
+
+      await user.click(crumb);
+
+      expect(crumb).toHaveAttribute('aria-expanded', 'true');
+      expect(within(crumb).getByText('navigation.history')).toHaveClass('break-all');
+      expect(within(crumb).getByText(message)).toHaveClass('whitespace-pre-wrap');
+      expect(within(crumb).getByText('status_code').nextElementSibling).toHaveTextContent('500');
+      expect(within(crumb).getByText('method')).toBeInTheDocument();
+      expect(within(crumb).queryByText('nested')).not.toBeInTheDocument();
+
+      await user.click(crumb);
+      expect(crumb).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('names a truncated breadcrumb’s whole category and message on hover until expanded', async () => {
+      const message = 'b'.repeat(41);
+      seedCrumbs([{ category: 'navigation.history', message }]);
+      await renderDetail();
+      const user = userEvent.setup();
+
+      const crumb = await screen.findByRole('button', { name: /navigation\.history/ });
+      expect(within(crumb).getByText('navigation.history')).toHaveAttribute(
+        'title',
+        'navigation.history',
+      );
+      expect(within(crumb).getByText(message)).toHaveAttribute('title', message);
+
+      await user.click(crumb);
+
+      expect(within(crumb).getByText('navigation.history')).toHaveAttribute('title', '');
+      expect(within(crumb).getByText(message)).toHaveAttribute('title', '');
+    });
+
+    it('leaves a short breadcrumb with neither category nor type as plain text', async () => {
+      seedCrumbs([{ message: 'ok' }]);
+      await renderDetail();
+
+      expect(await screen.findByText('ok')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /ok/ })).not.toBeInTheDocument();
+    });
+
+    it('expands a breadcrumb whose message hides its data, however short', async () => {
+      seedCrumbs([{ category: 'http', message: 'ok', data: { url: '/a' } }]);
+      await renderDetail();
+
+      expect(await screen.findByRole('button', { name: /ok/ })).toBeInTheDocument();
+    });
+
+    it('expands a breadcrumb whose data alone runs long', async () => {
+      seedCrumbs([{ category: 'http', data: { url: '/a'.repeat(40) } }]);
+      await renderDetail();
+
+      expect(await screen.findByRole('button', { name: /url=/ })).toBeInTheDocument();
+    });
+
+    it('leaves a breadcrumb that fits as plain text', async () => {
+      seedCrumbs([
+        { category: 'ui.click', message: 'button#pay' },
+        { category: 'abcdefghijklmn', message: 'a'.repeat(40) },
+      ]);
+      await renderDetail();
+
+      await screen.findByText('button#pay');
+      expect(
+        screen.queryByRole('button', { name: /button#pay|abcdefghijklmn/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('collapses expanded breadcrumbs when another event is shown', async () => {
+      const older: EventDetail = { ...EVENT, id: 'evt-0', next_event_id: 'evt-1' };
+      const long = { category: 'navigation.history', message: 'x' };
+      seedHandlers(ISSUE, {
+        ...EVENT,
+        prev_event_id: 'evt-0',
+        data: { ...EVENT.data, breadcrumbs: [long] },
+      });
+      server.use(
+        http.get(`${BASE}/events/evt-0`, () =>
+          HttpResponse.json({ ...older, data: { ...EVENT.data, breadcrumbs: [long] } }),
+        ),
+      );
+      await renderDetail();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: /navigation\.history/ }));
+
+      await user.click(screen.getByRole('button', { name: 'Older ›' }));
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /navigation\.history/ })).toHaveAttribute(
+          'aria-expanded',
+          'false',
+        ),
+      );
+    });
+  });
+
+  describe('tags', () => {
+    it('links the environment and release tags and leaves the rest as text', async () => {
+      seedHandlers(ISSUE, {
+        ...EVENT,
+        project_id: 3,
+        data: {
+          ...EVENT.data,
+          tags: { environment: 'staging', release: 'shop@2.0.0', browser: 'Firefox' },
+        },
+      });
+      await renderDetail({}, fakeGlobalFilters({ range: '7d' }));
+
+      const environment = await screen.findByRole('link', { name: /environment:\s*staging/ });
+      expect(environment).toHaveAttribute('href', '/issues?project=3&environment=staging&range=7d');
+      expect(screen.getByRole('link', { name: /release:\s*shop@2\.0\.0/ })).toHaveAttribute(
+        'href',
+        '/releases?project=3&range=7d&release=shop@2.0.0',
+      );
+      expect(screen.queryByRole('link', { name: /browser/ })).not.toBeInTheDocument();
+    });
   });
 
   it('says users were not reported when the issue’s events carried none', async () => {
@@ -367,7 +811,7 @@ describe('IssueDetailPage', () => {
     });
     await renderDetail();
 
-    expect(await screen.findByText('1,627 events')).toBeInTheDocument();
+    expect(await impactCount('1,627 events')).toBeInTheDocument();
     expect(screen.getByText('prod: 1,563')).toBeInTheDocument();
   });
 
