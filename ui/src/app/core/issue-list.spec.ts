@@ -1,0 +1,156 @@
+import { IssueDetail } from './models';
+import { IssueListView, issueListView, viewHolding, viewLabel, viewParams } from './issue-list';
+
+const NOW = Date.parse('2026-12-06T12:00:00Z');
+const DAY = 86_400_000;
+
+const ISSUE: IssueDetail = {
+  id: 1,
+  project_id: 3,
+  title: 'TypeError: cannot read x',
+  culprit: 'cart.service.ts',
+  level: 'error',
+  status: 'unresolved',
+  first_seen: '2026-11-01T00:00:00Z',
+  last_seen: new Date(NOW - DAY).toISOString(),
+  event_count: 1,
+  users_affected: 0,
+  ignored_event_count: 0,
+  last_ignored_at: null,
+  env_stats: [{ environment: 'prod', event_count: 1, last_seen: '2026-12-05T12:00:00Z' }],
+  first_release: null,
+  last_release: null,
+};
+
+function view(params: Record<string, string | string[]> = {}): IssueListView {
+  return issueListView(params);
+}
+
+describe('issueListView', () => {
+  it('reads the Issues list defaults from an empty URL', () => {
+    expect(view()).toEqual({
+      project: [],
+      environment: [],
+      range: '14d',
+      status: 'unresolved',
+      sort: 'last_seen',
+      query: '',
+    });
+  });
+});
+
+describe('viewHolding', () => {
+  it('keeps a list the issue is already in', () => {
+    const list = view({ project: '3', environment: 'prod', query: 'CART', status: '' });
+    expect(viewHolding(ISSUE, list, NOW)).toEqual(list);
+  });
+
+  it('switches to the issue’s own status', () => {
+    expect(viewHolding({ ...ISSUE, status: 'ignored' }, view(), NOW).status).toBe('ignored');
+  });
+
+  it('widens to all time for an issue last seen before the range', () => {
+    const old = { ...ISSUE, last_seen: new Date(NOW - 15 * DAY).toISOString() };
+    expect(viewHolding(old, view(), NOW).range).toBe('all');
+    expect(viewHolding(old, view({ range: '30d' }), NOW).range).toBe('30d');
+  });
+
+  it('counts an issue last seen exactly at the start of the range as inside it', () => {
+    const edge = { ...ISSUE, last_seen: new Date(NOW - 14 * DAY).toISOString() };
+    expect(viewHolding(edge, view(), NOW).range).toBe('14d');
+  });
+
+  it('keeps the range for an ignored issue ignored within it', () => {
+    const ignored = {
+      ...ISSUE,
+      status: 'ignored' as const,
+      last_seen: new Date(NOW - 20 * DAY).toISOString(),
+      last_ignored_at: new Date(NOW - DAY).toISOString(),
+    };
+    expect(viewHolding(ignored, view({ status: 'ignored' }), NOW).range).toBe('14d');
+    expect(viewHolding(ignored, view({ status: '' }), NOW).range).toBe('14d');
+    expect(
+      viewHolding({ ...ignored, last_ignored_at: null }, view({ status: '' }), NOW).range,
+    ).toBe('all');
+  });
+
+  it('widens to all time for an ignored issue ignored before the range', () => {
+    const ignored = {
+      ...ISSUE,
+      status: 'ignored' as const,
+      last_seen: new Date(NOW - 20 * DAY).toISOString(),
+      last_ignored_at: new Date(NOW - 20 * DAY).toISOString(),
+    };
+    expect(viewHolding(ignored, view({ status: 'ignored' }), NOW).range).toBe('all');
+  });
+
+  it('widens to all time for an issue ignored within the range but no longer ignored', () => {
+    const once = {
+      ...ISSUE,
+      status: 'resolved' as const,
+      last_seen: new Date(NOW - 20 * DAY).toISOString(),
+      last_ignored_at: new Date(NOW - DAY).toISOString(),
+    };
+    expect(viewHolding(once, view({ status: '' }), NOW).range).toBe('all');
+    expect(viewHolding(once, view(), NOW).range).toBe('all');
+  });
+
+  it('counts an issue ignored exactly at the start of the range as inside it', () => {
+    const ignored = {
+      ...ISSUE,
+      status: 'ignored' as const,
+      last_seen: new Date(NOW - 20 * DAY).toISOString(),
+      last_ignored_at: new Date(NOW - 14 * DAY).toISOString(),
+    };
+    expect(viewHolding(ignored, view({ status: 'ignored' }), NOW).range).toBe('14d');
+  });
+
+  it('keeps several environments when the issue is in one of them', () => {
+    const list = view({ environment: ['prod', 'staging'] });
+    expect(viewHolding(ISSUE, list, NOW).environment).toEqual(['prod', 'staging']);
+  });
+
+  it('drops a project, environment or search the issue does not match', () => {
+    const list = view({ project: '4', environment: 'staging', query: 'nothing like it' });
+    expect(viewHolding(ISSUE, list, NOW)).toMatchObject({
+      project: [],
+      environment: [],
+      query: '',
+    });
+  });
+
+  it('matches the search against the culprit too', () => {
+    expect(viewHolding(ISSUE, view({ query: 'cart.service' }), NOW).query).toBe('cart.service');
+    expect(viewHolding({ ...ISSUE, culprit: null }, view({ query: 'cart' }), NOW).query).toBe('');
+    expect(viewHolding({ ...ISSUE, culprit: null }, view({ query: 'was' }), NOW).query).toBe('');
+  });
+});
+
+describe('viewParams', () => {
+  it('leaves defaults out of the URL', () => {
+    expect(viewParams(view({ status: 'resolved', range: 'all' }))).toEqual({
+      project: null,
+      environment: null,
+      range: 'all',
+      status: 'resolved',
+      sort: null,
+      query: null,
+    });
+  });
+});
+
+describe('viewLabel', () => {
+  it('names the status tab, and the range when it is not the default', () => {
+    expect(viewLabel(view())).toBe('Unresolved');
+    expect(viewLabel(view({ status: 'ignored', range: '24h' }))).toBe('Ignored, last 24 hours');
+    expect(viewLabel(view({ status: '' }))).toBe('All issues');
+  });
+
+  it('says the list is filtered by a project, environment or search', () => {
+    expect(viewLabel(view({ project: '3' }))).toBe('Unresolved, filtered');
+    expect(viewLabel(view({ environment: 'prod', range: 'all' }))).toBe(
+      'Unresolved, all time, filtered',
+    );
+    expect(viewLabel(view({ query: 'cart' }))).toBe('Unresolved, filtered');
+  });
+});

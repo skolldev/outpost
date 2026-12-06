@@ -14,7 +14,12 @@ export const RANGES = [
 
 export type RangeKey = (typeof RANGES)[number]['value'];
 
-const DEFAULT_RANGE: RangeKey = '14d';
+export const DEFAULT_RANGE: RangeKey = '14d';
+
+export function rangeStart(range: RangeKey, now: number): string | undefined {
+  const hours = RANGES.find((r) => r.value === range)?.hours;
+  return hours ? new Date(now - hours * 3600_000).toISOString() : undefined;
+}
 
 export const GLOBAL_FILTERS = {
   project: param.numbers(),
@@ -41,8 +46,7 @@ export class GlobalFilters {
 
   readonly from = computed<string | undefined>(() => {
     this.path();
-    const hours = RANGES.find((range) => range.value === this.range())?.hours;
-    return hours ? new Date(Date.now() - hours * 3600_000).toISOString() : undefined;
+    return rangeStart(this.range(), Date.now());
   });
 
   linkParams(extra?: Params): Params {
