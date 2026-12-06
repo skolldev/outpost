@@ -11,7 +11,7 @@ import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { deferred, held } from '../../../mocks/deferred';
 import { Feedback } from '../../core/feedback';
-import { EventDetail, EventPage, IssueDetail, IssueStatus } from '../../core/models';
+import { EventDetail, EventPage, IssueDetail, IssueStatus, LogRecord } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
 
 const BASE = '*/api/internal';
@@ -105,6 +105,99 @@ describe('IssueDetailPage', () => {
     expect(await screen.findByRole('heading', { name: /cannot read x/ })).toBeInTheDocument();
     expect(await screen.findByText('checkout')).toBeInTheDocument();
     expect(screen.getAllByText('cart.service.ts').length).toBeGreaterThan(0);
+  });
+
+  it('groups the thousands of the issue’s event counts', async () => {
+    seedHandlers({
+      ...ISSUE,
+      event_count: 1627,
+      env_stats: [{ environment: 'prod', event_count: 1563, last_seen: '2026-07-01T00:00:00Z' }],
+    });
+    await renderDetail();
+
+    expect(await screen.findByText('1,627 events')).toBeInTheDocument();
+    expect(screen.getByText('prod: 1,563')).toBeInTheDocument();
+  });
+
+  it('says whether the logs around the event are expanded', async () => {
+    seedHandlers();
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json({ logs: [], next_cursor: null })));
+    await renderDetail();
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole('button', { name: /logs around this event/i });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('says the logs around the event are loading until they answer', async () => {
+    seedHandlers();
+    const logs = held();
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        logs.answer(() => HttpResponse.json({ logs: [], next_cursor: null })),
+      ),
+    );
+    await renderDetail();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /logs around this event/i }));
+
+    await logs.requested;
+    expect(screen.getByText('Loading logs…')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load the logs around this event.')).not.toBeInTheDocument();
+    logs.release();
+
+    await logs.answered;
+    expect(screen.getByText(/No log records found/)).toBeInTheDocument();
+  });
+
+  it('reports failed logs around the event and loads them on Try again', async () => {
+    seedHandlers();
+    let failures = 1;
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        failures-- > 0
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json({ logs: [], next_cursor: null }),
+      ),
+    );
+    await renderDetail();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /logs around this event/i }));
+
+    expect(
+      await screen.findByText('Couldn’t load the logs around this event.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Loading logs…')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText(/No log records found/)).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load the logs around this event.')).not.toBeInTheDocument();
+  });
+
+  it('hides vendor frames when their label is clicked', async () => {
+    const vendorFrame = { filename: 'zone.js', function: 'invokeTask', lineno: 4, in_app: false };
+    const appFrame = {
+      filename: 'cart.service.ts',
+      function: 'checkout',
+      lineno: 12,
+      in_app: true,
+    };
+    const frames = [vendorFrame, appFrame];
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      data: { exception: { values: [{ type: 'TypeError', value: 'x', stacktrace: { frames } }] } },
+    });
+    await renderDetail();
+    const user = userEvent.setup();
+    expect(await screen.findByText('invokeTask')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Show vendor frames'));
+
+    expect(screen.queryByText('invokeTask')).not.toBeInTheDocument();
+    expect(screen.getByText('checkout')).toBeInTheDocument();
   });
 
   it('links to the event’s trace with the global filters only', async () => {
@@ -585,6 +678,66 @@ describe('IssueDetailPage', () => {
         TestBed.inject(Router).parseUrl(TestBed.inject(Router).url).queryParams['event'] ?? null
       );
     }
+
+    function logRecord(body: string): LogRecord {
+      return {
+        id: body,
+        project_id: 1,
+        environment: 'prod',
+        timestamp: '2026-07-01T00:00:00Z',
+        trace_id: null,
+        span_id: null,
+        level: 'info',
+        severity_number: null,
+        body,
+        attributes: {},
+        release: null,
+      };
+    }
+
+    it.each([
+      [
+        'records',
+        () => HttpResponse.json({ logs: [logRecord('stale record')], next_cursor: null }),
+      ],
+      ['a failure', () => new HttpResponse(null, { status: 500 })],
+    ])(
+      'ignores late logs of the event the page has paged away from (%s)',
+      async (_, lateAnswer) => {
+        seedTwoEvents();
+        const first = held();
+        const second = held();
+        let calls = 0;
+        server.use(
+          http.get(`${BASE}/logs`, () =>
+            ++calls === 1
+              ? first.answer(lateAnswer)
+              : second.answer(() =>
+                  HttpResponse.json({ logs: [logRecord('fresh record')], next_cursor: null }),
+                ),
+          ),
+        );
+        await renderDetail();
+        const user = userEvent.setup();
+        await user.click(await screen.findByRole('button', { name: /logs around this event/i }));
+        await first.requested;
+
+        await user.click(screen.getByRole('button', { name: 'Older ›' }));
+        await second.requested;
+        first.release();
+        await first.answered;
+
+        expect(screen.getByText('Loading logs…')).toBeInTheDocument();
+        expect(screen.queryByText('stale record')).not.toBeInTheDocument();
+        expect(
+          screen.queryByText('Couldn’t load the logs around this event.'),
+        ).not.toBeInTheDocument();
+        second.release();
+
+        await second.answered;
+        expect(screen.getByText('fresh record')).toBeInTheDocument();
+      },
+    );
 
     it('writes the event to the URL when paging, and Latest takes it out', async () => {
       seedTwoEvents();

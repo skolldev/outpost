@@ -24,6 +24,9 @@ interface ThingPage {
     @if (list.nextCursor()) {
       <button (click)="list.loadMore()">Load more</button>
     }
+    @if (list.failed()) {
+      <button (click)="list.retry()">Retry</button>
+    }
   `,
 })
 class Host {
@@ -113,5 +116,46 @@ describe('keysetList', () => {
     host.idle.set(false);
 
     await waitFor(() => expect(rows()).toEqual(['b1', 'b2']));
+  });
+
+  it('drops the previous request’s rows when page one fails, and loads them on retry', async () => {
+    const seen = serveThings();
+    const host = await renderHost();
+    const user = userEvent.setup();
+    await waitFor(() => expect(rows()).toEqual(['a1', 'a2']));
+    let failures = 1;
+    server.use(
+      http.get('*/api/internal/things', () =>
+        failures-- > 0 ? new HttpResponse(null, { status: 500 }) : undefined,
+      ),
+    );
+
+    host.filter.set('b');
+
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(rows()).toEqual([]);
+    await user.click(retry);
+    await waitFor(() => expect(rows()).toEqual(['b1', 'b2']));
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(seen).toEqual(['a', 'b']);
+  });
+
+  it('keeps the loaded rows when a further page fails', async () => {
+    serveThings();
+    await renderHost();
+    const user = userEvent.setup();
+    await waitFor(() => expect(rows()).toEqual(['a1', 'a2']));
+    server.use(
+      http.get('*/api/internal/things', ({ request }) =>
+        new URL(request.url).searchParams.has('cursor')
+          ? new HttpResponse(null, { status: 500 })
+          : undefined,
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(rows()).toEqual(['a1', 'a2']);
   });
 });

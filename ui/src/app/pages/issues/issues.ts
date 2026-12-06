@@ -6,6 +6,7 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -45,6 +46,7 @@ type Sort = (typeof SORTS)[number];
 @Component({
   selector: 'app-issues',
   imports: [
+    DecimalPipe,
     FormsModule,
     RouterLink,
     Sparkline,
@@ -108,6 +110,7 @@ export class IssuesPage {
   readonly issues = this.list.items;
   readonly loading = this.list.loading;
   readonly nextCursor = this.list.nextCursor;
+  readonly failed = this.list.failed;
 
   private readonly anyIssue = httpResource<IssuePage>(() =>
     this.issues().length === 0 && !this.loading()
@@ -122,8 +125,11 @@ export class IssuesPage {
     () => this.anyIssue.hasValue() && this.anyIssue.value().issues.length === 0,
   );
 
+  readonly showFailed = computed(() => this.failed() && this.issues().length === 0);
+
   readonly showEmpty = computed(
-    () => this.issues().length === 0 && !this.loading() && !this.anyIssue.isLoading(),
+    () =>
+      this.issues().length === 0 && !this.loading() && !this.failed() && !this.anyIssue.isLoading(),
   );
 
   readonly emptyTitle = computed(() => {
@@ -145,6 +151,10 @@ export class IssuesPage {
 
   loadMore(): void {
     this.list.loadMore();
+  }
+
+  retry(): void {
+    this.list.retry();
   }
 
   setStatus(status: Status): void {
