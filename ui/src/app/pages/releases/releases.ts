@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 
 import { API_BASE } from '../../core/api-base';
+import { GLOBAL_FILTERS } from '../../core/filters';
 import { ProjectsStore } from '../../core/projects';
 import { Release, ReleaseArtifact } from '../../core/models';
+import { param, urlState } from '../../core/url-state';
 import { timeAgo } from '../../shared/ui';
 
 @Component({
@@ -17,7 +19,12 @@ import { timeAgo } from '../../shared/ui';
 export class ReleasesPage {
   readonly projectsStore = inject(ProjectsStore);
 
-  readonly project = signal<number | undefined>(undefined);
+  private readonly url = urlState({ project: GLOBAL_FILTERS.project, release: param.string() });
+
+  readonly project = computed(() => {
+    const projects = this.url.select('project')();
+    return projects.length === 1 ? projects[0] : undefined;
+  });
 
   private readonly releasesResource = httpResource<Release[]>(
     () => {
@@ -28,7 +35,7 @@ export class ReleasesPage {
   );
   readonly releases = this.releasesResource.value;
 
-  readonly expanded = signal<string | null>(null);
+  readonly expanded = computed(() => this.url.select('release')() || null);
 
   private readonly artifactsResource = httpResource<ReleaseArtifact[]>(
     () => {
@@ -50,12 +57,11 @@ export class ReleasesPage {
   readonly projectLabel = (value: number): string => this.projectsStore.name(value);
 
   onProjectChange(value: number | null | undefined): void {
-    this.project.set(value ?? undefined);
-    this.expanded.set(null);
+    this.url.set({ project: value == null ? [] : [value], release: '' });
   }
 
   toggle(release: Release): void {
-    this.expanded.update((version) => (version === release.version ? null : release.version));
+    this.url.set({ release: this.expanded() === release.version ? '' : release.version });
   }
 
   size(bytes: number): string {

@@ -1,9 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
-import { render, screen } from '@testing-library/angular';
+import { TestBed } from '@angular/core/testing';
+import { Params, Router, provideRouter } from '@angular/router';
+import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { deferred } from '../../../mocks/deferred';
+import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
 import { Project, Release, ReleaseArtifact } from '../../core/models';
 import { ReleasesPage } from './releases';
@@ -37,11 +40,17 @@ const ARTIFACT: ReleaseArtifact = {
   uploaded_at: '2026-07-01T00:00:00Z',
 };
 
-async function renderReleases() {
-  server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])));
+async function renderReleases(queryParams: Params = {}, projects: Project[] = [PROJECT]) {
+  server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(projects)));
   return render(ReleasesPage, {
-    providers: [provideHttpClient()],
+    providers: [provideHttpClient(), provideRouter([])],
+    ...startAt(queryParams, [{ path: '', children: [] }]),
   });
+}
+
+function query(): Params {
+  const router = TestBed.inject(Router);
+  return router.parseUrl(router.url).queryParams;
 }
 
 async function selectProject(user: ReturnType<typeof userEvent.setup>): Promise<void> {
@@ -133,5 +142,59 @@ describe('ReleasesPage', () => {
     nextArtifacts.resolve();
 
     expect(await screen.findByText('dist/next.js.map')).toBeInTheDocument();
+  });
+
+  it('opens the project and release the URL names', async () => {
+    server.use(
+      http.get(`${BASE}/releases`, ({ request }) =>
+        new URL(request.url).searchParams.get('project') === '1'
+          ? HttpResponse.json([RELEASE])
+          : HttpResponse.json([]),
+      ),
+      http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json([ARTIFACT])),
+    );
+    await renderReleases({ project: 1, release: 'shop@1.0.0' });
+
+    expect(await screen.findByText('dist/main.js.map')).toBeInTheDocument();
+  });
+
+  it('asks for one project when the URL names several', async () => {
+    await renderReleases({ project: [1, 2] });
+
+    expect(screen.getByText(/Select a project to see its releases/)).toBeInTheDocument();
+  });
+
+  it('keeps the project and the expanded release in the URL', async () => {
+    server.use(
+      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])),
+      http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json([ARTIFACT])),
+    );
+    await renderReleases({ range: '7d' });
+    const user = userEvent.setup();
+
+    await selectProject(user);
+    await waitFor(() => expect(query()).toEqual({ range: '7d', project: '1' }));
+    await user.click(await screen.findByText('shop@1.0.0'));
+    await waitFor(() => expect(query()['release']).toBe('shop@1.0.0'));
+    await user.click(screen.getByText('shop@1.0.0'));
+
+    await waitFor(() => expect(query()['release']).toBeUndefined());
+    expect(screen.queryByText('dist/main.js.map')).not.toBeInTheDocument();
+  });
+
+  it('closes the expanded release when the project changes', async () => {
+    const OTHER: Project = { ...PROJECT, id: 2, slug: 'admin', name: 'admin' };
+    server.use(
+      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])),
+      http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json([ARTIFACT])),
+    );
+    await renderReleases({ project: 1, release: 'shop@1.0.0' }, [PROJECT, OTHER]);
+    const user = userEvent.setup();
+    expect(await screen.findByText('dist/main.js.map')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'admin' }));
+
+    await waitFor(() => expect(query()).toEqual({ project: '2' }));
   });
 });
