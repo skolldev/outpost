@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { entryFromFlags, writeEntry } from './add.ts';
+import { add, entryFromFlags, writeEntry } from './add.ts';
 import { type ChangeEntry, parseEntry } from './entry.ts';
 import { type PendingEntry, sortByAdded } from './pending.ts';
 
@@ -68,5 +68,48 @@ describe('sortByAdded', () => {
     );
 
     expect(sorted.map(({ name }) => name)).toEqual(['b.md', 'c.md', 'a.md', 'd.md']);
+  });
+});
+
+describe('add', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'changelog-add-'));
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('writes the entry and warns when its summary may announce two changes', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    const path = await add(
+      root,
+      {
+        type: 'added',
+        message: 'Releases now shows the project, and keeps the release.',
+        empty: false,
+      },
+      false,
+    );
+
+    expect(path).toMatch(/^\.changelog\//);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/one entry per change/));
+  });
+
+  it('writes a single change and an empty entry without a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    await add(
+      root,
+      { type: 'added', message: 'Releases now keeps the release.', empty: false },
+      false,
+    );
+    await add(root, { empty: true }, false);
+
+    expect(warn).not.toHaveBeenCalled();
   });
 });

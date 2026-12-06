@@ -40,6 +40,11 @@ Gotchas:
   wrapper instead (see the `nativeSelect()` helper in `pages/settings.spec.ts`).
 - `getByText` on short labels (e.g. "1m") can collide with `<option>` text;
   scope table assertions with `within(screen.getByRole('table'))`.
+- To hold a request in flight, answer it through `held()`
+  (`src/mocks/deferred.ts`): await `requested` before asserting the waiting
+  state, and `answered` before asserting what the answer left on screen. Both
+  are events, so a spec that awaits them tests the order it claims, where a
+  timed sleep can pass before the request was ever made.
 - Run `npx prettier --check` on touched files; ESLint (angular-eslint) is
   enforced.
 

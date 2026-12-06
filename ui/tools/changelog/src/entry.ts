@@ -32,6 +32,13 @@ export function validateSummary(summary: string): string | undefined {
   return undefined;
 }
 
+const JOINED_CHANGES = /,\s+and\s/;
+
+export function summaryWarning(summary: string): string | undefined {
+  if (!JOINED_CHANGES.test(summary)) return undefined;
+  return 'The summary joins clauses with ", and". If it announces two changes, add one entry per change (CODING_STANDARDS.md).';
+}
+
 export function parseType(value: string): ChangeType {
   const type = value
     .trim()

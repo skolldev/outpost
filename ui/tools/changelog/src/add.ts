@@ -9,6 +9,7 @@ import {
   type Entry,
   parseType,
   serializeEntry,
+  summaryWarning,
   validateSummary,
 } from './entry.ts';
 import { CliError } from './errors.ts';
@@ -95,6 +96,8 @@ export async function add(
   const path = await writeEntry(root, entry);
   if (fromFlags) console.log(`Created ${path}`);
   else outro(`Created ${path}`);
+  const warning = entry.kind === 'change' ? summaryWarning(entry.summary) : undefined;
+  if (warning) console.warn(warning);
   return path;
 }
 

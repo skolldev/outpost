@@ -89,7 +89,10 @@ lines` group. An issue, open or closed, lists mutants under `## Gaps` and
 `## Accepted`, each as its declaration and its mutation, `Mutator →
 replacement`. A mutant printed outside changed lines is **listed** when an
 entry has the same declaration and mutation; the line number may have
-shifted. Entries that share both cover that many printed mutants, in line
+shifted. A declaration the diff renamed keeps its entries: when
+`git diff -M <base-ref> -- <path>` removes a declaration and adds one under
+a new name with the same body, match the new name's mutants against the old
+name's entries. Entries that share both cover that many printed mutants, in line
 order. Take a listed mutant's class and reason from the issue as they stand,
 and classify only the rest. A mutant on a changed line is never listed: the
 change must kill it whatever the baseline says, so classify it.

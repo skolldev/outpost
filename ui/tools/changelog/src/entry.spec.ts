@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type ChangeEntry, parseEntry, serializeEntry } from './entry.ts';
+import { type ChangeEntry, parseEntry, serializeEntry, summaryWarning } from './entry.ts';
 
 describe('parseEntry', () => {
   it('parses a change entry', () => {
@@ -60,5 +60,20 @@ describe('parseEntry', () => {
     ],
   ])('rejects %s', (_, text, message) => {
     expect(() => parseEntry(text)).toThrow(message);
+  });
+});
+
+describe('summaryWarning', () => {
+  it('flags a summary that joins two clauses with ", and"', () => {
+    expect(
+      summaryWarning(
+        "An issue's page now links the event to its Release, and to its Logs even without a trace.",
+      ),
+    ).toMatch(/one entry per change/);
+  });
+
+  it('leaves a single change, and lists joined by a plain "and", alone', () => {
+    expect(summaryWarning('Releases now keeps the open release in its URL.')).toBeUndefined();
+    expect(summaryWarning('Issues and Logs now load faster.')).toBeUndefined();
   });
 });
