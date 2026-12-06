@@ -28,6 +28,6 @@ if (globalThis.localStorage === undefined) {
   });
 }
 
-beforeAll(() => server.listen());
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());

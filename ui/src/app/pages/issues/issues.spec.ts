@@ -10,7 +10,7 @@ import { deferred, held } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { IssueTrail } from '../../core/issue-trail';
-import { Issue, IssuePage } from '../../core/models';
+import { Issue, IssuePage, Project } from '../../core/models';
 import { IssuesPage } from './issues';
 
 const BASE = '*/api/internal';
@@ -32,11 +32,32 @@ const ISSUE: Issue = {
   sparkline: [1, 2, 3],
 };
 
+const SHOP: Project = {
+  id: 1,
+  slug: 'shop',
+  name: 'Shop',
+  platform: null,
+  created_at: '2026-01-01T00:00:00Z',
+};
+const BILLING: Project = { ...SHOP, id: 2, slug: 'billing', name: 'Billing' };
+
 function page(issues: Issue[], next: string | null = null): IssuePage {
   return { issues, next_cursor: next };
 }
 
-async function renderIssues(queryParams: Params = {}, filters = fakeGlobalFilters()) {
+let projectsAnswered: Promise<void>;
+
+async function renderIssues(
+  queryParams: Params = {},
+  filters = fakeGlobalFilters(),
+  projects: Project[] = [SHOP],
+) {
+  const projectsCall = held();
+  projectsCall.release();
+  projectsAnswered = projectsCall.answered;
+  server.use(
+    http.get(`${BASE}/projects`, () => projectsCall.answer(() => HttpResponse.json(projects))),
+  );
   return render(IssuesPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
     ...startAt(queryParams, [
@@ -84,6 +105,10 @@ function recordRequests(body: IssuePage = page([ISSUE])): URLSearchParams[] {
   );
   return seen;
 }
+
+beforeEach(() => {
+  server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])));
+});
 
 describe('IssuesPage', () => {
   it('lists issues loaded on init', async () => {
@@ -442,6 +467,80 @@ describe('IssuesPage', () => {
     const table = await screen.findByRole('table');
     expect(await within(table).findByText('3,900')).toBeInTheDocument();
     expect(within(table).getByText('1,625')).toBeInTheDocument();
+  });
+
+  it('names each column with the window its figure covers', async () => {
+    recordRequests();
+    await renderIssues();
+
+    const headers = within(await screen.findByRole('table')).getAllByRole('columnheader');
+    expect(headers.map((header) => header.textContent!.trim())).toEqual([
+      'Issue',
+      'Total events',
+      'Total users',
+      'Environments',
+      'Last seen',
+      'Last 14 days',
+    ]);
+  });
+
+  it('says users were not reported for an issue whose events carried none', async () => {
+    recordRequests(page([{ ...ISSUE, users_affected: 0 }]));
+    await renderIssues();
+
+    const table = await screen.findByRole('table');
+    expect(await within(table).findByText('not reported')).toBeInTheDocument();
+  });
+
+  it('counts the users of an issue that has one', async () => {
+    recordRequests(page([{ ...ISSUE, users_affected: 1 }]));
+    await renderIssues();
+
+    const table = await screen.findByRole('table');
+    expect(await within(table).findByText('1')).toBeInTheDocument();
+    expect(within(table).queryByText('not reported')).not.toBeInTheDocument();
+  });
+
+  it('names each issue’s project beside its culprit when the list spans projects', async () => {
+    recordRequests(page([ISSUE, { ...SECOND, project_id: 2, culprit: null }]));
+    await renderIssues({}, fakeGlobalFilters(), [SHOP, BILLING]);
+    await screen.findByText('RangeError: too deep');
+
+    const [shopRow, billingRow] = within(await screen.findByRole('table'))
+      .getAllByRole('row')
+      .slice(1);
+    expect(await within(shopRow).findByText('Shop')).toBeInTheDocument();
+    expect(within(shopRow).getByText('cart.service.ts')).toBeInTheDocument();
+    expect(within(shopRow).getByText('·')).toBeInTheDocument();
+    expect(within(billingRow).getByText('Billing')).toBeInTheDocument();
+    expect(within(billingRow).queryByText('·')).not.toBeInTheDocument();
+  });
+
+  it('names the project when the filter picks several', async () => {
+    recordRequests();
+    await renderIssues({}, fakeGlobalFilters({ project: [1, 2] }), [SHOP, BILLING]);
+
+    expect(await within(await screen.findByRole('table')).findByText('Shop')).toBeInTheDocument();
+  });
+
+  it('leaves the project out when the filter picks exactly one', async () => {
+    recordRequests();
+    await renderIssues({}, fakeGlobalFilters({ project: [1] }), [SHOP, BILLING]);
+
+    const table = await screen.findByRole('table');
+    await within(table).findByText('cart.service.ts');
+    await projectsAnswered;
+    expect(within(table).queryByText('Shop')).not.toBeInTheDocument();
+  });
+
+  it('leaves the project out when the installation has only one', async () => {
+    recordRequests();
+    await renderIssues({}, fakeGlobalFilters(), [SHOP]);
+
+    const table = await screen.findByRole('table');
+    await within(table).findByText('cart.service.ts');
+    await projectsAnswered;
+    expect(within(table).queryByText('Shop')).not.toBeInTheDocument();
   });
 
   it('reloads sorted by event count when the sort changes', async () => {

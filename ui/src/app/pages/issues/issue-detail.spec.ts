@@ -13,7 +13,14 @@ import { deferred, held } from '../../../mocks/deferred';
 import { Feedback } from '../../core/feedback';
 import { IssueTrail } from '../../core/issue-trail';
 import { PageTitle } from '../../core/page-title';
-import { EventDetail, EventPage, IssueDetail, IssueStatus, LogRecord } from '../../core/models';
+import {
+  EventDetail,
+  EventPage,
+  IssueDetail,
+  IssueStatus,
+  LogRecord,
+  Project,
+} from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
 
 const BASE = '*/api/internal';
@@ -71,6 +78,22 @@ const EVENT: EventDetail = {
   },
 };
 
+const SHOP: Project = {
+  id: 1,
+  slug: 'shop',
+  name: 'Shop',
+  platform: null,
+  created_at: '2026-01-01T00:00:00Z',
+};
+const BILLING: Project = { ...SHOP, id: 2, slug: 'billing', name: 'Billing' };
+
+function serveProjects(projects: Project[]): Promise<void> {
+  const call = held();
+  call.release();
+  server.use(http.get(`${BASE}/projects`, () => call.answer(() => HttpResponse.json(projects))));
+  return call.answered;
+}
+
 function eventPage(): EventPage {
   return { events: [{ ...EVENT }], next_cursor: null };
 }
@@ -118,7 +141,60 @@ function patchStatus() {
   return patched;
 }
 
+beforeEach(() => {
+  server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])));
+});
+
 describe('IssueDetailPage', () => {
+  it('counts the issue’s events and users in its meta line', async () => {
+    seedHandlers({ ...ISSUE, event_count: 1, users_affected: 1 });
+    await renderDetail();
+
+    expect(await screen.findByText('1 event')).toBeInTheDocument();
+    expect(screen.getByText('1 user')).toBeInTheDocument();
+  });
+
+  it('pluralizes several events and users', async () => {
+    seedHandlers({ ...ISSUE, event_count: 1200, users_affected: 7 });
+    await renderDetail();
+
+    expect(await screen.findByText('1,200 events')).toBeInTheDocument();
+    expect(screen.getByText('7 users')).toBeInTheDocument();
+  });
+
+  it('says users were not reported when the issue’s events carried none', async () => {
+    seedHandlers({ ...ISSUE, users_affected: 0 });
+    await renderDetail();
+
+    expect(await screen.findByText('users not reported')).toBeInTheDocument();
+  });
+
+  it('names the issue’s project when the page spans projects', async () => {
+    serveProjects([SHOP, BILLING]);
+    seedHandlers({ ...ISSUE, project_id: 2 });
+    await renderDetail();
+
+    expect(await screen.findByText('Billing')).toBeInTheDocument();
+  });
+
+  it('names the project when the filter picks several', async () => {
+    serveProjects([SHOP, BILLING]);
+    seedHandlers();
+    await renderDetail({}, fakeGlobalFilters({ project: [1, 2] }));
+
+    expect(await screen.findByText('Shop')).toBeInTheDocument();
+  });
+
+  it('leaves the project out when the filter picks exactly one', async () => {
+    const answered = serveProjects([SHOP, BILLING]);
+    seedHandlers();
+    await renderDetail({}, fakeGlobalFilters({ project: [1] }));
+    await screen.findByRole('heading', { level: 1 });
+    await answered;
+
+    expect(screen.queryByText('Shop')).not.toBeInTheDocument();
+  });
+
   it('renders the issue header and its latest event stacktrace', async () => {
     seedHandlers();
     await renderDetail();

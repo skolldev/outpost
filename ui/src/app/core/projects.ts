@@ -10,11 +10,13 @@ export class ProjectsStore {
     defaultValue: [],
   });
 
-  readonly projects = this.resource.value;
+  readonly projects = computed(() => (this.resource.hasValue() ? this.resource.value() : []));
 
   private readonly nameById = computed(
     () => new Map(this.projects().map((project) => [project.id, project.name])),
   );
+
+  readonly severalProjects = computed(() => this.projects().length > 1);
 
   name(id: number): string {
     return this.nameById().get(id) ?? `project ${id}`;
