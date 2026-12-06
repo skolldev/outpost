@@ -556,7 +556,12 @@ class McpToolsIntegrationTest {
 
 	@Test
 	void uptimeStatusFiltersByProject() {
-		assertThat(call("uptime_status", Map.of("project_slugs", List.of("billing"))).path("monitors")).isEmpty();
+		JsonNode result = call("uptime_status", Map.of("project_slugs", List.of("billing")));
+
+		assertThat(result.path("monitors")).isEmpty();
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("No Uptime Monitor matched"));
+		assertThat(caveats(call("uptime_status", Map.of())))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("No Uptime Monitor matched"));
 	}
 
 	@Test

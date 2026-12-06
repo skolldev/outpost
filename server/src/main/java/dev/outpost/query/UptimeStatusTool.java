@@ -48,7 +48,9 @@ public class UptimeStatusTool {
 					Every Uptime Monitor with its current state (up, down or unknown), the Incident open against it \
 					if any, and a per-day rollup of the Uptime Checks behind that. status is `down` while an \
 					Incident is open (three consecutive failed Checks open one), and `unknown` when no Check has \
-					been recorded yet. Read the `caveats` array: the percentages count probes, not availability.""")
+					been recorded yet. For a Monitor's Incident history and the failed Uptime Checks behind it, pass \
+					its id to list_uptime_incidents and find_failed_uptime_checks. Read the `caveats` array: the \
+					percentages count probes, not availability.""")
 	public UptimeStatusResult uptimeStatus(
 			@McpToolParam(required = false,
 					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,

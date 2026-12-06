@@ -245,6 +245,25 @@ public final class QueryPlans {
 		return new Built(query.sql(), query.params());
 	}
 
+	public static Built uptimeFailedChecks(long monitor, Long incident, String cursor, int pageSize) {
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildFailedCheckQuery(monitor, null, incident, cursor,
+				pageSize);
+		return new Built(query.sql(), query.params());
+	}
+
+	public static List<Integer> uptimeFailedChecksPageSizes() {
+		return List.of(UptimeFailedChecksTool.DEFAULT_LIMIT, UptimeFailedChecksTool.MAX_LIMIT);
+	}
+
+	public static Built uptimeIncidentHistory(long monitor, Integer limit) {
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildIncidentHistoryQuery(monitor, null, limit);
+		return new Built(query.sql(), query.params());
+	}
+
+	public static int uptimeIncidentsMaxFetch() {
+		return UptimeIncidentsTool.MAX_LIMIT + 1;
+	}
+
 	public static int uptimeDefaultDays() {
 		return UptimeStatusTool.DEFAULT_DAYS;
 	}
