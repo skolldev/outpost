@@ -18,6 +18,7 @@ import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/a
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 
 import { Api } from '../../core/api';
+import { Feedback, Outcome } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
 import {
   Breadcrumb,
@@ -52,6 +53,7 @@ import { timeAgo } from '../../shared/ui';
 })
 export class IssueDetailPage {
   private readonly api = inject(Api);
+  private readonly feedback = inject(Feedback);
   readonly filters = inject(GlobalFilters);
 
   readonly id = input.required<string>();
@@ -62,6 +64,7 @@ export class IssueDetailPage {
   readonly expandedFrames = signal<ReadonlySet<StackFrame>>(new Set());
   readonly logsOpen = signal(false);
   readonly eventLogs = signal<LogRecord[] | null>(null);
+  readonly announcement = signal('');
 
   readonly timeAgo = timeAgo;
 
@@ -179,6 +182,7 @@ export class IssueDetailPage {
   }
 
   private async loadIssue(issueId: number): Promise<void> {
+    this.announcement.set('');
     this.issue.set(await firstValueFrom(this.api.issue(issueId)));
     await this.loadLatest();
   }
@@ -225,8 +229,44 @@ export class IssueDetailPage {
   setStatus(status: IssueStatus): void {
     const issue = this.issue();
     if (!issue) return;
-    void firstValueFrom(this.api.updateIssueStatus(issue.id, status)).then((updated) =>
-      this.issue.set(updated),
-    );
+    const previous = issue.status;
+    void this.applyStatus(issue.id, status, previous).then((outcome) => {
+      if (!outcome) return;
+      this.feedback.undoable(outcome, () => {
+        void this.applyStatus(issue.id, previous, status);
+      });
+    });
+  }
+
+  private async applyStatus(
+    issueId: number,
+    status: IssueStatus,
+    from: IssueStatus,
+  ): Promise<Outcome | null> {
+    try {
+      const updated = await firstValueFrom(this.api.updateIssueStatus(issueId, status));
+      const outcome = statusOutcome(status, from);
+      if (this.issue()?.id === issueId) {
+        this.issue.set(updated);
+        this.announcement.set(`${outcome.message} ${outcome.consequence}`);
+      }
+      return outcome;
+    } catch {
+      this.feedback.error('Couldn’t change the issue’s status. Try again.');
+      return null;
+    }
+  }
+}
+
+function statusOutcome(status: IssueStatus, previous: IssueStatus): Outcome {
+  switch (status) {
+    case 'resolved':
+      return { message: 'Issue resolved.', consequence: 'It reopens if a new event arrives.' };
+    case 'ignored':
+      return { message: 'Issue ignored.', consequence: 'New events are dropped, not stored.' };
+    case 'unresolved':
+      return previous === 'ignored'
+        ? { message: 'Issue un-ignored.', consequence: 'New events are stored again.' }
+        : { message: 'Issue unresolved.', consequence: 'It’s back in the unresolved list.' };
   }
 }
