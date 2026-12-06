@@ -1,5 +1,6 @@
 import { formatDate } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
+import { Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Params, Router, TitleStrategy, provideRouter } from '@angular/router';
 import { render, screen, waitFor, within } from '@testing-library/angular';
@@ -13,6 +14,7 @@ import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { deferred, held } from '../../../mocks/deferred';
 import { Feedback } from '../../core/feedback';
+import { GlobalFilters } from '../../core/filters';
 import { IssueTrail } from '../../core/issue-trail';
 import { PageTitle } from '../../core/page-title';
 import {
@@ -2053,19 +2055,22 @@ describe('IssueDetailPage keyboard triage', () => {
 describe('IssueDetailPage opened without a list', () => {
   const RECENT = { ...ISSUE, last_seen: new Date().toISOString() };
 
-  async function openDirectly(queryParams: Params = {}) {
-    const rendered = await startOpening(queryParams);
+  async function openDirectly(
+    queryParams: Params = {},
+    filters: Provider = provideGlobalFilters(),
+  ) {
+    const rendered = await startOpening(queryParams, filters);
     await screen.findByRole('heading', { name: /cannot read x/ });
     return { ...rendered, user: userEvent.setup() };
   }
 
-  function startOpening(queryParams: Params = {}) {
+  function startOpening(queryParams: Params = {}, filters: Provider = provideGlobalFilters()) {
     feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
     return render(IssueDetailPage, {
       providers: [
         provideHttpClient(),
         provideRouter([]),
-        provideGlobalFilters(fakeGlobalFilters()),
+        filters,
         { provide: Feedback, useValue: feedback },
       ],
       ...startAt(
@@ -2136,7 +2141,15 @@ describe('IssueDetailPage opened without a list', () => {
     const requests = serveList({ '': page([1, 4]) });
     const { user } = await openDirectly();
 
-    expect(await screen.findByText('1 of 2 in Resolved')).toBeInTheDocument();
+    expect(await screen.findByText('1 of 2 in Resolved')).toHaveAttribute(
+      'title',
+      'Not in Unresolved. 1 of 2 in Resolved.',
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Not in Unresolved. 1 of 2 in Resolved.',
+      ),
+    );
     expect(requests.map((params) => params.get('status'))).toEqual(['resolved']);
     expect(url()).toBe('/issues/1?status=resolved');
 
@@ -2324,5 +2337,61 @@ describe('IssueDetailPage opened without a list', () => {
 
     await waitFor(() => expect(url()).toBe('/issues/1?status=resolved'));
     expect(TestBed.inject(IssueTrail).positionOf(1)).toBeNull();
+  });
+
+  it('names the list it came from in the label’s tooltip, and announces nothing', async () => {
+    seedHandlers(RECENT);
+    serveList({ '': page([5, 1, 7]) });
+    await openDirectly({ project: '1' });
+
+    expect(await screen.findByText('2 of 3 in Unresolved, filtered')).toHaveAttribute(
+      'title',
+      '2 of 3 in Unresolved, filtered',
+    );
+    expect(screen.getByRole('status').textContent!.trim()).toBe('');
+    expect(url()).toBe('/issues/1?project=1');
+  });
+
+  it('shows the latest event again once widening drops an environment the issue is not in', async () => {
+    seedHandlers(RECENT);
+    serveList({ '': page([1]) });
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, ({ request }) => {
+        const environment = new URL(request.url).searchParams.get('environment');
+        asked.push(environment);
+        return HttpResponse.json(environment ? { events: [], next_cursor: null } : eventPage());
+      }),
+    );
+    await openDirectly({ environment: 'staging' }, GlobalFilters);
+
+    expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
+    expect(url()).toBe('/issues/1');
+    expect(await screen.findByText('checkout')).toBeInTheDocument();
+    expect(asked).toEqual(['staging', null]);
+  });
+
+  it('keeps the shown event when widening leaves the environments alone', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    serveList({ '': page([1]) });
+    const network = watchNetwork();
+    await openDirectly({}, GlobalFilters);
+
+    expect(await screen.findByText('1 of 1 in Resolved')).toBeInTheDocument();
+    await network.idle();
+    expect(network.paths.filter((path) => path === '/issues/1/events')).toHaveLength(1);
+  });
+
+  it('keeps the event the URL names when widening drops an environment', async () => {
+    seedHandlers(RECENT);
+    serveList({ '': page([1]) });
+    const network = watchNetwork();
+    await openDirectly({ environment: 'staging', event: 'evt-1' }, GlobalFilters);
+
+    expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
+    await network.idle();
+    expect(url()).toBe('/issues/1?event=evt-1');
+    expect(network.paths.filter((path) => path.startsWith('/events/'))).toHaveLength(1);
+    expect(network.paths).not.toContain('/issues/1/events');
   });
 });

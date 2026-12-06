@@ -13,9 +13,11 @@
       >
       <div class="flex min-w-0 items-center gap-1">
         @if (position(); as position) {
-          <span class="mr-1 min-w-0 truncate text-xs text-muted-foreground tabular-nums"
+          <span
+            class="mr-1 min-w-0 truncate text-xs text-muted-foreground tabular-nums"
+            [title]="positionHint(position)"
             >{{ position.index + 1 | number }} of {{ position.total | number
-            }}{{ position.hasMore ? '+' : '' }} in {{ position.source }}</span
+            }}{{ position.hasMore ? '+' : '' }} in {{ position.listLabel }}</span
           >
           @if (position.previous !== null) {
             <a

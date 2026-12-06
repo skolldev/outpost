@@ -901,7 +901,8 @@ describe('IssuesPage keyboard triage', () => {
         hasMore: false,
         previous: 1,
         next: null,
-        source: 'Resolved',
+        listLabel: 'Resolved',
+        widenedFrom: null,
       }),
     );
   });

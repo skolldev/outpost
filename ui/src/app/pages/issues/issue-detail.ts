@@ -35,7 +35,7 @@ import {
 import { Api } from '../../core/api';
 import { Feedback, Outcome } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
-import { IssueTrail } from '../../core/issue-trail';
+import { IssuePosition, IssueTrail } from '../../core/issue-trail';
 import { PageTitle } from '../../core/page-title';
 import { ProjectsStore } from '../../core/projects';
 import {
@@ -377,9 +377,19 @@ export class IssueDetailPage {
       return;
     }
     this.issue.set(issue);
-    void this.trail.rebuildFor(issue, () => this.stillShowing(issue));
+    void this.placeInList(issue);
     await this.showEvent();
   }
+
+  private async placeInList(issue: IssueDetail): Promise<void> {
+    const rebuilt = await this.trail.rebuildFor(issue, () => this.stillShowing(issue));
+    const position = this.position();
+    if (!rebuilt || !position) return;
+    if (position.widenedFrom) this.announcement.set(positionHint(position));
+    if (rebuilt.environmentsChanged && !this.eventId()) void this.showEvent();
+  }
+
+  readonly positionHint = positionHint;
 
   private stillShowing(issue: IssueDetail): boolean {
     return !this.destroyed && Number(this.id()) === issue.id && this.issue()?.id === issue.id;
@@ -579,6 +589,14 @@ export class IssueDetailPage {
 }
 
 const LATEST = '';
+
+function positionHint(position: IssuePosition): string {
+  const count = (n: number) => n.toLocaleString('en-US');
+  const place = `${count(position.index + 1)} of ${count(position.total)}${position.hasMore ? '+' : ''}`;
+  return position.widenedFrom
+    ? `Not in ${position.widenedFrom}. ${place} in ${position.listLabel}.`
+    : `${place} in ${position.listLabel}`;
+}
 
 const DETAIL_KEYS = {
   nextIssue: { keys: ['j'], action: 'Next issue in the list' },

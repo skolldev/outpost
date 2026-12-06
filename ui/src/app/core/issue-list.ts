@@ -1,7 +1,7 @@
 import { Params } from '@angular/router';
 
 import { API_BASE } from './api-base';
-import { GLOBAL_FILTERS, RANGES, RangeKey } from './filters';
+import { DEFAULT_RANGE, GLOBAL_FILTERS, RANGES, rangeStart } from './filters';
 import { KeysetRequest } from './keyset-list';
 import { IssueDetail, IssueFilters } from './models';
 import { toQueryParams } from './query-params';
@@ -41,12 +41,7 @@ export function issueListRequest(filters: IssueFilters): KeysetRequest {
   return { url: `${API_BASE}/issues`, params: toQueryParams<IssueFilters>(filters) };
 }
 
-export function rangeStart(range: RangeKey, now: number): string | undefined {
-  const hours = RANGES.find((r) => r.value === range)?.hours;
-  return hours ? new Date(now - hours * 3600_000).toISOString() : undefined;
-}
-
-export function requestFor(view: IssueListView, now: number): KeysetRequest {
+export function viewRequest(view: IssueListView, now: number): KeysetRequest {
   return issueListRequest({
     project: view.project,
     environment: view.environment,
@@ -83,11 +78,12 @@ export function viewParams(view: IssueListView): Params {
 
 export function viewLabel(view: IssueListView): string {
   const tab = STATUS_TABS.find((t) => t.value === view.status)!;
-  const list = view.status ? tab.label : 'All issues';
-  const range = RANGES.find((r) => r.value === view.range)!;
-  return view.range === GLOBAL_FILTERS.range.parse([])
-    ? list
-    : `${list}, ${range.label.toLowerCase()}`;
+  const parts = [view.status ? tab.label : 'All issues'];
+  if (view.range !== DEFAULT_RANGE) {
+    parts.push(RANGES.find((r) => r.value === view.range)!.label.toLowerCase());
+  }
+  if (view.project.length || view.environment.length || view.query) parts.push('filtered');
+  return parts.join(', ');
 }
 
 function seenSince(issue: IssueDetail, status: IssueListStatus, from: string): boolean {

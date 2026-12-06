@@ -7,7 +7,7 @@ import { filter, firstValueFrom, map } from 'rxjs';
 import {
   IssueListView,
   issueListView,
-  requestFor,
+  viewRequest,
   viewHolding,
   viewLabel,
   viewParams,
@@ -21,12 +21,14 @@ export interface IssuePosition {
   readonly hasMore: boolean;
   readonly previous: number | null;
   readonly next: number | null;
-  readonly source: string;
+  readonly listLabel: string;
+  readonly widenedFrom: string | null;
 }
 
 interface Trail {
   readonly listQuery: string;
-  readonly source: string;
+  readonly listLabel: string;
+  readonly widenedFrom: string | null;
   readonly ids: readonly number[];
   readonly nextPage: KeysetRequest | null;
 }
@@ -51,26 +53,41 @@ export class IssueTrail {
     { initialValue: this.listQuery() },
   );
 
-  record(ids: readonly number[], nextPage: KeysetRequest | null): void {
-    this.trail.set({ listQuery: this.listQuery(), source: this.source(), ids, nextPage });
+  record(
+    ids: readonly number[],
+    nextPage: KeysetRequest | null,
+    widenedFrom: string | null = null,
+  ): void {
+    this.trail.set({
+      listQuery: this.listQuery(),
+      listLabel: viewLabel(this.view()),
+      widenedFrom,
+      ids,
+      nextPage,
+    });
   }
 
-  async rebuildFor(issue: IssueDetail, stillOpen: () => boolean): Promise<void> {
-    if (this.positionOf(issue.id)) return;
+  async rebuildFor(issue: IssueDetail, stillShowing: () => boolean): Promise<Rebuilt | null> {
+    if (this.positionOf(issue.id)) return null;
     const now = Date.now();
-    const view = viewHolding(issue, this.view(), now);
-    const found = await this.search(issue.id, requestFor(view, now)).catch(() => null);
-    if (!found || !stillOpen() || this.positionOf(issue.id)) return;
+    const asked = this.view();
+    const view = viewHolding(issue, asked, now);
+    const found = await this.search(issue.id, viewRequest(view, now)).catch(() => null);
+    if (!found || !stillShowing() || this.positionOf(issue.id)) return null;
     const params = viewParams(view);
-    if (this.listQuery() !== this.listQuery(params)) {
+    const widened = JSON.stringify(viewParams(asked)) !== JSON.stringify(params);
+    if (widened) {
       await this.router.navigate([], {
         queryParams: params,
         queryParamsHandling: 'merge',
         replaceUrl: true,
       });
-      if (!stillOpen() || this.positionOf(issue.id)) return;
+      if (!stillShowing() || this.positionOf(issue.id)) return null;
     }
-    this.record(found.ids, found.nextPage);
+    this.record(found.ids, found.nextPage, widened ? viewLabel(asked) : null);
+    return {
+      environmentsChanged: JSON.stringify(asked.environment) !== JSON.stringify(view.environment),
+    };
   }
 
   positionOf(id: number): IssuePosition | null {
@@ -84,7 +101,8 @@ export class IssueTrail {
       hasMore: trail.nextPage !== null,
       previous: trail.ids[index - 1] ?? null,
       next: trail.ids[index + 1] ?? null,
-      source: trail.source,
+      listLabel: trail.listLabel,
+      widenedFrom: trail.widenedFrom,
     };
   }
 
@@ -134,7 +152,7 @@ export class IssueTrail {
     this.trail.set({
       ...trail,
       ids: [...trail.ids, ...page.issues.map((issue) => issue.id)],
-      nextPage: page.next_cursor ? { url, params: { ...params, cursor: page.next_cursor } } : null,
+      nextPage: following(trail.nextPage, page),
     });
   }
 
@@ -145,9 +163,7 @@ export class IssueTrail {
       const { url, params }: KeysetRequest = request;
       const answer: IssuePage = await firstValueFrom(this.http.get<IssuePage>(url, { params }));
       ids.push(...answer.issues.map((issue) => issue.id));
-      request = answer.next_cursor
-        ? { url, params: { ...params, cursor: answer.next_cursor } }
-        : null;
+      request = following(request, answer);
       if (ids.includes(id)) return { ids, nextPage: request };
     }
     return null;
@@ -157,20 +173,24 @@ export class IssueTrail {
     return issueListView(this.urlParams());
   }
 
-  private source(): string {
-    return viewLabel(this.view());
-  }
-
   private urlParams(): Params {
     return this.router.parseUrl(this.router.url).queryParams;
   }
 
-  private listQuery(patch: Params = {}): string {
-    const params: Params = { ...this.urlParams(), ...patch };
-    for (const [name, value] of Object.entries(patch)) if (value === null) delete params[name];
+  private listQuery(): string {
+    const params: Params = { ...this.urlParams() };
     for (const name of DETAIL_ONLY_PARAMS) delete params[name];
     return JSON.stringify(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
   }
+}
+
+export interface Rebuilt {
+  readonly environmentsChanged: boolean;
+}
+
+function following(request: KeysetRequest, page: IssuePage): KeysetRequest | null {
+  const { url, params } = request;
+  return page.next_cursor ? { url, params: { ...params, cursor: page.next_cursor } } : null;
 }
 
 interface SearchResult {

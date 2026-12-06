@@ -143,4 +143,12 @@ describe('viewLabel', () => {
     expect(viewLabel(view({ status: 'ignored', range: '24h' }))).toBe('Ignored, last 24 hours');
     expect(viewLabel(view({ status: '' }))).toBe('All issues');
   });
+
+  it('says the list is filtered by a project, environment or search', () => {
+    expect(viewLabel(view({ project: '3' }))).toBe('Unresolved, filtered');
+    expect(viewLabel(view({ environment: 'prod', range: 'all' }))).toBe(
+      'Unresolved, all time, filtered',
+    );
+    expect(viewLabel(view({ query: 'cart' }))).toBe('Unresolved, filtered');
+  });
 });
