@@ -70,7 +70,7 @@
         <app-shortcuts-help size="icon-xs" [groups]="shortcuts" [(open)]="shortcutsOpen" />
       </div>
     </div>
-    <div class="mt-2 flex items-start justify-between gap-6">
+    <div class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
       <div class="min-w-0 flex-1">
         <h1
           #heading
@@ -173,7 +173,7 @@
           hlmBtn
           size="sm"
           variant="outline"
-          class="shrink-0"
+          class="shrink-0 self-start"
           [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
           [hlmTooltip]="statusHint(issue.status, 'unresolved', keys.ignore)"
           [attr.aria-description]="statusHint(issue.status, 'unresolved', keys.ignore)"
@@ -216,7 +216,7 @@
   </div>
 
   @if (event(); as event) {
-    <div class="mb-4 flex items-center gap-2 border-t border-border pt-4 text-sm">
+    <div class="mb-4 flex flex-wrap items-center gap-2 border-t border-border pt-4 text-sm">
       <div hlmButtonGroup aria-label="Events">
         <button
           hlmBtn
@@ -250,7 +250,9 @@
           Older ›
         </button>
       </div>
-      <span class="text-muted-foreground">{{ event.timestamp | date: 'medium' }}</span>
+      <span class="whitespace-nowrap text-muted-foreground">{{
+        event.timestamp | date: 'medium'
+      }}</span>
       <span hlmBadge variant="outline">{{ event.environment }}</span>
       <span class="ml-auto font-mono text-xs text-muted-foreground select-all">{{ event.id }}</span>
     </div>
