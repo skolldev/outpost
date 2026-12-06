@@ -1,4 +1,11 @@
-<svg [attr.width]="width" [attr.height]="height" class="block">
+<svg
+  [attr.width]="width"
+  [attr.height]="height"
+  class="block"
+  [attr.role]="label() ? 'img' : null"
+  [attr.aria-label]="label() ?? null"
+  [attr.aria-hidden]="label() ? null : 'true'"
+>
   @for (bar of bars(); track bar.x) {
     <rect
       [attr.x]="bar.x"

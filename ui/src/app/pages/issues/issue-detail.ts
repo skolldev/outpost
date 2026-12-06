@@ -1,12 +1,15 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  afterRenderEffect,
   computed,
   effect,
   inject,
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -16,7 +19,7 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
-import { lucideChevronRight } from '@ng-icons/lucide';
+import { lucideChevronLeft, lucideChevronRight } from '@ng-icons/lucide';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import {
@@ -30,6 +33,8 @@ import {
 import { Api } from '../../core/api';
 import { Feedback, Outcome } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
+import { IssueTrail } from '../../core/issue-trail';
+import { PageTitle } from '../../core/page-title';
 import {
   Breadcrumb,
   EventDetail,
@@ -41,7 +46,16 @@ import {
   StackFrame,
 } from '../../core/models';
 import { param, urlState } from '../../core/url-state';
+import {
+  Shortcut,
+  ShortcutGroup,
+  ariaKeys,
+  commandFor,
+  hint,
+  isPageShortcut,
+} from '../../shared/keyboard';
 import { LevelBadge } from '../../shared/level-badge';
+import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { timeAgo } from '../../shared/ui';
 
 @Component({
@@ -64,23 +78,32 @@ import { timeAgo } from '../../shared/ui';
     HlmEmptyTitle,
     HlmEmptyDescription,
     HlmEmptyContent,
+    ShortcutsHelp,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [provideIcons({ lucideChevronRight })],
+  host: { '(document:keydown)': 'onKeydown($event)' },
+  providers: [provideIcons({ lucideChevronLeft, lucideChevronRight })],
   templateUrl: './issue-detail.html',
 })
 export class IssueDetailPage {
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   readonly filters = inject(GlobalFilters);
+  private readonly trail = inject(IssueTrail);
+  private readonly pageTitle = inject(PageTitle);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  private readonly backLink = viewChild<ElementRef<HTMLAnchorElement>>('backLink');
 
   readonly id = input.required<string>();
+  readonly position = computed(() => this.trail.positionOf(Number(this.id())));
 
   private readonly url = urlState({ event: param.string() });
   readonly eventId = this.url.select('event');
   private loadedIssue: string | null = null;
   private shownEventId: string | null = null;
   private eventRequests = 0;
+  private revealOnLoad = false;
 
   readonly issue = signal<IssueDetail | null>(null);
   readonly issueProblem = signal<'not-found' | 'failed' | null>(null);
@@ -92,6 +115,13 @@ export class IssueDetailPage {
   readonly eventLogs = signal<LogRecord[] | null>(null);
   readonly logsFailed = signal(false);
   readonly announcement = signal('');
+  readonly statusPending = signal(false);
+  readonly shortcutsOpen = signal(false);
+  readonly shortcuts = DETAIL_SHORTCUTS;
+  readonly keys = DETAIL_KEYS;
+  readonly ariaKeys = ariaKeys;
+  readonly hint = hint;
+  readonly loadingMoreIssues = signal(false);
 
   readonly timeAgo = timeAgo;
 
@@ -101,12 +131,81 @@ export class IssueDetailPage {
       const eventId = this.eventId();
       untracked(() => {
         if (id !== this.loadedIssue) {
+          this.revealOnLoad = this.loadedIssue !== null;
           this.reload();
         } else if (eventId !== this.shownEventId) {
           void this.showEvent();
         }
       });
     });
+    effect(() => {
+      const issue = this.issue();
+      if (issue) this.pageTitle.name(issue.title);
+    });
+    afterRenderEffect(() => {
+      const heading = this.heading();
+      if (!heading || !this.revealOnLoad) return;
+      this.revealOnLoad = false;
+      this.host.nativeElement.scrollIntoView?.({ block: 'start' });
+      heading.nativeElement.focus({ preventScroll: true });
+    });
+  }
+
+  onKeydown(event: KeyboardEvent): void {
+    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
+    const command = commandFor(event.key, DETAIL_KEYS);
+    const action = command && this.actionFor(command);
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+
+  private actionFor(command: DetailCommand): (() => void) | null {
+    const issue = this.issue();
+    const event = this.event();
+    const position = this.position();
+    switch (command) {
+      case 'help':
+        return () => this.shortcutsOpen.set(true);
+      case 'nextIssue':
+        return position ? () => void this.stepIssue(1) : null;
+      case 'previousIssue':
+        return position ? () => void this.stepIssue(-1) : null;
+      case 'backToList': {
+        const link = this.backLink();
+        return link ? () => link.nativeElement.click() : null;
+      }
+      case 'resolve':
+        if (!issue || issue.status === 'ignored') return null;
+        return () => this.setStatus(issue.status === 'resolved' ? 'unresolved' : 'resolved');
+      case 'ignore':
+        if (!issue) return null;
+        return () => this.setStatus(issue.status === 'ignored' ? 'unresolved' : 'ignored');
+      case 'newerEvent':
+        return event?.next_event_id ? () => void this.goTo(event.next_event_id!) : null;
+      case 'olderEvent':
+        return event?.prev_event_id ? () => void this.goTo(event.prev_event_id!) : null;
+    }
+  }
+
+  async stepIssue(step: 1 | -1): Promise<void> {
+    const position = this.position();
+    if (!position) return;
+    if (step > 0 && position.next === null && position.hasMore) {
+      if (this.loadingMoreIssues()) return;
+      this.loadingMoreIssues.set(true);
+      try {
+        await this.trail.extend();
+      } catch {
+        this.feedback.error('Couldn’t load the next issues in the list. Try again.');
+        return;
+      } finally {
+        this.loadingMoreIssues.set(false);
+      }
+    }
+    const current = this.position();
+    const target = step > 0 ? current?.next : current?.previous;
+    if (target != null) this.trail.open(target);
   }
 
   readonly exceptions = computed<SentryException[]>(() => {
@@ -235,6 +334,7 @@ export class IssueDetailPage {
 
   reload(): void {
     this.loadedIssue = this.id();
+    this.trail.leftFrom(Number(this.loadedIssue));
     void this.loadIssue(Number(this.loadedIssue));
   }
 
@@ -371,9 +471,11 @@ export class IssueDetailPage {
 
   setStatus(status: IssueStatus): void {
     const issue = this.issue();
-    if (!issue) return;
+    if (!issue || this.statusPending()) return;
     const previous = issue.status;
+    this.statusPending.set(true);
     void this.applyStatus(issue.id, status, previous).then((outcome) => {
+      this.statusPending.set(false);
       if (!outcome) return;
       this.feedback.undoable(outcome, () => {
         void this.applyStatus(issue.id, previous, status);
@@ -402,6 +504,34 @@ export class IssueDetailPage {
 }
 
 const LATEST = '';
+
+const DETAIL_KEYS = {
+  nextIssue: { keys: ['j'], action: 'Next issue in the list' },
+  previousIssue: { keys: ['k'], action: 'Previous issue in the list' },
+  backToList: { keys: ['u'], action: 'Back to the list' },
+  resolve: { keys: ['r', 'e'], action: 'Resolve or unresolve' },
+  ignore: { keys: ['i'], action: 'Ignore or un-ignore' },
+  newerEvent: { keys: ['['], action: 'Newer event' },
+  olderEvent: { keys: [']'], action: 'Older event' },
+  help: HELP_SHORTCUT,
+} as const satisfies Record<string, Shortcut>;
+
+type DetailCommand = keyof typeof DETAIL_KEYS;
+
+const DETAIL_SHORTCUTS: readonly ShortcutGroup[] = [
+  {
+    title: 'Issue',
+    shortcuts: [
+      DETAIL_KEYS.nextIssue,
+      DETAIL_KEYS.previousIssue,
+      DETAIL_KEYS.backToList,
+      DETAIL_KEYS.resolve,
+      DETAIL_KEYS.ignore,
+    ],
+  },
+  { title: 'Events', shortcuts: [DETAIL_KEYS.newerEvent, DETAIL_KEYS.olderEvent] },
+  { title: 'Help', shortcuts: [DETAIL_KEYS.help] },
+];
 
 interface EventTicket {
   readonly issueId: number;

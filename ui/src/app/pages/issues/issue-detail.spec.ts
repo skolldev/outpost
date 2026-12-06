@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Params, Router, provideRouter } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { Params, Router, TitleStrategy, provideRouter } from '@angular/router';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import type { Mock } from 'vitest';
@@ -11,6 +11,8 @@ import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { deferred, held } from '../../../mocks/deferred';
 import { Feedback } from '../../core/feedback';
+import { IssueTrail } from '../../core/issue-trail';
+import { PageTitle } from '../../core/page-title';
 import { EventDetail, EventPage, IssueDetail, IssueStatus, LogRecord } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
 
@@ -83,6 +85,13 @@ function seedHandlers(issue: IssueDetail = ISSUE, event: EventDetail = EVENT) {
 
 let feedback: { success: Mock; undoable: Mock; error: Mock };
 
+function shortcutRows(dialog: HTMLElement): string[] {
+  return [...dialog.querySelectorAll('dt')].map((term) => {
+    const keys = [...term.nextElementSibling!.querySelectorAll('kbd')].map((k) => k.textContent);
+    return `${term.textContent!.trim()}: ${keys.join(' or ')}`;
+  });
+}
+
 async function renderDetail(queryParams: Params = {}, filters = fakeGlobalFilters()) {
   feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
   return render(IssueDetailPage, {
@@ -95,6 +104,18 @@ async function renderDetail(queryParams: Params = {}, filters = fakeGlobalFilter
     ...startAt(queryParams, [{ path: '', children: [] }]),
     inputs: { id: '1' },
   });
+}
+
+function patchStatus() {
+  const patched: IssueStatus[] = [];
+  server.use(
+    http.patch(`${BASE}/issues/:id`, async ({ request }) => {
+      const { status } = (await request.json()) as { status: IssueStatus };
+      patched.push(status);
+      return HttpResponse.json({ ...ISSUE, status });
+    }),
+  );
+  return patched;
 }
 
 describe('IssueDetailPage', () => {
@@ -332,18 +353,6 @@ describe('IssueDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Resolve' })).toBeInTheDocument();
     expect(screen.queryByText(/events dropped/)).not.toBeInTheDocument();
   });
-
-  function patchStatus() {
-    const patched: IssueStatus[] = [];
-    server.use(
-      http.patch(`${BASE}/issues/:id`, async ({ request }) => {
-        const { status } = (await request.json()) as { status: IssueStatus };
-        patched.push(status);
-        return HttpResponse.json({ ...ISSUE, status });
-      }),
-    );
-    return patched;
-  }
 
   function lastUndo(): () => void {
     return feedback.undoable.mock.lastCall![1] as () => void;
@@ -1012,5 +1021,552 @@ describe('IssueDetailPage', () => {
       expect(screen.getByText('This issue has no stored events.')).toBeInTheDocument();
       expect(screen.queryByText('checkout')).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('IssueDetailPage keyboard triage', () => {
+  async function renderFromList(queryParams: Params = {}) {
+    feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
+    const rendered = await render(IssueDetailPage, {
+      providers: [
+        provideHttpClient(),
+        provideRouter([]),
+        provideGlobalFilters(fakeGlobalFilters()),
+        { provide: Feedback, useValue: feedback },
+      ],
+      ...startAt(queryParams, [
+        { path: '', children: [] },
+        { path: 'issues', children: [] },
+        { path: 'issues/:id', children: [] },
+      ]),
+      inputs: { id: '1' },
+    });
+    await screen.findByRole('heading', { name: /cannot read x/ });
+    return { ...rendered, user: userEvent.setup() };
+  }
+
+  const NEXT_PAGE = { url: '/api/internal/issues', params: { cursor: 'page-2' } };
+
+  function listed(ids: number[], more = false): void {
+    TestBed.inject(IssueTrail).record(ids, more ? NEXT_PAGE : null);
+  }
+
+  function url(): string {
+    return TestBed.inject(Router).url;
+  }
+
+  it('shows the issue’s place in the list and steps through it with j and k', async () => {
+    seedHandlers();
+    const { user } = await renderFromList();
+    listed([5, 1, 7], true);
+
+    expect(await screen.findByText('2 of 3+')).toBeInTheDocument();
+    await user.keyboard('j');
+    await waitFor(() => expect(url()).toBe('/issues/7'));
+    await user.keyboard('k');
+    await waitFor(() => expect(url()).toBe('/issues/5'));
+  });
+
+  it('keeps the list’s filters but not the event when stepping to another issue', async () => {
+    seedHandlers();
+    await renderFromList({ status: 'resolved', event: 'evt-1' });
+    listed([5, 1, 7]);
+
+    expect(await screen.findByRole('link', { name: 'Next issue' })).toHaveAttribute(
+      'href',
+      '/issues/7?status=resolved',
+    );
+    expect(screen.getByRole('link', { name: 'Previous issue' })).toHaveAttribute(
+      'href',
+      '/issues/5?status=resolved',
+    );
+  });
+
+  it('disables stepping past either end of the list', async () => {
+    seedHandlers();
+    const { user } = await renderFromList();
+    listed([1]);
+
+    expect(await screen.findByText('1 of 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous issue' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next issue' })).toBeDisabled();
+    await user.keyboard('jk');
+    expect(url()).toBe('/');
+  });
+
+  it('shows no place in a list the issue is not part of', async () => {
+    seedHandlers();
+    const { user } = await renderFromList();
+    listed([5, 7]);
+
+    await user.keyboard('j');
+
+    expect(screen.queryByText(/ of /)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Next issue' })).not.toBeInTheDocument();
+    expect(url()).toBe('/');
+  });
+
+  it('goes back to the list with u, keeping its filters', async () => {
+    seedHandlers();
+    const { user } = await renderFromList({ status: 'resolved', event: 'evt-1' });
+
+    await user.keyboard('u');
+
+    await waitFor(() => expect(url()).toBe('/issues?status=resolved'));
+  });
+
+  it('loads the list’s next page when j reaches its last loaded issue', async () => {
+    seedHandlers();
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        requests.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null });
+      }),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+    expect(await screen.findByText('2 of 2+')).toBeInTheDocument();
+
+    await user.keyboard('j');
+
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+    expect(requests.map((params) => params.get('cursor'))).toEqual(['page-2']);
+    expect(screen.queryByText(/\+$/)).not.toBeInTheDocument();
+  });
+
+  it('loads the next page from the Next issue button at the last loaded issue', async () => {
+    seedHandlers();
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null }),
+      ),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+
+    await user.click(await screen.findByRole('button', { name: 'Next issue' }));
+
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+  });
+
+  it('reports a next page that fails to load and stays on the issue', async () => {
+    seedHandlers();
+    server.use(http.get(`${BASE}/issues`, () => new HttpResponse(null, { status: 500 })));
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+    await screen.findByText('2 of 2+');
+
+    await user.keyboard('j');
+
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith(
+        'Couldn’t load the next issues in the list. Try again.',
+      ),
+    );
+    expect(url()).toBe('/');
+    expect(screen.getByRole('button', { name: 'Next issue' })).toBeEnabled();
+  });
+
+  it('keeps the list’s filters but not the event when j opens the next issue', async () => {
+    seedHandlers();
+    const { user } = await renderFromList({ status: 'resolved', event: 'evt-1' });
+    listed([5, 1, 7]);
+    await screen.findByText('2 of 3');
+
+    await user.keyboard('j');
+
+    await waitFor(() => expect(url()).toBe('/issues/7?status=resolved'));
+  });
+
+  it('loads each further page as j keeps reaching the end of the list', async () => {
+    seedHandlers();
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        cursors.push(cursor);
+        return HttpResponse.json(
+          cursor === 'page-2'
+            ? { issues: [{ id: 9 }], next_cursor: 'page-3' }
+            : { issues: [{ id: 11 }], next_cursor: null },
+        );
+      }),
+    );
+    const { user, rerender } = await renderFromList();
+    listed([5, 1], true);
+    await screen.findByText('2 of 2+');
+    await user.keyboard('j');
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+
+    await rerender({ inputs: { id: '9' }, partialUpdate: true });
+    await waitFor(() => expect(screen.getByText('3 of 3+')).toBeInTheDocument());
+    await user.keyboard('j');
+
+    await waitFor(() => expect(url()).toBe('/issues/11'));
+    expect(cursors).toEqual(['page-2', 'page-3']);
+  });
+
+  it('keeps a list recorded again over a next page that answers late', async () => {
+    seedHandlers();
+    const nextPage = held();
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        nextPage.answer(() => HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null })),
+      ),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+    await screen.findByText('2 of 2+');
+    await user.keyboard('j');
+    await nextPage.requested;
+
+    listed([1, 4]);
+    nextPage.release();
+
+    await nextPage.answered;
+    await waitFor(() => expect(url()).toBe('/issues/4'));
+    expect(TestBed.inject(IssueTrail).positionOf(1)).toMatchObject({ total: 2, next: 4 });
+  });
+
+  it('asks for no further page while the neighbouring issue is already loaded', async () => {
+    seedHandlers();
+    let pageRequests = 0;
+    server.use(
+      http.get(`${BASE}/issues`, () => {
+        pageRequests++;
+        return HttpResponse.json({ issues: [], next_cursor: null });
+      }),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1, 7], true);
+    await screen.findByText('2 of 3+');
+
+    await user.keyboard('j');
+    await waitFor(() => expect(url()).toBe('/issues/7'));
+    await user.keyboard('k');
+
+    await waitFor(() => expect(url()).toBe('/issues/5'));
+    expect(pageRequests).toBe(0);
+  });
+
+  it('disables Next issue while the next page is loading', async () => {
+    seedHandlers();
+    const nextPage = held();
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        nextPage.answer(() => HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null })),
+      ),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+
+    await user.click(await screen.findByRole('button', { name: 'Next issue' }));
+    await nextPage.requested;
+    expect(screen.getByRole('button', { name: 'Next issue' })).toBeDisabled();
+    nextPage.release();
+
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+  });
+
+  it('tells each status button’s keys to assistive tech and in its tooltip', async () => {
+    seedHandlers();
+    await renderFromList();
+
+    const resolve = screen.getByRole('button', { name: 'Resolve' });
+    expect(resolve).toHaveAttribute('aria-keyshortcuts', 'r e');
+    expect(resolve).toHaveAccessibleDescription('Resolve or unresolve (r or e)');
+  });
+
+  it('resolves with e as well as r', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+
+    await user.keyboard('e');
+
+    await screen.findByRole('button', { name: 'Unresolve' });
+    expect(patched).toEqual(['resolved']);
+  });
+
+  it('remembers the issue so the list can focus it again', async () => {
+    seedHandlers();
+    await renderFromList();
+
+    expect(TestBed.inject(IssueTrail).returnCandidates()).toEqual([1]);
+  });
+
+  it('resolves with r, and unresolves with r again', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+
+    await user.keyboard('r');
+    await screen.findByRole('button', { name: 'Unresolve' });
+    await user.keyboard('r');
+
+    await screen.findByRole('button', { name: 'Resolve' });
+    expect(patched).toEqual(['resolved', 'unresolved']);
+  });
+
+  it('ignores with i and un-ignores with i, leaving r alone while ignored', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+
+    await user.keyboard('i');
+    await screen.findByRole('button', { name: 'Un-ignore' });
+    await user.keyboard('r');
+    await user.keyboard('i');
+
+    await screen.findByRole('button', { name: 'Resolve' });
+    expect(patched).toEqual(['ignored', 'unresolved']);
+  });
+
+  it('sends one status change at a time', async () => {
+    seedHandlers();
+    const change = held();
+    const patched: IssueStatus[] = [];
+    server.use(
+      http.patch(`${BASE}/issues/:id`, async ({ request }) => {
+        const { status } = (await request.json()) as { status: IssueStatus };
+        patched.push(status);
+        return change.answer(() => HttpResponse.json({ ...ISSUE, status }));
+      }),
+    );
+    const { user } = await renderFromList();
+
+    await user.keyboard('r');
+    await change.requested;
+    expect(screen.getByRole('button', { name: 'Resolve' })).toBeDisabled();
+    await user.keyboard('ri');
+    change.release();
+
+    await change.answered;
+    expect(await screen.findByRole('button', { name: 'Unresolve' })).toBeEnabled();
+    expect(patched).toEqual(['resolved']);
+  });
+
+  it('leaves r held with a modifier to the browser', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+
+    await user.keyboard('{Meta>}r{/Meta}');
+
+    expect(patched).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Resolve' })).toBeEnabled();
+  });
+
+  it('steps to the older event with ] and back to the newer one with [', async () => {
+    const older: EventDetail = {
+      ...EVENT,
+      id: 'evt-0',
+      prev_event_id: null,
+      next_event_id: 'evt-1',
+    };
+    seedHandlers(ISSUE, { ...EVENT, prev_event_id: 'evt-0' });
+    server.use(
+      http.get(`${BASE}/events/evt-0`, () => HttpResponse.json(older)),
+      http.get(`${BASE}/events/evt-1`, () =>
+        HttpResponse.json({ ...EVENT, prev_event_id: 'evt-0' }),
+      ),
+    );
+    const { user } = await renderFromList();
+    await screen.findByRole('button', { name: /Older/ });
+
+    await user.keyboard(']');
+    await waitFor(() => expect(url()).toBe('/?event=evt-0'));
+    await user.keyboard('[[');
+
+    await waitFor(() => expect(url()).toBe('/?event=evt-1'));
+  });
+
+  it('lists the shortcuts in a dialog on ?, and takes no keys while it is open', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+
+    await user.keyboard('?');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(
+      within(dialog)
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(['Issue', 'Events', 'Help']);
+    expect(shortcutRows(dialog)).toEqual([
+      'Next issue in the list: j',
+      'Previous issue in the list: k',
+      'Back to the list: u',
+      'Resolve or unresolve: r or e',
+      'Ignore or un-ignore: i',
+      'Newer event: [',
+      'Older event: ]',
+      'Show these shortcuts: ?',
+    ]);
+    await user.keyboard('r');
+    expect(patched).toEqual([]);
+  });
+
+  it('takes keys again once the shortcuts dialog closes', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+    await user.keyboard('?');
+    await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.keyboard('r');
+    await waitFor(() => expect(patched).toEqual(['resolved']));
+  });
+
+  it('keeps the issue’s place when only the event changes', async () => {
+    seedHandlers(ISSUE, { ...EVENT, prev_event_id: 'evt-0' });
+    server.use(
+      http.get(`${BASE}/events/evt-0`, () =>
+        HttpResponse.json({ ...EVENT, id: 'evt-0', next_event_id: 'evt-1' }),
+      ),
+    );
+    const { user } = await renderFromList({ status: 'resolved' });
+    listed([5, 1, 7]);
+    await screen.findByText('2 of 3');
+
+    await user.keyboard(']');
+
+    await waitFor(() => expect(url()).toBe('/?status=resolved&event=evt-0'));
+    expect(screen.getByText('2 of 3')).toBeInTheDocument();
+  });
+
+  it('drops the issue’s place once the list’s filters change', async () => {
+    seedHandlers();
+    await renderFromList();
+    listed([5, 1, 7]);
+    await screen.findByText('2 of 3');
+
+    await TestBed.inject(Router).navigate([], { queryParams: { status: 'resolved' } });
+
+    await waitFor(() => expect(screen.queryByText('2 of 3')).not.toBeInTheDocument());
+    expect(screen.queryByRole('link', { name: 'Next issue' })).not.toBeInTheDocument();
+  });
+
+  it('finds the issue’s place again when the filters return in another order', async () => {
+    seedHandlers();
+    await renderFromList({ a: '1', status: 'resolved' });
+    listed([5, 1, 7]);
+    await screen.findByText('2 of 3');
+
+    await TestBed.inject(Router).navigateByUrl('/?status=resolved&a=1');
+
+    await waitFor(() => expect(url()).toBe('/?status=resolved&a=1'));
+    expect(screen.getByText('2 of 3')).toBeInTheDocument();
+  });
+
+  it('finds the issue’s place in a list recorded under other filters once they match', async () => {
+    seedHandlers();
+    await renderFromList();
+    await TestBed.inject(Router).navigate([], { queryParams: { status: 'resolved' } });
+    await waitFor(() => expect(url()).toBe('/?status=resolved'));
+
+    listed([5, 1, 7]);
+
+    expect(await screen.findByText('2 of 3')).toBeInTheDocument();
+  });
+
+  it('does nothing on i while the issue is still loading', async () => {
+    const issue = held();
+    seedHandlers();
+    const patched = patchStatus();
+    server.use(http.get(`${BASE}/issues/:id`, () => issue.answer(() => HttpResponse.json(ISSUE))));
+    feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
+    await render(IssueDetailPage, {
+      providers: [
+        provideHttpClient(),
+        provideRouter([]),
+        provideGlobalFilters(fakeGlobalFilters()),
+        { provide: Feedback, useValue: feedback },
+      ],
+      ...startAt({}, [{ path: '', children: [] }]),
+      inputs: { id: '1' },
+    });
+    await issue.requested;
+    const user = userEvent.setup();
+
+    await user.keyboard('ir');
+    issue.release();
+
+    await issue.answered;
+    expect(await screen.findByRole('button', { name: 'Resolve' })).toBeEnabled();
+    expect(patched).toEqual([]);
+  });
+
+  it('does nothing on [ or ] when the issue has no stored events', async () => {
+    seedHandlers();
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, () =>
+        HttpResponse.json({ events: [], next_cursor: null }),
+      ),
+    );
+    const { user } = await renderFromList();
+    await screen.findByText('This issue has no stored events.');
+
+    await user.keyboard('[[]');
+
+    expect(url()).toBe('/');
+    expect(screen.getByText('This issue has no stored events.')).toBeInTheDocument();
+  });
+
+  it('keeps the issue’s title on the browser tab when the event changes', async () => {
+    seedHandlers(ISSUE, { ...EVENT, prev_event_id: 'evt-0' });
+    server.use(
+      http.get(`${BASE}/events/evt-0`, () =>
+        HttpResponse.json({ ...EVENT, id: 'evt-0', next_event_id: 'evt-1' }),
+      ),
+    );
+    feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
+    await render(IssueDetailPage, {
+      providers: [
+        provideHttpClient(),
+        provideRouter([]),
+        provideGlobalFilters(fakeGlobalFilters()),
+        { provide: Feedback, useValue: feedback },
+        { provide: TitleStrategy, useExisting: PageTitle },
+      ],
+      ...startAt({}, [{ path: '', title: 'Issue', children: [] }]),
+      inputs: { id: '1' },
+    });
+    await waitFor(() => expect(document.title).toBe('TypeError: cannot read x · Outpost'));
+    const user = userEvent.setup();
+
+    await user.keyboard(']');
+
+    await waitFor(() => expect(TestBed.inject(Router).url).toBe('/?event=evt-0'));
+    await waitFor(() => expect(document.title).toBe('TypeError: cannot read x · Outpost'));
+  });
+
+  it('names the browser tab after the issue', async () => {
+    seedHandlers();
+    await renderFromList();
+
+    await waitFor(() => expect(document.title).toBe('TypeError: cannot read x · Outpost'));
+  });
+
+  it('moves focus to the title when it switches to another issue, not on first load', async () => {
+    seedHandlers();
+    const { rerender } = await renderFromList();
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveFocus();
+    server.use(
+      http.get(`${BASE}/issues/:id`, () =>
+        HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
+      ),
+      http.get(`${BASE}/events/:id`, () => HttpResponse.json({ ...EVENT, issue_id: 2 })),
+    );
+
+    await rerender({ inputs: { id: '2' }, partialUpdate: true });
+
+    const heading = await screen.findByRole('heading', { level: 1, name: /other issue/ });
+    await waitFor(() => expect(heading).toHaveFocus());
   });
 });

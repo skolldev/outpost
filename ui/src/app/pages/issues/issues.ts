@@ -2,8 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  afterRenderEffect,
   computed,
   inject,
+  signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
@@ -27,10 +30,21 @@ import {
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters, RANGES } from '../../core/filters';
-import { keysetList } from '../../core/keyset-list';
+import { IssueTrail } from '../../core/issue-trail';
+import { KeysetRequest, keysetList } from '../../core/keyset-list';
 import { Issue, IssueFilters, IssuePage } from '../../core/models';
 import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
+import {
+  Shortcut,
+  ShortcutGroup,
+  ariaKeys,
+  commandFor,
+  isPageShortcut,
+  keyLabel,
+  matches,
+} from '../../shared/keyboard';
+import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { Sparkline } from '../../shared/sparkline';
 import { LevelBadge } from '../../shared/level-badge';
 import { timeAgo } from '../../shared/ui';
@@ -64,6 +78,7 @@ type Sort = (typeof SORTS)[number];
     HlmEmptyTitle,
     HlmEmptyDescription,
     HlmEmptyContent,
+    ShortcutsHelp,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
@@ -72,6 +87,7 @@ type Sort = (typeof SORTS)[number];
 export class IssuesPage {
   readonly filters = inject(GlobalFilters);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly trail = inject(IssueTrail);
   private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
 
   readonly statusTabs: { value: Status; label: string }[] = [
@@ -92,18 +108,26 @@ export class IssuesPage {
 
   readonly timeAgo = timeAgo;
 
-  private readonly list = keysetList<IssuePage, Issue>({
-    request: () => ({
-      url: `${BASE}/issues`,
-      params: toQueryParams<IssueFilters>({
-        project: this.filters.project(),
-        environment: this.filters.environments(),
-        from: this.filters.from(),
-        status: this.status(),
-        sort: this.sort(),
-        query: this.search.query(),
-      }),
+  readonly shortcutsOpen = signal(false);
+  readonly shortcuts = LIST_SHORTCUTS;
+  readonly keys = LIST_KEYS;
+  readonly ariaKeys = ariaKeys;
+  readonly keyLabel = keyLabel;
+
+  private readonly request = computed(() => ({
+    url: `${BASE}/issues`,
+    params: toQueryParams<IssueFilters>({
+      project: this.filters.project(),
+      environment: this.filters.environments(),
+      from: this.filters.from(),
+      status: this.status(),
+      sort: this.sort(),
+      query: this.search.query(),
     }),
+  }));
+
+  private readonly list = keysetList<IssuePage, Issue>({
+    request: () => this.request(),
     items: (page) => page.issues,
   });
 
@@ -149,6 +173,32 @@ export class IssuesPage {
     return shown === 1 ? '1 issue' : `${shown} issues`;
   });
 
+  private readonly nextPage = computed<KeysetRequest | null>(() => {
+    const cursor = this.nextCursor();
+    const { url, params } = this.request();
+    return cursor ? { url, params: { ...params, cursor } } : null;
+  });
+
+  constructor() {
+    afterRenderEffect(() => {
+      const issues = this.issues();
+      const nextPage = this.nextPage();
+      if (issues.length === 0 || this.loading()) return;
+      untracked(() => {
+        if (this.stillLoadingTowardsReturn()) return;
+        this.trail.record(
+          issues.map((issue) => issue.id),
+          nextPage,
+        );
+      });
+    });
+  }
+
+  sparklineLabel(issue: Issue): string {
+    const total = (issue.sparkline ?? []).reduce((sum, count) => sum + count, 0);
+    return total === 1 ? '1 event in the last 14 days' : `${total} events in the last 14 days`;
+  }
+
   loadMore(): void {
     this.list.loadMore();
   }
@@ -175,16 +225,46 @@ export class IssuesPage {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (isTyping(event.target)) return;
-    const step = ROW_STEPS[event.key];
-    if (event.key === '/') {
+    if (
+      event.target === this.searchBox().nativeElement &&
+      matches(LIST_KEYS.fromSearch, event.key)
+    ) {
+      event.preventDefault();
+      this.focusRow(1);
+      return;
+    }
+    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
+    const command = commandFor(event.key, LIST_KEYS);
+    if (command === 'search') {
       event.preventDefault();
       this.searchBox().nativeElement.focus();
-    } else if (step !== undefined && (isLetterKey(event.key) || this.focusedRow() >= 0)) {
+    } else if (command === 'help') {
       event.preventDefault();
-      this.focusRow(step);
+      this.shortcutsOpen.set(true);
+    } else if (
+      (command === 'nextIssue' || command === 'previousIssue') &&
+      (isLetterKey(event.key) || this.focusedRow() >= 0)
+    ) {
+      event.preventDefault();
+      this.focusRow(command === 'nextIssue' ? 1 : -1);
     }
+  }
+
+  private stillLoadingTowardsReturn(): boolean {
+    const candidates = this.trail.returnCandidates();
+    if (candidates.length === 0) return false;
+    const links = this.rowLinks();
+    const link = candidates
+      .map((id) => links.find((l) => l.dataset['issueId'] === String(id)))
+      .find((found) => found !== undefined);
+    if (link) {
+      link.focus();
+    } else if (this.nextCursor() && links.length < this.trail.returnDepth()) {
+      this.list.loadMore();
+      return true;
+    }
+    this.trail.returned();
+    return false;
   }
 
   private rowLinks(): HTMLAnchorElement[] {
@@ -209,15 +289,19 @@ export class IssuesPage {
   }
 }
 
-const ROW_STEPS: Partial<Record<string, 1 | -1>> = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 };
-
 function isLetterKey(key: string): boolean {
   return key.length === 1;
 }
 
-function isTyping(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  );
-}
+const LIST_KEYS = {
+  nextIssue: { keys: ['j', 'ArrowDown'], action: 'Next issue' },
+  previousIssue: { keys: ['k', 'ArrowUp'], action: 'Previous issue' },
+  open: { keys: ['Enter'], action: 'Open the issue' },
+  search: { keys: ['/'], action: 'Search' },
+  fromSearch: { keys: ['ArrowDown'], action: 'From search to the first issue' },
+  help: HELP_SHORTCUT,
+} as const satisfies Record<string, Shortcut>;
+
+const LIST_SHORTCUTS: readonly ShortcutGroup[] = [
+  { title: 'Issues list', shortcuts: Object.values(LIST_KEYS) },
+];

@@ -16,17 +16,20 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'projects',
+        title: 'Projects',
         canActivate: [adminGuard],
         loadComponent: () => import('./projects/projects').then((m) => m.ProjectsSettings),
       },
       {
         path: 'uptime-monitors',
+        title: 'Uptime monitors',
         canActivate: [adminGuard],
         loadComponent: () =>
           import('./uptime-monitors/uptime-monitors').then((m) => m.UptimeMonitorsSettings),
       },
       {
         path: 'notification-channels',
+        title: 'Notification channels',
         canActivate: [adminGuard],
         loadComponent: () =>
           import('./notification-channels/notification-channels').then(
@@ -35,16 +38,19 @@ export const SETTINGS_ROUTES: Routes = [
       },
       {
         path: 'data-retention',
+        title: 'Data retention',
         canActivate: [adminGuard],
         loadComponent: () =>
           import('./data-retention/data-retention').then((m) => m.DataRetentionSettings),
       },
       {
         path: 'api-tokens',
+        title: 'API tokens',
         loadComponent: () => import('./api-tokens/api-tokens').then((m) => m.ApiTokensSettings),
       },
       {
         path: 'outpost-users',
+        title: 'Outpost users',
         canActivate: [adminGuard],
         loadComponent: () =>
           import('./outpost-users/outpost-users').then((m) => m.OutpostUsersSettings),

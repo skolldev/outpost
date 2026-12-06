@@ -1,5 +1,6 @@
+<h1 class="sr-only">Issues</h1>
 <div class="mb-4 flex items-center gap-3">
-  <div hlmButtonGroup>
+  <div hlmButtonGroup aria-label="Status">
     @for (tab of statusTabs; track tab.value) {
       <button
         hlmBtn
@@ -18,7 +19,7 @@
       hlmInput
       type="search"
       aria-label="Search issues"
-      aria-keyshortcuts="/"
+      [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
       placeholder="Search title or culprit…"
       class="peer h-8 w-full pr-8"
       [ngModel]="search.text()"
@@ -28,7 +29,7 @@
       hlmKbd
       aria-hidden="true"
       class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
-      >/</kbd
+      >{{ keyLabel(keys.search.keys[0]) }}</kbd
     >
   </div>
   <p role="status" class="ml-auto text-xs text-muted-foreground tabular-nums">
@@ -40,6 +41,7 @@
     <option hlmNativeSelectOption value="last_seen">Sort: last seen</option>
     <option hlmNativeSelectOption value="count">Sort: event count</option>
   </hlm-native-select>
+  <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
 </div>
 
 @if (showFailed()) {
@@ -95,7 +97,7 @@
         @for (issue of issues(); track issue.id) {
           <tr
             hlmTr
-            class="cursor-pointer has-[a:focus-visible]:bg-muted/50 [&_td]:px-3 [&_td]:py-2.5"
+            class="cursor-pointer has-[a:focus]:bg-accent [&_td]:px-3 [&_td]:py-2.5"
             (click)="openFromRow($event)"
           >
             <td hlmTd class="max-w-xl px-4 whitespace-normal">
@@ -103,6 +105,7 @@
                 <app-level-badge [level]="issue.level" />
                 <a
                   data-issue-link
+                  [attr.data-issue-id]="issue.id"
                   class="scroll-mt-10 truncate rounded-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                   [routerLink]="['/issues', issue.id]"
                   queryParamsHandling="merge"
@@ -140,7 +143,7 @@
               <div>first {{ timeAgo(issue.first_seen) }}</div>
             </td>
             <td hlmTd>
-              <app-sparkline [data]="issue.sparkline ?? []" />
+              <app-sparkline [data]="issue.sparkline ?? []" [label]="sparklineLabel(issue)" />
             </td>
           </tr>
         } @empty {
