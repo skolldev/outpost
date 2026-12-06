@@ -161,6 +161,8 @@
               >
             }
           </nav>
+        } @else if (eventProblem() === null) {
+          <ng-container [ngTemplateOutlet]="relatedSkeleton" />
         }
         <p role="status" class="sr-only">{{ announcement() }}</p>
       </div>
@@ -584,15 +586,8 @@
       <button hlmBtn size="sm" variant="outline" (click)="showEvent()">Try again</button>
     </div>
   } @else {
-    <div class="space-y-4 border-t border-border pt-4">
-      <p class="sr-only">Loading event…</p>
-      <div aria-hidden="true" class="flex items-center gap-2">
-        <hlm-skeleton class="bg-border h-8 w-56" />
-        <hlm-skeleton class="bg-border h-4 w-36" />
-        <hlm-skeleton class="bg-border ml-auto h-4 w-48" />
-      </div>
-      <hlm-skeleton aria-hidden="true" class="bg-border h-48 rounded-lg" />
-    </div>
+    <p class="sr-only">Loading event…</p>
+    <ng-container [ngTemplateOutlet]="eventSkeleton" />
   }
 } @else if (issueProblem(); as problem) {
   <div hlmEmpty class="rounded-lg border border-border">
@@ -621,16 +616,72 @@
     </div>
   </div>
 } @else {
-  <div class="space-y-3">
-    <p class="sr-only">Loading…</p>
-    <div aria-hidden="true" class="space-y-3">
-      <hlm-skeleton class="bg-border h-4 w-16" />
-      <div class="flex items-center gap-2">
-        <hlm-skeleton class="bg-border h-5 w-14 rounded-full" />
-        <hlm-skeleton class="bg-border h-6 w-96 max-w-full" />
+  <p class="sr-only">Loading…</p>
+  <div aria-hidden="true">
+    <div class="mb-6">
+      <div class="flex h-6 items-center justify-between gap-4">
+        <hlm-skeleton class="h-3 w-14 bg-border" />
+        <hlm-skeleton class="h-6 w-24 bg-border" />
       </div>
-      <hlm-skeleton class="bg-border h-4 w-48" />
-      <hlm-skeleton class="bg-border h-3 w-80 max-w-full" />
+      <div class="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div class="min-w-0 flex-1">
+          <div class="flex h-7 items-center gap-2">
+            <hlm-skeleton class="h-5 w-14 rounded-full bg-border" />
+            <hlm-skeleton class="h-5 w-96 max-w-full bg-border" />
+          </div>
+          <div class="mt-1 flex h-5 items-center">
+            <hlm-skeleton class="h-3.5 w-40 bg-border" />
+          </div>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-28 bg-border" /></span
+            ><span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-19 bg-border" /></span
+            ><span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-17 bg-border" /></span
+            ><span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-29 bg-border" /></span
+            ><span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-23 bg-border" /></span
+            ><hlm-skeleton class="h-5 w-28 rounded-full bg-border" /><hlm-skeleton
+              class="h-5 w-21 rounded-full bg-border"
+            />
+          </div>
+          <ng-container [ngTemplateOutlet]="relatedSkeleton" />
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <hlm-skeleton class="h-8 w-20 bg-border" />
+          <hlm-skeleton class="h-8 w-16 bg-border" />
+        </div>
+      </div>
     </div>
+    <ng-container [ngTemplateOutlet]="eventSkeleton" />
   </div>
 }
+
+<ng-template #relatedSkeleton>
+  <div aria-hidden="true" class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+    <span class="flex h-5 items-center"><hlm-skeleton class="h-3 w-14 bg-border" /></span
+    ><span class="flex h-5 items-center"><hlm-skeleton class="h-3.5 w-35 bg-border" /></span
+    ><span class="flex h-5 items-center"
+      ><hlm-skeleton class="h-3.5 w-55 max-w-full bg-border"
+    /></span>
+  </div>
+</ng-template>
+
+<ng-template #eventSkeleton>
+  <div aria-hidden="true">
+    <div class="mb-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+      <hlm-skeleton class="h-8 w-54 bg-border" />
+      <hlm-skeleton class="h-4 w-37 bg-border" />
+      <hlm-skeleton class="h-5 w-20 rounded-full bg-border" />
+      <span class="ml-auto flex h-6 max-w-full items-center"
+        ><hlm-skeleton class="h-4 w-72 max-w-full bg-border"
+      /></span>
+    </div>
+    <section class="mb-6 overflow-hidden rounded-lg border border-border bg-card">
+      <div class="border-b border-border px-4 py-2">
+        <div class="flex h-5 items-center"><hlm-skeleton class="h-3.5 w-20" /></div>
+      </div>
+      <div class="px-4 py-3">
+        <div class="mb-2 flex h-5 items-center"><hlm-skeleton class="h-3.5 w-56" /></div>
+        <hlm-skeleton class="h-64" />
+      </div>
+    </section>
+  </div>
+</ng-template>
