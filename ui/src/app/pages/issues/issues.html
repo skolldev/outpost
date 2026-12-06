@@ -72,7 +72,12 @@
       }
     </div>
     @if (search.query()) {
-      <div hlmEmptyContent>
+      <div hlmEmptyContent class="flex-row justify-center">
+        @if (status() && !neverReceived()) {
+          <button hlmBtn size="sm" variant="outline" (click)="setStatus('')">
+            Search all statuses
+          </button>
+        }
         <button hlmBtn size="sm" variant="outline" (click)="search.clear()">Clear search</button>
       </div>
     }

@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 
 import { LogTimeline as TimelineData } from '../core/models';
 import { bucketCount, bucketIndex } from './bucket-grid';
-import { Level, resolveLevel } from './level-badge';
+import { LEVEL_COLOR, Level, resolveLevel } from './level-badge';
 
 export interface TimelineWindow {
   from: string;
@@ -10,14 +10,6 @@ export interface TimelineWindow {
 }
 
 const STACK_ORDER: Level[] = ['fatal', 'error', 'warn', 'info', 'muted'];
-
-const LEVEL_FILL: Record<Level, string> = {
-  fatal: 'var(--level-fatal)',
-  error: 'var(--level-error)',
-  warn: 'var(--level-warn)',
-  info: 'var(--level-info)',
-  muted: 'var(--level-muted)',
-};
 
 const HEIGHT = 100;
 
@@ -117,7 +109,7 @@ export class LogTimelineChart {
       const segments: Segment[] = [];
       STACK_ORDER.forEach((level, i) => {
         if (!heights[i]) return;
-        segments.push({ level, fill: LEVEL_FILL[level], y, h: heights[i] });
+        segments.push({ level, fill: LEVEL_COLOR[level], y, h: heights[i] });
         y += heights[i];
       });
 

@@ -22,6 +22,14 @@ const SPELLING_VARIANTS: Record<string, Level> = {
   information: 'info',
 };
 
+export const LEVEL_COLOR: Readonly<Record<Level, string>> = {
+  fatal: 'var(--level-fatal)',
+  error: 'var(--level-error)',
+  warn: 'var(--level-warn)',
+  info: 'var(--level-info)',
+  muted: 'var(--level-muted)',
+};
+
 export function resolveLevel(level: string | null | undefined): Level {
   const key = level?.toLowerCase() ?? '';
   return Object.hasOwn(LEVEL_ALIASES, key) ? LEVEL_ALIASES[key] : 'muted';

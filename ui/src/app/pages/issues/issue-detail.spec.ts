@@ -21,6 +21,7 @@ import {
   IssueStatus,
   LogRecord,
   Project,
+  StackFrame,
 } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
 
@@ -288,27 +289,161 @@ describe('IssueDetailPage', () => {
     expect(screen.queryByText('Couldn’t load the logs around this event.')).not.toBeInTheDocument();
   });
 
-  it('hides vendor frames when their label is clicked', async () => {
-    const vendorFrame = { filename: 'zone.js', function: 'invokeTask', lineno: 4, in_app: false };
-    const appFrame = {
-      filename: 'cart.service.ts',
-      function: 'checkout',
-      lineno: 12,
-      in_app: true,
-    };
-    const frames = [vendorFrame, appFrame];
-    seedHandlers(ISSUE, {
+  function seedFrames(frames: StackFrame[], issue: IssueDetail = ISSUE) {
+    seedHandlers(issue, {
       ...EVENT,
       data: { exception: { values: [{ type: 'TypeError', value: 'x', stacktrace: { frames } }] } },
     });
+  }
+
+  function frame(fn: string, inApp: boolean, extra: Partial<StackFrame> = {}): StackFrame {
+    return { filename: `${fn}.js`, function: fn, lineno: 4, in_app: inApp, ...extra };
+  }
+
+  it('folds each run of vendor frames into one row that opens it', async () => {
+    seedFrames([
+      frame('zoneRun', false),
+      frame('zoneInvoke', false),
+      frame('checkout', true),
+      frame('invokeTask', false),
+      frame('handler', true),
+    ]);
     await renderDetail();
     const user = userEvent.setup();
-    expect(await screen.findByText('invokeTask')).toBeInTheDocument();
 
-    await user.click(screen.getByText('Show vendor frames'));
-
-    expect(screen.queryByText('invokeTask')).not.toBeInTheDocument();
+    expect(await screen.findByText('handler')).toBeInTheDocument();
     expect(screen.getByText('checkout')).toBeInTheDocument();
+    expect(screen.queryByText('invokeTask')).not.toBeInTheDocument();
+    expect(screen.queryByText('zoneRun')).not.toBeInTheDocument();
+    const single = screen.getByRole('button', { name: '1 vendor frame' });
+    const pair = screen.getByRole('button', { name: '2 vendor frames' });
+    expect(pair).toHaveAttribute('aria-expanded', 'false');
+
+    await user.click(pair);
+
+    expect(pair).toHaveAttribute('aria-expanded', 'true');
+    const group = screen.getByRole('group', { name: '2 vendor frames' });
+    expect(within(group).getByText('zoneInvoke')).toBeInTheDocument();
+    expect(within(group).getByText('zoneRun')).toBeInTheDocument();
+    expect(single).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('invokeTask')).not.toBeInTheDocument();
+
+    await user.click(pair);
+
+    expect(pair).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('zoneRun')).not.toBeInTheDocument();
+  });
+
+  it('lists the newest frame first and opens it', async () => {
+    seedFrames([
+      frame('outer', true, { context_line: 'outer()' }),
+      frame('inner', true, { context_line: 'inner()' }),
+    ]);
+    await renderDetail();
+
+    const inner = (await screen.findByText('inner')).closest('button')!;
+    const outer = screen.getByText('outer').closest('button')!;
+    expect(inner.compareDocumentPosition(outer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(inner).toHaveAttribute('aria-expanded', 'true');
+    expect(outer).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('inner()')).toBeInTheDocument();
+    expect(screen.queryByText('outer()')).not.toBeInTheDocument();
+  });
+
+  it('shows an exception that carries no stacktrace', async () => {
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      data: { exception: { values: [{ type: 'RangeError', value: 'too deep' }] } },
+    });
+    await renderDetail();
+
+    const stacktrace = (await screen.findByRole('heading', { name: 'Stacktrace' })).parentElement!;
+    expect(within(stacktrace).getByText('RangeError')).toBeInTheDocument();
+    expect(within(stacktrace).getByText(/too deep/)).toBeInTheDocument();
+    expect(within(stacktrace).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('shows an event whose exception lists no values', async () => {
+    seedHandlers(ISSUE, { ...EVENT, data: { exception: {} } });
+    await renderDetail();
+
+    expect(await screen.findByText('evt-1')).toBeInTheDocument();
+    expect(screen.queryByText('Loading event…')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Stacktrace' })).not.toBeInTheDocument();
+  });
+
+  it('shows every frame when the SDK marked none as in-app', async () => {
+    seedFrames([frame('zoneRun', false), frame('invokeTask', false)]);
+    await renderDetail();
+
+    expect(await screen.findByText('invokeTask')).toBeInTheDocument();
+    expect(screen.getByText('zoneRun')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /vendor frame/ })).not.toBeInTheDocument();
+  });
+
+  it('marks frames the SDK called vendor even when none is in-app', async () => {
+    seedFrames([frame('zoneRun', false), frame('unknownOrigin', true, { in_app: undefined })]);
+    await renderDetail();
+
+    expect((await screen.findByText('zoneRun')).closest('span.min-w-0')).toHaveClass(
+      'text-muted-foreground',
+    );
+    expect(screen.getByText('unknownOrigin').closest('span.min-w-0')).toHaveClass(
+      'text-foreground',
+    );
+  });
+
+  it('opens the vendor run holding the only frame with source context', async () => {
+    seedFrames([
+      frame('zoneRun', false, { context_line: 'run()' }),
+      frame('zoneInvoke', false),
+      frame('checkout', true),
+    ]);
+    await renderDetail();
+
+    const run = await screen.findByRole('button', { name: '2 vendor frames' });
+    expect(run).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('run()')).toBeInTheDocument();
+  });
+
+  it('opens the next event with its vendor runs folded again', async () => {
+    const frames = [frame('zoneRun', false), frame('checkout', true)];
+    const data = {
+      exception: { values: [{ type: 'TypeError', value: 'x', stacktrace: { frames } }] },
+    };
+    seedHandlers(ISSUE, { ...EVENT, prev_event_id: 'evt-0', data });
+    server.use(
+      http.get(`${BASE}/events/evt-0`, () =>
+        HttpResponse.json({ ...EVENT, id: 'evt-0', next_event_id: 'evt-1', data }),
+      ),
+    );
+    await renderDetail();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: '1 vendor frame' }));
+    expect(screen.getByText('zoneRun')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Older/ }));
+
+    expect(await screen.findByText('evt-0')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1 vendor frame' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByText('zoneRun')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['error', '--level-error'],
+    ['warning', '--level-warn'],
+    ['info', '--level-info'],
+    ['fatal', '--level-fatal'],
+    ['debug', '--level-muted'],
+  ])('tints the current line of a %s issue with %s', async (level, token) => {
+    seedFrames([frame('checkout', true, { context_line: 'boom()' })], { ...ISSUE, level });
+    await renderDetail();
+
+    const line = (await screen.findByText('boom()')).parentElement!;
+    expect(line.style.backgroundColor).toBe(`color-mix(in oklch, var(${token}) 15%, transparent)`);
   });
 
   it('links to the event’s trace with the global filters only', async () => {
@@ -541,13 +676,38 @@ describe('IssueDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('explains what Ignore does on the button', async () => {
+  it.each<[IssueStatus, string, string]>([
+    ['unresolved', 'Resolve', 'It reopens if a new event arrives. Shortcut: r or e'],
+    ['unresolved', 'Ignore', 'New events are dropped, not stored. Shortcut: i'],
+    ['resolved', 'Unresolve', 'It’s back in the unresolved list. Shortcut: r or e'],
+    ['ignored', 'Un-ignore', 'New events are stored again. Shortcut: i'],
+  ])('describes what %s → %s does, and its keys, on the button', async (status, name, hint) => {
+    seedHandlers({ ...ISSUE, status });
+    await renderDetail();
+
+    expect(await screen.findByRole('button', { name })).toHaveAccessibleDescription(hint);
+  });
+
+  it('keeps the status buttons’ consequences out of the page until asked', async () => {
     seedHandlers();
     await renderDetail();
 
-    expect(await screen.findByRole('button', { name: 'Ignore' })).toHaveAccessibleDescription(
-      'Ignore drops this issue’s new events',
+    await screen.findByRole('button', { name: 'Ignore' });
+    expect(screen.queryByText(/dropped, not stored/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  it('shows what Ignore does when the button gets keyboard focus', async () => {
+    seedHandlers();
+    await renderDetail();
+    const ignore = await screen.findByRole('button', { name: 'Ignore' });
+
+    ignore.focus();
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'New events are dropped, not stored. Shortcut: i',
     );
+    expect(ignore).toHaveAccessibleDescription('New events are dropped, not stored. Shortcut: i');
   });
 
   it('reports a failed status change and leaves the status as it was', async () => {
@@ -1413,7 +1573,9 @@ describe('IssueDetailPage keyboard triage', () => {
 
     const resolve = screen.getByRole('button', { name: 'Resolve' });
     expect(resolve).toHaveAttribute('aria-keyshortcuts', 'r e');
-    expect(resolve).toHaveAccessibleDescription('Resolve or unresolve (r or e)');
+    expect(resolve).toHaveAccessibleDescription(
+      'It reopens if a new event arrives. Shortcut: r or e',
+    );
   });
 
   it('resolves with e as well as r', async () => {

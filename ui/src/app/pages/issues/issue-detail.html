@@ -75,9 +75,9 @@
         <h1
           #heading
           tabindex="-1"
-          class="flex items-start gap-2 rounded-sm text-lg font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          class="flex items-baseline gap-2 rounded-sm text-lg font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <app-level-badge class="mt-1 shrink-0" [level]="issue.level" />
+          <app-level-badge class="shrink-0" [level]="issue.level" />
           <span class="line-clamp-2 min-w-0 break-words" [title]="issue.title">{{
             issue.title
           }}</span>
@@ -175,42 +175,41 @@
           variant="outline"
           class="shrink-0"
           [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
-          [title]="hint(keys.ignore)"
+          [hlmTooltip]="statusHint(issue.status, 'unresolved', keys.ignore)"
+          [attr.aria-description]="statusHint(issue.status, 'unresolved', keys.ignore)"
           [disabled]="statusPending()"
           (click)="setStatus('unresolved')"
         >
           Un-ignore
         </button>
       } @else {
-        <div class="flex shrink-0 flex-col items-end gap-1">
-          <div class="flex items-center gap-2">
-            <button
-              hlmBtn
-              size="sm"
-              [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
-              [attr.aria-keyshortcuts]="ariaKeys(keys.resolve)"
-              [title]="hint(keys.resolve)"
-              [disabled]="statusPending()"
-              (click)="setStatus(issue.status === 'resolved' ? 'unresolved' : 'resolved')"
-            >
-              {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
-            </button>
-            <button
-              hlmBtn
-              size="sm"
-              variant="ghost"
-              aria-describedby="ignore-hint"
-              [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
-              [title]="hint(keys.ignore)"
-              [disabled]="statusPending()"
-              (click)="setStatus('ignored')"
-            >
-              Ignore
-            </button>
-          </div>
-          <p id="ignore-hint" class="text-xs text-muted-foreground">
-            Ignore drops this issue’s new events
-          </p>
+        <div class="flex shrink-0 items-center gap-2">
+          <button
+            hlmBtn
+            size="sm"
+            [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.resolve)"
+            [hlmTooltip]="statusHint(issue.status, resolveTarget(issue.status), keys.resolve)"
+            [attr.aria-description]="
+              statusHint(issue.status, resolveTarget(issue.status), keys.resolve)
+            "
+            [disabled]="statusPending()"
+            (click)="setStatus(resolveTarget(issue.status))"
+          >
+            {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
+          </button>
+          <button
+            hlmBtn
+            size="sm"
+            variant="ghost"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
+            [hlmTooltip]="statusHint(issue.status, 'ignored', keys.ignore)"
+            [attr.aria-description]="statusHint(issue.status, 'ignored', keys.ignore)"
+            [disabled]="statusPending()"
+            (click)="setStatus('ignored')"
+          >
+            Ignore
+          </button>
         </div>
       }
     </div>
@@ -300,106 +299,123 @@
 
     @if (exceptions().length > 0) {
       <section class="overflow-hidden rounded-lg border border-border bg-card mb-6">
-        <div class="flex items-center justify-between border-b border-border px-4 py-2">
-          <h2 class="text-sm font-semibold text-foreground">Stacktrace</h2>
-          <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <hlm-checkbox
-              inputId="show-vendor-frames"
-              [checked]="showVendor()"
-              (checkedChange)="showVendor.set($event)"
-            />
-            <label for="show-vendor-frames" class="cursor-pointer select-none"
-              >Show vendor frames</label
-            >
-          </div>
-        </div>
-        @for (exception of exceptions(); track $index) {
+        <h2 class="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
+          Stacktrace
+        </h2>
+        @for (stack of stacks(); track $index) {
           <div class="px-4 py-3">
             <p class="mb-2 font-mono text-sm break-words">
-              <span class="font-semibold text-foreground">{{ exception.type }}</span><span
+              <span class="font-semibold text-foreground">{{ stack.exception.type }}</span><span
                 class="text-muted-foreground"
-                >: {{ exception.value }}</span
+                >: {{ stack.exception.value }}</span
               >
             </p>
             <div
               class="overflow-x-auto rounded-md border border-border/60 bg-muted/40 font-mono text-xs"
             >
-              @for (frame of visibleFrames(exception); track $index) {
-                <div class="border-b border-border/60 last:border-0">
-                  <button
-                    type="button"
-                    class="flex w-full items-center px-3 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:cursor-default"
-                    [class.hover:bg-muted]="hasContext(frame)"
-                    [disabled]="!hasContext(frame)"
-                    [attr.aria-expanded]="hasContext(frame) ? expandedFrames().has(frame) : null"
-                    (click)="toggleFrame(frame)"
-                  >
-                    <span class="mr-1.5 inline-flex w-3 shrink-0 text-muted-foreground">
-                      @if (hasContext(frame)) {
-                        <ng-icon
-                          name="lucideChevronRight"
-                          size="12"
-                          class="transition-transform duration-150 motion-reduce:transition-none"
-                          [class.rotate-90]="expandedFrames().has(frame)"
-                        />
-                      }
-                    </span>
-                    <span class="min-w-0">
-                      <span [class]="frame.in_app ? 'text-foreground' : 'text-muted-foreground'">{{
-                        frame.module || frame.filename
-                      }}</span>
-                      <span class="text-muted-foreground"> in </span>
-                      <span
-                        class="font-semibold"
-                        [class]="frame.in_app ? 'text-foreground' : 'text-muted-foreground'"
-                        >{{ frame.function || '?' }}</span
+              @for (row of stack.rows; track $index) {
+                @if (row.kind === 'frame') {
+                  <ng-container
+                    [ngTemplateOutlet]="frameRow"
+                    [ngTemplateOutletContext]="{
+                      $implicit: row.frame,
+                      vendor: row.frame.in_app === false,
+                    }"
+                  />
+                } @else {
+                  <div class="border-b border-border/60 last:border-0">
+                    <button
+                      type="button"
+                      class="flex w-full items-center px-3 py-1.5 text-left font-sans text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                      [attr.aria-expanded]="isRunOpen(row)"
+                      (click)="toggleVendorRun(row)"
+                    >
+                      <ng-icon
+                        name="lucideChevronRight"
+                        size="12"
+                        class="mr-1.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none"
+                        [class.rotate-90]="isRunOpen(row)"
+                      />
+                      {{ vendorRunLabel(row) }}
+                    </button>
+                    @if (isRunOpen(row)) {
+                      <div
+                        role="group"
+                        [attr.aria-label]="vendorRunLabel(row)"
+                        class="border-t border-border/60 pl-5"
                       >
-                      @if (frame.lineno !== undefined) {
-                        <span class="text-muted-foreground"> at line </span>
-                        <span [class]="frame.in_app ? 'text-foreground' : 'text-muted-foreground'"
-                          >{{ frame.lineno
-                          }}{{ frame.colno !== undefined ? ':' + frame.colno : '' }}</span
-                        >
-                      }
-                    </span>
-                    @if (!frame.in_app) {
-                      <span
-                        class="ml-2 shrink-0 rounded-sm border border-border px-1 font-sans text-xs leading-4 text-muted-foreground"
-                        >vendor</span
-                      >
+                        @for (frame of row.frames; track $index) {
+                          <ng-container
+                            [ngTemplateOutlet]="frameRow"
+                            [ngTemplateOutletContext]="{ $implicit: frame, vendor: true }"
+                          />
+                        }
+                      </div>
                     }
-                  </button>
-                  @if (hasContext(frame) && expandedFrames().has(frame)) {
-                    <div class="border-t border-border/60 bg-background/60 py-1">
-                      @for (line of contextLines(frame); track line.no) {
-                        <div
-                          class="flex gap-3 px-3 leading-5"
-                          [style.background-color]="
-                            line.current
-                              ? 'color-mix(in oklch, var(--level-error) 15%, transparent)'
-                              : null
-                          "
-                        >
-                          <span
-                            class="w-10 shrink-0 select-none text-right text-muted-foreground tabular-nums"
-                            >{{ line.no }}</span
-                          >
-                          <span
-                            class="whitespace-pre"
-                            [class]="line.current ? 'text-foreground' : 'text-muted-foreground'"
-                            >{{ line.text }}</span
-                          >
-                        </div>
-                      }
-                    </div>
-                  }
-                </div>
+                  </div>
+                }
               }
             </div>
           </div>
         }
       </section>
     }
+
+    <ng-template #frameRow let-frame let-vendor="vendor">
+      <div class="border-b border-border/60 last:border-0" [class.bg-card]="!vendor">
+        <button
+          type="button"
+          class="flex w-full items-center px-3 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:cursor-default"
+          [class.hover:bg-muted]="hasContext(frame)"
+          [disabled]="!hasContext(frame)"
+          [attr.aria-expanded]="hasContext(frame) ? expandedFrames().has(frame) : null"
+          (click)="toggleFrame(frame)"
+        >
+          <span class="mr-1.5 inline-flex w-3 shrink-0 text-muted-foreground">
+            @if (hasContext(frame)) {
+              <ng-icon
+                name="lucideChevronRight"
+                size="12"
+                class="transition-transform duration-150 motion-reduce:transition-none"
+                [class.rotate-90]="expandedFrames().has(frame)"
+              />
+            }
+          </span>
+          <span class="min-w-0" [class]="vendor ? 'text-muted-foreground' : 'text-foreground'">
+            <span>{{ frame.module || frame.filename }}</span>
+            <span class="text-muted-foreground"> in </span>
+            <span [class.font-semibold]="!vendor">{{ frame.function || '?' }}</span>
+            @if (frame.lineno !== undefined) {
+              <span class="text-muted-foreground"> at line </span>
+              <span
+                >{{ frame.lineno }}{{ frame.colno !== undefined ? ':' + frame.colno : '' }}</span
+              >
+            }
+          </span>
+        </button>
+        @if (hasContext(frame) && expandedFrames().has(frame)) {
+          <div class="border-t border-border/60 bg-background/60 py-1">
+            @for (line of contextLines(frame); track line.no) {
+              <div
+                class="flex gap-3 px-3 leading-5"
+                [style.background-color]="line.current ? currentLineTint() : null"
+              >
+                <span
+                  class="w-10 shrink-0 select-none text-right tabular-nums"
+                  [class]="line.current ? 'text-foreground' : 'text-muted-foreground'"
+                  >{{ line.no }}</span
+                >
+                <span
+                  class="whitespace-pre"
+                  [class]="line.current ? 'text-foreground' : 'text-muted-foreground'"
+                  >{{ line.text }}</span
+                >
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </ng-template>
 
     @if (exceptions().length === 0 && event.message) {
       <section class="overflow-hidden rounded-lg border border-border bg-card mb-6 p-4">

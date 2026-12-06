@@ -229,6 +229,32 @@ describe('IssuesPage', () => {
     expect(screen.getByRole('searchbox', { name: 'Search issues' })).toHaveValue('');
   });
 
+  it('widens an emptied search to every status', async () => {
+    emptyListButProjectHasIssues();
+    await renderIssues({ query: 'boom', status: 'resolved' });
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'No resolved issues match “boom”.' });
+    const seen = recordRequests();
+
+    await user.click(screen.getByRole('button', { name: 'Search all statuses' }));
+
+    expect(await screen.findByText('TypeError: cannot read x')).toBeInTheDocument();
+    expect(seen.at(-1)?.has('status')).toBe(false);
+    expect(seen.at(-1)?.get('query')).toBe('boom');
+    expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('offers no wider status when the emptied search already covers all of them', async () => {
+    emptyListButProjectHasIssues();
+    await renderIssues({ query: 'boom', status: '' });
+
+    expect(
+      await screen.findByRole('heading', { name: 'No issues match “boom”.' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Search all statuses' })).not.toBeInTheDocument();
+  });
+
   it('keeps the DSN hint for projects that have no issues at all', async () => {
     const probes = emptyListButProjectHasIssues();
     server.use(
@@ -246,6 +272,7 @@ describe('IssuesPage', () => {
     expect(await screen.findByRole('heading', { name: 'No issues yet.' })).toBeInTheDocument();
     expect(screen.getByText(/Check the DSN under Settings → Projects/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear search' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Search all statuses' })).not.toBeInTheDocument();
     expect(probes.map((params) => params.toString())).toEqual(['project=3']);
   });
 

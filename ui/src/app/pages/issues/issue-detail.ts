@@ -11,17 +11,17 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
+import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight } from '@ng-icons/lucide';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
-import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import {
   HlmEmpty,
   HlmEmptyContent,
@@ -54,8 +54,9 @@ import {
   commandFor,
   hint,
   isPageShortcut,
+  keyLabel,
 } from '../../shared/keyboard';
-import { LevelBadge } from '../../shared/level-badge';
+import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { timeAgo } from '../../shared/ui';
@@ -65,17 +66,18 @@ import { timeAgo } from '../../shared/ui';
   imports: [
     DatePipe,
     DecimalPipe,
+    NgTemplateOutlet,
     RouterLink,
     LevelBadge,
     ProjectLabel,
     HlmButton,
     HlmButtonGroup,
+    HlmTooltip,
     HlmBadge,
     NgIconComponent,
     HlmAlert,
     HlmAlertTitle,
     HlmAlertDescription,
-    HlmCheckbox,
     HlmEmpty,
     HlmEmptyHeader,
     HlmEmptyTitle,
@@ -113,7 +115,7 @@ export class IssueDetailPage {
   readonly issueProblem = signal<'not-found' | 'failed' | null>(null);
   readonly event = signal<EventDetail | null>(null);
   readonly eventProblem = signal<'none' | 'missing' | 'failed' | null>(null);
-  readonly showVendor = signal(true);
+  readonly openVendorRuns = signal<ReadonlySet<StackFrame>>(new Set());
   readonly expandedFrames = signal<ReadonlySet<StackFrame>>(new Set());
   readonly logsOpen = signal(true);
   readonly eventLogs = signal<LogRecord[] | null>(null);
@@ -185,7 +187,7 @@ export class IssueDetailPage {
       }
       case 'resolve':
         if (!issue || issue.status === 'ignored') return null;
-        return () => this.setStatus(issue.status === 'resolved' ? 'unresolved' : 'resolved');
+        return () => this.setStatus(this.resolveTarget(issue.status));
       case 'ignore':
         if (!issue) return null;
         return () => this.setStatus(issue.status === 'ignored' ? 'unresolved' : 'ignored');
@@ -220,6 +222,17 @@ export class IssueDetailPage {
     const values = this.event()?.data.exception?.values ?? [];
     return [...values].reverse();
   });
+
+  readonly stacks = computed(() =>
+    this.exceptions().map((exception) => ({
+      exception,
+      rows: frameRows(newestFirst(exception)),
+    })),
+  );
+
+  readonly currentLineTint = computed(
+    () => `color-mix(in oklch, ${LEVEL_COLOR[resolveLevel(this.issue()?.level)]} 15%, transparent)`,
+  );
 
   readonly symbolicationWarning = computed(() => {
     const event = this.event();
@@ -266,9 +279,16 @@ export class IssueDetailPage {
     return sections;
   });
 
-  visibleFrames(exception: SentryException): StackFrame[] {
-    const frames = [...(exception.stacktrace?.frames ?? [])].reverse();
-    return this.showVendor() ? frames : frames.filter((f) => f.in_app);
+  isRunOpen(run: VendorRun): boolean {
+    return this.openVendorRuns().has(run.frames[0]);
+  }
+
+  toggleVendorRun(run: VendorRun): void {
+    this.openVendorRuns.set(toggled(this.openVendorRuns(), run.frames[0]));
+  }
+
+  vendorRunLabel(run: VendorRun): string {
+    return `${run.frames.length} ${run.frames.length === 1 ? 'vendor frame' : 'vendor frames'}`;
   }
 
   hasContext(frame: StackFrame): boolean {
@@ -277,11 +297,7 @@ export class IssueDetailPage {
 
   toggleFrame(frame: StackFrame): void {
     if (!this.hasContext(frame)) return;
-    const expanded = new Set(this.expandedFrames());
-    if (!expanded.delete(frame)) {
-      expanded.add(frame);
-    }
-    this.expandedFrames.set(expanded);
+    this.expandedFrames.set(toggled(this.expandedFrames(), frame));
   }
 
   contextLines(frame: StackFrame): { no: number; text: string; current: boolean }[] {
@@ -405,10 +421,16 @@ export class IssueDetailPage {
   }
 
   private display(event: EventDetail): void {
-    const frames = [...(event.data.exception?.values?.at(-1)?.stacktrace?.frames ?? [])].reverse();
+    const latest = event.data.exception?.values?.at(-1);
+    const frames = latest ? newestFirst(latest) : [];
     const first =
       frames.find((f) => f.in_app && this.hasContext(f)) ?? frames.find((f) => this.hasContext(f));
     this.expandedFrames.set(first ? new Set([first]) : new Set());
+    const hidingFirst = frameRows(frames).find(
+      (row): row is VendorRun =>
+        row.kind === 'vendor' && first !== undefined && row.frames.includes(first),
+    );
+    this.openVendorRuns.set(hidingFirst ? new Set([hidingFirst.frames[0]]) : new Set());
     this.eventProblem.set(null);
     this.event.set(event);
     this.eventLogs.set(null);
@@ -477,6 +499,15 @@ export class IssueDetailPage {
     }
   }
 
+  resolveTarget(status: IssueStatus): IssueStatus {
+    return status === 'resolved' ? 'unresolved' : 'resolved';
+  }
+
+  statusHint(from: IssueStatus, target: IssueStatus, shortcut: Shortcut): string {
+    const { consequence } = statusOutcome(target, from);
+    return `${consequence} Shortcut: ${shortcut.keys.map(keyLabel).join(' or ')}`;
+  }
+
   setStatus(status: IssueStatus): void {
     const issue = this.issue();
     if (!issue || this.statusPending()) return;
@@ -540,6 +571,43 @@ const DETAIL_SHORTCUTS: readonly ShortcutGroup[] = [
   { title: 'Events', shortcuts: [DETAIL_KEYS.newerEvent, DETAIL_KEYS.olderEvent] },
   { title: 'Help', shortcuts: [DETAIL_KEYS.help] },
 ];
+
+interface VendorRun {
+  readonly kind: 'vendor';
+  readonly frames: readonly StackFrame[];
+}
+
+type FrameRow = { readonly kind: 'frame'; readonly frame: StackFrame } | VendorRun;
+
+function toggled<T>(set: ReadonlySet<T>, item: T): ReadonlySet<T> {
+  const next = new Set(set);
+  if (!next.delete(item)) next.add(item);
+  return next;
+}
+
+function newestFirst(exception: SentryException): StackFrame[] {
+  return [...(exception.stacktrace?.frames ?? [])].reverse();
+}
+
+function frameRows(frames: readonly StackFrame[]): FrameRow[] {
+  if (!frames.some((frame) => frame.in_app)) {
+    return frames.map((frame) => ({ kind: 'frame', frame }));
+  }
+  const rows: FrameRow[] = [];
+  let run: StackFrame[] | null = null;
+  for (const frame of frames) {
+    if (frame.in_app) {
+      rows.push({ kind: 'frame', frame });
+      run = null;
+    } else if (run) {
+      run.push(frame);
+    } else {
+      run = [frame];
+      rows.push({ kind: 'vendor', frames: run });
+    }
+  }
+  return rows;
+}
 
 interface EventTicket {
   readonly issueId: number;
