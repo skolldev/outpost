@@ -115,7 +115,7 @@ export class IssueDetailPage {
   readonly eventProblem = signal<'none' | 'missing' | 'failed' | null>(null);
   readonly showVendor = signal(true);
   readonly expandedFrames = signal<ReadonlySet<StackFrame>>(new Set());
-  readonly logsOpen = signal(false);
+  readonly logsOpen = signal(true);
   readonly eventLogs = signal<LogRecord[] | null>(null);
   readonly logsFailed = signal(false);
   readonly announcement = signal('');
