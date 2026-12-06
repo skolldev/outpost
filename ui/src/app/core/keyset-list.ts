@@ -20,7 +20,9 @@ export interface KeysetList<T> {
   readonly items: WritableSignal<T[]>;
   readonly loading: Signal<boolean>;
   readonly nextCursor: Signal<string | null>;
+  readonly failed: Signal<boolean>;
   loadMore(): void;
+  retry(): void;
 }
 
 export function keysetList<P extends { next_cursor: string | null }, T>(options: {
@@ -46,6 +48,12 @@ export function keysetList<P extends { next_cursor: string | null }, T>(options:
   const loaded = computed(() => (page.hasValue() ? page.value() : undefined));
   const items = signal<T[]>([]);
 
+  const failed = computed(() => page.status() === 'error');
+
+  effect(() => {
+    if (failed() && untracked(cursor) === undefined) items.set([]);
+  });
+
   effect(() => {
     const latest = loaded();
     if (!latest) return;
@@ -59,9 +67,13 @@ export function keysetList<P extends { next_cursor: string | null }, T>(options:
     items,
     loading: page.isLoading,
     nextCursor: computed(() => loaded()?.next_cursor ?? null),
+    failed,
     loadMore() {
       const next = loaded()?.next_cursor;
       if (next) cursor.set(next);
+    },
+    retry() {
+      page.reload();
     },
   };
 }

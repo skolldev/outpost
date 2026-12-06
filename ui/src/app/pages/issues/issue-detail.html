@@ -224,7 +224,6 @@
                   <button
                     type="button"
                     class="flex w-full items-center px-3 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:cursor-default"
-                    [class.opacity-60]="!frame.in_app"
                     [class.hover:bg-muted]="hasContext(frame)"
                     [disabled]="!hasContext(frame)"
                     [attr.aria-expanded]="hasContext(frame) ? expandedFrames().has(frame) : null"
@@ -241,12 +240,18 @@
                       }
                     </span>
                     <span class="min-w-0">
-                      <span class="text-foreground">{{ frame.module || frame.filename }}</span>
+                      <span [class]="frame.in_app ? 'text-foreground' : 'text-muted-foreground'">{{
+                        frame.module || frame.filename
+                      }}</span>
                       <span class="text-muted-foreground"> in </span>
-                      <span class="font-semibold text-foreground">{{ frame.function || '?' }}</span>
+                      <span
+                        class="font-semibold"
+                        [class]="frame.in_app ? 'text-foreground' : 'text-muted-foreground'"
+                        >{{ frame.function || '?' }}</span
+                      >
                       @if (frame.lineno !== undefined) {
                         <span class="text-muted-foreground"> at line </span>
-                        <span class="text-foreground"
+                        <span [class]="frame.in_app ? 'text-foreground' : 'text-muted-foreground'"
                           >{{ frame.lineno
                           }}{{ frame.colno !== undefined ? ':' + frame.colno : '' }}</span
                         >
@@ -292,7 +297,7 @@
     }
 
     @if (exceptions().length === 0 && event.message) {
-      <section class="overflow-hidden rounded-lg border border-border bg-card mb-6 px-4 py-3">
+      <section class="overflow-hidden rounded-lg border border-border bg-card mb-6 p-4">
         <h2 class="mb-2 text-sm font-semibold text-foreground">Message</h2>
         <p class="font-mono text-sm text-muted-foreground">{{ event.message }}</p>
       </section>
@@ -398,6 +403,13 @@
               }
             </div>
           }
+        } @else if (logsFailed()) {
+          <div
+            class="flex items-center justify-center gap-3 px-4 py-6 text-sm text-muted-foreground"
+          >
+            <p>Couldn’t load the logs around this event.</p>
+            <button hlmBtn size="sm" variant="outline" (click)="retryLogs()">Try again</button>
+          </div>
         } @else {
           <p class="px-4 py-6 text-center text-sm text-muted-foreground">Loading logs…</p>
         }

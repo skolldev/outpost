@@ -362,6 +362,67 @@ describe('IssuesPage', () => {
     );
   });
 
+  it('says the issues are loading until the first page answers', async () => {
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([ISSUE])))),
+    );
+    await renderIssues();
+
+    await list.requested;
+    expect(await screen.findByText('Loading issues…')).toBeInTheDocument();
+    list.release();
+
+    await list.answered;
+    expect(screen.getByText('TypeError: cannot read x')).toBeInTheDocument();
+    expect(screen.queryByText('Loading issues…')).not.toBeInTheDocument();
+  });
+
+  it('reports a failed list instead of saying there are no issues, and loads it on Try again', async () => {
+    let failures = 1;
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        failures-- > 0 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(page([ISSUE])),
+      ),
+    );
+    await renderIssues();
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Couldn’t load issues.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /No .*issues/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('TypeError: cannot read x')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Couldn’t load issues.' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the shown issues when the next page fails, and loads it on Try again', async () => {
+    let failures = 1;
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        if (!new URL(request.url).searchParams.has('cursor'))
+          return HttpResponse.json(page([ISSUE], 'cursor-2'));
+        return failures-- > 0
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json(page([SECOND]));
+      }),
+    );
+    await renderIssues();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /load more/i }));
+
+    expect(await screen.findByText('Couldn’t load more issues.')).toBeInTheDocument();
+    expect(screen.getByText('TypeError: cannot read x')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('RangeError: too deep')).toBeInTheDocument();
+    expect(screen.getByText('TypeError: cannot read x')).toBeInTheDocument();
+  });
+
   it('groups the thousands of event and user counts', async () => {
     recordRequests(page([{ ...ISSUE, event_count: 3900, users_affected: 1625 }]));
     await renderIssues();

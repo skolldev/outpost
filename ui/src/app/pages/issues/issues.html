@@ -42,7 +42,19 @@
   </hlm-native-select>
 </div>
 
-@if (showEmpty()) {
+@if (showFailed()) {
+  <div hlmEmpty class="rounded-lg border border-border">
+    <div hlmEmptyHeader>
+      <h3 hlmEmptyTitle>Couldn’t load issues.</h3>
+      <p hlmEmptyDescription>Outpost didn’t respond as expected. Try again in a moment.</p>
+    </div>
+    <div hlmEmptyContent>
+      <button hlmBtn size="sm" variant="outline" [disabled]="loading()" (click)="retry()">
+        Try again
+      </button>
+    </div>
+  </div>
+} @else if (showEmpty()) {
   <div hlmEmpty class="rounded-lg border border-border">
     <div hlmEmptyHeader>
       @if (neverReceived()) {
@@ -146,6 +158,13 @@
       <div class="p-4 text-center">
         <button hlmBtn variant="outline" size="sm" [disabled]="loading()" (click)="loadMore()">
           Load more
+        </button>
+      </div>
+    } @else if (failed()) {
+      <div class="flex items-center justify-center gap-3 p-4 text-sm text-muted-foreground">
+        <p>Couldn’t load more issues.</p>
+        <button hlmBtn variant="outline" size="sm" [disabled]="loading()" (click)="retry()">
+          Try again
         </button>
       </div>
     }

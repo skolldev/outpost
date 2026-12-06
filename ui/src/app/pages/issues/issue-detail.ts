@@ -90,6 +90,7 @@ export class IssueDetailPage {
   readonly expandedFrames = signal<ReadonlySet<StackFrame>>(new Set());
   readonly logsOpen = signal(false);
   readonly eventLogs = signal<LogRecord[] | null>(null);
+  readonly logsFailed = signal(false);
   readonly announcement = signal('');
 
   readonly timeAgo = timeAgo;
@@ -303,6 +304,7 @@ export class IssueDetailPage {
     this.eventProblem.set(null);
     this.event.set(event);
     this.eventLogs.set(null);
+    this.logsFailed.set(false);
     if (this.logsOpen()) void this.loadEventLogs();
   }
 
@@ -344,9 +346,14 @@ export class IssueDetailPage {
     if (this.logsOpen() && this.eventLogs() === null) void this.loadEventLogs();
   }
 
+  retryLogs(): void {
+    void this.loadEventLogs();
+  }
+
   private async loadEventLogs(): Promise<void> {
     const event = this.event();
     if (!event) return;
+    this.logsFailed.set(false);
     const filters = event.trace_id
       ? { trace_id: event.trace_id }
       : {
@@ -354,8 +361,12 @@ export class IssueDetailPage {
           from: new Date(new Date(event.timestamp).getTime() - 60_000).toISOString(),
           to: new Date(new Date(event.timestamp).getTime() + 60_000).toISOString(),
         };
-    const page = await firstValueFrom(this.api.logs(filters));
-    this.eventLogs.set(page.logs);
+    try {
+      const page = await firstValueFrom(this.api.logs(filters));
+      if (this.event() === event) this.eventLogs.set(page.logs);
+    } catch {
+      if (this.event() === event) this.logsFailed.set(true);
+    }
   }
 
   setStatus(status: IssueStatus): void {

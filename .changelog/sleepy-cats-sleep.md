@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Stack frames and Logs around this event on an Issue now tell screen readers whether they are expanded.
+Keyboard and screen reader users can now tell which Issues status tab is selected, whether a stack frame is expanded, and where focus is on an Issue.
