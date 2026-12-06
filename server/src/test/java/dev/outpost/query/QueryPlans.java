@@ -54,6 +54,16 @@ public final class QueryPlans {
 		return Built.of(IssueController.buildSparklineQuery(issueIds, since));
 	}
 
+	public static Built issueFrequency(long issueId, List<String> environment, Instant from, Instant to) {
+		Duration bucket = TimeBuckets.width(from, to, IssueController.FREQUENCY_MAX_BUCKETS);
+		return Built.of(IssueController.buildFrequencyQuery(issueId, environment, TimeBuckets.alignDown(from, bucket), to,
+				bucket));
+	}
+
+	public static Built edgeReleases(long issueId) {
+		return new Built(IssueController.EDGE_RELEASES, List.of(issueId));
+	}
+
 	public static Built environmentRollup(List<Long> issueIds) {
 		return Built.of(IssueController.buildEnvironmentRollupQuery(issueIds));
 	}

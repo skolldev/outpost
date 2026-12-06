@@ -3,6 +3,7 @@ package dev.outpost.query;
 import tools.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -28,6 +29,8 @@ public class IssueController {
 
 	static final int PAGE_SIZE = 50;
 	private static final int SPARKLINE_DAYS = 14;
+
+	static final int FREQUENCY_MAX_BUCKETS = 72;
 
 	static final List<String> STATUSES = List.of("unresolved", "resolved", "ignored");
 
@@ -206,11 +209,92 @@ public class IssueController {
 			return ResponseEntity.notFound().build();
 		}
 		Map<String, Object> issue = rows.get(0);
+		EdgeReleases releases = edgeReleases(jdbc, id);
+		issue.put("first_release", releases.first());
+		issue.put("last_release", releases.last());
 		issue.put("env_stats", jdbc.query("""
 				SELECT environment, event_count, last_seen FROM issue_env_stats WHERE issue_id = ? ORDER BY environment
 				""", (rs, i) -> Map.of("environment", rs.getString("environment"), "event_count",
 				rs.getLong("event_count"), "last_seen", rs.getTimestamp("last_seen").toInstant()), id));
 		return ResponseEntity.ok(issue);
+	}
+
+	record EdgeReleases(String first, String last) {
+	}
+
+	static final String EDGE_RELEASES = """
+			SELECT (SELECT e.release FROM event e
+			        WHERE e.issue_id = i.id AND e."timestamp" = i.first_seen
+			        LIMIT 1) AS first_release,
+			       (SELECT e.release FROM event e
+			        WHERE e.issue_id = i.id AND e."timestamp" = i.last_seen
+			        LIMIT 1) AS last_release
+			FROM issue i WHERE i.id = ?
+			""";
+
+	static EdgeReleases edgeReleases(JdbcTemplate jdbc, long issueId) {
+		return jdbc
+			.query(EDGE_RELEASES,
+					(rs, i) -> new EdgeReleases(rs.getString("first_release"), rs.getString("last_release")), issueId)
+			.stream()
+			.findFirst()
+			.orElse(new EdgeReleases(null, null));
+	}
+
+	record FrequencyBucket(Instant start, long count) {
+	}
+
+	record EventFrequency(Instant from, Instant to, long bucketSeconds, List<FrequencyBucket> buckets) {
+	}
+
+	@GetMapping("/issues/{id}/frequency")
+	public ResponseEntity<EventFrequency> frequency(@PathVariable long id,
+			@RequestParam(required = false) List<String> environment,
+			@RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) {
+		List<Instant> firstSeen = jdbc.query("SELECT first_seen FROM issue WHERE id = ?",
+				(rs, i) -> rs.getTimestamp("first_seen").toInstant(), id);
+		if (firstSeen.isEmpty()) {
+			return ResponseEntity.notFound().build();
+		}
+		Instant upper = to != null ? to : Instant.now();
+		Instant lower = from != null ? from : firstSeen.get(0);
+		return ResponseEntity.ok(eventFrequency(jdbc, id, environment, lower, upper));
+	}
+
+	static EventFrequency eventFrequency(JdbcTemplate jdbc, long issueId, List<String> environment, Instant from,
+			Instant to) {
+		Instant lower = from.isAfter(to) ? to : from;
+		Duration bucket = TimeBuckets.width(lower, to, FREQUENCY_MAX_BUCKETS);
+		Instant start = TimeBuckets.alignDown(lower, bucket);
+		SearchQuery search = buildFrequencyQuery(issueId, environment, start, to, bucket);
+		Map<Instant, Long> counts = new HashMap<>();
+		jdbc.query(search.sql(), rs -> {
+			counts.put(rs.getTimestamp("bucket").toInstant(), rs.getLong("n"));
+		}, search.params().toArray());
+		List<FrequencyBucket> buckets = new ArrayList<>();
+		for (Instant at = start; at.isBefore(to) || buckets.isEmpty(); at = at.plus(bucket)) {
+			buckets.add(new FrequencyBucket(at, counts.getOrDefault(at, 0L)));
+		}
+		return new EventFrequency(start, to, bucket.toSeconds(), buckets);
+	}
+
+	static SearchQuery buildFrequencyQuery(long issueId, List<String> environment, Instant from, Instant to,
+			Duration bucket) {
+		StringBuilder sql = new StringBuilder("""
+				SELECT date_bin(?::interval, "timestamp", ?) AS bucket, count(*) AS n
+				FROM event WHERE issue_id = ?
+				""");
+		List<Object> params = new ArrayList<>();
+		params.add(bucket.toSeconds() + " seconds");
+		params.add(TimeBuckets.originParam());
+		params.add(issueId);
+		if (environment != null && !environment.isEmpty()) {
+			sql.append(" AND environment IN (").append(QuerySupport.placeholders(environment.size())).append(")");
+			params.addAll(environment);
+		}
+		TimeWindow.between(from, to).appendTo(sql, "\"timestamp\"", params);
+		sql.append(" GROUP BY bucket");
+		return new SearchQuery(sql.toString(), params);
 	}
 
 	@PatchMapping("/issues/{id}")

@@ -28,13 +28,26 @@ public class IssueContextTool {
 	public record IssueContextResult(IssuePayload issue, @Nullable EventPayload latest_event,
 			@Nullable ExceptionPayload exception, List<BreadcrumbPayload> breadcrumbs,
 			@Nullable LogWindowPayload log_window, List<LogRecordPayload> log_records,
-			@Nullable TracePayload trace, List<String> caveats) {
+			@Nullable TracePayload trace, EventFrequencyPayload event_frequency, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record IssuePayload(long id, long project_id, String project_slug, String project_name,
 			@Nullable String project_platform, String fingerprint, String title, @Nullable String culprit,
-			String level, String status, String first_seen, String last_seen, long events_received) {
+			String level, String status, String first_seen, String last_seen, long events_received,
+			@Nullable String first_release, @Nullable String last_release) {
+
+		IssuePayload withEdgeReleases(IssueController.EdgeReleases releases) {
+			return new IssuePayload(id, project_id, project_slug, project_name, project_platform, fingerprint, title,
+					culprit, level, status, first_seen, last_seen, events_received, releases.first(), releases.last());
+		}
+	}
+
+	public record EventFrequencyPayload(String from, String to, long bucket_seconds,
+			List<FrequencyBucketPayload> buckets) {
+	}
+
+	public record FrequencyBucketPayload(String start, long events_received) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -107,7 +120,8 @@ public class IssueContextTool {
 					Everything needed to reason about one Outpost Issue in a single call: the Issue itself, its \
 					latest Event (optionally the latest within one Environment), that Event's exception and stack \
 					frames, the breadcrumbs leading up to it, the Log Records recorded around it, and a summary of \
-					its Trace. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
+					its Trace, the release of its first and last Event, and how many of its Events arrived in each \
+					bucket of a window. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
 					array: it names what was truncated, defaulted, or omitted, including which parts of the raw \
 					event payload are not returned here.""")
 	public IssueContextResult getIssueContext(
@@ -118,7 +132,12 @@ public class IssueContextTool {
 			@McpToolParam(required = false,
 					description = "Minutes before the Event to read Log Records over. Defaults to "
 							+ DEFAULT_LOG_WINDOW_MINUTES + ", clamped to " + MAX_LOG_WINDOW_MINUTES
-							+ ".") Integer log_window_minutes) {
+							+ ".") Integer log_window_minutes,
+			@McpToolParam(required = false, description = "Start of the event_frequency window: an ISO-8601 "
+					+ "instant in UTC, or an ISO-8601 duration such as PT1H or P2D meaning that far back from `to`. "
+					+ "Defaults to " + ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.") String from,
+			@McpToolParam(required = false,
+					description = "End of the event_frequency window as an ISO-8601 instant. Defaults to now.") String to) {
 
 		String scopedEnvironment = environment == null || environment.isBlank() ? null : environment;
 		if (scopedEnvironment != null) {
@@ -131,6 +150,8 @@ public class IssueContextTool {
 			.orElseThrow(() -> new IllegalArgumentException("no Issue with id " + issue_id));
 
 		List<String> caveats = new ArrayList<>();
+		IssuePayload issue = context.issue().withEdgeReleases(IssueController.edgeReleases(jdbc, issue_id));
+		EventFrequencyPayload frequency = frequency(issue_id, scopedEnvironment, from, to, caveats);
 		if (context.eventId() == null) {
 			caveats.add(scopedEnvironment == null
 					? "This Issue has no Event left in retention, so no Event, stack, breadcrumbs, Log Records or "
@@ -138,7 +159,7 @@ public class IssueContextTool {
 					: "This Issue has no Event in retention for Environment '" + scopedEnvironment + "'. It may "
 							+ "never have occurred there, or those Events may have aged out. Omit environment for "
 							+ "the Issue's latest Event overall.");
-			return new IssueContextResult(context.issue(), null, null, List.of(), null, List.of(), null, caveats);
+			return new IssueContextResult(issue, null, null, List.of(), null, List.of(), null, frequency, caveats);
 		}
 		if (scopedEnvironment != null) {
 			caveats.add("latest_event is the latest Event received in Environment '" + scopedEnvironment
@@ -153,8 +174,27 @@ public class IssueContextTool {
 		List<LogRecordPayload> logRecords = logRecords(context, window, caveats);
 		TracePayload trace = trace(context.traceId(), caveats);
 		caveats.addAll(omittedEventDataKeys(context.data()));
-		return new IssueContextResult(context.issue(), context.event(), exception, breadcrumbs, logWindow, logRecords,
-				trace, caveats);
+		return new IssueContextResult(issue, context.event(), exception, breadcrumbs, logWindow, logRecords, trace,
+				frequency, caveats);
+	}
+
+	private EventFrequencyPayload frequency(long issueId, @Nullable String environment, @Nullable String from,
+			@Nullable String to, List<String> caveats) {
+		ToolSupport.Window window = ToolSupport.window(from, to, new ArrayList<>());
+		IssueController.EventFrequency frequency = IssueController.eventFrequency(jdbc, issueId,
+				environment == null ? null : List.of(environment), window.fromInstant(), window.toInstant());
+		caveats.add("event_frequency counts the Events of this Issue stored in each bucket"
+				+ (environment == null ? "" : " in Environment '" + environment + "'") + ", from "
+				+ frequency.from() + " to " + frequency.to()
+				+ (window.defaulted() ? " (from was not supplied, so the last " + ToolSupport.DEFAULT_WINDOW_DAYS
+						+ " days were read)" : "")
+				+ ". Events dropped while the Issue was ignored, and Events past retention, are not counted.");
+		return new EventFrequencyPayload(frequency.from().toString(), frequency.to().toString(),
+				frequency.bucketSeconds(),
+				frequency.buckets()
+					.stream()
+					.map(bucket -> new FrequencyBucketPayload(bucket.start().toString(), bucket.count()))
+					.toList());
 	}
 
 	static SearchQuery buildIssueContextQuery(long issueId, @Nullable String environment) {
@@ -371,7 +411,7 @@ public class IssueContextTool {
 				rs.getString("project_slug"), rs.getString("project_name"), rs.getString("platform"),
 				rs.getString("fingerprint"), rs.getString("title"), rs.getString("culprit"), rs.getString("level"),
 				rs.getString("status"), rs.getTimestamp("first_seen").toInstant().toString(),
-				rs.getTimestamp("last_seen").toInstant().toString(), rs.getLong("event_count"));
+				rs.getTimestamp("last_seen").toInstant().toString(), rs.getLong("event_count"), null, null);
 
 		UUID eventId = rs.getObject("event_id", UUID.class);
 		if (eventId == null) {

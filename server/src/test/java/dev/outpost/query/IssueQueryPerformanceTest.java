@@ -133,6 +133,30 @@ class IssueQueryPerformanceTest {
 	}
 
 	@Test
+	void issueFrequencyWalksTheIssueIndexWithinItsWindow() {
+		Instant to = Instant.now();
+		Instant from = to.minus(UI_RANGE_DAYS, ChronoUnit.DAYS);
+		PlanFacts facts = QueryPlans.issueFrequency(seeded.issueId(), null, from, to).explain(jdbc);
+		String what = "the issue-detail event frequency";
+
+		QueryGuard.assertPrunesFrom(jdbc, facts, "event", TimeBuckets.alignDown(from,
+				TimeBuckets.width(from, to, IssueController.FREQUENCY_MAX_BUCKETS)), what);
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+		QueryGuard.assertWalksIndex(jdbc, facts, "event", List.of("idx_event_issue_ts"), what);
+		QueryGuard.assertNoTempFiles(facts, what);
+	}
+
+	@Test
+	void edgeReleasesProbeTheIssueIndexAtTheIssuesFirstAndLastSeen() {
+		PlanFacts facts = QueryPlans.edgeReleases(seeded.issueId()).explain(jdbc);
+		String what = "the issue's first and last release";
+
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+		QueryGuard.assertWalksIndex(jdbc, facts, "event", List.of("idx_event_issue_ts"), what);
+		QueryGuard.assertNoTempFiles(facts, what);
+	}
+
+	@Test
 	void usersAffectedReadsNoEventPartition() {
 		QueryPlans.Built list = pageOne();
 

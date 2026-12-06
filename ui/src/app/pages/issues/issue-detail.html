@@ -85,37 +85,84 @@
         @if (issue.culprit) {
           <p class="mt-1 truncate text-sm text-muted-foreground">{{ issue.culprit }}</p>
         }
-        <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          @if (showProject()) {
-            <app-project-label [projectId]="issue.project_id" />
-            <span aria-hidden="true">·</span>
-          }
-          <span class="tabular-nums"
-            >{{ issue.event_count | number }}
-            {{ issue.event_count === 1 ? 'event' : 'events' }}</span
-          >
-          <span aria-hidden="true">·</span>
-          @if (issue.users_affected > 0) {
-            <span class="tabular-nums"
-              >{{ issue.users_affected | number }}
-              {{ issue.users_affected === 1 ? 'user' : 'users' }}</span
+        <div class="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+          <div class="min-w-0 space-y-2 text-xs text-muted-foreground">
+            <p
+              aria-label="Impact"
+              class="flex flex-wrap items-center gap-x-2 gap-y-1.5 [&_b]:font-medium [&_b]:text-foreground"
             >
-          } @else {
-            <span>users not reported</span>
-          }
-          <span aria-hidden="true">·</span>
-          <span [title]="issue.first_seen | date: FULL_TIMESTAMP"
-            >first seen {{ timeAgo(issue.first_seen) }}</span
-          >
-          <span aria-hidden="true">·</span>
-          <span [title]="issue.last_seen | date: FULL_TIMESTAMP"
-            >last seen {{ timeAgo(issue.last_seen) }}</span
-          >
-          @for (stat of issue.env_stats; track stat.environment) {
-            <span hlmBadge variant="outline" class="tabular-nums"
-              >{{ stat.environment }}: {{ stat.event_count | number }}</span
+              @if (showProject()) {
+                <app-project-label [projectId]="issue.project_id" />
+                <span aria-hidden="true">·</span>
+              }
+              <span class="tabular-nums"
+                ><b>{{ issue.event_count | number }}</b>
+                {{ issue.event_count === 1 ? 'event' : 'events' }}</span
+              >
+              <span aria-hidden="true">·</span>
+              @if (issue.users_affected > 0) {
+                <span class="tabular-nums"
+                  ><b>{{ issue.users_affected | number }}</b>
+                  {{ issue.users_affected === 1 ? 'user' : 'users' }}</span
+                >
+              } @else {
+                <span>users not reported</span>
+              }
+              @for (stat of issue.env_stats; track stat.environment) {
+                <span hlmBadge variant="outline" class="tabular-nums"
+                  >{{ stat.environment }}: {{ stat.event_count | number }}</span
+                >
+              }
+            </p>
+            <p
+              aria-label="Timing"
+              class="flex flex-wrap items-baseline gap-x-2 gap-y-1 [&_a]:rounded-sm [&_a]:font-mono [&_a]:text-foreground [&_a]:underline-offset-4 [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-3 [&_a]:focus-visible:ring-ring/50"
             >
-          }
+              <span
+                >First seen
+                <span [title]="issue.first_seen | date: FULL_TIMESTAMP">{{
+                  timeAgo(issue.first_seen)
+                }}</span>
+                @if (issue.first_release; as release) {
+                  in
+                  <a
+                    routerLink="/releases"
+                    [queryParams]="releaseParams(issue.project_id, release)"
+                    >{{ release }}</a
+                  >
+                }
+              </span>
+              <span aria-hidden="true">·</span>
+              <span
+                >Last seen
+                <span [title]="issue.last_seen | date: FULL_TIMESTAMP">{{
+                  timeAgo(issue.last_seen)
+                }}</span>
+                @if (issue.last_release; as release) {
+                  in
+                  <a
+                    routerLink="/releases"
+                    [queryParams]="releaseParams(issue.project_id, release)"
+                    >{{ release }}</a
+                  >
+                }
+              </span>
+            </p>
+          </div>
+          <div class="w-full max-w-md shrink-0 lg:w-80">
+            @if (frequency(); as frequency) {
+              <app-frequency-strip [frequency]="frequency" [period]="frequencyPeriod()" />
+            } @else if (frequencyFailed()) {
+              <p class="flex h-[3.75rem] items-center gap-2 text-xs text-muted-foreground">
+                Couldn’t load how often this issue occurs.
+                <button hlmBtn size="xs" variant="outline" (click)="retryFrequency()">
+                  Try again
+                </button>
+              </p>
+            } @else {
+              <ng-container [ngTemplateOutlet]="frequencySkeleton" />
+            }
+          </div>
         </div>
         @if (issue.status !== 'unresolved') {
           <p class="mt-2 flex flex-wrap items-baseline gap-2 text-xs text-muted-foreground">
@@ -379,6 +426,30 @@
       </section>
     }
 
+    <ng-template #crumbCells let-crumb let-open="open">
+      <span class="w-24 shrink-0 font-mono text-muted-foreground tabular-nums">{{
+        crumbTime(crumb) | date: 'HH:mm:ss.SSS'
+      }}</span>
+      <span class="w-24 shrink-0 text-muted-foreground" [class]="open ? 'break-all' : 'truncate'">{{
+        crumb.category || crumb.type || '—'
+      }}</span>
+      <span
+        class="min-w-0 flex-1 text-foreground"
+        [class]="open ? 'break-words whitespace-pre-wrap' : 'truncate'"
+        >{{ crumbText(crumb) }}
+        @if (open && crumb.message && crumbData(crumb).length > 0) {
+          <span
+            class="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono whitespace-normal text-muted-foreground"
+          >
+            @for (entry of crumbData(crumb); track entry[0]) {
+              <span>{{ entry[0] }}</span>
+              <span class="break-all text-foreground">{{ entry[1] }}</span>
+            }
+          </span>
+        }
+      </span>
+    </ng-template>
+
     <ng-template #frameRow let-frame let-vendor="vendor">
       <div class="border-b border-border/60 last:border-0" [class.bg-card]="!vendor">
         <button
@@ -450,14 +521,35 @@
           </h2>
           <div class="max-h-96 overflow-y-auto">
             @for (crumb of breadcrumbs(); track $index) {
-              <div class="flex gap-3 border-b border-border/60 px-4 py-1.5 text-xs last:border-0">
-                <span class="w-24 shrink-0 font-mono text-muted-foreground tabular-nums">{{
-                  crumbTime(crumb) | date: 'HH:mm:ss.SSS'
-                }}</span>
-                <span class="w-24 shrink-0 truncate text-muted-foreground">{{
-                  crumb.category || crumb.type || '—'
-                }}</span>
-                <span class="truncate text-foreground">{{ crumbText(crumb) }}</span>
+              @let open = expandedCrumbs().has(crumb);
+              <div class="border-b border-border/60 text-xs last:border-0">
+                @if (crumbExpandable(crumb)) {
+                  <button
+                    type="button"
+                    class="flex w-full gap-3 px-4 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                    [attr.aria-expanded]="open"
+                    (click)="toggleCrumb(crumb)"
+                  >
+                    <ng-container
+                      [ngTemplateOutlet]="crumbCells"
+                      [ngTemplateOutletContext]="{ $implicit: crumb, open }"
+                    />
+                    <ng-icon
+                      name="lucideChevronRight"
+                      size="12"
+                      aria-hidden="true"
+                      class="mt-0.5 ml-auto shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none"
+                      [class.rotate-90]="open"
+                    />
+                  </button>
+                } @else {
+                  <div class="flex gap-3 px-4 py-1.5">
+                    <ng-container
+                      [ngTemplateOutlet]="crumbCells"
+                      [ngTemplateOutletContext]="{ $implicit: crumb, open: false }"
+                    />
+                  </div>
+                }
               </div>
             }
           </div>
@@ -494,18 +586,25 @@
             } @else {
               <div class="max-h-96 overflow-y-auto font-mono text-xs">
                 @for (record of records; track record.id) {
-                  <div
-                    class="flex items-center gap-3 border-b border-border/60 px-4 py-1.5 last:border-0"
+                  <a
+                    routerLink="/logs"
+                    [queryParams]="logRecordLink(record)"
+                    [title]="record.body"
+                    class="group flex items-start gap-3 border-b border-border/60 px-4 py-1.5 outline-none last:border-0 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
                   >
-                    <span class="w-24 shrink-0 text-muted-foreground">{{
+                    <span class="w-24 shrink-0 pt-0.5 text-muted-foreground">{{
                       record.timestamp | date: 'HH:mm:ss.SSS'
                     }}</span>
-                    <app-level-badge [level]="record.level" />
-                    <span class="w-20 shrink-0 truncate font-sans text-xs text-muted-foreground">{{
-                      record.environment
-                    }}</span>
-                    <span class="truncate text-foreground">{{ record.body }}</span>
-                  </div>
+                    <app-level-badge class="shrink-0" [level]="record.level" />
+                    <span
+                      class="w-20 shrink-0 truncate pt-0.5 font-sans text-xs text-muted-foreground"
+                      >{{ record.environment }}</span
+                    >
+                    <span
+                      class="line-clamp-2 min-w-0 flex-1 pt-0.5 break-words text-foreground group-hover:underline underline-offset-4"
+                      >{{ record.body }}</span
+                    >
+                  </a>
                 }
               </div>
             }
@@ -540,10 +639,23 @@
         @if (tags().length > 0) {
           <div class="mb-3 flex flex-wrap gap-1.5">
             @for (tag of tags(); track tag[0]) {
-              <span hlmBadge variant="outline" class="font-mono font-normal">
-                <span class="text-muted-foreground">{{ tag[0] }}:</span>
-                <span class="text-foreground">{{ tag[1] }}</span>
-              </span>
+              @if (tagLink(tag[0], tag[1]); as link) {
+                <a
+                  hlmBadge
+                  variant="outline"
+                  class="font-mono font-normal outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                  [routerLink]="link.path"
+                  [queryParams]="link.params"
+                >
+                  <span class="text-muted-foreground">{{ tag[0] }}:</span>
+                  <span class="text-primary">{{ tag[1] }}</span>
+                </a>
+              } @else {
+                <span hlmBadge variant="outline" class="font-mono font-normal">
+                  <span class="text-muted-foreground">{{ tag[0] }}:</span>
+                  <span class="text-foreground">{{ tag[1] }}</span>
+                </span>
+              }
             }
           </div>
         }
@@ -632,15 +744,27 @@
           <div class="mt-1 flex h-5 items-center">
             <hlm-skeleton class="h-3.5 w-40 bg-border" />
           </div>
-          <div class="mt-2 flex flex-wrap items-center gap-2">
-            <span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-28 bg-border" /></span
-            ><span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-19 bg-border" /></span
-            ><span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-17 bg-border" /></span
-            ><span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-29 bg-border" /></span
-            ><span class="flex h-4 items-center"><hlm-skeleton class="h-3 w-23 bg-border" /></span
-            ><hlm-skeleton class="h-5 w-28 rounded-full bg-border" /><hlm-skeleton
-              class="h-5 w-21 rounded-full bg-border"
-            />
+          <div
+            class="mt-3 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-10"
+          >
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="flex h-5 items-center"
+                  ><hlm-skeleton class="h-3 w-16 bg-border"
+                /></span>
+                <span class="flex h-5 items-center"
+                  ><hlm-skeleton class="h-3 w-14 bg-border"
+                /></span>
+                <hlm-skeleton class="h-5 w-24 rounded-full bg-border" />
+              </div>
+              <div class="flex h-4 items-center gap-2">
+                <hlm-skeleton class="h-3 w-44 bg-border" />
+                <hlm-skeleton class="h-3 w-40 bg-border" />
+              </div>
+            </div>
+            <div class="w-full max-w-md shrink-0 lg:w-80">
+              <ng-container [ngTemplateOutlet]="frequencySkeleton" />
+            </div>
           </div>
           <ng-container [ngTemplateOutlet]="relatedSkeleton" />
         </div>
@@ -653,6 +777,20 @@
     <ng-container [ngTemplateOutlet]="eventSkeleton" />
   </div>
 }
+
+<ng-template #frequencySkeleton>
+  <div aria-hidden="true">
+    <div class="mb-1.5 flex h-4 items-center justify-between">
+      <hlm-skeleton class="h-3 w-40 bg-border" />
+      <hlm-skeleton class="h-3 w-20 bg-border" />
+    </div>
+    <hlm-skeleton class="h-8 w-full bg-border" />
+    <div class="mt-1 flex h-4 items-center justify-between">
+      <hlm-skeleton class="h-3 w-12 bg-border" />
+      <hlm-skeleton class="h-3 w-7 bg-border" />
+    </div>
+  </div>
+</ng-template>
 
 <ng-template #relatedSkeleton>
   <div aria-hidden="true" class="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
