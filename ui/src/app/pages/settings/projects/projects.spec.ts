@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { held } from '../../../../mocks/deferred';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { Project, ProjectKey } from '../../../core/models';
@@ -364,5 +365,24 @@ describe('ProjectsSettings', () => {
       'OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20pub-abc',
     );
     expect(otlp).not.toHaveTextContent('pub-old');
+  });
+
+  it('expands a project, with no keys, after the keys fail to load', async () => {
+    const failed = held();
+    failed.release();
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/projects/:id/keys`, () =>
+        failed.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderProjects();
+    const user = userEvent.setup();
+    await failed.answered;
+
+    await user.click(await screen.findByRole('button', { name: /shop-frontend/ }));
+
+    expect(await screen.findByRole('heading', { name: 'Project keys' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'OpenTelemetry' })).not.toBeInTheDocument();
   });
 });

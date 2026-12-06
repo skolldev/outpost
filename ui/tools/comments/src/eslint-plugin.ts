@@ -1,6 +1,7 @@
 import type { Rule } from 'eslint';
 
 import { isToolDirective } from './directive.ts';
+import { noRawResourceValue } from './no-raw-resource-value.ts';
 
 const noComments: Rule.RuleModule = {
   meta: {
@@ -28,5 +29,5 @@ const noComments: Rule.RuleModule = {
 
 export default {
   meta: { name: 'outpost' },
-  rules: { 'no-comments': noComments },
+  rules: { 'no-comments': noComments, 'no-raw-resource-value': noRawResourceValue },
 };

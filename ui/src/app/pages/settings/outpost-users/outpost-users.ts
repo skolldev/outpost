@@ -11,6 +11,7 @@ import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 
 import { Api } from '../../../core/api';
+import { valueOr } from '../../../core/value-or';
 import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
 import { AppUser, CreatedInvitation, Invitation } from '../../../core/models';
@@ -44,13 +45,13 @@ export class OutpostUsersSettings {
   private readonly usersResource = httpResource<AppUser[]>(() => `${API_BASE}/users`, {
     defaultValue: [],
   });
-  readonly users = this.usersResource.value;
+  readonly users = valueOr(this.usersResource, []);
 
   private readonly invitationsResource = httpResource<Invitation[]>(
     () => `${API_BASE}/invitations`,
     { defaultValue: [] },
   );
-  readonly invitations = this.invitationsResource.value;
+  readonly invitations = valueOr(this.invitationsResource, []);
 
   readonly createdInvitation = signal<CreatedInvitation | null>(null);
   readonly copied = signal<string | null>(null);

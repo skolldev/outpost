@@ -44,6 +44,11 @@ module.exports = defineConfig([
   },
   {
     files: ['src/app/**/*.ts'],
+    ignores: ['**/*.spec.ts'],
+    rules: { 'outpost/no-raw-resource-value': 'error' },
+  },
+  {
+    files: ['src/app/**/*.ts'],
     ignores: ['src/app/core/**', '**/*.spec.ts'],
     rules: {
       'no-restricted-syntax': [
@@ -71,7 +76,7 @@ module.exports = defineConfig([
           selector:
             "ConditionalExpression:matches([test.callee.property.name='isLoading'], [test.argument.callee.property.name='isLoading']):has(> CallExpression[callee.property.name='value'])",
           message:
-            "A changed request already drops an httpResource's value to its defaultValue while it loads: read value() directly, or latestValue() to hold the old rows (ADR-0033).",
+            "A changed request already drops an httpResource's value to its defaultValue while it loads: read it through valueOr(), or latestValue() to hold the old rows (ADR-0033).",
         },
       ],
     },

@@ -19,6 +19,7 @@ import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 
 import { Api } from '../../../core/api';
+import { valueOr } from '../../../core/value-or';
 import { Feedback } from '../../../core/feedback';
 import { Project, ProjectKey } from '../../../core/models';
 import { ProjectsStore } from '../../../core/projects';
@@ -58,7 +59,7 @@ export class ProjectsSettings {
     },
     defaultValue: {},
   });
-  readonly keysByProject = this.keysResource.value;
+  readonly keysByProject = valueOr(this.keysResource, {});
 
   readonly activeKey = computed<ProjectKey | null>(() => {
     const id = this.expandedProject();

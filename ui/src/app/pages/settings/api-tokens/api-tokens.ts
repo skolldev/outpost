@@ -20,6 +20,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
 import { Api } from '../../../core/api';
+import { valueOr } from '../../../core/value-or';
 import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
 import { Session } from '../../../core/session';
@@ -67,7 +68,7 @@ export class ApiTokensSettings {
   private readonly tokensResource = httpResource<ApiToken[]>(() => `${API_BASE}/tokens`, {
     defaultValue: [],
   });
-  readonly tokens = this.tokensResource.value;
+  readonly tokens = valueOr(this.tokensResource, []);
 
   readonly dialogOpen = signal(false);
   readonly createdToken = signal<ApiToken | null>(null);

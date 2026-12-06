@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
-import { deferred } from '../../../../mocks/deferred';
+import { deferred, held } from '../../../../mocks/deferred';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { Project, UptimeMonitor } from '../../../core/models';
@@ -302,5 +302,45 @@ describe('UptimeMonitorsSettings', () => {
 
     await openNewMonitor(user);
     expect(screen.getByLabelText('URL')).toHaveValue('');
+  });
+
+  it('still opens New monitor after the monitor list fails to load', async () => {
+    const failed = held();
+    failed.release();
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/uptime/monitors`, () =>
+        failed.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderMonitors();
+    const user = userEvent.setup();
+    await failed.answered;
+
+    await openNewMonitor(user);
+
+    expect(screen.getByRole('combobox', { name: 'Project' })).toBeInTheDocument();
+  });
+
+  it("takes a typed Environment when the project's environments fail to load", async () => {
+    const failed = held();
+    failed.release();
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/uptime/monitors`, () => HttpResponse.json([])),
+      http.get(`${BASE}/projects/:id/environments`, () =>
+        failed.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderMonitors();
+    const user = userEvent.setup();
+    await openNewMonitor(user);
+
+    await pickOption(user, 'Project', 'shop-frontend');
+    await failed.answered;
+    await user.type(screen.getByRole('textbox', { name: 'Environment' }), 'staging');
+
+    expect(screen.getByRole('textbox', { name: 'Environment' })).toHaveValue('staging');
+    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveTextContent('shop-frontend');
   });
 });

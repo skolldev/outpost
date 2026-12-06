@@ -23,6 +23,7 @@ import { ChangelogSeen } from '../core/changelog-seen';
 import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
 import { OutpostVersion, PasswordResetNotice } from '../core/models';
 import { ProjectsStore } from '../core/projects';
+import { valueOr } from '../core/value-or';
 import { Session } from '../core/session';
 import { Theme, ThemeChoice } from '../core/theme';
 import { urlPath } from '../core/url-state';
@@ -77,16 +78,17 @@ export class Shell {
     { defaultValue: [] },
   );
 
-  readonly environments = this.environmentsResource.value;
+  readonly environments = valueOr(this.environmentsResource, []);
 
   private readonly resetNoticeResource = httpResource<PasswordResetNotice | null>(
     () => `${API_BASE}/auth/password-reset-notice`,
   );
+  private readonly loadedResetNotice = valueOr(this.resetNoticeResource, null);
   private readonly resetNoticeDismissed = signal(false);
 
   readonly resetNotice = computed(() => {
-    if (this.resetNoticeDismissed() || !this.resetNoticeResource.hasValue()) return null;
-    const notice = this.resetNoticeResource.value();
+    if (this.resetNoticeDismissed()) return null;
+    const notice = this.loadedResetNotice();
     return notice?.after_session_began ? notice : null;
   });
 
@@ -116,7 +118,7 @@ export class Shell {
   constructor() {
     effect(() => {
       if (this.environmentsResource.status() !== 'resolved') return;
-      const intersection = this.environmentsResource.value();
+      const intersection = this.environments();
       untracked(() => {
         if (!this.selectionChanged) return;
         const current = this.filters.environments();

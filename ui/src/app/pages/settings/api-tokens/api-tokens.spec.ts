@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { ApiTokensSettings } from './api-tokens';
+import { held } from '../../../../mocks/deferred';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { Session } from '../../../core/session';
@@ -389,5 +390,22 @@ describe('ApiTokensSettings', () => {
     await openNewToken(user);
     expect(screen.getByLabelText('Name')).toHaveValue('');
     expect(screen.getByLabelText(/artifacts:write/)).not.toBeChecked();
+  });
+
+  it('still opens New token after the token list fails to load', async () => {
+    const failed = held();
+    failed.release();
+    server.use(
+      http.get(`${BASE}/tokens`, () =>
+        failed.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderTokens();
+    const user = userEvent.setup();
+    await failed.answered;
+
+    await openNewToken(user);
+
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });

@@ -6,6 +6,7 @@ import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { API_BASE } from '../../core/api-base';
 import { GLOBAL_FILTERS } from '../../core/filters';
 import { ProjectsStore } from '../../core/projects';
+import { valueOr } from '../../core/value-or';
 import { Release, ReleaseArtifact } from '../../core/models';
 import { param, urlState } from '../../core/url-state';
 import { timeAgo } from '../../shared/ui';
@@ -33,7 +34,7 @@ export class ReleasesPage {
     },
     { defaultValue: [] },
   );
-  readonly releases = this.releasesResource.value;
+  readonly releases = valueOr(this.releasesResource, []);
 
   readonly expanded = computed(() => this.url.select('release')() || null);
 
@@ -50,7 +51,7 @@ export class ReleasesPage {
     },
     { defaultValue: [] },
   );
-  readonly artifacts = this.artifactsResource.value;
+  readonly artifacts = valueOr(this.artifactsResource, []);
 
   readonly timeAgo = timeAgo;
 

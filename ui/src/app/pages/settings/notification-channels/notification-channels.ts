@@ -12,6 +12,7 @@ import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 
 import { Api } from '../../../core/api';
+import { valueOr } from '../../../core/value-or';
 import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
 import {
@@ -51,7 +52,7 @@ export class NotificationChannelsSettings {
     () => `${API_BASE}/notifications/channels`,
     { defaultValue: [] },
   );
-  readonly channels = this.channelsResource.value;
+  readonly channels = valueOr(this.channelsResource, []);
 
   readonly editingChannelId = signal<number | null>(null);
   readonly dialogOpen = signal(false);
@@ -66,7 +67,7 @@ export class NotificationChannelsSettings {
     },
     { defaultValue: [] },
   );
-  readonly channelHistory = this.historyResource.value;
+  readonly channelHistory = valueOr(this.historyResource, []);
   readonly channelHistoryLoading = this.historyResource.isLoading;
 
   readonly channelTriggerOptions: { value: NotificationTrigger; label: string }[] = [

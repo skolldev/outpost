@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { held } from '../../../../mocks/deferred';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { NotificationChannel, NotificationHistoryEntry } from '../../../core/models';
@@ -240,5 +241,44 @@ describe('NotificationChannelsSettings', () => {
 
     await openNewChannel(user);
     expect(screen.getByLabelText('Name')).toHaveValue('');
+  });
+
+  it('still opens New channel after the channel list fails to load', async () => {
+    const failed = held();
+    failed.release();
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([])),
+      http.get(`${BASE}/notifications/channels`, () =>
+        failed.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderChannels();
+    const user = userEvent.setup();
+    await failed.answered;
+
+    await openNewChannel(user);
+
+    expect(screen.queryByText('Team alerts')).not.toBeInTheDocument();
+  });
+
+  it('shows no deliveries, and can collapse again, when a history fails to load', async () => {
+    const failed = held();
+    failed.release();
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([])),
+      http.get(`${BASE}/notifications/channels`, () => HttpResponse.json([CHANNEL])),
+      http.get(`${BASE}/notifications/channels/:id/history`, () =>
+        failed.answer(() => new HttpResponse(null, { status: 500 })),
+      ),
+    );
+    await renderChannels();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'History' }));
+    await failed.answered;
+
+    expect(await screen.findByText('No deliveries yet.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hide history' }));
+    expect(screen.queryByText('No deliveries yet.')).not.toBeInTheDocument();
   });
 });
