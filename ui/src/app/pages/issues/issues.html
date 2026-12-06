@@ -5,6 +5,7 @@
         hlmBtn
         size="sm"
         [variant]="status() === tab.value ? 'secondary' : 'ghost'"
+        [attr.aria-pressed]="status() === tab.value"
         (click)="setStatus(tab.value)"
       >
         {{ tab.label }}
@@ -113,8 +114,8 @@
                 <div class="mt-0.5 truncate text-xs text-muted-foreground">{{ issue.culprit }}</div>
               }
             </td>
-            <td hlmTd class="text-right tabular-nums">{{ issue.event_count }}</td>
-            <td hlmTd class="text-right tabular-nums">{{ issue.users_affected }}</td>
+            <td hlmTd class="text-right tabular-nums">{{ issue.event_count | number }}</td>
+            <td hlmTd class="text-right tabular-nums">{{ issue.users_affected | number }}</td>
             <td hlmTd>
               <div class="flex flex-wrap gap-1">
                 @for (env of issue.environments; track env) {
@@ -122,14 +123,22 @@
                 }
               </div>
             </td>
-            <td hlmTd class="text-xs text-muted-foreground">
-              <div>{{ timeAgo(issue.last_seen) }}</div>
-              <div class="text-muted-foreground/70">first {{ timeAgo(issue.first_seen) }}</div>
+            <td hlmTd class="text-xs whitespace-nowrap text-muted-foreground">
+              <div class="text-foreground">{{ timeAgo(issue.last_seen) }}</div>
+              <div>first {{ timeAgo(issue.first_seen) }}</div>
             </td>
             <td hlmTd>
               <app-sparkline [data]="issue.sparkline ?? []" />
             </td>
           </tr>
+        } @empty {
+          @if (loading()) {
+            <tr hlmTr>
+              <td hlmTd colspan="6" class="py-12 text-center text-muted-foreground">
+                Loading issues…
+              </td>
+            </tr>
+          }
         }
       </tbody>
     </table>

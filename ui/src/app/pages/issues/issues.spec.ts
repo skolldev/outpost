@@ -344,6 +344,33 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(seen.at(-1)?.has('status')).toBe(false));
   });
 
+  it('marks the selected status tab as pressed', async () => {
+    recordRequests();
+    await renderIssues();
+    const user = userEvent.setup();
+
+    expect(screen.getByRole('button', { name: 'Unresolved' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(screen.getByRole('button', { name: 'Resolved' }));
+
+    expect(await screen.findByRole('button', { name: 'Resolved', pressed: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Unresolved' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  });
+
+  it('groups the thousands of event and user counts', async () => {
+    recordRequests(page([{ ...ISSUE, event_count: 3900, users_affected: 1625 }]));
+    await renderIssues();
+
+    const table = await screen.findByRole('table');
+    expect(await within(table).findByText('3,900')).toBeInTheDocument();
+    expect(within(table).getByText('1,625')).toBeInTheDocument();
+  });
+
   it('reloads sorted by event count when the sort changes', async () => {
     const seen = recordRequests();
     await renderIssues();

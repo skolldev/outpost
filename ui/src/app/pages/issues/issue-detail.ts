@@ -15,7 +15,8 @@ import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmBadge } from '@spartan-ng/helm/badge';
-import { HlmCard } from '@spartan-ng/helm/card';
+import { NgIconComponent, provideIcons } from '@ng-icons/core';
+import { lucideChevronRight } from '@ng-icons/lucide';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
 import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import {
@@ -53,7 +54,7 @@ import { timeAgo } from '../../shared/ui';
     HlmButton,
     HlmButtonGroup,
     HlmBadge,
-    HlmCard,
+    NgIconComponent,
     HlmAlert,
     HlmAlertTitle,
     HlmAlertDescription,
@@ -65,6 +66,7 @@ import { timeAgo } from '../../shared/ui';
     HlmEmptyContent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [provideIcons({ lucideChevronRight })],
   templateUrl: './issue-detail.html',
 })
 export class IssueDetailPage {

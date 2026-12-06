@@ -6,6 +6,7 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -45,6 +46,7 @@ type Sort = (typeof SORTS)[number];
 @Component({
   selector: 'app-issues',
   imports: [
+    DecimalPipe,
     FormsModule,
     RouterLink,
     Sparkline,

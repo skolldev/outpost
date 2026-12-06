@@ -4,26 +4,30 @@
       routerLink="/issues"
       [queryParams]="withoutEvent"
       queryParamsHandling="merge"
-      class="text-xs text-muted-foreground hover:text-foreground"
+      class="rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
       >← Issues</a
     >
-    <div class="mt-2 flex flex-wrap items-start justify-between gap-4">
-      <div class="min-w-0">
-        <h1 class="flex items-center gap-2 text-lg font-semibold text-foreground">
-          <app-level-badge [level]="issue.level" />
-          <span class="truncate">{{ issue.title }}</span>
+    <div class="mt-2 flex items-start justify-between gap-6">
+      <div class="min-w-0 flex-1">
+        <h1 class="flex items-start gap-2 text-lg font-semibold text-foreground">
+          <app-level-badge class="mt-1 shrink-0" [level]="issue.level" />
+          <span class="line-clamp-2 min-w-0 break-words" [title]="issue.title">{{
+            issue.title
+          }}</span>
         </h1>
         @if (issue.culprit) {
-          <p class="mt-1 text-sm text-muted-foreground">{{ issue.culprit }}</p>
+          <p class="mt-1 truncate text-sm text-muted-foreground">{{ issue.culprit }}</p>
         }
         <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>{{ issue.event_count }} events</span>
-          <span>·</span>
+          <span class="tabular-nums">{{ issue.event_count | number }} events</span>
+          <span aria-hidden="true">·</span>
           <span>first seen {{ timeAgo(issue.first_seen) }}</span>
-          <span>·</span>
+          <span aria-hidden="true">·</span>
           <span>last seen {{ timeAgo(issue.last_seen) }}</span>
           @for (stat of issue.env_stats; track stat.environment) {
-            <span hlmBadge variant="outline">{{ stat.environment }}: {{ stat.event_count }}</span>
+            <span hlmBadge variant="outline" class="tabular-nums"
+              >{{ stat.environment }}: {{ stat.event_count | number }}</span
+            >
           }
         </div>
         @switch (issue.status) {
@@ -46,11 +50,17 @@
         <p role="status" class="sr-only">{{ announcement() }}</p>
       </div>
       @if (issue.status === 'ignored') {
-        <button hlmBtn size="sm" variant="outline" (click)="setStatus('unresolved')">
+        <button
+          hlmBtn
+          size="sm"
+          variant="outline"
+          class="shrink-0"
+          (click)="setStatus('unresolved')"
+        >
           Un-ignore
         </button>
       } @else {
-        <div class="flex flex-col items-start gap-1">
+        <div class="flex shrink-0 flex-col items-end gap-1">
           <div class="flex items-center gap-2">
             <button
               hlmBtn
@@ -111,13 +121,13 @@
       </div>
       <span class="text-muted-foreground">{{ event.timestamp | date: 'medium' }}</span>
       <span hlmBadge variant="outline">{{ event.environment }}</span>
-      <span class="ml-auto font-mono text-xs text-muted-foreground/70">{{ event.id }}</span>
+      <span class="ml-auto font-mono text-xs text-muted-foreground select-all">{{ event.id }}</span>
     </div>
 
     <nav aria-label="Related" class="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       @if (event.trace_id) {
         <a
-          class="text-primary underline-offset-4 hover:underline"
+          class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
           [routerLink]="['/traces', event.trace_id]"
           [queryParams]="filters.linkParams()"
           >Trace →</a
@@ -125,7 +135,7 @@
         <span aria-hidden="true" class="text-muted-foreground">·</span>
       }
       <a
-        class="text-primary underline-offset-4 hover:underline"
+        class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
         routerLink="/logs"
         [queryParams]="logsLink()"
         >{{ event.trace_id ? 'Logs in this trace →' : 'Logs within ±60 s →' }}</a
@@ -133,7 +143,7 @@
       @if (event.release) {
         <span aria-hidden="true" class="text-muted-foreground">·</span>
         <a
-          class="text-primary underline-offset-4 hover:underline"
+          class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
           routerLink="/releases"
           [queryParams]="releaseLink()"
           >Release {{ event.release }} →</a
@@ -184,54 +194,67 @@
     }
 
     @if (exceptions().length > 0) {
-      <section hlmCard class="mb-6">
+      <section class="overflow-hidden rounded-lg border border-border bg-card mb-6">
         <div class="flex items-center justify-between border-b border-border px-4 py-2">
           <h2 class="text-sm font-semibold text-foreground">Stacktrace</h2>
-          <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
             <hlm-checkbox
+              inputId="show-vendor-frames"
               [checked]="showVendor()"
               (checkedChange)="showVendor.set($event)"
-              aria-label="Show vendor frames"
             />
-            Show vendor frames
-          </span>
+            <label for="show-vendor-frames" class="cursor-pointer select-none"
+              >Show vendor frames</label
+            >
+          </div>
         </div>
         @for (exception of exceptions(); track $index) {
           <div class="px-4 py-3">
-            <p class="mb-2 font-mono text-sm" [style.color]="'var(--level-error)'">
-              {{ exception.type }}<span class="text-muted-foreground">: {{ exception.value }}</span>
+            <p class="mb-2 font-mono text-sm break-words">
+              <span class="font-semibold text-foreground">{{ exception.type }}</span><span
+                class="text-muted-foreground"
+                >: {{ exception.value }}</span
+              >
             </p>
-            <div class="overflow-x-auto rounded bg-muted/50 font-mono text-xs">
+            <div
+              class="overflow-x-auto rounded-md border border-border/60 bg-muted/40 font-mono text-xs"
+            >
               @for (frame of visibleFrames(exception); track $index) {
                 <div class="border-b border-border/60 last:border-0">
                   <button
                     type="button"
-                    class="block w-full px-3 py-1.5 text-left"
-                    [class.opacity-50]="!frame.in_app"
-                    [class.cursor-pointer]="hasContext(frame)"
-                    [class.cursor-default]="!hasContext(frame)"
+                    class="flex w-full items-center px-3 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:cursor-default"
+                    [class.opacity-60]="!frame.in_app"
                     [class.hover:bg-muted]="hasContext(frame)"
+                    [disabled]="!hasContext(frame)"
+                    [attr.aria-expanded]="hasContext(frame) ? expandedFrames().has(frame) : null"
                     (click)="toggleFrame(frame)"
                   >
-                    @if (hasContext(frame)) {
-                      <span class="mr-1 inline-block w-3 text-muted-foreground">{{
-                        expandedFrames().has(frame) ? '▾' : '▸'
-                      }}</span>
-                    } @else {
-                      <span class="mr-1 inline-block w-3"></span>
-                    }
-                    <span class="text-foreground">{{ frame.module || frame.filename }}</span>
-                    <span class="text-muted-foreground"> in </span>
-                    <span [style.color]="'var(--primary)'">{{ frame.function || '?' }}</span>
-                    @if (frame.lineno !== undefined) {
-                      <span class="text-muted-foreground"> at line </span>
-                      <span class="text-foreground"
-                        >{{ frame.lineno
-                        }}{{ frame.colno !== undefined ? ':' + frame.colno : '' }}</span
-                      >
-                    }
+                    <span class="mr-1.5 inline-flex w-3 shrink-0 text-muted-foreground">
+                      @if (hasContext(frame)) {
+                        <ng-icon
+                          name="lucideChevronRight"
+                          size="12"
+                          class="transition-transform duration-150 motion-reduce:transition-none"
+                          [class.rotate-90]="expandedFrames().has(frame)"
+                        />
+                      }
+                    </span>
+                    <span class="min-w-0">
+                      <span class="text-foreground">{{ frame.module || frame.filename }}</span>
+                      <span class="text-muted-foreground"> in </span>
+                      <span class="font-semibold text-foreground">{{ frame.function || '?' }}</span>
+                      @if (frame.lineno !== undefined) {
+                        <span class="text-muted-foreground"> at line </span>
+                        <span class="text-foreground"
+                          >{{ frame.lineno
+                          }}{{ frame.colno !== undefined ? ':' + frame.colno : '' }}</span
+                        >
+                      }
+                    </span>
                     @if (!frame.in_app) {
-                      <span class="ml-2 rounded bg-muted px-1 text-[10px] text-muted-foreground"
+                      <span
+                        class="ml-2 shrink-0 rounded-sm border border-border px-1 font-sans text-xs leading-4 text-muted-foreground"
                         >vendor</span
                       >
                     }
@@ -248,7 +271,7 @@
                           "
                         >
                           <span
-                            class="w-10 shrink-0 select-none text-right text-muted-foreground/70"
+                            class="w-10 shrink-0 select-none text-right text-muted-foreground tabular-nums"
                             >{{ line.no }}</span
                           >
                           <span
@@ -269,7 +292,7 @@
     }
 
     @if (exceptions().length === 0 && event.message) {
-      <section hlmCard class="mb-6 px-4 py-3">
+      <section class="overflow-hidden rounded-lg border border-border bg-card mb-6 px-4 py-3">
         <h2 class="mb-2 text-sm font-semibold text-foreground">Message</h2>
         <p class="font-mono text-sm text-muted-foreground">{{ event.message }}</p>
       </section>
@@ -277,7 +300,7 @@
 
     <div class="grid gap-6 lg:grid-cols-2">
       @if (breadcrumbs().length > 0) {
-        <section hlmCard>
+        <section class="overflow-hidden rounded-lg border border-border bg-card">
           <h2 class="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
             Breadcrumbs
           </h2>
@@ -295,7 +318,7 @@
         </section>
       }
 
-      <section hlmCard>
+      <section class="overflow-hidden rounded-lg border border-border bg-card">
         <h2 class="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
           Tags & context
         </h2>
@@ -330,13 +353,20 @@
       </section>
     </div>
 
-    <section hlmCard class="mt-6">
+    <section class="overflow-hidden rounded-lg border border-border bg-card mt-6">
       <div class="flex items-center justify-between border-b border-border px-4 py-2">
         <button
+          type="button"
+          class="flex items-center gap-1.5 rounded-sm text-sm font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          [attr.aria-expanded]="logsOpen()"
           (click)="toggleLogs()"
-          class="flex items-center gap-1.5 text-sm font-semibold text-foreground"
         >
-          <span class="inline-block w-3 text-muted-foreground">{{ logsOpen() ? '▾' : '▸' }}</span>
+          <ng-icon
+            name="lucideChevronRight"
+            size="12"
+            class="text-muted-foreground transition-transform duration-150 motion-reduce:transition-none"
+            [class.rotate-90]="logsOpen()"
+          />
           Logs around this event
           <span class="font-normal text-muted-foreground">
             {{ event.trace_id ? '(same trace)' : '(±60 s, same project)' }}
@@ -360,10 +390,9 @@
                     record.timestamp | date: 'HH:mm:ss.SSS'
                   }}</span>
                   <app-level-badge [level]="record.level" />
-                  <span
-                    class="w-16 shrink-0 truncate text-[10px] leading-4 text-muted-foreground"
-                    >{{ record.environment }}</span
-                  >
+                  <span class="w-20 shrink-0 truncate font-sans text-xs text-muted-foreground">{{
+                    record.environment
+                  }}</span>
                   <span class="truncate text-foreground">{{ record.body }}</span>
                 </div>
               }

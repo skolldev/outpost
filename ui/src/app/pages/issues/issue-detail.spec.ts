@@ -107,6 +107,54 @@ describe('IssueDetailPage', () => {
     expect(screen.getAllByText('cart.service.ts').length).toBeGreaterThan(0);
   });
 
+  it('groups the thousands of the issue’s event counts', async () => {
+    seedHandlers({
+      ...ISSUE,
+      event_count: 1627,
+      env_stats: [{ environment: 'prod', event_count: 1563, last_seen: '2026-07-01T00:00:00Z' }],
+    });
+    await renderDetail();
+
+    expect(await screen.findByText('1,627 events')).toBeInTheDocument();
+    expect(screen.getByText('prod: 1,563')).toBeInTheDocument();
+  });
+
+  it('says whether the logs around the event are expanded', async () => {
+    seedHandlers();
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json({ logs: [], next_cursor: null })));
+    await renderDetail();
+    const user = userEvent.setup();
+    const toggle = await screen.findByRole('button', { name: /logs around this event/i });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('hides vendor frames when their label is clicked', async () => {
+    const vendorFrame = { filename: 'zone.js', function: 'invokeTask', lineno: 4, in_app: false };
+    const appFrame = {
+      filename: 'cart.service.ts',
+      function: 'checkout',
+      lineno: 12,
+      in_app: true,
+    };
+    const frames = [vendorFrame, appFrame];
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      data: { exception: { values: [{ type: 'TypeError', value: 'x', stacktrace: { frames } }] } },
+    });
+    await renderDetail();
+    const user = userEvent.setup();
+    expect(await screen.findByText('invokeTask')).toBeInTheDocument();
+
+    await user.click(screen.getByText('Show vendor frames'));
+
+    expect(screen.queryByText('invokeTask')).not.toBeInTheDocument();
+    expect(screen.getByText('checkout')).toBeInTheDocument();
+  });
+
   it('links to the event’s trace with the global filters only', async () => {
     seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
     await renderDetail(
