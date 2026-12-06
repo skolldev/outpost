@@ -318,7 +318,10 @@
                 @if (row.kind === 'frame') {
                   <ng-container
                     [ngTemplateOutlet]="frameRow"
-                    [ngTemplateOutletContext]="{ $implicit: row.frame, vendor: false }"
+                    [ngTemplateOutletContext]="{
+                      $implicit: row.frame,
+                      vendor: row.frame.in_app === false,
+                    }"
                   />
                 } @else {
                   <div class="border-b border-border/60 last:border-0">
@@ -334,16 +337,12 @@
                         class="mr-1.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none"
                         [class.rotate-90]="isRunOpen(row)"
                       />
-                      {{ row.frames.length }}
-                      {{ row.frames.length === 1 ? 'vendor frame' : 'vendor frames' }}
+                      {{ vendorRunLabel(row) }}
                     </button>
                     @if (isRunOpen(row)) {
                       <div
                         role="group"
-                        [attr.aria-label]="
-                          row.frames.length +
-                          (row.frames.length === 1 ? ' vendor frame' : ' vendor frames')
-                        "
+                        [attr.aria-label]="vendorRunLabel(row)"
                         class="border-t border-border/60 pl-5"
                       >
                         @for (frame of row.frames; track $index) {

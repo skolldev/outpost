@@ -380,6 +380,18 @@ describe('IssueDetailPage', () => {
     expect(screen.queryByRole('button', { name: /vendor frame/ })).not.toBeInTheDocument();
   });
 
+  it('marks frames the SDK called vendor even when none is in-app', async () => {
+    seedFrames([frame('zoneRun', false), frame('unknownOrigin', true, { in_app: undefined })]);
+    await renderDetail();
+
+    expect((await screen.findByText('zoneRun')).closest('span.min-w-0')).toHaveClass(
+      'text-muted-foreground',
+    );
+    expect(screen.getByText('unknownOrigin').closest('span.min-w-0')).toHaveClass(
+      'text-foreground',
+    );
+  });
+
   it('opens the vendor run holding the only frame with source context', async () => {
     seedFrames([
       frame('zoneRun', false, { context_line: 'run()' }),

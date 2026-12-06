@@ -54,7 +54,7 @@ import {
   hint,
   isPageShortcut,
 } from '../../shared/keyboard';
-import { Level, LevelBadge, resolveLevel } from '../../shared/level-badge';
+import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { timeAgo } from '../../shared/ui';
@@ -281,11 +281,11 @@ export class IssueDetailPage {
   }
 
   toggleVendorRun(run: VendorRun): void {
-    const open = new Set(this.openVendorRuns());
-    if (!open.delete(run.frames[0])) {
-      open.add(run.frames[0]);
-    }
-    this.openVendorRuns.set(open);
+    this.openVendorRuns.set(toggled(this.openVendorRuns(), run.frames[0]));
+  }
+
+  vendorRunLabel(run: VendorRun): string {
+    return `${run.frames.length} ${run.frames.length === 1 ? 'vendor frame' : 'vendor frames'}`;
   }
 
   hasContext(frame: StackFrame): boolean {
@@ -294,11 +294,7 @@ export class IssueDetailPage {
 
   toggleFrame(frame: StackFrame): void {
     if (!this.hasContext(frame)) return;
-    const expanded = new Set(this.expandedFrames());
-    if (!expanded.delete(frame)) {
-      expanded.add(frame);
-    }
-    this.expandedFrames.set(expanded);
+    this.expandedFrames.set(toggled(this.expandedFrames(), frame));
   }
 
   contextLines(frame: StackFrame): { no: number; text: string; current: boolean }[] {
@@ -536,14 +532,6 @@ export class IssueDetailPage {
 
 const LATEST = '';
 
-const LEVEL_COLOR: Record<Level, string> = {
-  fatal: 'var(--level-fatal)',
-  error: 'var(--level-error)',
-  warn: 'var(--level-warn)',
-  info: 'var(--level-info)',
-  muted: 'var(--level-muted)',
-};
-
 const DETAIL_KEYS = {
   nextIssue: { keys: ['j'], action: 'Next issue in the list' },
   previousIssue: { keys: ['k'], action: 'Previous issue in the list' },
@@ -572,12 +560,18 @@ const DETAIL_SHORTCUTS: readonly ShortcutGroup[] = [
   { title: 'Help', shortcuts: [DETAIL_KEYS.help] },
 ];
 
-export interface VendorRun {
+interface VendorRun {
   readonly kind: 'vendor';
   readonly frames: readonly StackFrame[];
 }
 
 type FrameRow = { readonly kind: 'frame'; readonly frame: StackFrame } | VendorRun;
+
+function toggled<T>(set: ReadonlySet<T>, item: T): ReadonlySet<T> {
+  const next = new Set(set);
+  if (!next.delete(item)) next.add(item);
+  return next;
+}
 
 function newestFirst(exception: SentryException): StackFrame[] {
   return [...(exception.stacktrace?.frames ?? [])].reverse();
