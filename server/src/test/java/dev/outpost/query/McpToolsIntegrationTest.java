@@ -10,6 +10,7 @@ import dev.outpost.support.UptimeDailyRollup;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -441,9 +442,10 @@ class McpToolsIntegrationTest {
 	void getIssueContextReportsWhetherAMutedIssueDropsItsNewEvents() {
 		assertThat(call("get_issue_context", Map.of("issue_id", issueId)).path("issue").has("drops_new_events"))
 			.isFalse();
+		Instant lastDropped = base.truncatedTo(ChronoUnit.SECONDS);
 		jdbc.sql("UPDATE issue SET status = 'muted', drops_new_events = true, dropped_event_count = 4, "
 				+ "last_dropped_at = ? WHERE id = ?")
-			.param(java.sql.Timestamp.from(base))
+			.param(java.sql.Timestamp.from(lastDropped))
 			.param(issueId)
 			.update();
 		try {
@@ -452,7 +454,7 @@ class McpToolsIntegrationTest {
 			assertThat(issue.path("status").asString()).isEqualTo("muted");
 			assertThat(issue.path("drops_new_events").asBoolean()).isTrue();
 			assertThat(issue.path("events_dropped").asLong()).isEqualTo(4);
-			assertThat(issue.path("last_dropped").asString()).isEqualTo(base.toString());
+			assertThat(issue.path("last_dropped").asString()).isEqualTo(lastDropped.toString());
 		}
 		finally {
 			jdbc.sql("UPDATE issue SET status = 'unresolved', drops_new_events = false, dropped_event_count = 0, "
