@@ -66,6 +66,10 @@ function shortcutRows(dialog: HTMLElement): string[] {
   });
 }
 
+function recordPages(pages: Record<string, IssuePage>) {
+  return (cursor: string | null) => HttpResponse.json(pages[cursor ?? 'first']);
+}
+
 function currentUrl(): string {
   return TestBed.inject(Router).url;
 }
@@ -708,7 +712,7 @@ describe('IssuesPage keyboard triage', () => {
       expect(TestBed.inject(IssueTrail).positionOf(2)).toEqual({
         index: 1,
         total: 2,
-        more: false,
+        hasMore: false,
         previous: 1,
         next: null,
       }),
@@ -720,7 +724,7 @@ describe('IssuesPage keyboard triage', () => {
     await renderIssues();
     await screen.findByText('TypeError: cannot read x');
 
-    await waitFor(() => expect(TestBed.inject(IssueTrail).positionOf(1)?.more).toBe(true));
+    await waitFor(() => expect(TestBed.inject(IssueTrail).positionOf(1)?.hasMore).toBe(true));
   });
 
   async function renderReturningTo(id: number, issues: Issue[], listedBefore?: number[]) {
@@ -731,8 +735,8 @@ describe('IssuesPage keyboard triage', () => {
     await renderIssues();
     await list.requested;
     const trail = TestBed.inject(IssueTrail);
-    if (listedBefore) trail.record(listedBefore, false);
-    trail.visited(id);
+    if (listedBefore) trail.record(listedBefore, null);
+    trail.leftFrom(id);
     list.release();
     await list.answered;
     return trail;
@@ -770,7 +774,7 @@ describe('IssuesPage keyboard triage', () => {
           provide: IssueTrail,
           useFactory: () => {
             const trail = new IssueTrail();
-            trail.visited(2);
+            trail.leftFrom(2);
             return trail;
           },
         },
@@ -784,11 +788,55 @@ describe('IssuesPage keyboard triage', () => {
     await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
   });
 
+  it('loads more pages until it reaches the issue the reader comes back from', async () => {
+    const THIRD: Issue = { ...ISSUE, id: 3, title: 'SyntaxError: deep in page two' };
+    const requests = recordPages({ first: page([ISSUE, SECOND], 'two'), two: page([THIRD]) });
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        return cursor ? requests(cursor) : list.answer(() => requests(null));
+      }),
+    );
+    await renderIssues();
+    await list.requested;
+    const trail = TestBed.inject(IssueTrail);
+    trail.record([1, 2, 3], null);
+    trail.leftFrom(3);
+    list.release();
+
+    await waitFor(() => expect(issueLink('SyntaxError: deep in page two')).toHaveFocus());
+    expect(trail.positionOf(3)).toMatchObject({ index: 2, total: 3 });
+  });
+
+  it('stops loading towards a returning issue the list no longer reaches', async () => {
+    const requests = recordPages({ first: page([ISSUE], 'two'), two: page([SECOND], 'three') });
+    const cursors: (string | null)[] = [];
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        cursors.push(cursor);
+        return cursor ? requests(cursor) : list.answer(() => requests(null));
+      }),
+    );
+    await renderIssues();
+    await list.requested;
+    const trail = TestBed.inject(IssueTrail);
+    trail.record([1, 2], null);
+    trail.leftFrom(42);
+    list.release();
+
+    await screen.findByText('RangeError: too deep');
+    await waitFor(() => expect(trail.returnCandidates()).toEqual([]));
+    expect(cursors).toEqual([null, 'two']);
+  });
+
   it('focuses the returning issue only once', async () => {
     const trail = await renderReturningTo(2, [ISSUE, SECOND]);
     await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
 
-    expect(trail.takeReturn()).toEqual([]);
+    expect(trail.returnCandidates()).toEqual([]);
   });
 });
 

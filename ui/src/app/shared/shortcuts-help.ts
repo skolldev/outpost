@@ -1,22 +1,31 @@
 import { ChangeDetectionStrategy, Component, input, model } from '@angular/core';
+import { NgIconComponent, provideIcons } from '@ng-icons/core';
+import { lucideKeyboard } from '@ng-icons/lucide';
+import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmDialogImports } from '@spartan-ng/helm/dialog';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 
-export interface Shortcut {
-  readonly keys: readonly string[];
-  readonly action: string;
-}
+import { Shortcut, ShortcutGroup, ariaKeys, hint, keyLabel } from './keyboard';
 
-export interface ShortcutGroup {
-  readonly title: string;
-  readonly shortcuts: readonly Shortcut[];
-}
+export const HELP_SHORTCUT: Shortcut = { keys: ['?'], action: 'Show these shortcuts' };
 
 @Component({
   selector: 'app-shortcuts-help',
-  imports: [HlmDialogImports, HlmKbd],
+  imports: [HlmButton, HlmDialogImports, HlmKbd, NgIconComponent],
+  providers: [provideIcons({ lucideKeyboard })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <button
+      hlmBtn
+      variant="ghost"
+      [size]="size()"
+      aria-label="Keyboard shortcuts"
+      [attr.aria-keyshortcuts]="helpKeys"
+      [title]="helpHint"
+      (click)="open.set(true)"
+    >
+      <ng-icon name="lucideKeyboard" aria-hidden="true" />
+    </button>
     <hlm-dialog [state]="open() ? 'open' : 'closed'" (stateChanged)="onStateChange($event)">
       <hlm-dialog-content *hlmDialogPortal class="sm:max-w-sm">
         <hlm-dialog-header>
@@ -32,7 +41,7 @@ export interface ShortcutGroup {
                     <dt>{{ shortcut.action }}</dt>
                     <dd class="flex items-center gap-1">
                       @for (key of shortcut.keys; track key; let last = $last) {
-                        <kbd hlmKbd>{{ key }}</kbd>
+                        <kbd hlmKbd>{{ keyLabel(key) }}</kbd>
                         @if (!last) {
                           <span class="text-xs text-muted-foreground">or</span>
                         }
@@ -50,7 +59,12 @@ export interface ShortcutGroup {
 })
 export class ShortcutsHelp {
   readonly groups = input.required<readonly ShortcutGroup[]>();
+  readonly size = input<'icon-sm' | 'icon-xs'>('icon-sm');
   readonly open = model(false);
+
+  readonly keyLabel = keyLabel;
+  readonly helpKeys = ariaKeys(HELP_SHORTCUT);
+  readonly helpHint = hint({ ...HELP_SHORTCUT, action: 'Keyboard shortcuts' });
 
   onStateChange(state: 'open' | 'closed'): void {
     if (state === 'closed') this.open.set(false);

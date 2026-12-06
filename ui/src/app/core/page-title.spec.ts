@@ -16,7 +16,7 @@ describe('PageTitle', () => {
           { path: 'named', title: 'Logs', component: Blank },
           { path: 'unnamed', component: Blank },
         ]),
-        { provide: TitleStrategy, useClass: PageTitle },
+        { provide: TitleStrategy, useExisting: PageTitle },
       ],
     });
   });
@@ -35,12 +35,48 @@ describe('PageTitle', () => {
   });
 });
 
+describe('PageTitle naming a page', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'issues/:id', title: 'Issue', component: Blank },
+          { path: 'logs', title: 'Logs', component: Blank },
+        ]),
+        { provide: TitleStrategy, useExisting: PageTitle },
+      ],
+    });
+  });
+
+  it('keeps the name while only the query changes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/issues/1');
+    TestBed.inject(PageTitle).name('TypeError: boom');
+
+    await router.navigateByUrl('/issues/1?event=e2');
+
+    expect(document.title).toBe('TypeError: boom · Outpost');
+  });
+
+  it('drops the name once the path changes', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/issues/1');
+    TestBed.inject(PageTitle).name('TypeError: boom');
+
+    await router.navigateByUrl('/issues/2');
+    expect(document.title).toBe('Issue · Outpost');
+    await router.navigateByUrl('/logs');
+
+    expect(document.title).toBe('Logs · Outpost');
+  });
+});
+
 describe('the app’s title strategy', () => {
   it('is PageTitle', () => {
     const provider = appConfig.providers.find(
       (p) => typeof p === 'object' && p !== null && 'provide' in p && p.provide === TitleStrategy,
     );
 
-    expect(provider).toEqual({ provide: TitleStrategy, useClass: PageTitle });
+    expect(provider).toEqual({ provide: TitleStrategy, useExisting: PageTitle });
   });
 });

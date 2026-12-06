@@ -19,7 +19,7 @@
       hlmInput
       type="search"
       aria-label="Search issues"
-      aria-keyshortcuts="/"
+      [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
       placeholder="Search title or culprit…"
       class="peer h-8 w-full pr-8"
       [ngModel]="search.text()"
@@ -29,7 +29,7 @@
       hlmKbd
       aria-hidden="true"
       class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
-      >/</kbd
+      >{{ keyLabel(keys.search.keys[0]) }}</kbd
     >
   </div>
   <p role="status" class="ml-auto text-xs text-muted-foreground tabular-nums">
@@ -41,19 +41,8 @@
     <option hlmNativeSelectOption value="last_seen">Sort: last seen</option>
     <option hlmNativeSelectOption value="count">Sort: event count</option>
   </hlm-native-select>
-  <button
-    hlmBtn
-    variant="ghost"
-    size="icon-sm"
-    aria-label="Keyboard shortcuts"
-    aria-keyshortcuts="?"
-    title="Keyboard shortcuts (?)"
-    (click)="shortcutsOpen.set(true)"
-  >
-    <ng-icon name="lucideKeyboard" aria-hidden="true" />
-  </button>
+  <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
 </div>
-<app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
 
 @if (showFailed()) {
   <div hlmEmpty class="rounded-lg border border-border">
@@ -108,7 +97,7 @@
         @for (issue of issues(); track issue.id) {
           <tr
             hlmTr
-            class="cursor-pointer has-[a:focus-visible]:bg-accent [&_td]:px-3 [&_td]:py-2.5"
+            class="cursor-pointer has-[a:focus]:bg-accent [&_td]:px-3 [&_td]:py-2.5"
             (click)="openFromRow($event)"
           >
             <td hlmTd class="max-w-xl px-4 whitespace-normal">

@@ -5,7 +5,7 @@ max_score: 40
 na_heuristics: 
 p0_count: 0
 p1_count: 2
-target_identity: "file:/Users/alex/Documents/repos/outpost/ui/src/app/pages/issues"
+target_identity: "file:ui/src/app/pages/issues"
 timestamp: 2026-12-06T16-58-16Z
 slug: ui-src-app-pages-issues
 ---

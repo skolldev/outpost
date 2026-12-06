@@ -6,7 +6,8 @@
         routerLink="/issues"
         [queryParams]="withoutEvent"
         queryParamsHandling="merge"
-        aria-keyshortcuts="u"
+        [attr.aria-keyshortcuts]="ariaKeys(keys.backToList)"
+        [title]="hint(keys.backToList)"
         class="rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >← Issues</a
       >
@@ -14,17 +15,16 @@
         @if (position(); as position) {
           <span class="mr-1 text-xs text-muted-foreground tabular-nums"
             >{{ position.index + 1 | number }} of {{ position.total | number
-            }}{{ position.more ? '+' : '' }}</span
+            }}{{ position.hasMore ? '+' : '' }}</span
           >
           @if (position.previous !== null) {
             <a
-              #previousIssue
               hlmBtn
               variant="outline"
               size="icon-xs"
               aria-label="Previous issue"
-              aria-keyshortcuts="k"
-              title="Previous issue (k)"
+              [attr.aria-keyshortcuts]="ariaKeys(keys.previousIssue)"
+              [title]="hint(keys.previousIssue)"
               [routerLink]="['/issues', position.previous]"
               [queryParams]="withoutEvent"
               queryParamsHandling="merge"
@@ -37,35 +37,37 @@
           }
           @if (position.next !== null) {
             <a
-              #nextIssue
               hlmBtn
               variant="outline"
               size="icon-xs"
               aria-label="Next issue"
-              aria-keyshortcuts="j"
-              title="Next issue (j)"
+              [attr.aria-keyshortcuts]="ariaKeys(keys.nextIssue)"
+              [title]="hint(keys.nextIssue)"
               [routerLink]="['/issues', position.next]"
               [queryParams]="withoutEvent"
               queryParamsHandling="merge"
               ><ng-icon name="lucideChevronRight" aria-hidden="true"
             /></a>
+          } @else if (position.hasMore) {
+            <button
+              hlmBtn
+              variant="outline"
+              size="icon-xs"
+              aria-label="Next issue"
+              [attr.aria-keyshortcuts]="ariaKeys(keys.nextIssue)"
+              [title]="hint(keys.nextIssue)"
+              [disabled]="loadingMoreIssues()"
+              (click)="stepIssue(1)"
+            >
+              <ng-icon name="lucideChevronRight" aria-hidden="true" />
+            </button>
           } @else {
             <button hlmBtn variant="outline" size="icon-xs" aria-label="Next issue" disabled>
               <ng-icon name="lucideChevronRight" aria-hidden="true" />
             </button>
           }
         }
-        <button
-          hlmBtn
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Keyboard shortcuts"
-          aria-keyshortcuts="?"
-          title="Keyboard shortcuts (?)"
-          (click)="shortcutsOpen.set(true)"
-        >
-          <ng-icon name="lucideKeyboard" aria-hidden="true" />
-        </button>
+        <app-shortcuts-help size="icon-xs" [groups]="shortcuts" [(open)]="shortcutsOpen" />
       </div>
     </div>
     <div class="mt-2 flex items-start justify-between gap-6">
@@ -73,7 +75,7 @@
         <h1
           #heading
           tabindex="-1"
-          class="flex items-start gap-2 text-lg font-semibold text-foreground outline-none"
+          class="flex items-start gap-2 rounded-sm text-lg font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <app-level-badge class="mt-1 shrink-0" [level]="issue.level" />
           <span class="line-clamp-2 min-w-0 break-words" [title]="issue.title">{{
@@ -120,8 +122,8 @@
           size="sm"
           variant="outline"
           class="shrink-0"
-          aria-keyshortcuts="i"
-          title="Un-ignore (i)"
+          [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
+          [title]="hint(keys.ignore)"
           [disabled]="statusPending()"
           (click)="setStatus('unresolved')"
         >
@@ -134,8 +136,8 @@
               hlmBtn
               size="sm"
               [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
-              aria-keyshortcuts="r"
-              [title]="(issue.status === 'resolved' ? 'Unresolve' : 'Resolve') + ' (r)'"
+              [attr.aria-keyshortcuts]="ariaKeys(keys.resolve)"
+              [title]="hint(keys.resolve)"
               [disabled]="statusPending()"
               (click)="setStatus(issue.status === 'resolved' ? 'unresolved' : 'resolved')"
             >
@@ -146,8 +148,8 @@
               size="sm"
               variant="ghost"
               aria-describedby="ignore-hint"
-              aria-keyshortcuts="i"
-              title="Ignore (i)"
+              [attr.aria-keyshortcuts]="ariaKeys(keys.ignore)"
+              [title]="hint(keys.ignore)"
               [disabled]="statusPending()"
               (click)="setStatus('ignored')"
             >
@@ -179,8 +181,8 @@
           variant="outline"
           size="sm"
           [disabled]="!event.next_event_id"
-          aria-keyshortcuts="["
-          title="Newer event ([)"
+          [attr.aria-keyshortcuts]="ariaKeys(keys.newerEvent)"
+          [title]="hint(keys.newerEvent)"
           (click)="goTo(event.next_event_id!)"
         >
           ‹ Newer
@@ -190,8 +192,8 @@
           variant="outline"
           size="sm"
           [disabled]="!event.prev_event_id"
-          aria-keyshortcuts="]"
-          title="Older event (])"
+          [attr.aria-keyshortcuts]="ariaKeys(keys.olderEvent)"
+          [title]="hint(keys.olderEvent)"
           (click)="goTo(event.prev_event_id!)"
         >
           Older ›
@@ -545,5 +547,3 @@
 } @else {
   <p class="py-12 text-center text-sm text-muted-foreground">Loading…</p>
 }
-
-<app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />

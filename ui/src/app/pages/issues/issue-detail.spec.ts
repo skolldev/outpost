@@ -1045,8 +1045,10 @@ describe('IssueDetailPage keyboard triage', () => {
     return { ...rendered, user: userEvent.setup() };
   }
 
+  const NEXT_PAGE = { url: '/api/internal/issues', params: { cursor: 'page-2' } };
+
   function listed(ids: number[], more = false): void {
-    TestBed.inject(IssueTrail).record(ids, more);
+    TestBed.inject(IssueTrail).record(ids, more ? NEXT_PAGE : null);
   }
 
   function url(): string {
@@ -1113,11 +1115,75 @@ describe('IssueDetailPage keyboard triage', () => {
     await waitFor(() => expect(url()).toBe('/issues?status=resolved'));
   });
 
+  it('loads the list’s next page when j reaches its last loaded issue', async () => {
+    seedHandlers();
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        requests.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null });
+      }),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+    expect(await screen.findByText('2 of 2+')).toBeInTheDocument();
+
+    await user.keyboard('j');
+
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+    expect(requests.map((params) => params.get('cursor'))).toEqual(['page-2']);
+    expect(screen.queryByText(/\+$/)).not.toBeInTheDocument();
+  });
+
+  it('loads the next page from the Next issue button at the last loaded issue', async () => {
+    seedHandlers();
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null }),
+      ),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+
+    await user.click(await screen.findByRole('button', { name: 'Next issue' }));
+
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+  });
+
+  it('reports a next page that fails to load and stays on the issue', async () => {
+    seedHandlers();
+    server.use(http.get(`${BASE}/issues`, () => new HttpResponse(null, { status: 500 })));
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+    await screen.findByText('2 of 2+');
+
+    await user.keyboard('j');
+
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith(
+        'Couldn’t load the next issues in the list. Try again.',
+      ),
+    );
+    expect(url()).toBe('/');
+    expect(screen.getByRole('button', { name: 'Next issue' })).toBeEnabled();
+  });
+
+  it('resolves with e as well as r', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    const { user } = await renderFromList();
+
+    await user.keyboard('e');
+
+    await screen.findByRole('button', { name: 'Unresolve' });
+    expect(patched).toEqual(['resolved']);
+  });
+
   it('remembers the issue so the list can focus it again', async () => {
     seedHandlers();
     await renderFromList();
 
-    expect(TestBed.inject(IssueTrail).takeReturn()).toEqual([1]);
+    expect(TestBed.inject(IssueTrail).returnCandidates()).toEqual([1]);
   });
 
   it('resolves with r, and unresolves with r again', async () => {
@@ -1223,7 +1289,7 @@ describe('IssueDetailPage keyboard triage', () => {
       'Next issue in the list: j',
       'Previous issue in the list: k',
       'Back to the list: u',
-      'Resolve or unresolve: r',
+      'Resolve or unresolve: r or e',
       'Ignore or un-ignore: i',
       'Newer event: [',
       'Older event: ]',
@@ -1356,7 +1422,7 @@ describe('IssueDetailPage keyboard triage', () => {
         provideRouter([]),
         provideGlobalFilters(fakeGlobalFilters()),
         { provide: Feedback, useValue: feedback },
-        { provide: TitleStrategy, useClass: PageTitle },
+        { provide: TitleStrategy, useExisting: PageTitle },
       ],
       ...startAt({}, [{ path: '', title: 'Issue', children: [] }]),
       inputs: { id: '1' },
