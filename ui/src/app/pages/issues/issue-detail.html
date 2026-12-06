@@ -104,11 +104,11 @@
             <span>users not reported</span>
           }
           <span aria-hidden="true">·</span>
-          <span [title]="issue.first_seen | date: STAMP"
+          <span [title]="issue.first_seen | date: FULL_TIMESTAMP"
             >first seen {{ timeAgo(issue.first_seen) }}</span
           >
           <span aria-hidden="true">·</span>
-          <span [title]="issue.last_seen | date: STAMP"
+          <span [title]="issue.last_seen | date: FULL_TIMESTAMP"
             >last seen {{ timeAgo(issue.last_seen) }}</span
           >
           @for (stat of issue.env_stats; track stat.environment) {
@@ -126,7 +126,7 @@
               <span
                 >{{ issue.ignored_event_count | number }}
                 {{ issue.ignored_event_count === 1 ? 'event' : 'events' }} dropped, last
-                <span [title]="issue.last_ignored_at | date: STAMP">{{
+                <span [title]="issue.last_ignored_at | date: FULL_TIMESTAMP">{{
                   timeAgo(issue.last_ignored_at)
                 }}</span>.</span
               >
@@ -247,7 +247,7 @@
         </button>
       </div>
       <span class="whitespace-nowrap text-muted-foreground tabular-nums">{{
-        event.timestamp | date: STAMP
+        event.timestamp | date: FULL_TIMESTAMP
       }}</span>
       <span hlmBadge variant="outline">{{ event.environment }}</span>
       <span class="ml-auto flex min-w-0 items-center gap-1">

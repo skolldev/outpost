@@ -152,10 +152,10 @@
               </div>
             </td>
             <td hlmTd class="text-xs whitespace-nowrap text-muted-foreground">
-              <div class="text-foreground" [title]="issue.last_seen | date: STAMP">
+              <div class="text-foreground" [title]="issue.last_seen | date: FULL_TIMESTAMP">
                 {{ timeAgo(issue.last_seen) }}
               </div>
-              <div [title]="issue.first_seen | date: STAMP">
+              <div [title]="issue.first_seen | date: FULL_TIMESTAMP">
                 first {{ timeAgo(issue.first_seen) }}
               </div>
             </td>
@@ -168,7 +168,7 @@
             <tr hlmTr class="sr-only">
               <td hlmTd colspan="6">Loading issues…</td>
             </tr>
-            @for (row of skeletonRows; track row) {
+            @for (row of [0, 1, 2, 3, 4, 5]; track row) {
               <tr hlmTr aria-hidden="true" class="[&_td]:px-3 [&_td]:py-2.5">
                 <td hlmTd class="px-4">
                   <div class="flex items-center gap-2">

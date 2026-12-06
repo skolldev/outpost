@@ -51,7 +51,7 @@ import { ProjectLabel } from '../../shared/project-label';
 import { Sparkline } from '../../shared/sparkline';
 import { IssueStatusBadge } from '../../shared/issue-status-badge';
 import { LevelBadge } from '../../shared/level-badge';
-import { STAMP, timeAgo } from '../../shared/ui';
+import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
 
@@ -116,8 +116,7 @@ export class IssuesPage {
   readonly search = urlSearch();
 
   readonly timeAgo = timeAgo;
-  readonly STAMP = STAMP;
-  readonly skeletonRows = [0, 1, 2, 3, 4, 5];
+  readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
 
   readonly showProject = computed(
     () => this.projects.severalProjects() && this.filters.project().length !== 1,

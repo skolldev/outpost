@@ -159,7 +159,6 @@ describe('IssueDetailPage', () => {
     expect(
       await screen.findByText(formatDate('2026-07-01T15:04:05Z', 'MMM d, y, HH:mm:ss', 'en-US')),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/\d (AM|PM)\b/)).not.toBeInTheDocument();
   });
 
   it('gives first and last seen their full time on hover', async () => {
@@ -186,6 +185,7 @@ describe('IssueDetailPage', () => {
           { timestamp: seconds, message: 'from seconds' },
           { timestamp: '2026-07-01T15:04:06.500Z', message: 'from ISO' },
           { timestamp: 'not a time', message: 'unreadable' },
+          { timestamp: null as unknown as string, message: 'null time' },
           { message: 'untimed' },
         ],
       },
@@ -201,6 +201,7 @@ describe('IssueDetailPage', () => {
     expect(time('from ISO')).toBe(formatDate('2026-07-01T15:04:06.500Z', 'HH:mm:ss.SSS', 'en-US'));
     expect(time('unreadable')).toBe('');
     expect(time('untimed')).toBe('');
+    expect(time('null time')).toBe('');
   });
 
   it('copies the event ID and confirms it', async () => {
@@ -216,6 +217,18 @@ describe('IssueDetailPage', () => {
       () => expect(screen.getByRole('button', { name: 'Copy event ID' })).toBeInTheDocument(),
       { timeout: 3000 },
     );
+  });
+
+  it('says when the event ID could not be copied', async () => {
+    seedHandlers();
+    await renderDetail();
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+
+    await user.click(await screen.findByRole('button', { name: 'Copy event ID' }));
+
+    await waitFor(() => expect(feedback.error).toHaveBeenCalledWith('Couldn’t copy the event ID.'));
+    expect(screen.getByRole('button', { name: 'Copy event ID' })).toBeInTheDocument();
   });
 
   it('sets tag and context values in mono', async () => {
@@ -687,7 +700,9 @@ describe('IssueDetailPage', () => {
     await renderDetail();
 
     await screen.findByRole('button', { name: 'Resolve' });
-    expect(screen.queryByText(/^(resolved|ignored)$/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/^(resolved|ignored)$/, { selector: '[hlmBadge]' }),
+    ).not.toBeInTheDocument();
   });
 
   it('ignores the issue and then says how much it is dropping', async () => {

@@ -62,7 +62,7 @@ import { IssueStatusBadge } from '../../shared/issue-status-badge';
 import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
-import { STAMP, timeAgo } from '../../shared/ui';
+import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
 
 @Component({
   selector: 'app-issue-detail',
@@ -135,7 +135,7 @@ export class IssueDetailPage {
   readonly loadingMoreIssues = signal(false);
 
   readonly timeAgo = timeAgo;
-  readonly STAMP = STAMP;
+  readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
   readonly copiedEventId = signal<string | null>(null);
 
   readonly showProject = computed(
@@ -328,12 +328,15 @@ export class IssueDetailPage {
   }
 
   copyEventId(id: string): void {
-    void navigator.clipboard.writeText(id).then(() => {
-      this.copiedEventId.set(id);
-      setTimeout(() => {
-        if (this.copiedEventId() === id) this.copiedEventId.set(null);
-      }, 1500);
-    });
+    navigator.clipboard.writeText(id).then(
+      () => {
+        this.copiedEventId.set(id);
+        setTimeout(() => {
+          if (this.copiedEventId() === id) this.copiedEventId.set(null);
+        }, 1500);
+      },
+      () => this.feedback.error('Couldn’t copy the event ID.'),
+    );
   }
 
   crumbText(crumb: Breadcrumb): string {

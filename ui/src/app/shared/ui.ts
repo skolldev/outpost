@@ -1,4 +1,4 @@
-export const STAMP = 'MMM d, y, HH:mm:ss';
+export const FULL_TIMESTAMP = 'MMM d, y, HH:mm:ss';
 
 export function timeAgo(iso: string): string {
   const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
