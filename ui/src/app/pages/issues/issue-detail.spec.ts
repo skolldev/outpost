@@ -645,6 +645,39 @@ describe('IssueDetailPage', () => {
       expect(await screen.findByText('checkout')).toBeInTheDocument();
     });
 
+    it('drops an event that arrives while the next issue loads', async () => {
+      const oldEvent = deferred();
+      const nextIssue = deferred();
+      let asked = false;
+      seedHandlers();
+      server.use(
+        http.get(`${BASE}/events/:id`, async () => {
+          asked = true;
+          await oldEvent.promise;
+          return HttpResponse.json(EVENT);
+        }),
+      );
+      const { rerender } = await renderDetail();
+      await waitFor(() => expect(asked).toBe(true));
+      server.use(
+        http.get(`${BASE}/issues/:id`, async () => {
+          await nextIssue.promise;
+          return HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' });
+        }),
+        http.get(`${BASE}/issues/:id/events`, () => new Promise<never>(() => undefined)),
+      );
+      await rerender({ inputs: { id: '2' }, partialUpdate: true });
+
+      expect(await screen.findByText('Loading…')).toBeInTheDocument();
+      oldEvent.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      nextIssue.resolve();
+
+      expect(await screen.findByRole('heading', { name: /other issue/ })).toBeInTheDocument();
+      expect(screen.getByText('Loading event…')).toBeInTheDocument();
+      expect(screen.queryByText('checkout')).not.toBeInTheDocument();
+    });
+
     it('does not report a late failure of the issue the page has left', async () => {
       const first = deferred();
       seedHandlers();
@@ -701,6 +734,29 @@ describe('IssueDetailPage', () => {
       await TestBed.inject(Router).navigate([], { queryParams: { event: 'evt-1' } });
 
       expect(await screen.findByText('checkout')).toBeInTheDocument();
+      expect(screen.queryByText('evt-0')).not.toBeInTheDocument();
+    });
+
+    it('shows the event the URL names last, whichever answer arrives last', async () => {
+      const older = deferred();
+      seedTwoEvents();
+      server.use(
+        http.get(`${BASE}/events/evt-0`, async () => {
+          await older.promise;
+          return HttpResponse.json(OLDER);
+        }),
+      );
+      await renderDetail();
+      expect(await screen.findByText('checkout')).toBeInTheDocument();
+      const router = TestBed.inject(Router);
+
+      await router.navigate([], { queryParams: { event: 'evt-0' } });
+      await router.navigate([], { queryParams: { event: 'evt-1' } });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      older.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(screen.getByText('checkout')).toBeInTheDocument();
       expect(screen.queryByText('evt-0')).not.toBeInTheDocument();
     });
 

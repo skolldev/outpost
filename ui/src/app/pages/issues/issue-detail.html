@@ -86,7 +86,7 @@
           variant="outline"
           size="sm"
           [disabled]="!event.next_event_id"
-          (click)="goTo(null)"
+          (click)="goToLatest()"
         >
           « Latest
         </button>
@@ -95,7 +95,7 @@
           variant="outline"
           size="sm"
           [disabled]="!event.next_event_id"
-          (click)="goTo(event.next_event_id)"
+          (click)="goTo(event.next_event_id!)"
         >
           ‹ Newer
         </button>
@@ -104,7 +104,7 @@
           variant="outline"
           size="sm"
           [disabled]="!event.prev_event_id"
-          (click)="goTo(event.prev_event_id)"
+          (click)="goTo(event.prev_event_id!)"
         >
           Older ›
         </button>
@@ -385,7 +385,9 @@
   } @else if (eventProblem() === 'missing') {
     <div class="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
       <p>That event isn’t stored any more, or it belongs to another issue.</p>
-      <button hlmBtn size="sm" variant="outline" (click)="goTo(null)">Show the latest event</button>
+      <button hlmBtn size="sm" variant="outline" (click)="goToLatest()">
+        Show the latest event
+      </button>
     </div>
   } @else if (eventProblem() === 'failed') {
     <div class="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">

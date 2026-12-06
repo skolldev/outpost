@@ -78,6 +78,7 @@ export class IssueDetailPage {
   readonly eventId = this.url.select('event');
   private loadedIssue: string | null = null;
   private shownEventId: string | null = null;
+  private eventRequests = 0;
 
   readonly issue = signal<IssueDetail | null>(null);
   readonly issueProblem = signal<'not-found' | 'failed' | null>(null);
@@ -211,6 +212,7 @@ export class IssueDetailPage {
 
   private async loadIssue(issueId: number): Promise<void> {
     this.announcement.set('');
+    this.eventRequests++;
     this.issue.set(null);
     this.issueProblem.set(null);
     this.event.set(null);
@@ -236,48 +238,59 @@ export class IssueDetailPage {
   async showEvent(): Promise<void> {
     const wanted = this.eventId();
     this.shownEventId = wanted;
-    const event = await this.fetch(wanted || null);
+    const event = await this.request(wanted);
     if (event) this.display(event);
   }
 
-  async goTo(eventId: string | null): Promise<void> {
-    const event = await this.fetch(eventId);
+  goToLatest(): void {
+    void this.goTo(LATEST);
+  }
+
+  async goTo(eventId: string): Promise<void> {
+    const event = await this.request(eventId);
     if (!event) return;
     this.display(event);
-    this.shownEventId = eventId ?? '';
-    this.url.set({ event: eventId ?? '' });
+    this.shownEventId = eventId;
+    this.url.set({ event: eventId });
   }
 
-  private async fetch(eventId: string | null): Promise<EventDetail | null> {
+  private async request(eventId: string): Promise<EventDetail | null> {
     const issue = this.issue();
     if (!issue) return null;
-    return eventId ? this.fetchEvent(issue.id, eventId) : this.fetchLatest(issue.id);
+    const ticket = { issueId: issue.id, seq: ++this.eventRequests };
+    return eventId === LATEST ? this.fetchLatest(ticket) : this.fetchEvent(ticket, eventId);
   }
 
-  private async fetchLatest(issueId: number): Promise<EventDetail | null> {
+  private isCurrent(ticket: EventTicket): boolean {
+    return ticket.seq === this.eventRequests;
+  }
+
+  private async fetchLatest(ticket: EventTicket): Promise<EventDetail | null> {
     let page: EventPage;
     try {
-      page = await firstValueFrom(this.api.issueEvents(issueId, this.filters.environments()));
+      page = await firstValueFrom(
+        this.api.issueEvents(ticket.issueId, this.filters.environments()),
+      );
     } catch {
-      return this.eventFailed(issueId, 'failed');
+      return this.eventFailed(ticket, 'failed');
     }
-    if (this.issue()?.id !== issueId) return null;
+    if (!this.isCurrent(ticket)) return null;
     if (page.events.length === 0) {
       this.eventProblem.set('none');
       return null;
     }
-    return this.fetchEvent(issueId, page.events[0].id);
+    return this.fetchEvent(ticket, page.events[0].id);
   }
 
-  private async fetchEvent(issueId: number, eventId: string): Promise<EventDetail | null> {
+  private async fetchEvent(ticket: EventTicket, eventId: string): Promise<EventDetail | null> {
     let event: EventDetail;
     try {
       event = await firstValueFrom(this.api.event(eventId));
     } catch (error) {
-      return this.eventFailed(issueId, isNotFound(error) ? 'missing' : 'failed');
+      return this.eventFailed(ticket, isNotFound(error) ? 'missing' : 'failed');
     }
-    if (this.issue()?.id !== issueId) return null;
-    return event.issue_id === issueId ? event : this.eventFailed(issueId, 'missing');
+    if (!this.isCurrent(ticket)) return null;
+    return event.issue_id === ticket.issueId ? event : this.eventFailed(ticket, 'missing');
   }
 
   private display(event: EventDetail): void {
@@ -291,8 +304,8 @@ export class IssueDetailPage {
     if (this.logsOpen()) void this.loadEventLogs();
   }
 
-  private eventFailed(issueId: number, problem: 'missing' | 'failed'): null {
-    if (this.issue()?.id !== issueId) return null;
+  private eventFailed(ticket: EventTicket, problem: 'missing' | 'failed'): null {
+    if (!this.isCurrent(ticket)) return null;
     if (this.event()) {
       this.feedback.error(
         problem === 'missing'
@@ -310,7 +323,7 @@ export class IssueDetailPage {
   readonly releaseLink = computed<Params | null>(() => {
     const event = this.event();
     if (!event?.release) return null;
-    return { ...this.filters.linkParams(), project: [event.project_id], release: event.release };
+    return this.filters.linkParams({ project: [event.project_id], release: event.release });
   });
 
   readonly logsLink = computed<Params | null>(() => {
@@ -318,11 +331,10 @@ export class IssueDetailPage {
     if (!event) return null;
     if (event.trace_id) return this.filters.linkParams({ trace_id: event.trace_id });
     const at = new Date(event.timestamp).getTime();
-    return {
-      ...this.filters.linkParams(),
+    return this.filters.linkParams({
       project: [event.project_id],
       window: `${new Date(at - 60_000).toISOString()}..${new Date(at + 60_000).toISOString()}`,
-    };
+    });
   });
 
   toggleLogs(): void {
@@ -374,6 +386,13 @@ export class IssueDetailPage {
       return null;
     }
   }
+}
+
+const LATEST = '';
+
+interface EventTicket {
+  readonly issueId: number;
+  readonly seq: number;
 }
 
 function isNotFound(error: unknown): boolean {
