@@ -1,11 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
@@ -63,6 +65,7 @@ export class Shell {
   readonly themeOptions = THEME_OPTIONS;
   readonly currentThemeOption = computed(() => THEME_OPTIONS[this.theme.choice()]);
   private readonly path = urlPath();
+  private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
 
   readonly rangeApplies = computed(() => !/^\/uptime(\/|$)/.test(this.path()));
 
@@ -137,5 +140,10 @@ export class Shell {
     this.filters.setEnvironments(
       current.includes(env) ? current.filter((e) => e !== env) : [...current, env],
     );
+  }
+
+  skipToMain(event: Event): void {
+    event.preventDefault();
+    this.main().nativeElement.focus();
   }
 }

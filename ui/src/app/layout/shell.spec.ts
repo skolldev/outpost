@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { Params, provideRouter, Router } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
@@ -178,6 +179,22 @@ describe('Shell What’s new dot', () => {
 
     await waitFor(() => expect(localStorage.getItem(CHANGELOG_LAST_SEEN_KEY)).toBe('0.2.0'));
     expect(screen.queryByRole('status', { name: 'New changes' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Shell skip link', () => {
+  it('moves focus to the page content and leaves the URL alone', async () => {
+    await renderShell(fakeGlobalFilters(), () => []);
+    const user = userEvent.setup();
+    const urlBefore = TestBed.inject(Router).url;
+
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(screen.getByRole('main')).toHaveFocus();
+    expect(window.location.hash).toBe('');
+    expect(TestBed.inject(Router).url).toBe(urlBefore);
   });
 });
 

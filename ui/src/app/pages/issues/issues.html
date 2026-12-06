@@ -11,14 +11,25 @@
       </button>
     }
   </div>
-  <input
-    hlmInput
-    type="search"
-    placeholder="Search title or culprit…"
-    class="h-8 w-72"
-    [ngModel]="search.text()"
-    (ngModelChange)="search.type($event)"
-  />
+  <div class="relative w-72">
+    <input
+      #searchBox
+      hlmInput
+      type="search"
+      aria-label="Search issues"
+      aria-keyshortcuts="/"
+      placeholder="Search title or culprit…"
+      class="peer h-8 w-full pr-8"
+      [ngModel]="search.text()"
+      (ngModelChange)="search.type($event)"
+    />
+    <kbd
+      hlmKbd
+      aria-hidden="true"
+      class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+      >/</kbd
+    >
+  </div>
   <hlm-native-select size="sm" class="ml-auto" [value]="sort()" (change)="onSortChange($event)">
     <option hlmNativeSelectOption value="last_seen">Sort: last seen</option>
     <option hlmNativeSelectOption value="count">Sort: event count</option>
@@ -54,14 +65,20 @@
         @for (issue of issues(); track issue.id) {
           <tr
             hlmTr
-            class="cursor-pointer [&_td]:px-3 [&_td]:py-2.5"
-            [routerLink]="['/issues', issue.id]"
-            queryParamsHandling="merge"
+            class="cursor-pointer has-[a:focus-visible]:bg-muted/50 [&_td]:px-3 [&_td]:py-2.5"
+            (click)="openFromRow($event)"
           >
             <td hlmTd class="max-w-xl px-4 whitespace-normal">
               <div class="flex items-center gap-2">
                 <app-level-badge [level]="issue.level" />
-                <span class="truncate font-medium text-foreground">{{ issue.title }}</span>
+                <a
+                  data-issue-link
+                  class="scroll-mt-10 truncate rounded-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  [routerLink]="['/issues', issue.id]"
+                  queryParamsHandling="merge"
+                  [title]="issue.title"
+                  >{{ issue.title }}</a
+                >
                 @if (issue.status === 'resolved') {
                   <span
                     hlmBadge

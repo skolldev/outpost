@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmNativeSelect, HlmNativeSelectOption } from '@spartan-ng/helm/native-select';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmTableImports } from '@spartan-ng/helm/table';
@@ -42,6 +43,7 @@ type Sort = (typeof SORTS)[number];
     HlmButton,
     HlmButtonGroup,
     HlmInput,
+    HlmKbd,
     HlmNativeSelect,
     HlmNativeSelectOption,
     HlmBadge,
@@ -52,11 +54,13 @@ type Sort = (typeof SORTS)[number];
     HlmEmptyDescription,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex min-h-0 flex-1 flex-col' },
+  host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
   templateUrl: './issues.html',
 })
 export class IssuesPage {
   readonly filters = inject(GlobalFilters);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
 
   readonly statusTabs: { value: Status; label: string }[] = [
     { value: 'unresolved', label: 'Unresolved' },
@@ -106,4 +110,60 @@ export class IssuesPage {
   onSortChange(event: Event): void {
     this.url.set({ sort: (event.target as HTMLSelectElement).value as Sort });
   }
+
+  openFromRow(event: MouseEvent): void {
+    const target = event.target as Element;
+    if (target.closest('a, button')) return;
+    if (window.getSelection()?.toString()) return;
+    (event.currentTarget as Element)
+      .querySelector<HTMLAnchorElement>('a[data-issue-link]')
+      ?.click();
+  }
+
+  onKeydown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isTyping(event.target)) return;
+    const step = ROW_STEPS[event.key];
+    if (event.key === '/') {
+      event.preventDefault();
+      this.searchBox().nativeElement.focus();
+    } else if (step !== undefined && (isLetterKey(event.key) || this.focusedRow() >= 0)) {
+      event.preventDefault();
+      this.focusRow(step);
+    }
+  }
+
+  private rowLinks(): HTMLAnchorElement[] {
+    return [...this.host.nativeElement.querySelectorAll<HTMLAnchorElement>('a[data-issue-link]')];
+  }
+
+  private focusedRow(): number {
+    return this.rowLinks().indexOf(document.activeElement as HTMLAnchorElement);
+  }
+
+  private focusRow(step: 1 | -1): void {
+    const links = this.rowLinks();
+    if (links.length === 0) return;
+    const current = this.focusedRow();
+    const next =
+      current < 0
+        ? step > 0
+          ? 0
+          : links.length - 1
+        : Math.min(Math.max(current + step, 0), links.length - 1);
+    links[next].focus();
+  }
+}
+
+const ROW_STEPS: Partial<Record<string, 1 | -1>> = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 };
+
+function isLetterKey(key: string): boolean {
+  return key.length === 1;
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  );
 }

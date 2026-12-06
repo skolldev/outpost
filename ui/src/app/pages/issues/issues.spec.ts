@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Params, Router, provideRouter } from '@angular/router';
-import { render, screen, waitFor, within } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -38,8 +38,28 @@ function page(issues: Issue[], next: string | null = null): IssuePage {
 async function renderIssues(queryParams: Params = {}) {
   return render(IssuesPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
-    ...startAt(queryParams, [{ path: '', children: [] }]),
+    ...startAt(queryParams, [
+      { path: '', children: [] },
+      { path: 'issues/:id', children: [] },
+    ]),
   });
+}
+
+const SECOND: Issue = { ...ISSUE, id: 2, title: 'RangeError: too deep' };
+
+async function renderTwoIssues(queryParams: Params = {}) {
+  server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([ISSUE, SECOND]))));
+  await renderIssues(queryParams);
+  await screen.findByText('RangeError: too deep');
+  return userEvent.setup();
+}
+
+function issueLink(title: string): HTMLElement {
+  return screen.getByRole('link', { name: title });
+}
+
+function currentUrl(): string {
+  return TestBed.inject(Router).url;
 }
 
 function recordRequests(body: IssuePage = page([ISSUE])): URLSearchParams[] {
@@ -234,5 +254,150 @@ describe('IssuesPage', () => {
 
     second.resolve();
     expect(await screen.findByText('Fresh page')).toBeInTheDocument();
+  });
+});
+
+describe('IssuesPage keyboard triage', () => {
+  it('links each title to its issue, keeping the page filters', async () => {
+    await renderTwoIssues({ status: 'resolved' });
+
+    expect(issueLink('TypeError: cannot read x')).toHaveAttribute(
+      'href',
+      '/issues/1?status=resolved',
+    );
+  });
+
+  it('steps down and up the rows with j and k, stopping at the ends', async () => {
+    const user = await renderTwoIssues();
+
+    await user.keyboard('j');
+    expect(issueLink('TypeError: cannot read x')).toHaveFocus();
+    await user.keyboard('j');
+    expect(issueLink('RangeError: too deep')).toHaveFocus();
+    await user.keyboard('j');
+    expect(issueLink('RangeError: too deep')).toHaveFocus();
+    await user.keyboard('k');
+    expect(issueLink('TypeError: cannot read x')).toHaveFocus();
+    await user.keyboard('k');
+    expect(issueLink('TypeError: cannot read x')).toHaveFocus();
+  });
+
+  it('starts from the last row when k is pressed first', async () => {
+    const user = await renderTwoIssues();
+
+    await user.keyboard('k');
+
+    expect(issueLink('RangeError: too deep')).toHaveFocus();
+  });
+
+  it('moves with the arrow keys once a row has focus', async () => {
+    const user = await renderTwoIssues();
+
+    await user.keyboard('{ArrowDown}');
+    expect(document.body).toHaveFocus();
+
+    await user.keyboard('j{ArrowDown}');
+    expect(issueLink('RangeError: too deep')).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(issueLink('TypeError: cannot read x')).toHaveFocus();
+  });
+
+  it('opens the focused issue with Enter', async () => {
+    const user = await renderTwoIssues({ status: 'resolved' });
+
+    await user.keyboard('jj{Enter}');
+
+    await waitFor(() => expect(currentUrl()).toBe('/issues/2?status=resolved'));
+  });
+
+  it('opens an issue from a click anywhere on its row', async () => {
+    const user = await renderTwoIssues({ status: 'resolved' });
+
+    const [firstCount] = within(screen.getByRole('table')).getAllByText('42', { selector: 'td' });
+    await user.click(firstCount);
+
+    await waitFor(() => expect(currentUrl()).toBe('/issues/1?status=resolved'));
+  });
+
+  it('stays on the list when a click ends a text selection in a row', async () => {
+    await renderTwoIssues();
+    const before = currentUrl();
+    const [culprit] = screen.getAllByText('cart.service.ts');
+    const range = document.createRange();
+    range.selectNodeContents(culprit);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    expect(window.getSelection()?.toString()).toBe('cart.service.ts');
+
+    fireEvent.click(culprit);
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(currentUrl()).toBe(before);
+    window.getSelection()?.removeAllRanges();
+  });
+
+  it('focuses the search with / and lets j and k be typed there', async () => {
+    const user = await renderTwoIssues();
+    const search = screen.getByRole('searchbox', { name: 'Search issues' });
+
+    await user.keyboard('/');
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue('');
+
+    await user.keyboard('jk');
+    expect(search).toHaveValue('jk');
+    expect(search).toHaveFocus();
+  });
+
+  it('leaves shortcuts held with a modifier to the browser', async () => {
+    const user = await renderTwoIssues();
+
+    await user.keyboard('{Control>}j{/Control}{Meta>}/{/Meta}{Alt>}k{/Alt}');
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it('ignores a key another handler already claimed', async () => {
+    const user = await renderTwoIssues();
+    const claim = (event: KeyboardEvent) => event.preventDefault();
+    document.addEventListener('keydown', claim, { capture: true });
+
+    await user.keyboard('j');
+
+    document.removeEventListener('keydown', claim, { capture: true });
+    expect(document.body).toHaveFocus();
+  });
+
+  it('leaves a modified click on a title to the browser', async () => {
+    const user = await renderTwoIssues();
+    const before = currentUrl();
+
+    await user.keyboard('{Control>}');
+    await user.click(issueLink('TypeError: cannot read x'));
+    await user.keyboard('{/Control}');
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(currentUrl()).toBe(before);
+  });
+
+  it('leaves j and k to the sort select while it has focus', async () => {
+    const user = await renderTwoIssues();
+    const sort = screen.getByRole('combobox');
+    sort.focus();
+
+    await user.keyboard('j');
+
+    expect(sort).toHaveFocus();
+  });
+
+  it('does nothing on j when the list is empty', async () => {
+    server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([]))));
+    await renderIssues();
+    await screen.findByText(/No issues match the current filters/);
+    const user = userEvent.setup();
+
+    await user.keyboard('jk');
+
+    expect(document.body).toHaveFocus();
   });
 });
