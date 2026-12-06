@@ -1,0 +1,665 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T11:01:19.140371+00:00",
+  "title": "Design System: Outpost",
+  "extensions": {
+    "colorMeta": {
+      "signal-blue": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "cssVar": "--primary",
+        "canonical": "oklch(0.53 0.243 264)",
+        "dark": "oklch(0.66 0.19 264)",
+        "tonalRamp": [
+          "oklch(0.150 0.119 264)",
+          "oklch(0.264 0.155 264)",
+          "oklch(0.379 0.190 264)",
+          "oklch(0.493 0.225 264)",
+          "oklch(0.607 0.225 264)",
+          "oklch(0.721 0.190 264)",
+          "oklch(0.836 0.155 264)",
+          "oklch(0.950 0.119 264)"
+        ]
+      },
+      "signal-blue-foreground": {
+        "role": "primary",
+        "displayName": "Signal Blue Foreground",
+        "cssVar": "--primary-foreground",
+        "canonical": "oklch(0.985 0 0)",
+        "dark": "oklch(0.17 0.008 260)",
+        "tonalRamp": [
+          "oklch(0.150 0.000 0)",
+          "oklch(0.264 0.000 0)",
+          "oklch(0.379 0.000 0)",
+          "oklch(0.493 0.000 0)",
+          "oklch(0.607 0.000 0)",
+          "oklch(0.721 0.000 0)",
+          "oklch(0.836 0.000 0)",
+          "oklch(0.950 0.000 0)"
+        ]
+      },
+      "stone-canvas": {
+        "role": "neutral",
+        "displayName": "Stone Canvas",
+        "cssVar": "--background",
+        "canonical": "oklch(0.965 0.008 100)",
+        "dark": "oklch(0.17 0.008 260)",
+        "tonalRamp": [
+          "oklch(0.150 0.004 100)",
+          "oklch(0.264 0.005 100)",
+          "oklch(0.379 0.006 100)",
+          "oklch(0.493 0.007 100)",
+          "oklch(0.607 0.007 100)",
+          "oklch(0.721 0.006 100)",
+          "oklch(0.836 0.005 100)",
+          "oklch(0.950 0.004 100)"
+        ]
+      },
+      "field-ink": {
+        "role": "neutral",
+        "displayName": "Field Ink",
+        "cssVar": "--foreground",
+        "canonical": "oklch(0.185 0.01 65)",
+        "dark": "oklch(0.96 0.005 90)",
+        "tonalRamp": [
+          "oklch(0.150 0.005 65)",
+          "oklch(0.264 0.006 65)",
+          "oklch(0.379 0.008 65)",
+          "oklch(0.493 0.009 65)",
+          "oklch(0.607 0.009 65)",
+          "oklch(0.721 0.008 65)",
+          "oklch(0.836 0.006 65)",
+          "oklch(0.950 0.005 65)"
+        ]
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "cssVar": "--card",
+        "canonical": "oklch(1 0 0)",
+        "dark": "oklch(0.215 0.01 260)",
+        "tonalRamp": [
+          "oklch(0.150 0.000 0)",
+          "oklch(0.264 0.000 0)",
+          "oklch(0.379 0.000 0)",
+          "oklch(0.493 0.000 0)",
+          "oklch(0.607 0.000 0)",
+          "oklch(0.721 0.000 0)",
+          "oklch(0.836 0.000 0)",
+          "oklch(0.950 0.000 0)"
+        ]
+      },
+      "stone-wash": {
+        "role": "neutral",
+        "displayName": "Stone Wash",
+        "cssVar": "--muted",
+        "canonical": "oklch(0.93 0.008 100)",
+        "dark": "oklch(0.27 0.012 260)",
+        "tonalRamp": [
+          "oklch(0.150 0.004 100)",
+          "oklch(0.264 0.005 100)",
+          "oklch(0.379 0.006 100)",
+          "oklch(0.493 0.007 100)",
+          "oklch(0.607 0.007 100)",
+          "oklch(0.721 0.006 100)",
+          "oklch(0.836 0.005 100)",
+          "oklch(0.950 0.004 100)"
+        ]
+      },
+      "weathered-grey": {
+        "role": "neutral",
+        "displayName": "Weathered Grey",
+        "cssVar": "--muted-foreground",
+        "canonical": "oklch(0.5 0.012 75)",
+        "dark": "oklch(0.7 0.01 90)",
+        "tonalRamp": [
+          "oklch(0.150 0.006 75)",
+          "oklch(0.264 0.008 75)",
+          "oklch(0.379 0.009 75)",
+          "oklch(0.493 0.011 75)",
+          "oklch(0.607 0.011 75)",
+          "oklch(0.721 0.009 75)",
+          "oklch(0.836 0.008 75)",
+          "oklch(0.950 0.006 75)"
+        ]
+      },
+      "sand-accent": {
+        "role": "neutral",
+        "displayName": "Sand Accent",
+        "cssVar": "--accent",
+        "canonical": "oklch(0.92 0.015 75)",
+        "dark": "oklch(0.3 0.015 260)",
+        "tonalRamp": [
+          "oklch(0.150 0.007 75)",
+          "oklch(0.264 0.010 75)",
+          "oklch(0.379 0.012 75)",
+          "oklch(0.493 0.014 75)",
+          "oklch(0.607 0.014 75)",
+          "oklch(0.721 0.012 75)",
+          "oklch(0.836 0.010 75)",
+          "oklch(0.950 0.007 75)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "cssVar": "--border",
+        "canonical": "oklch(0.875 0.008 100)",
+        "dark": "oklch(1 0 0 / 10%)",
+        "tonalRamp": [
+          "oklch(0.150 0.004 100)",
+          "oklch(0.264 0.005 100)",
+          "oklch(0.379 0.006 100)",
+          "oklch(0.493 0.007 100)",
+          "oklch(0.607 0.007 100)",
+          "oklch(0.721 0.006 100)",
+          "oklch(0.836 0.005 100)",
+          "oklch(0.950 0.004 100)"
+        ]
+      },
+      "ember-destructive": {
+        "role": "semantic",
+        "displayName": "Ember",
+        "cssVar": "--destructive",
+        "canonical": "oklch(0.62 0.22 33)",
+        "dark": "oklch(0.68 0.19 30)",
+        "tonalRamp": [
+          "oklch(0.150 0.108 33)",
+          "oklch(0.264 0.140 33)",
+          "oklch(0.379 0.172 33)",
+          "oklch(0.493 0.204 33)",
+          "oklch(0.607 0.204 33)",
+          "oklch(0.721 0.172 33)",
+          "oklch(0.836 0.140 33)",
+          "oklch(0.950 0.108 33)"
+        ]
+      },
+      "level-fatal": {
+        "role": "semantic",
+        "displayName": "Level Fatal",
+        "cssVar": "--level-fatal",
+        "canonical": "oklch(0.44 0.2 15)",
+        "dark": "oklch(0.8 0.13 15)",
+        "tonalRamp": [
+          "oklch(0.150 0.098 15)",
+          "oklch(0.264 0.127 15)",
+          "oklch(0.379 0.156 15)",
+          "oklch(0.493 0.185 15)",
+          "oklch(0.607 0.185 15)",
+          "oklch(0.721 0.156 15)",
+          "oklch(0.836 0.127 15)",
+          "oklch(0.950 0.098 15)"
+        ]
+      },
+      "level-fatal-bg": {
+        "role": "semantic",
+        "displayName": "Level Fatal Fill",
+        "cssVar": "--level-fatal-bg",
+        "canonical": "oklch(0.93 0.05 15)",
+        "dark": "oklch(0.5 0.18 15 / 22%)",
+        "tonalRamp": [
+          "oklch(0.150 0.025 15)",
+          "oklch(0.264 0.032 15)",
+          "oklch(0.379 0.039 15)",
+          "oklch(0.493 0.046 15)",
+          "oklch(0.607 0.046 15)",
+          "oklch(0.721 0.039 15)",
+          "oklch(0.836 0.032 15)",
+          "oklch(0.950 0.025 15)"
+        ]
+      },
+      "level-error": {
+        "role": "semantic",
+        "displayName": "Level Error",
+        "cssVar": "--level-error",
+        "canonical": "oklch(0.55 0.22 27)",
+        "dark": "oklch(0.75 0.16 27)",
+        "tonalRamp": [
+          "oklch(0.150 0.108 27)",
+          "oklch(0.264 0.140 27)",
+          "oklch(0.379 0.172 27)",
+          "oklch(0.493 0.204 27)",
+          "oklch(0.607 0.204 27)",
+          "oklch(0.721 0.172 27)",
+          "oklch(0.836 0.140 27)",
+          "oklch(0.950 0.108 27)"
+        ]
+      },
+      "level-error-bg": {
+        "role": "semantic",
+        "displayName": "Level Error Fill",
+        "cssVar": "--level-error-bg",
+        "canonical": "oklch(0.955 0.035 27)",
+        "dark": "oklch(0.6 0.2 27 / 18%)",
+        "tonalRamp": [
+          "oklch(0.150 0.017 27)",
+          "oklch(0.264 0.022 27)",
+          "oklch(0.379 0.027 27)",
+          "oklch(0.493 0.032 27)",
+          "oklch(0.607 0.032 27)",
+          "oklch(0.721 0.027 27)",
+          "oklch(0.836 0.022 27)",
+          "oklch(0.950 0.017 27)"
+        ]
+      },
+      "level-warn": {
+        "role": "semantic",
+        "displayName": "Level Warn",
+        "cssVar": "--level-warn",
+        "canonical": "oklch(0.52 0.12 70)",
+        "dark": "oklch(0.82 0.13 80)",
+        "tonalRamp": [
+          "oklch(0.150 0.059 70)",
+          "oklch(0.264 0.076 70)",
+          "oklch(0.379 0.094 70)",
+          "oklch(0.493 0.111 70)",
+          "oklch(0.607 0.111 70)",
+          "oklch(0.721 0.094 70)",
+          "oklch(0.836 0.076 70)",
+          "oklch(0.950 0.059 70)"
+        ]
+      },
+      "level-warn-bg": {
+        "role": "semantic",
+        "displayName": "Level Warn Fill",
+        "cssVar": "--level-warn-bg",
+        "canonical": "oklch(0.94 0.06 80)",
+        "dark": "oklch(0.6 0.12 80 / 20%)",
+        "tonalRamp": [
+          "oklch(0.150 0.029 80)",
+          "oklch(0.264 0.038 80)",
+          "oklch(0.379 0.047 80)",
+          "oklch(0.493 0.056 80)",
+          "oklch(0.607 0.056 80)",
+          "oklch(0.721 0.047 80)",
+          "oklch(0.836 0.038 80)",
+          "oklch(0.950 0.029 80)"
+        ]
+      },
+      "level-info": {
+        "role": "semantic",
+        "displayName": "Level Info",
+        "cssVar": "--level-info",
+        "canonical": "oklch(0.52 0.16 255)",
+        "dark": "oklch(0.75 0.14 255)",
+        "tonalRamp": [
+          "oklch(0.150 0.079 255)",
+          "oklch(0.264 0.102 255)",
+          "oklch(0.379 0.125 255)",
+          "oklch(0.493 0.148 255)",
+          "oklch(0.607 0.148 255)",
+          "oklch(0.721 0.125 255)",
+          "oklch(0.836 0.102 255)",
+          "oklch(0.950 0.079 255)"
+        ]
+      },
+      "level-info-bg": {
+        "role": "semantic",
+        "displayName": "Level Info Fill",
+        "cssVar": "--level-info-bg",
+        "canonical": "oklch(0.95 0.04 255)",
+        "dark": "oklch(0.6 0.16 255 / 20%)",
+        "tonalRamp": [
+          "oklch(0.150 0.020 255)",
+          "oklch(0.264 0.025 255)",
+          "oklch(0.379 0.031 255)",
+          "oklch(0.493 0.037 255)",
+          "oklch(0.607 0.037 255)",
+          "oklch(0.721 0.031 255)",
+          "oklch(0.836 0.025 255)",
+          "oklch(0.950 0.020 255)"
+        ]
+      },
+      "level-success": {
+        "role": "semantic",
+        "displayName": "Level Success",
+        "cssVar": "--level-success",
+        "canonical": "oklch(0.55 0.15 150)",
+        "dark": "oklch(0.75 0.15 150)",
+        "tonalRamp": [
+          "oklch(0.150 0.074 150)",
+          "oklch(0.264 0.095 150)",
+          "oklch(0.379 0.117 150)",
+          "oklch(0.493 0.139 150)",
+          "oklch(0.607 0.139 150)",
+          "oklch(0.721 0.117 150)",
+          "oklch(0.836 0.095 150)",
+          "oklch(0.950 0.074 150)"
+        ]
+      },
+      "level-success-bg": {
+        "role": "semantic",
+        "displayName": "Level Success Fill",
+        "cssVar": "--level-success-bg",
+        "canonical": "oklch(0.94 0.05 150)",
+        "dark": "oklch(0.55 0.15 150 / 20%)",
+        "tonalRamp": [
+          "oklch(0.150 0.025 150)",
+          "oklch(0.264 0.032 150)",
+          "oklch(0.379 0.039 150)",
+          "oklch(0.493 0.046 150)",
+          "oklch(0.607 0.046 150)",
+          "oklch(0.721 0.039 150)",
+          "oklch(0.836 0.032 150)",
+          "oklch(0.950 0.025 150)"
+        ]
+      },
+      "level-muted-bg": {
+        "role": "semantic",
+        "displayName": "Level Muted Fill",
+        "cssVar": "--level-muted-bg",
+        "canonical": "oklch(0.94 0.006 90)",
+        "dark": "oklch(1 0 0 / 6%)",
+        "tonalRamp": [
+          "oklch(0.150 0.003 90)",
+          "oklch(0.264 0.004 90)",
+          "oklch(0.379 0.005 90)",
+          "oklch(0.493 0.006 90)",
+          "oklch(0.607 0.006 90)",
+          "oklch(0.721 0.005 90)",
+          "oklch(0.836 0.004 90)",
+          "oklch(0.950 0.003 90)"
+        ]
+      },
+      "duration-p50": {
+        "role": "semantic",
+        "displayName": "Duration p50",
+        "cssVar": "--duration-p50",
+        "canonical": "oklch(0.55 0.14 225)",
+        "dark": "oklch(0.75 0.13 225)",
+        "tonalRamp": [
+          "oklch(0.150 0.069 225)",
+          "oklch(0.264 0.089 225)",
+          "oklch(0.379 0.109 225)",
+          "oklch(0.493 0.130 225)",
+          "oklch(0.607 0.130 225)",
+          "oklch(0.721 0.109 225)",
+          "oklch(0.836 0.089 225)",
+          "oklch(0.950 0.069 225)"
+        ]
+      },
+      "duration-p95": {
+        "role": "semantic",
+        "displayName": "Duration p95",
+        "cssVar": "--duration-p95",
+        "canonical": "oklch(0.58 0.19 35)",
+        "dark": "oklch(0.76 0.16 35)",
+        "tonalRamp": [
+          "oklch(0.150 0.093 35)",
+          "oklch(0.264 0.121 35)",
+          "oklch(0.379 0.149 35)",
+          "oklch(0.493 0.176 35)",
+          "oklch(0.607 0.176 35)",
+          "oklch(0.721 0.149 35)",
+          "oklch(0.836 0.121 35)",
+          "oklch(0.950 0.093 35)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles on settings and detail pages."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Wordmark, issue/trace titles, card titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default app text: tables, forms, prose."
+      },
+      "body-strong": {
+        "displayName": "Body Strong",
+        "purpose": "Issue titles in lists, button labels."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Column headers, metadata, badges."
+      },
+      "level-label": {
+        "displayName": "Level Label",
+        "purpose": "Uppercase severity badges only."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Machine-produced text: frames, logs, IDs, attributes."
+      }
+    },
+    "projectHues": {
+      "project-1": {
+        "canonical": "oklch(0.55 0.19 25)",
+        "dark": "oklch(0.72 0.16 25)"
+      },
+      "project-2": {
+        "canonical": "oklch(0.52 0.14 70)",
+        "dark": "oklch(0.76 0.13 70)"
+      },
+      "project-3": {
+        "canonical": "oklch(0.5 0.13 135)",
+        "dark": "oklch(0.72 0.13 135)"
+      },
+      "project-4": {
+        "canonical": "oklch(0.5 0.13 175)",
+        "dark": "oklch(0.72 0.12 175)"
+      },
+      "project-5": {
+        "canonical": "oklch(0.52 0.15 225)",
+        "dark": "oklch(0.73 0.14 225)"
+      },
+      "project-6": {
+        "canonical": "oklch(0.53 0.18 270)",
+        "dark": "oklch(0.74 0.16 270)"
+      },
+      "project-7": {
+        "canonical": "oklch(0.53 0.17 310)",
+        "dark": "oklch(0.74 0.15 310)"
+      },
+      "project-8": {
+        "canonical": "oklch(0.55 0.18 350)",
+        "dark": "oklch(0.74 0.16 350)"
+      }
+    },
+    "shadows": [
+      {
+        "name": "rest-lift",
+        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "purpose": "Cards, inputs, outline buttons; separates a control from the canvas."
+      },
+      {
+        "name": "card-ring",
+        "value": "0 0 0 1px color-mix(in oklch, var(--foreground) 10%, transparent)",
+        "purpose": "1px ring on cards alongside rest lift."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent)",
+        "purpose": "Focus-visible on every interactive element."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-fast",
+        "value": "100ms",
+        "purpose": "Most common transition duration (hover/state)."
+      },
+      {
+        "name": "state-standard",
+        "value": "150ms",
+        "purpose": "Button and input colour/shadow transitions."
+      },
+      {
+        "name": "state-slow",
+        "value": "200ms",
+        "purpose": "Popover/collapsible reveal."
+      },
+      {
+        "name": "press",
+        "value": "translateY(1px)",
+        "purpose": "Button active state."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "motion-reduce:animate-none",
+        "purpose": "Ping indicators stop under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "container-max",
+        "value": "96rem"
+      }
+    ],
+    "radiusBase": "--radius: 0.5rem (sm 0.6×, md 0.8×, lg 1×, xl 1.4×, 4xl 2.6×)"
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action on a view.",
+      "html": "<button class=\"ds-btn-primary\">Create monitor</button>",
+      "css": ".ds-btn-primary { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); cursor: pointer; transition: all 150ms; } .ds-btn-primary:hover { background: color-mix(in oklch, var(--primary) 80%, transparent); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); border-color: var(--ring); } .ds-btn-primary:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary actions and toolbar controls.",
+      "html": "<button class=\"ds-btn-outline\">Export</button>",
+      "css": ".ds-btn-outline { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: all 150ms; } .ds-btn-outline:hover { background: var(--muted); } .ds-btn-outline:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); border-color: var(--ring); } .ds-btn-outline:active { transform: translateY(1px); }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Delete and revoke; a tint, never solid red.",
+      "html": "<button class=\"ds-btn-destructive\">Revoke token</button>",
+      "css": ".ds-btn-destructive { font: 500 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; padding: 0 10px; border-radius: 6.4px; border: 1px solid transparent; background: color-mix(in oklch, var(--destructive) 10%, transparent); color: var(--destructive); cursor: pointer; } .ds-btn-destructive:hover { background: color-mix(in oklch, var(--destructive) 20%, transparent); } .ds-btn-destructive:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 20%, transparent); }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Toolbar search and form text fields.",
+      "html": "<input class=\"ds-input\" placeholder=\"Search title or culprit…\">",
+      "css": ".ds-input { font: 400 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; height: 36px; width: 18rem; padding: 4px 10px; border-radius: 6.4px; border: 1px solid var(--input); background: transparent; color: var(--foreground); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); transition: color 150ms, box-shadow 150ms; } .ds-input::placeholder { color: var(--muted-foreground); } .ds-input:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); border-color: var(--ring); }"
+    },
+    {
+      "name": "Section Nav",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "Header section links; active section on Sand Accent.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link is-active\" href=\"#\">Issues</a><a class=\"ds-nav-link\" href=\"#\">Logs</a><a class=\"ds-nav-link\" href=\"#\">Traces</a><a class=\"ds-nav-link\" href=\"#\">Uptime</a></nav>",
+      "css": ".ds-nav { display: flex; gap: 4px; font: 400 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; } .ds-nav-link { padding: 6px 12px; border-radius: 6.4px; color: var(--muted-foreground); text-decoration: none; } .ds-nav-link:hover { color: var(--foreground); } .ds-nav-link.is-active { background: var(--accent); color: var(--accent-foreground); } .ds-nav-link:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }"
+    },
+    {
+      "name": "Level Badges",
+      "kind": "chip",
+      "refersTo": "level-badge-error",
+      "description": "Severity, the only place level colours appear on chrome.",
+      "html": "<span class=\"ds-level ds-level-fatal\">fatal</span> <span class=\"ds-level ds-level-error\">error</span> <span class=\"ds-level ds-level-warn\">warn</span> <span class=\"ds-level ds-level-info\">info</span>",
+      "css": ".ds-level { display: inline-flex; align-items: center; height: 20px; padding: 2px 8px; border-radius: 20.8px; border: 1px solid; font: 600 0.75rem/1.33 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; text-transform: uppercase; } .ds-level-fatal { background: var(--level-fatal-bg); color: var(--level-fatal); border-color: color-mix(in oklch, var(--level-fatal) 30%, transparent); } .ds-level-error { background: var(--level-error-bg); color: var(--level-error); border-color: color-mix(in oklch, var(--level-error) 30%, transparent); } .ds-level-warn { background: var(--level-warn-bg); color: var(--level-warn); border-color: color-mix(in oklch, var(--level-warn) 30%, transparent); } .ds-level-info { background: var(--level-info-bg); color: var(--level-info); border-color: color-mix(in oklch, var(--level-info) 30%, transparent); }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "Active attribute filter; click removes it.",
+      "html": "<button class=\"ds-filter-chip\">http.method = GET <span aria-hidden=\"true\">✕</span></button>",
+      "css": ".ds-filter-chip { height: 20px; padding: 2px 8px; border-radius: 20.8px; font: 500 0.75rem/1.33 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; background: var(--level-info-bg); color: var(--level-info); border: 1px solid color-mix(in oklch, var(--level-info) 40%, transparent); cursor: pointer; } .ds-filter-chip:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }"
+    },
+    {
+      "name": "Issue Table",
+      "kind": "custom",
+      "refersTo": "table-header",
+      "description": "The core list: sticky muted header, title + metadata rows, right-aligned tabular numbers.",
+      "html": "<div class=\"ds-table-wrap\"><table class=\"ds-table\"><thead><tr><th>Issue</th><th class=\"num\">Events</th><th class=\"num\">Users</th></tr></thead><tbody><tr><td><div class=\"ds-title\"><span class=\"ds-lvl\">fatal</span>RuntimeException: stock count went negative</div><div class=\"ds-meta\">GET /api/flaky</div></td><td class=\"num\">707</td><td class=\"num\">2</td></tr><tr><td><div class=\"ds-title\"><span class=\"ds-lvl err\">error</span>Error: Invalid coupon rejected</div><div class=\"ds-meta\">/catalog/</div></td><td class=\"num\">64</td><td class=\"num\">1</td></tr></tbody></table></div>",
+      "css": ".ds-table-wrap { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--card); } .ds-table { width: 100%; border-collapse: collapse; font: 400 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: var(--foreground); } .ds-table th { background: var(--muted); color: var(--muted-foreground); font: 500 0.75rem/1.33 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; text-align: left; padding: 8px 12px; } .ds-table td { padding: 10px 12px; border-top: 1px solid var(--border); } .ds-table tbody tr:hover { background: color-mix(in oklch, var(--muted) 50%, transparent); cursor: pointer; } .ds-table .num { text-align: right; font-variant-numeric: tabular-nums; } .ds-title { display: flex; gap: 8px; align-items: center; font-weight: 500; } .ds-meta { margin-top: 2px; font-size: 0.75rem; color: var(--muted-foreground); } .ds-lvl { height: 20px; padding: 2px 8px; border-radius: 20.8px; font: 600 0.75rem/1.33 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; text-transform: uppercase; background: var(--level-fatal-bg); color: var(--level-fatal); } .ds-lvl.err { background: var(--level-error-bg); color: var(--level-error); }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Settings sections, forms, sign-in.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Data retention</div><p class=\"ds-card-body\">Delete telemetry older than a set number of days.</p></div>",
+      "css": ".ds-card { background: var(--card); color: var(--card-foreground); border-radius: 11.2px; padding: 24px; box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 10%, transparent), 0 1px 2px 0 rgb(0 0 0 / 0.05); font: 400 0.875rem/1.43 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; max-width: 28rem; } .ds-card-title { font-weight: 600; font-size: 1rem; } .ds-card-body { margin: 6px 0 0; color: var(--muted-foreground); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Field Station",
+    "overview": "Outpost is a small, well-kept post at the edge of someone's infrastructure, where instruments report in and a developer checks them between other jobs or in the middle of an incident. The interface behaves like good field equipment: practical, legible, quiet when nothing is wrong, and specific when something is. It is built to be scanned under pressure, not admired.\n\nDensity is high but calm. A stone-tinted canvas holds white working surfaces edged by hairlines; one saturated Signal Blue marks what can be acted on; everything else is a neutral of warm grey. Colour beyond that is reserved for meaning: severity levels, per-project identity, duration percentiles. Type is the operating system's own sans at small sizes, with monospace for anything a machine produced. Light and dark are twins of the same station, not two moods.\n\nThe system rejects three things: the dashboard wall (grids of competing charts and gauges), SaaS marketing gloss inside the app (gradients, glows, hero type, illustration), and the neon-terminal dark mode (black-and-green, glowing text).",
+    "keyCharacteristics": [
+      "Warm stone neutrals with a single cool accent.",
+      "Colour encodes data meaning only; chrome stays neutral.",
+      "Small, dense type: 14px body, 12px labels and metadata, mono for machine text.",
+      "Hairline borders and tonal surfaces define structure; lift is subtle and earned.",
+      "Every colour token has a dark twin; the dark theme is a calm navy-charcoal, not black.",
+      "Compact controls (32–36px) that get out of the way of the data."
+    ],
+    "rules": [
+      {
+        "name": "The Meaning-Only Rule",
+        "body": "Colour beyond the neutrals and Signal Blue appears only when it encodes something: a severity, a Project, a percentile. Chrome is never coloured for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Twin Rule",
+        "body": "No colour token exists without a dark twin. `pnpm lint` enforces it; raw colours and undefined `var(--…)` fail the build.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Blue Rule",
+        "body": "Signal Blue is the only accent. A second accent colour for emphasis or branding is not part of the system.",
+        "section": "colors"
+      },
+      {
+        "name": "The Machine Text Rule",
+        "body": "Anything a program emitted (log lines, frames, IDs, attribute `key = value`, versions) is set in mono. Anything a person reads as UI is sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The Small Scale Rule",
+        "body": "Nothing in the app is larger than 1.25rem. Importance is shown with weight (500/600) and Field Ink against Weathered Grey, not with bigger type.",
+        "section": "typography"
+      },
+      {
+        "name": "The Uppercase Budget Rule",
+        "body": "Uppercase is limited to severity badges and small, tracked section labels. Never on buttons, titles or nav.",
+        "section": "typography"
+      },
+      {
+        "name": "The Single Signal Rule",
+        "body": "A page leads with one primary view (a table, a waterfall, a timeline). Supporting charts are small and inline, like the 14-day sparkline in a row, never a grid of equal-weight panels.",
+        "section": "layout"
+      },
+      {
+        "name": "The Earned Lift Rule",
+        "body": "A shadow may mark an interactive or floating surface. Static content panels use a hairline border, not a shadow. Never stack shadows or use them as decoration or glow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use only the semantic tokens in `ui/src/styles.css` (`bg-card`, `text-muted-foreground`, `--level-*`, `--project-*`) and give every new token a dark twin.",
+      "**Do** keep Signal Blue for actions, selection, focus and links, and keep it to one accent.",
+      "**Do** set machine-produced text (frames, logs, IDs, attributes, versions) in mono.",
+      "**Do** show severity with the level badge and level colours, and nothing else.",
+      "**Do** right-align numbers in tables with tabular figures.",
+      "**Do** keep a visible 3px Signal Blue focus ring on every interactive element (WCAG 2.2 AA and keyboard-first triage are commitments).",
+      "**Do** use hairline-bordered panels for content and reserve shadows for cards, controls and floating layers."
+    ],
+    "donts": [
+      "**Don't** build dashboard walls: grids of equal-weight charts, gauges and KPI tiles competing for attention.",
+      "**Don't** bring SaaS marketing gloss into the app: gradients, glows, hero-size type, illustrations or decorative imagery.",
+      "**Don't** make dark mode a neon terminal. No pure black, no green-on-black, no glowing text; it stays the navy-charcoal twin of the light theme.",
+      "**Don't** use raw colours or Tailwind palette classes (`text-red-500`); `pnpm lint` rejects them.",
+      "**Don't** introduce type above 1.25rem or a second typeface.",
+      "**Don't** use solid red fills for destructive actions; use the Ember tint.",
+      "**Don't** add a charting library; charts are hand-built SVG in `ui/src/app/shared/`."
+    ]
+  }
+}
