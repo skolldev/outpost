@@ -204,10 +204,12 @@
                     >new</span
                   >
                 }
-                <app-issue-status-badge
-                  [status]="issue.status"
-                  [dropsNewEvents]="issue.drops_new_events"
-                />
+                @if (issue.status !== status() || issue.drops_new_events) {
+                  <app-issue-status-badge
+                    [status]="issue.status"
+                    [dropsNewEvents]="issue.drops_new_events"
+                  />
+                }
               </div>
               @if (showProject() || issue.culprit) {
                 <div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

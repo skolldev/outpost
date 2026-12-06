@@ -176,6 +176,30 @@ describe('IssuesPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps the environments and time range in the title of an emptied search', async () => {
+    emptyListButProjectHasIssues();
+    await renderIssues(
+      { query: 'boom', status: 'resolved' },
+      fakeGlobalFilters({ environments: ['prod'], range: '24h' }),
+    );
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'No resolved issues match “boom” in prod in the last 24 hours.',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    [{}, 'No muted issues.'],
+    [{ query: 'boom' }, 'No muted issues match “boom”.'],
+  ])('leaves the time range out of an empty Muted title (%j)', async (params, title) => {
+    emptyListButProjectHasIssues();
+    await renderIssues({ ...params, status: 'muted' });
+
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+  });
+
   it('names the environments that emptied the list', async () => {
     emptyListButProjectHasIssues();
     await renderIssues({}, fakeGlobalFilters({ environments: ['prod', 'staging'] }));
@@ -229,7 +253,9 @@ describe('IssuesPage', () => {
     const user = userEvent.setup();
 
     expect(
-      await screen.findByRole('heading', { name: 'No unresolved issues match “boom”.' }),
+      await screen.findByRole('heading', {
+        name: 'No unresolved issues match “boom” in the last 14 days.',
+      }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/longer time range/)).not.toBeInTheDocument();
     server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([ISSUE]))));
@@ -244,7 +270,9 @@ describe('IssuesPage', () => {
     emptyListButProjectHasIssues();
     await renderIssues({ query: 'boom', status: 'resolved' });
     const user = userEvent.setup();
-    await screen.findByRole('heading', { name: 'No resolved issues match “boom”.' });
+    await screen.findByRole('heading', {
+      name: 'No resolved issues match “boom” in the last 14 days.',
+    });
     const seen = recordRequests();
 
     await user.click(screen.getByRole('button', { name: 'Search all statuses' }));
@@ -260,7 +288,7 @@ describe('IssuesPage', () => {
     await renderIssues({ query: 'boom', status: '' });
 
     expect(
-      await screen.findByRole('heading', { name: 'No issues match “boom”.' }),
+      await screen.findByRole('heading', { name: 'No issues match “boom” in the last 14 days.' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Search all statuses' })).not.toBeInTheDocument();
@@ -316,8 +344,12 @@ describe('IssuesPage', () => {
     emptyListButProjectHasIssues();
     await renderIssues({ query: 'boom' });
 
-    await screen.findByRole('heading', { name: 'No unresolved issues match “boom”.' });
-    expect(screen.getByRole('status')).toHaveTextContent(/^No unresolved issues match “boom”\.$/);
+    await screen.findByRole('heading', {
+      name: 'No unresolved issues match “boom” in the last 14 days.',
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /^No unresolved issues match “boom” in the last 14 days\.$/,
+    );
   });
 
   it('announces a project that has no issues yet', async () => {
@@ -355,6 +387,25 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(seen).toContain('resolved'));
   });
 
+  it.each([
+    ['resolved', 0],
+    ['', 1],
+  ])(
+    'badges a resolved issue only where the status tab does not say it (tab %j)',
+    async (status, badges) => {
+      server.use(
+        http.get(`${BASE}/issues`, () =>
+          HttpResponse.json(page([{ ...ISSUE, status: 'resolved' }])),
+        ),
+      );
+      await renderIssues({ status });
+
+      const table = within(await screen.findByRole('table'));
+      await table.findByText('TypeError: cannot read x');
+      expect(table.queryAllByText('resolved')).toHaveLength(badges);
+    },
+  );
+
   it('offers muted issues behind their own status filter, whatever the time range', async () => {
     const seen: (string | null)[] = [];
     server.use(
@@ -376,8 +427,9 @@ describe('IssuesPage', () => {
 
     await waitFor(() => expect(seen).toContain('muted'));
     expect(seen[0]).toBe('unresolved');
-    expect(await within(screen.getByRole('table')).findByText('muted')).toBeInTheDocument();
-    expect(within(screen.getByRole('table')).getByText('muted, dropping')).toBeInTheDocument();
+    const table = within(screen.getByRole('table'));
+    expect(await table.findByText('muted, dropping')).toBeInTheDocument();
+    expect(table.queryByText('muted')).not.toBeInTheDocument();
     expect(screen.getByText('Every muted issue, whatever the time range.')).toBeInTheDocument();
   });
 
