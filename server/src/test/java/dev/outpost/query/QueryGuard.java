@@ -169,6 +169,10 @@ public final class QueryGuard {
 		return jdbc.sql("SELECT count(*) FROM " + relation).query(Long.class).single();
 	}
 
+	static Instant startOfPartitionHolding(Instant timestamp) {
+		return weekStart(timestamp).atStartOfDay(ZoneOffset.UTC).toInstant();
+	}
+
 	private static LocalDate weekStart(Instant timestamp) {
 		return timestamp.atZone(ZoneOffset.UTC).toLocalDate().with(DayOfWeek.MONDAY);
 	}
