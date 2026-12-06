@@ -66,8 +66,7 @@ function hasPositiveHasValueCall(test: ESTree.Node, name: string): boolean {
 
 function isGuarded(ancestors: ESTree.Node[], read: ESTree.Node, name: string): boolean {
   let child = read;
-  for (let i = ancestors.length - 1; i >= 0; i--) {
-    const parent = ancestors[i];
+  for (const parent of [...ancestors].reverse()) {
     if (
       (parent.type === 'ConditionalExpression' || parent.type === 'IfStatement') &&
       parent.consequent === child &&
