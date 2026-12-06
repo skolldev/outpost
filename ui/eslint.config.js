@@ -93,6 +93,16 @@ module.exports = defineConfig([
   {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    rules: {},
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "Element:matches(:has(> TextAttribute[name='role'][value=/^(status|alert|log)$/]), :has(> TextAttribute[name='aria-live'][value!='off'])):matches(:has(> TextAttribute[name='hidden']), :has(> TextAttribute[name='class'][value=/(^|\\s)([\\w-]+:)*hidden(\\s|$)/]))",
+          message:
+            'A live region announces nothing while it is display:none. Keep it rendered and hide it with sr-only, or hide the content inside it.',
+        },
+      ],
+    },
   },
 ]);

@@ -26,7 +26,9 @@ leave `.claude/launch.json` as it is.
 better screenshots than an empty throwaway database. Skip steps 1–2, start
 `outpost-ui-alt` (:4201, proxied to :8080) and sign in there. The Docker image
 may be older than `main`, so a 404 on an endpoint added since then comes from
-the image, not from your change.
+the image, not from your change. Every write you click there (Resolve, Ignore,
+a delete, a saved form) lands in the developer's own data: try a write on
+something you created for the check, or ask the user first.
 
 1. **Database.** In a checkout of `main`, use the developer's database:
    `docker compose up -d db`. Done when

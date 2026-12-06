@@ -1,6 +1,7 @@
 import { existsSync, globSync, readFileSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, posix } from 'node:path';
 
+import { acquire, Busy } from './lock.ts';
 import { failureExcerpt, sourcesMatched } from './log.ts';
 import { type LineRange, labelAt, type Outline, outline } from './outline.ts';
 import { type Report, summarise } from './report.ts';
@@ -93,9 +94,18 @@ function main(argv: string[]): void {
   const targets =
     'files' in args ? namedFiles(root, process.cwd(), args.files) : changed(root, args.base);
   if (targets.length === 0) return;
+  const directory = join(root, UI);
+  const release = acquire(join(directory, posix.dirname(outputs().json), 'run.lock'));
+  try {
+    run(root, directory, targets);
+  } finally {
+    release();
+  }
+}
+
+function run(root: string, directory: string, targets: readonly Target[]): void {
   console.log(`Mutating: ${targets.map(({ path, scope }) => `${path} (${scope})`).join(', ')}\n`);
 
-  const directory = join(root, UI);
   const { json, html, log } = outputs();
   const report = join(directory, json);
   rmSync(report, { force: true });
@@ -161,7 +171,7 @@ function main(argv: string[]): void {
 try {
   main(process.argv.slice(2));
 } catch (error) {
-  if (error instanceof Refused) {
+  if (error instanceof Refused || error instanceof Busy) {
     console.error(error.message);
     process.exitCode = 2;
   } else if (error instanceof UnknownBase) {
