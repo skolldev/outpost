@@ -105,7 +105,7 @@
 }
 
 @if (showFailed()) {
-  <div hlmEmpty class="rounded-lg border border-border">
+  <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
       <h3 hlmEmptyTitle>Couldn’t load logs.</h3>
       <p hlmEmptyDescription>Outpost didn’t respond as expected. Try again in a moment.</p>
@@ -117,7 +117,7 @@
     </div>
   </div>
 } @else if (showEmpty()) {
-  <div hlmEmpty class="rounded-lg border border-border">
+  <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
       <h3 hlmEmptyTitle>No log records match the current filters.</h3>
       @if (attributeFilters().length) {
