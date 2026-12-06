@@ -11,7 +11,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -21,7 +21,6 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight } from '@ng-icons/lucide';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
-import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import {
   HlmEmpty,
   HlmEmptyContent,
@@ -55,7 +54,7 @@ import {
   hint,
   isPageShortcut,
 } from '../../shared/keyboard';
-import { LevelBadge } from '../../shared/level-badge';
+import { Level, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { timeAgo } from '../../shared/ui';
@@ -65,6 +64,7 @@ import { timeAgo } from '../../shared/ui';
   imports: [
     DatePipe,
     DecimalPipe,
+    NgTemplateOutlet,
     RouterLink,
     LevelBadge,
     ProjectLabel,
@@ -75,7 +75,6 @@ import { timeAgo } from '../../shared/ui';
     HlmAlert,
     HlmAlertTitle,
     HlmAlertDescription,
-    HlmCheckbox,
     HlmEmpty,
     HlmEmptyHeader,
     HlmEmptyTitle,
@@ -113,7 +112,7 @@ export class IssueDetailPage {
   readonly issueProblem = signal<'not-found' | 'failed' | null>(null);
   readonly event = signal<EventDetail | null>(null);
   readonly eventProblem = signal<'none' | 'missing' | 'failed' | null>(null);
-  readonly showVendor = signal(true);
+  readonly openVendorRuns = signal<ReadonlySet<StackFrame>>(new Set());
   readonly expandedFrames = signal<ReadonlySet<StackFrame>>(new Set());
   readonly logsOpen = signal(true);
   readonly eventLogs = signal<LogRecord[] | null>(null);
@@ -221,6 +220,17 @@ export class IssueDetailPage {
     return [...values].reverse();
   });
 
+  readonly stacks = computed(() =>
+    this.exceptions().map((exception) => ({
+      exception,
+      rows: frameRows(newestFirst(exception)),
+    })),
+  );
+
+  readonly currentLineTint = computed(
+    () => `color-mix(in oklch, ${LEVEL_COLOR[resolveLevel(this.issue()?.level)]} 15%, transparent)`,
+  );
+
   readonly symbolicationWarning = computed(() => {
     const event = this.event();
     if (!event) return null;
@@ -266,9 +276,16 @@ export class IssueDetailPage {
     return sections;
   });
 
-  visibleFrames(exception: SentryException): StackFrame[] {
-    const frames = [...(exception.stacktrace?.frames ?? [])].reverse();
-    return this.showVendor() ? frames : frames.filter((f) => f.in_app);
+  isRunOpen(run: VendorRun): boolean {
+    return this.openVendorRuns().has(run.frames[0]);
+  }
+
+  toggleVendorRun(run: VendorRun): void {
+    const open = new Set(this.openVendorRuns());
+    if (!open.delete(run.frames[0])) {
+      open.add(run.frames[0]);
+    }
+    this.openVendorRuns.set(open);
   }
 
   hasContext(frame: StackFrame): boolean {
@@ -405,10 +422,16 @@ export class IssueDetailPage {
   }
 
   private display(event: EventDetail): void {
-    const frames = [...(event.data.exception?.values?.at(-1)?.stacktrace?.frames ?? [])].reverse();
+    const latest = event.data.exception?.values?.at(-1);
+    const frames = latest ? newestFirst(latest) : [];
     const first =
       frames.find((f) => f.in_app && this.hasContext(f)) ?? frames.find((f) => this.hasContext(f));
     this.expandedFrames.set(first ? new Set([first]) : new Set());
+    const hidingFirst = frameRows(frames).find(
+      (row): row is VendorRun =>
+        row.kind === 'vendor' && first !== undefined && row.frames.includes(first),
+    );
+    this.openVendorRuns.set(hidingFirst ? new Set([hidingFirst.frames[0]]) : new Set());
     this.eventProblem.set(null);
     this.event.set(event);
     this.eventLogs.set(null);
@@ -513,6 +536,14 @@ export class IssueDetailPage {
 
 const LATEST = '';
 
+const LEVEL_COLOR: Record<Level, string> = {
+  fatal: 'var(--level-fatal)',
+  error: 'var(--level-error)',
+  warn: 'var(--level-warn)',
+  info: 'var(--level-info)',
+  muted: 'var(--level-muted)',
+};
+
 const DETAIL_KEYS = {
   nextIssue: { keys: ['j'], action: 'Next issue in the list' },
   previousIssue: { keys: ['k'], action: 'Previous issue in the list' },
@@ -540,6 +571,37 @@ const DETAIL_SHORTCUTS: readonly ShortcutGroup[] = [
   { title: 'Events', shortcuts: [DETAIL_KEYS.newerEvent, DETAIL_KEYS.olderEvent] },
   { title: 'Help', shortcuts: [DETAIL_KEYS.help] },
 ];
+
+export interface VendorRun {
+  readonly kind: 'vendor';
+  readonly frames: readonly StackFrame[];
+}
+
+type FrameRow = { readonly kind: 'frame'; readonly frame: StackFrame } | VendorRun;
+
+function newestFirst(exception: SentryException): StackFrame[] {
+  return [...(exception.stacktrace?.frames ?? [])].reverse();
+}
+
+function frameRows(frames: readonly StackFrame[]): FrameRow[] {
+  if (!frames.some((frame) => frame.in_app)) {
+    return frames.map((frame) => ({ kind: 'frame', frame }));
+  }
+  const rows: FrameRow[] = [];
+  let run: StackFrame[] | null = null;
+  for (const frame of frames) {
+    if (frame.in_app) {
+      rows.push({ kind: 'frame', frame });
+      run = null;
+    } else if (run) {
+      run.push(frame);
+    } else {
+      run = [frame];
+      rows.push({ kind: 'vendor', frames: run });
+    }
+  }
+  return rows;
+}
 
 interface EventTicket {
   readonly issueId: number;
