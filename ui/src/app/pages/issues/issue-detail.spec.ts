@@ -9,7 +9,7 @@ import type { Mock } from 'vitest';
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
-import { deferred } from '../../../mocks/deferred';
+import { deferred, held } from '../../../mocks/deferred';
 import { Feedback } from '../../core/feedback';
 import { EventDetail, EventPage, IssueDetail, IssueStatus } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
@@ -556,10 +556,10 @@ describe('IssueDetailPage', () => {
     );
     const { rerender } = await renderDetail();
     expect(await screen.findByText('This issue has no stored events.')).toBeInTheDocument();
-    const held = deferred();
+    const nextEvents = deferred();
     server.use(
       http.get(`${BASE}/issues/:id/events`, async () => {
-        await held.promise;
+        await nextEvents.promise;
         return HttpResponse.json(eventPage());
       }),
     );
@@ -568,7 +568,7 @@ describe('IssueDetailPage', () => {
 
     expect(await screen.findByText('Loading event…')).toBeInTheDocument();
     expect(screen.queryByText('This issue has no stored events.')).not.toBeInTheDocument();
-    held.resolve();
+    nextEvents.resolve();
     expect(await screen.findByText('checkout')).toBeInTheDocument();
   });
 
@@ -612,21 +612,18 @@ describe('IssueDetailPage', () => {
     });
 
     it('ignores a late event list of the issue the page has left', async () => {
-      const first = deferred();
-      const second = deferred();
+      const first = held();
+      const second = held();
       seedHandlers();
       server.use(
-        http.get(`${BASE}/issues/:id/events`, async ({ params }) => {
-          if (params['id'] === '1') {
-            await first.promise;
-            return HttpResponse.json({ events: [], next_cursor: null });
-          }
-          await second.promise;
-          return HttpResponse.json(eventPage());
-        }),
+        http.get(`${BASE}/issues/:id/events`, ({ params }) =>
+          params['id'] === '1'
+            ? first.answer(() => HttpResponse.json({ events: [], next_cursor: null }))
+            : second.answer(() => HttpResponse.json(eventPage())),
+        ),
       );
       const { rerender } = await renderDetail();
-      expect(await screen.findByText('Loading event…')).toBeInTheDocument();
+      await first.requested;
       server.use(
         http.get(`${BASE}/issues/:id`, () =>
           HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
@@ -634,44 +631,40 @@ describe('IssueDetailPage', () => {
         http.get(`${BASE}/events/:id`, () => HttpResponse.json({ ...EVENT, issue_id: 2 })),
       );
       await rerender({ inputs: { id: '2' }, partialUpdate: true });
-      expect(await screen.findByRole('heading', { name: /other issue/ })).toBeInTheDocument();
+      await second.requested;
 
-      first.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      first.release();
+      await first.answered;
 
       expect(screen.getByText('Loading event…')).toBeInTheDocument();
       expect(screen.queryByText('This issue has no stored events.')).not.toBeInTheDocument();
-      second.resolve();
+      second.release();
       expect(await screen.findByText('checkout')).toBeInTheDocument();
     });
 
     it('drops an event that arrives while the next issue loads', async () => {
-      const oldEvent = deferred();
-      const nextIssue = deferred();
-      let asked = false;
+      const oldEvent = held();
+      const nextIssue = held();
       seedHandlers();
       server.use(
-        http.get(`${BASE}/events/:id`, async () => {
-          asked = true;
-          await oldEvent.promise;
-          return HttpResponse.json(EVENT);
-        }),
+        http.get(`${BASE}/events/:id`, () => oldEvent.answer(() => HttpResponse.json(EVENT))),
       );
       const { rerender } = await renderDetail();
-      await waitFor(() => expect(asked).toBe(true));
+      await oldEvent.requested;
       server.use(
-        http.get(`${BASE}/issues/:id`, async () => {
-          await nextIssue.promise;
-          return HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' });
-        }),
+        http.get(`${BASE}/issues/:id`, () =>
+          nextIssue.answer(() =>
+            HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
+          ),
+        ),
         http.get(`${BASE}/issues/:id/events`, () => new Promise<never>(() => undefined)),
       );
       await rerender({ inputs: { id: '2' }, partialUpdate: true });
 
-      expect(await screen.findByText('Loading…')).toBeInTheDocument();
-      oldEvent.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      nextIssue.resolve();
+      await nextIssue.requested;
+      oldEvent.release();
+      await oldEvent.answered;
+      nextIssue.release();
 
       expect(await screen.findByRole('heading', { name: /other issue/ })).toBeInTheDocument();
       expect(screen.getByText('Loading event…')).toBeInTheDocument();
@@ -679,19 +672,17 @@ describe('IssueDetailPage', () => {
     });
 
     it('does not report a late failure of the issue the page has left', async () => {
-      const first = deferred();
+      const first = held();
       seedHandlers();
       server.use(
-        http.get(`${BASE}/issues/:id/events`, async ({ params }) => {
-          if (params['id'] === '1') {
-            await first.promise;
-            return new HttpResponse(null, { status: 500 });
-          }
-          return HttpResponse.json(eventPage());
-        }),
+        http.get(`${BASE}/issues/:id/events`, ({ params }) =>
+          params['id'] === '1'
+            ? first.answer(() => new HttpResponse(null, { status: 500 }))
+            : HttpResponse.json(eventPage()),
+        ),
       );
       const { rerender } = await renderDetail();
-      expect(await screen.findByText('Loading event…')).toBeInTheDocument();
+      await first.requested;
       server.use(
         http.get(`${BASE}/issues/:id`, () =>
           HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
@@ -701,8 +692,8 @@ describe('IssueDetailPage', () => {
       await rerender({ inputs: { id: '2' }, partialUpdate: true });
       expect(await screen.findByText('checkout')).toBeInTheDocument();
 
-      first.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      first.release();
+      await first.answered;
 
       expect(feedback.error).not.toHaveBeenCalled();
       expect(screen.getByText('checkout')).toBeInTheDocument();
@@ -738,23 +729,20 @@ describe('IssueDetailPage', () => {
     });
 
     it('shows the event the URL names last, whichever answer arrives last', async () => {
-      const older = deferred();
+      const older = held();
       seedTwoEvents();
       server.use(
-        http.get(`${BASE}/events/evt-0`, async () => {
-          await older.promise;
-          return HttpResponse.json(OLDER);
-        }),
+        http.get(`${BASE}/events/evt-0`, () => older.answer(() => HttpResponse.json(OLDER))),
       );
       await renderDetail();
       expect(await screen.findByText('checkout')).toBeInTheDocument();
       const router = TestBed.inject(Router);
 
       await router.navigate([], { queryParams: { event: 'evt-0' } });
+      await older.requested;
       await router.navigate([], { queryParams: { event: 'evt-1' } });
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      older.resolve();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      older.release();
+      await older.answered;
 
       expect(screen.getByText('checkout')).toBeInTheDocument();
       expect(screen.queryByText('evt-0')).not.toBeInTheDocument();
@@ -847,16 +835,13 @@ describe('IssueDetailPage', () => {
     });
 
     it('ignores a late event of the issue the page has left', async () => {
-      const held = deferred();
+      const lateEvent = held();
       seedHandlers();
       server.use(
-        http.get(`${BASE}/events/:id`, async () => {
-          await held.promise;
-          return HttpResponse.json(EVENT);
-        }),
+        http.get(`${BASE}/events/:id`, () => lateEvent.answer(() => HttpResponse.json(EVENT))),
       );
       const { rerender } = await renderDetail();
-      expect(await screen.findByText('Loading event…')).toBeInTheDocument();
+      await lateEvent.requested;
       server.use(
         http.get(`${BASE}/issues/:id`, () =>
           HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
@@ -868,9 +853,9 @@ describe('IssueDetailPage', () => {
 
       await rerender({ inputs: { id: '2' }, partialUpdate: true });
       expect(await screen.findByText('This issue has no stored events.')).toBeInTheDocument();
-      held.resolve();
+      lateEvent.release();
 
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await lateEvent.answered;
       expect(screen.getByText('This issue has no stored events.')).toBeInTheDocument();
       expect(screen.queryByText('checkout')).not.toBeInTheDocument();
     });
