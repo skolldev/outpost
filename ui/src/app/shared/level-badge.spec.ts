@@ -31,6 +31,12 @@ describe('LevelBadge', () => {
     expect(screen.getByText(label, { exact: true })).toBeInTheDocument();
   });
 
+  it('keeps its label in sans inside mono text', async () => {
+    await render(LevelBadge, { inputs: { level: 'info' } });
+
+    expect(screen.getByText('info')).toHaveClass('font-sans');
+  });
+
   it('renders an empty badge for a missing level', async () => {
     const { container } = await render(LevelBadge, { inputs: { level: null } });
 

@@ -1,3 +1,4 @@
+import { formatDate } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Params, Router, TitleStrategy, provideRouter } from '@angular/router';
@@ -151,6 +152,100 @@ beforeEach(() => {
 });
 
 describe('IssueDetailPage', () => {
+  it('shows the event’s time on a 24-hour clock', async () => {
+    seedHandlers(ISSUE, { ...EVENT, timestamp: '2026-07-01T15:04:05Z' });
+    await renderDetail();
+
+    expect(
+      await screen.findByText(formatDate('2026-07-01T15:04:05Z', 'MMM d, y, HH:mm:ss', 'en-US')),
+    ).toBeInTheDocument();
+  });
+
+  it('gives first and last seen their full time on hover', async () => {
+    seedHandlers();
+    await renderDetail();
+
+    expect(await screen.findByText(/^first seen /)).toHaveAttribute(
+      'title',
+      formatDate(ISSUE.first_seen, 'MMM d, y, HH:mm:ss', 'en-US'),
+    );
+    expect(screen.getByText(/^last seen /)).toHaveAttribute(
+      'title',
+      formatDate(ISSUE.last_seen, 'MMM d, y, HH:mm:ss', 'en-US'),
+    );
+  });
+
+  it('shows breadcrumb times on a 24-hour clock with milliseconds', async () => {
+    const seconds = Date.parse('2026-07-01T15:04:05.250Z') / 1000;
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      data: {
+        ...EVENT.data,
+        breadcrumbs: [
+          { timestamp: seconds, message: 'from seconds' },
+          { timestamp: '2026-07-01T15:04:06.500Z', message: 'from ISO' },
+          { timestamp: 'not a time', message: 'unreadable' },
+          { timestamp: null as unknown as string, message: 'null time' },
+          { message: 'untimed' },
+        ],
+      },
+    });
+    await renderDetail();
+
+    const time = (text: string) =>
+      screen.getByText(text).parentElement!.firstElementChild!.textContent!.trim();
+    await screen.findByText('from seconds');
+    expect(time('from seconds')).toBe(
+      formatDate('2026-07-01T15:04:05.250Z', 'HH:mm:ss.SSS', 'en-US'),
+    );
+    expect(time('from ISO')).toBe(formatDate('2026-07-01T15:04:06.500Z', 'HH:mm:ss.SSS', 'en-US'));
+    expect(time('unreadable')).toBe('');
+    expect(time('untimed')).toBe('');
+    expect(time('null time')).toBe('');
+  });
+
+  it('copies the event ID and confirms it', async () => {
+    seedHandlers();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Copy event ID' }));
+
+    expect(await screen.findByRole('button', { name: 'Event ID copied' })).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe('evt-1');
+    await waitFor(
+      () => expect(screen.getByRole('button', { name: 'Copy event ID' })).toBeInTheDocument(),
+      { timeout: 3000 },
+    );
+  });
+
+  it('says when the event ID could not be copied', async () => {
+    seedHandlers();
+    await renderDetail();
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+
+    await user.click(await screen.findByRole('button', { name: 'Copy event ID' }));
+
+    await waitFor(() => expect(feedback.error).toHaveBeenCalledWith('Couldn’t copy the event ID.'));
+    expect(screen.getByRole('button', { name: 'Copy event ID' })).toBeInTheDocument();
+  });
+
+  it('sets tag and context values in mono', async () => {
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      data: {
+        ...EVENT.data,
+        tags: { browser: 'Firefox 140' },
+        contexts: { os: { name: 'Linux' } },
+      },
+    });
+    await renderDetail();
+
+    expect((await screen.findByText('Firefox 140')).closest('[hlmBadge]')).toHaveClass('font-mono');
+    expect(screen.getByText('Linux')).toHaveClass('font-mono');
+  });
+
   it('counts the issue’s events and users in its meta line', async () => {
     seedHandlers({ ...ISSUE, event_count: 1, users_affected: 1 });
     await renderDetail();
@@ -478,6 +573,53 @@ describe('IssueDetailPage', () => {
     );
   });
 
+  function logRequests(): URLSearchParams[] {
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE}/logs`, ({ request }) => {
+        requests.push(new URL(request.url).searchParams);
+        return HttpResponse.json({ logs: [], next_cursor: null });
+      }),
+    );
+    return requests;
+  }
+
+  it('scopes the logs panel to the event’s trace', async () => {
+    seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
+    const requests = logRequests();
+    await renderDetail();
+
+    expect(await screen.findByText('No log records found for this trace.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /logs around this event/i })).toHaveTextContent(
+      'Logs around this event (same trace)',
+    );
+    expect(requests.map((params) => params.toString())).toEqual(['trace_id=trace-abc']);
+  });
+
+  it('scopes the logs panel to ±60 s in the project of an event without a trace', async () => {
+    seedHandlers(ISSUE, { ...EVENT, project_id: 3 });
+    const requests = logRequests();
+    await renderDetail();
+
+    expect(
+      await screen.findByText('No log records found within ±60 s in this project.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /logs around this event/i })).toHaveTextContent(
+      'Logs around this event (±60 s, same project)',
+    );
+    expect(requests.map((params) => Object.fromEntries(params))).toEqual([
+      { project: '3', from: '2026-06-30T23:59:00.000Z', to: '2026-07-01T00:01:00.000Z' },
+    ]);
+  });
+
+  it('sets the release version of its link in mono', async () => {
+    seedHandlers();
+    await renderDetail();
+
+    const link = await screen.findByRole('link', { name: 'Release shop@1.0.0 →' });
+    expect(within(link).getByText('shop@1.0.0')).toHaveClass('font-mono');
+  });
+
   it('links to the event’s release in its project', async () => {
     seedHandlers(ISSUE, { ...EVENT, project_id: 3 });
     await renderDetail({}, fakeGlobalFilters({ range: '7d' }));
@@ -532,6 +674,37 @@ describe('IssueDetailPage', () => {
     expect(await screen.findByRole('button', { name: 'Unresolve' })).toBeInTheDocument();
   });
 
+  function statusLine(): HTMLElement {
+    return screen.getByText(/^(resolved|ignored)$/, { selector: '[hlmBadge]' }).closest('p')!;
+  }
+
+  async function findStatusLine(): Promise<HTMLElement> {
+    await screen.findByText(/^(resolved|ignored)$/, { selector: '[hlmBadge]' });
+    return statusLine();
+  }
+
+  it('says one dropped event in the singular', async () => {
+    seedHandlers({
+      ...ISSUE,
+      status: 'ignored',
+      ignored_event_count: 1,
+      last_ignored_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+    });
+    await renderDetail();
+
+    expect(await findStatusLine()).toHaveTextContent(/^ignored 1 event dropped, last 5m ago\.$/);
+  });
+
+  it('shows no status line for an unresolved issue', async () => {
+    seedHandlers();
+    await renderDetail();
+
+    await screen.findByRole('button', { name: 'Resolve' });
+    expect(
+      screen.queryByText(/^(resolved|ignored)$/, { selector: '[hlmBadge]' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('ignores the issue and then says how much it is dropping', async () => {
     let patched: { status: string } | null = null;
     seedHandlers();
@@ -549,7 +722,7 @@ describe('IssueDetailPage', () => {
     await waitFor(() => expect(patched).toEqual({ status: 'ignored' }));
     expect(await screen.findByRole('button', { name: 'Un-ignore' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resolve' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Ignored · no events dropped yet/)).toBeInTheDocument();
+    expect(statusLine()).toHaveTextContent(/^ignored No events dropped yet\.$/);
   });
 
   it('shows the dropped count of an ignored issue and un-ignores it', async () => {
@@ -569,9 +742,9 @@ describe('IssueDetailPage', () => {
     await renderDetail();
     const user = userEvent.setup();
 
-    expect(
-      await screen.findByText(/Ignored · 1,234 events dropped, last 5m ago/),
-    ).toBeInTheDocument();
+    expect(await findStatusLine()).toHaveTextContent(
+      /^ignored 1,234 events dropped, last 5m ago\.$/,
+    );
     await user.click(screen.getByRole('button', { name: 'Un-ignore' }));
 
     await waitFor(() => expect(patched).toEqual({ status: 'unresolved' }));
@@ -663,7 +836,7 @@ describe('IssueDetailPage', () => {
     });
     await renderDetail();
 
-    expect(await screen.findByText(/Ignored · 3 events dropped/)).toBeInTheDocument();
+    expect(await findStatusLine()).toHaveTextContent(/^ignored 3 events dropped/);
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
@@ -671,9 +844,7 @@ describe('IssueDetailPage', () => {
     seedHandlers({ ...ISSUE, status: 'resolved' });
     await renderDetail();
 
-    expect(
-      await screen.findByText('Resolved · reopens if a new event arrives'),
-    ).toBeInTheDocument();
+    expect(await findStatusLine()).toHaveTextContent(/^resolved Reopens if a new event arrives\.$/);
   });
 
   it.each<[IssueStatus, string, string]>([

@@ -6,6 +6,7 @@
         hlmBtn
         size="sm"
         [variant]="status() === tab.value ? 'secondary' : 'ghost'"
+        class="aria-[pressed=false]:text-muted-foreground dark:aria-pressed:bg-accent"
         [attr.aria-pressed]="status() === tab.value"
         (click)="setStatus(tab.value)"
       >
@@ -119,18 +120,7 @@
                   [title]="issue.title"
                   >{{ issue.title }}</a
                 >
-                @if (issue.status === 'resolved') {
-                  <span
-                    hlmBadge
-                    variant="outline"
-                    [style.background-color]="'var(--level-success-bg)'"
-                    [style.color]="'var(--level-success)'"
-                    [style.border-color]="'color-mix(in oklch, var(--level-success) 30%, transparent)'"
-                    >resolved</span
-                  >
-                } @else if (issue.status === 'ignored') {
-                  <span hlmBadge variant="outline" class="text-muted-foreground">ignored</span>
-                }
+                <app-issue-status-badge [status]="issue.status" />
               </div>
               @if (showProject() || issue.culprit) {
                 <div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -162,8 +152,12 @@
               </div>
             </td>
             <td hlmTd class="text-xs whitespace-nowrap text-muted-foreground">
-              <div class="text-foreground">{{ timeAgo(issue.last_seen) }}</div>
-              <div>first {{ timeAgo(issue.first_seen) }}</div>
+              <div class="text-foreground" [title]="issue.last_seen | date: FULL_TIMESTAMP">
+                {{ timeAgo(issue.last_seen) }}
+              </div>
+              <div [title]="issue.first_seen | date: FULL_TIMESTAMP">
+                first {{ timeAgo(issue.first_seen) }}
+              </div>
             </td>
             <td hlmTd>
               <app-sparkline [data]="issue.sparkline ?? []" [label]="sparklineLabel(issue)" />
@@ -171,11 +165,30 @@
           </tr>
         } @empty {
           @if (loading()) {
-            <tr hlmTr>
-              <td hlmTd colspan="6" class="py-12 text-center text-muted-foreground">
-                Loading issues…
-              </td>
+            <tr hlmTr class="sr-only">
+              <td hlmTd colspan="6">Loading issues…</td>
             </tr>
+            @for (row of [0, 1, 2, 3, 4, 5]; track row) {
+              <tr hlmTr aria-hidden="true" class="[&_td]:px-3 [&_td]:py-2.5">
+                <td hlmTd class="px-4">
+                  <div class="flex items-center gap-2">
+                    <hlm-skeleton class="h-5 w-12 rounded-full" />
+                    <hlm-skeleton class="h-4 w-64 max-w-full" />
+                  </div>
+                  <hlm-skeleton class="mt-1.5 h-3 w-40 max-w-full" />
+                </td>
+                <td hlmTd><hlm-skeleton class="ml-auto h-4 w-10" /></td>
+                <td hlmTd class="hidden lg:table-cell"><hlm-skeleton class="ml-auto h-4 w-8" /></td>
+                <td hlmTd class="hidden lg:table-cell">
+                  <hlm-skeleton class="h-5 w-20 rounded-full" />
+                </td>
+                <td hlmTd>
+                  <hlm-skeleton class="h-3 w-12" />
+                  <hlm-skeleton class="mt-1.5 h-3 w-16" />
+                </td>
+                <td hlmTd><hlm-skeleton class="h-6 w-24" /></td>
+              </tr>
+            }
           }
         }
       </tbody>

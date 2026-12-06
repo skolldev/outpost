@@ -9,7 +9,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -19,6 +19,7 @@ import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmNativeSelect, HlmNativeSelectOption } from '@spartan-ng/helm/native-select';
 import { HlmBadge } from '@spartan-ng/helm/badge';
+import { HlmSkeleton } from '@spartan-ng/helm/skeleton';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import {
   HlmEmpty,
@@ -48,8 +49,9 @@ import {
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { ProjectLabel } from '../../shared/project-label';
 import { Sparkline } from '../../shared/sparkline';
+import { IssueStatusBadge } from '../../shared/issue-status-badge';
 import { LevelBadge } from '../../shared/level-badge';
-import { timeAgo } from '../../shared/ui';
+import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
 
@@ -62,11 +64,13 @@ type Sort = (typeof SORTS)[number];
 @Component({
   selector: 'app-issues',
   imports: [
+    DatePipe,
     DecimalPipe,
     FormsModule,
     RouterLink,
     Sparkline,
     LevelBadge,
+    IssueStatusBadge,
     ProjectLabel,
     HlmButton,
     HlmButtonGroup,
@@ -75,6 +79,7 @@ type Sort = (typeof SORTS)[number];
     HlmNativeSelect,
     HlmNativeSelectOption,
     HlmBadge,
+    HlmSkeleton,
     HlmTableImports,
     HlmEmpty,
     HlmEmptyHeader,
@@ -111,6 +116,7 @@ export class IssuesPage {
   readonly search = urlSearch();
 
   readonly timeAgo = timeAgo;
+  readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
 
   readonly showProject = computed(
     () => this.projects.severalProjects() && this.filters.project().length !== 1,
