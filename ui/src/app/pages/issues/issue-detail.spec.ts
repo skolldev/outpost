@@ -588,10 +588,16 @@ describe('IssueDetailPage', () => {
 
     it('writes the event to the URL when paging, and Latest takes it out', async () => {
       seedTwoEvents();
+      const requests: string[] = [];
+      server.events.on('request:start', ({ request }) => {
+        requests.push(new URL(request.url).pathname.replace(/^.*\/api\/internal/, ''));
+      });
       await renderDetail({ range: '7d' });
       const user = userEvent.setup();
+      await screen.findByText('checkout');
+      requests.length = 0;
 
-      await user.click(await screen.findByRole('button', { name: 'Older ›' }));
+      await user.click(screen.getByRole('button', { name: 'Older ›' }));
 
       await waitFor(() => expect(eventParam()).toBe('evt-0'));
       expect(screen.queryByText('checkout')).not.toBeInTheDocument();
@@ -600,6 +606,73 @@ describe('IssueDetailPage', () => {
 
       expect(await screen.findByText('checkout')).toBeInTheDocument();
       await waitFor(() => expect(eventParam()).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      server.events.removeAllListeners();
+      expect(requests).toEqual(['/events/evt-0', '/issues/1/events', '/events/evt-1']);
+    });
+
+    it('ignores a late event list of the issue the page has left', async () => {
+      const first = deferred();
+      const second = deferred();
+      seedHandlers();
+      server.use(
+        http.get(`${BASE}/issues/:id/events`, async ({ params }) => {
+          if (params['id'] === '1') {
+            await first.promise;
+            return HttpResponse.json({ events: [], next_cursor: null });
+          }
+          await second.promise;
+          return HttpResponse.json(eventPage());
+        }),
+      );
+      const { rerender } = await renderDetail();
+      expect(await screen.findByText('Loading event…')).toBeInTheDocument();
+      server.use(
+        http.get(`${BASE}/issues/:id`, () =>
+          HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
+        ),
+        http.get(`${BASE}/events/:id`, () => HttpResponse.json({ ...EVENT, issue_id: 2 })),
+      );
+      await rerender({ inputs: { id: '2' }, partialUpdate: true });
+      expect(await screen.findByRole('heading', { name: /other issue/ })).toBeInTheDocument();
+
+      first.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(screen.getByText('Loading event…')).toBeInTheDocument();
+      expect(screen.queryByText('This issue has no stored events.')).not.toBeInTheDocument();
+      second.resolve();
+      expect(await screen.findByText('checkout')).toBeInTheDocument();
+    });
+
+    it('does not report a late failure of the issue the page has left', async () => {
+      const first = deferred();
+      seedHandlers();
+      server.use(
+        http.get(`${BASE}/issues/:id/events`, async ({ params }) => {
+          if (params['id'] === '1') {
+            await first.promise;
+            return new HttpResponse(null, { status: 500 });
+          }
+          return HttpResponse.json(eventPage());
+        }),
+      );
+      const { rerender } = await renderDetail();
+      expect(await screen.findByText('Loading event…')).toBeInTheDocument();
+      server.use(
+        http.get(`${BASE}/issues/:id`, () =>
+          HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
+        ),
+        http.get(`${BASE}/events/:id`, () => HttpResponse.json({ ...EVENT, issue_id: 2 })),
+      );
+      await rerender({ inputs: { id: '2' }, partialUpdate: true });
+      expect(await screen.findByText('checkout')).toBeInTheDocument();
+
+      first.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(feedback.error).not.toHaveBeenCalled();
+      expect(screen.getByText('checkout')).toBeInTheDocument();
     });
 
     it('opens the event the URL names', async () => {

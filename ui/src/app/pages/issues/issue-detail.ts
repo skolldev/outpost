@@ -300,7 +300,6 @@ export class IssueDetailPage {
           : 'Couldn’t load that event. Try again.',
       );
     } else {
-      this.event.set(null);
       this.eventProblem.set(problem);
     }
     return null;

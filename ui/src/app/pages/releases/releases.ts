@@ -7,8 +7,8 @@ import { API_BASE } from '../../core/api-base';
 import { GLOBAL_FILTERS } from '../../core/filters';
 import { ProjectsStore } from '../../core/projects';
 import { Release, ReleaseArtifact } from '../../core/models';
-import { timeAgo } from '../../shared/ui';
 import { param, urlState } from '../../core/url-state';
+import { timeAgo } from '../../shared/ui';
 
 @Component({
   selector: 'app-releases',
