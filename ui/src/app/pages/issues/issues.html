@@ -37,6 +37,8 @@
     <p role="status" class="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
       @if (issues().length > 0) {
         {{ count() }}
+      } @else if (outcomeAnnouncement(); as announcement) {
+        <span class="sr-only">{{ announcement }}</span>
       }
     </p>
     <hlm-native-select size="sm" [value]="sort()" (change)="onSortChange($event)">

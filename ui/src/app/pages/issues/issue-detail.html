@@ -75,7 +75,7 @@
         <h1
           #heading
           tabindex="-1"
-          class="flex items-baseline gap-2 rounded-sm text-lg font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          class="flex w-fit max-w-full items-baseline gap-2 rounded-sm text-lg font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           <app-level-badge class="shrink-0" [level]="issue.level" />
           <span class="line-clamp-2 min-w-0 break-words" [title]="issue.title">{{
@@ -448,7 +448,12 @@
           <h2 class="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
             Breadcrumbs
           </h2>
-          <div class="max-h-96 overflow-y-auto">
+          <div
+            role="region"
+            aria-label="Breadcrumbs"
+            tabindex="0"
+            class="max-h-96 overflow-y-auto focus-visible:-outline-offset-2"
+          >
             @for (crumb of breadcrumbs(); track $index) {
               <div class="flex gap-3 border-b border-border/60 px-4 py-1.5 text-xs last:border-0">
                 <span class="w-24 shrink-0 font-mono text-muted-foreground tabular-nums">{{
@@ -492,7 +497,12 @@
                 No log records found {{ logScope()?.noneFound }}.
               </p>
             } @else {
-              <div class="max-h-96 overflow-y-auto font-mono text-xs">
+              <div
+                role="region"
+                aria-label="Logs around this event"
+                tabindex="0"
+                class="max-h-96 overflow-y-auto font-mono text-xs focus-visible:-outline-offset-2"
+              >
                 @for (record of records; track record.id) {
                   <div
                     class="flex items-center gap-3 border-b border-border/60 px-4 py-1.5 last:border-0"

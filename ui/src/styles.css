@@ -54,7 +54,7 @@
   --level-info-bg: oklch(0.95 0.04 255);
   --level-muted: oklch(0.5 0.012 75);
   --level-muted-bg: oklch(0.94 0.006 90);
-  --level-success: oklch(0.55 0.15 150);
+  --level-success: oklch(0.48 0.13 150);
   --level-success-bg: oklch(0.94 0.05 150);
 
   --project-1: oklch(0.55 0.19 25);
@@ -128,9 +128,28 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
   body {
     @apply bg-background text-foreground;
   }
+}
+
+:is(
+  [class*='focus-visible:ring']:not([class*='focus-visible:ring-0']):focus-visible,
+  [class*='[&_a]:focus-visible:ring'] a:focus-visible,
+  [class*='focus-within:ring']:not([class*='focus-within:ring-0']):focus-within,
+  [class*='focus-visible]:ring']:has(:focus-visible)
+) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  --tw-ring-color: transparent;
+}
+
+[class*='focus-visible:ring-inset']:focus-visible {
+  outline-offset: -2px;
 }

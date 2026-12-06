@@ -314,7 +314,7 @@
         "role": "semantic",
         "displayName": "Level Success",
         "cssVar": "--level-success",
-        "canonical": "oklch(0.55 0.15 150)",
+        "canonical": "oklch(0.48 0.13 150)",
         "dark": "oklch(0.75 0.15 150)",
         "tonalRamp": [
           "oklch(0.150 0.074 150)",
@@ -473,7 +473,7 @@
       },
       {
         "name": "focus-ring",
-        "value": "0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent)",
+        "value": "outline: 2px solid var(--ring); outline-offset: 2px",
         "purpose": "Focus-visible on every interactive element."
       }
     ],
@@ -649,7 +649,7 @@
       "**Do** set machine-produced text (frames, logs, IDs, attributes, versions) in mono.",
       "**Do** show severity with the level badge and level colours, and nothing else.",
       "**Do** right-align numbers in tables with tabular figures.",
-      "**Do** keep a visible 3px Signal Blue focus ring on every interactive element (WCAG 2.2 AA and keyboard-first triage are commitments).",
+      "**Do** keep a visible, solid 2px Signal Blue focus outline (offset 2px, ≥3:1) on every interactive element (WCAG 2.2 AA and keyboard-first triage are commitments).",
       "**Do** use hairline-bordered panels for content and reserve shadows for cards, controls and floating layers."
     ],
     "donts": [

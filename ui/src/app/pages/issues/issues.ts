@@ -184,6 +184,12 @@ export class IssuesPage {
     return `No ${status}issues${inEnvironments}${within}.`;
   });
 
+  readonly outcomeAnnouncement = computed(() => {
+    if (this.showFailed()) return 'Couldn’t load issues.';
+    if (!this.showEmpty()) return '';
+    return this.neverReceived() ? 'No issues yet.' : this.emptyTitle();
+  });
+
   readonly count = computed(() => {
     const shown = this.issues().length;
     if (this.nextCursor()) return `${shown}+ issues`;

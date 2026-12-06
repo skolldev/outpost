@@ -302,12 +302,30 @@ describe('IssuesPage', () => {
     );
   });
 
-  it('shows no count on an empty list', async () => {
+  it('announces the empty-state title in place of the count', async () => {
     emptyListButProjectHasIssues();
+    await renderIssues({ query: 'boom' });
+
+    await screen.findByRole('heading', { name: 'No unresolved issues match “boom”.' });
+    expect(screen.getByRole('status')).toHaveTextContent(/^No unresolved issues match “boom”\.$/);
+  });
+
+  it('announces a project that has no issues yet', async () => {
+    server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([]))));
     await renderIssues();
 
-    await screen.findByRole('heading', { name: /No unresolved issues/ });
+    await screen.findByRole('heading', { name: 'No issues yet.' });
+    expect(screen.getByRole('status')).toHaveTextContent(/^No issues yet\.$/);
+  });
+
+  it('announces nothing while the list is still loading', async () => {
+    const list = held();
+    server.use(http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([])))));
+    await renderIssues();
+
+    await list.requested;
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    list.release();
   });
 
   it('reloads with a status filter when a status tab is clicked', async () => {
@@ -473,9 +491,11 @@ describe('IssuesPage', () => {
       await screen.findByRole('heading', { name: 'Couldn’t load issues.' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /No .*issues/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^Couldn’t load issues\.$/);
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('TypeError: cannot read x')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^1 issue$/);
     expect(
       screen.queryByRole('heading', { name: 'Couldn’t load issues.' }),
     ).not.toBeInTheDocument();

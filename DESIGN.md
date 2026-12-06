@@ -20,7 +20,7 @@ colors:
   level-warn-bg: "oklch(0.94 0.06 80)"
   level-info: "oklch(0.52 0.16 255)"
   level-info-bg: "oklch(0.95 0.04 255)"
-  level-success: "oklch(0.55 0.15 150)"
+  level-success: "oklch(0.48 0.13 150)"
   level-success-bg: "oklch(0.94 0.05 150)"
   level-muted-bg: "oklch(0.94 0.006 90)"
   duration-p50: "oklch(0.55 0.14 225)"
@@ -336,8 +336,8 @@ Quiet and exact: compact, medium-weight labels, minimal chrome.
 - **Outline:** canvas fill with a hairline border and rest lift; hover fills with Stone Wash.
 - **Ghost:** no fill until hover; used for header controls, icon buttons and menus.
 - **Destructive:** Ember text on a 10% Ember tint, never solid red.
-- **Hover / Focus:** hover darkens the fill (primary to 80%). Focus shows a 3px Signal
-  Blue ring at 50%. Press nudges the button down 1px. Disabled is 50% opacity.
+- **Hover / Focus:** hover darkens the fill (primary to 80%). Focus shows a solid 2px Signal
+  Blue outline, offset 2px. Press nudges the button down 1px. Disabled is 50% opacity.
 
 ### Badges and chips
 - **Badge:** a 20px pill with a 12px medium label. Outline badges name Environments
@@ -356,7 +356,7 @@ Quiet and exact: compact, medium-weight labels, minimal chrome.
 ### Inputs and fields
 - **Style:** 36px tall (32px in toolbars), 6.4px corners, hairline stroke, transparent
   fill (in dark mode, a faint white wash), rest lift, Weathered Grey placeholder.
-- **Focus:** the border turns Signal Blue with a 3px ring at 50%.
+- **Focus:** the border turns Signal Blue inside a solid 2px Signal Blue outline.
 - **Error:** Ember border and ring; the message appears in the reserved slot below.
 - **Disabled:** 50% opacity, not-allowed cursor.
 
@@ -387,7 +387,8 @@ gridlines, no chart library; details appear on hover in a popover or tooltip.
 - **Do** set machine-produced text (frames, logs, IDs, attributes, versions) in mono.
 - **Do** show severity with the level badge and level colours, and nothing else.
 - **Do** right-align numbers in tables with tabular figures.
-- **Do** keep a visible 3px Signal Blue focus ring on every interactive element
+- **Do** keep a visible, solid 2px Signal Blue focus outline (offset 2px, ≥3:1)
+  on every interactive element
   (WCAG 2.2 AA and keyboard-first triage are commitments).
 - **Do** use hairline-bordered panels for content and reserve shadows for cards,
   controls and floating layers.
