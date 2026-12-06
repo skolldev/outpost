@@ -33,6 +33,7 @@ import { GlobalFilters, RANGES } from '../../core/filters';
 import { IssueTrail } from '../../core/issue-trail';
 import { KeysetRequest, keysetList } from '../../core/keyset-list';
 import { Issue, IssueFilters, IssuePage } from '../../core/models';
+import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
 import {
@@ -45,6 +46,7 @@ import {
   matches,
 } from '../../shared/keyboard';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
+import { ProjectLabel } from '../../shared/project-label';
 import { Sparkline } from '../../shared/sparkline';
 import { LevelBadge } from '../../shared/level-badge';
 import { timeAgo } from '../../shared/ui';
@@ -65,6 +67,7 @@ type Sort = (typeof SORTS)[number];
     RouterLink,
     Sparkline,
     LevelBadge,
+    ProjectLabel,
     HlmButton,
     HlmButtonGroup,
     HlmInput,
@@ -86,6 +89,7 @@ type Sort = (typeof SORTS)[number];
 })
 export class IssuesPage {
   readonly filters = inject(GlobalFilters);
+  private readonly projects = inject(ProjectsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly trail = inject(IssueTrail);
   private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
@@ -107,6 +111,10 @@ export class IssuesPage {
   readonly search = urlSearch();
 
   readonly timeAgo = timeAgo;
+
+  readonly showProject = computed(
+    () => this.projects.severalProjects() && this.filters.project().length !== 1,
+  );
 
   readonly shortcutsOpen = signal(false);
   readonly shortcuts = LIST_SHORTCUTS;

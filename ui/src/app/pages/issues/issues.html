@@ -86,11 +86,11 @@
       >
         <tr hlmTr>
           <th hlmTh class="px-4">Issue</th>
-          <th hlmTh class="text-right">Events</th>
-          <th hlmTh class="text-right">Users</th>
-          <th hlmTh>Envs</th>
-          <th hlmTh>Age</th>
-          <th hlmTh>Last 14d</th>
+          <th hlmTh class="text-right">Total events</th>
+          <th hlmTh class="text-right">Total users</th>
+          <th hlmTh>Environments</th>
+          <th hlmTh>Last seen</th>
+          <th hlmTh>Last 14 days</th>
         </tr>
       </thead>
       <tbody hlmTBody>
@@ -125,12 +125,28 @@
                   <span hlmBadge variant="outline" class="text-muted-foreground">ignored</span>
                 }
               </div>
-              @if (issue.culprit) {
-                <div class="mt-0.5 truncate text-xs text-muted-foreground">{{ issue.culprit }}</div>
+              @if (showProject() || issue.culprit) {
+                <div class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  @if (showProject()) {
+                    <app-project-label class="shrink-0" [projectId]="issue.project_id" />
+                  }
+                  @if (showProject() && issue.culprit) {
+                    <span aria-hidden="true">·</span>
+                  }
+                  @if (issue.culprit) {
+                    <span class="truncate">{{ issue.culprit }}</span>
+                  }
+                </div>
               }
             </td>
             <td hlmTd class="text-right tabular-nums">{{ issue.event_count | number }}</td>
-            <td hlmTd class="text-right tabular-nums">{{ issue.users_affected | number }}</td>
+            <td hlmTd class="text-right tabular-nums">
+              @if (issue.users_affected > 0) {
+                {{ issue.users_affected | number }}
+              } @else {
+                <span class="text-xs text-muted-foreground">not reported</span>
+              }
+            </td>
             <td hlmTd>
               <div class="flex flex-wrap gap-1">
                 @for (env of issue.environments; track env) {

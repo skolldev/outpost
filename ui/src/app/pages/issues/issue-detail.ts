@@ -35,6 +35,7 @@ import { Feedback, Outcome } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
 import { IssueTrail } from '../../core/issue-trail';
 import { PageTitle } from '../../core/page-title';
+import { ProjectsStore } from '../../core/projects';
 import {
   Breadcrumb,
   EventDetail,
@@ -55,6 +56,7 @@ import {
   isPageShortcut,
 } from '../../shared/keyboard';
 import { LevelBadge } from '../../shared/level-badge';
+import { ProjectLabel } from '../../shared/project-label';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { timeAgo } from '../../shared/ui';
 
@@ -65,6 +67,7 @@ import { timeAgo } from '../../shared/ui';
     DecimalPipe,
     RouterLink,
     LevelBadge,
+    ProjectLabel,
     HlmButton,
     HlmButtonGroup,
     HlmBadge,
@@ -89,6 +92,7 @@ export class IssueDetailPage {
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   readonly filters = inject(GlobalFilters);
+  private readonly projects = inject(ProjectsStore);
   private readonly trail = inject(IssueTrail);
   private readonly pageTitle = inject(PageTitle);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -124,6 +128,10 @@ export class IssueDetailPage {
   readonly loadingMoreIssues = signal(false);
 
   readonly timeAgo = timeAgo;
+
+  readonly showProject = computed(
+    () => this.projects.severalProjects() && this.filters.project().length !== 1,
+  );
 
   constructor() {
     effect(() => {

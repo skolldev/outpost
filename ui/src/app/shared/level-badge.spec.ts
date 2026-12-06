@@ -1,6 +1,7 @@
+import { render, screen } from '@testing-library/angular';
 import { describe, expect, it } from 'vitest';
 
-import { resolveLevel } from './level-badge';
+import { LevelBadge, resolveLevel } from './level-badge';
 
 describe('resolveLevel', () => {
   it('maps aliases onto canonical levels', () => {
@@ -13,5 +14,26 @@ describe('resolveLevel', () => {
     expect(resolveLevel(null)).toBe('muted');
     expect(resolveLevel('constructor')).toBe('muted');
     expect(resolveLevel('__proto__')).toBe('muted');
+  });
+});
+
+describe('LevelBadge', () => {
+  it.each([
+    ['WARNING', 'warn'],
+    ['err', 'error'],
+    ['Information', 'info'],
+    ['critical', 'critical'],
+    ['debug', 'debug'],
+    ['constructor', 'constructor'],
+  ])('labels %s as %s', async (level, label) => {
+    await render(LevelBadge, { inputs: { level } });
+
+    expect(screen.getByText(label, { exact: true })).toBeInTheDocument();
+  });
+
+  it('renders an empty badge for a missing level', async () => {
+    const { container } = await render(LevelBadge, { inputs: { level: null } });
+
+    expect(container.textContent!.trim()).toBe('');
   });
 });
