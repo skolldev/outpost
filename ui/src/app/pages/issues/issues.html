@@ -1,40 +1,84 @@
 <h1 class="sr-only">Issues</h1>
-<div class="mb-4 flex flex-wrap items-center gap-3">
-  <div hlmButtonGroup aria-label="Status">
-    @for (tab of statusTabs; track tab.value) {
+<div class="mb-4 flex min-h-8 flex-wrap items-center gap-3">
+  @if (selectedIssues().length > 0) {
+    <div role="toolbar" aria-label="Selected issues" class="flex items-center gap-2">
+      <p class="mr-1 text-sm font-medium tabular-nums">{{ selectedIssues().length }} selected</p>
+      @if (resolvePlan(); as plan) {
+        <button
+          hlmBtn
+          size="sm"
+          [variant]="plan.target.status === 'resolved' ? 'default' : 'outline'"
+          [attr.aria-keyshortcuts]="ariaKeys(keys.resolve)"
+          [disabled]="statusPending()"
+          (click)="triage('resolve')"
+        >
+          {{ plan.target.status === 'resolved' ? 'Resolve' : 'Unresolve' }}
+          <kbd hlmKbd aria-hidden="true">{{ keys.resolve.keys[0] }}</kbd>
+        </button>
+      }
+      @if (mutePlan(); as plan) {
+        <button
+          hlmBtn
+          size="sm"
+          variant="outline"
+          [attr.aria-keyshortcuts]="ariaKeys(keys.mute)"
+          [disabled]="statusPending()"
+          (click)="triage('mute')"
+        >
+          {{ plan.target.status === 'muted' ? 'Mute' : 'Unmute' }}
+          <kbd hlmKbd aria-hidden="true">{{ keys.mute.keys[0] }}</kbd>
+        </button>
+      }
       <button
         hlmBtn
         size="sm"
-        [variant]="status() === tab.value ? 'secondary' : 'ghost'"
-        class="aria-[pressed=false]:text-muted-foreground dark:aria-pressed:bg-accent"
-        [attr.aria-pressed]="status() === tab.value"
-        (click)="setStatus(tab.value)"
+        variant="ghost"
+        [attr.aria-keyshortcuts]="ariaKeys(keys.clearSelection)"
+        (click)="clearSelection()"
       >
-        {{ tab.label }}
+        Clear
+        <kbd hlmKbd aria-hidden="true">{{ keyLabel(keys.clearSelection.keys[0]) }}</kbd>
       </button>
+    </div>
+  } @else {
+    <div hlmButtonGroup aria-label="Status">
+      @for (tab of statusTabs; track tab.value) {
+        <button
+          hlmBtn
+          size="sm"
+          [variant]="status() === tab.value ? 'secondary' : 'ghost'"
+          class="aria-[pressed=false]:text-muted-foreground dark:aria-pressed:bg-accent"
+          [attr.aria-pressed]="status() === tab.value"
+          [attr.aria-keyshortcuts]="ariaKeys(tab.shortcut)"
+          [title]="tab.label + ' (' + tab.shortcut.keys[0] + ')'"
+          (click)="setStatus(tab.value)"
+        >
+          {{ tab.label }}
+        </button>
+      }
+    </div>
+    <div class="relative w-72 max-w-full">
+      <input
+        #searchBox
+        hlmInput
+        type="search"
+        aria-label="Search issues"
+        [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
+        placeholder="Search title or culprit…"
+        class="peer h-8 w-full pr-8"
+        [ngModel]="search.text()"
+        (ngModelChange)="search.type($event)"
+      />
+      <kbd
+        hlmKbd
+        aria-hidden="true"
+        class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+        >{{ keyLabel(keys.search.keys[0]) }}</kbd
+      >
+    </div>
+    @if (status() === 'muted') {
+      <p class="text-xs text-muted-foreground">Every muted issue, whatever the time range.</p>
     }
-  </div>
-  <div class="relative w-72 max-w-full">
-    <input
-      #searchBox
-      hlmInput
-      type="search"
-      aria-label="Search issues"
-      [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
-      placeholder="Search title or culprit…"
-      class="peer h-8 w-full pr-8"
-      [ngModel]="search.text()"
-      (ngModelChange)="search.type($event)"
-    />
-    <kbd
-      hlmKbd
-      aria-hidden="true"
-      class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
-      >{{ keyLabel(keys.search.keys[0]) }}</kbd
-    >
-  </div>
-  @if (status() === 'muted') {
-    <p class="text-xs text-muted-foreground">Every muted issue, whatever the time range.</p>
   }
   <div class="ml-auto flex items-center gap-3">
     <p role="status" class="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -43,6 +87,7 @@
       } @else if (outcomeTitle(); as title) {
         <span class="sr-only">{{ title }}</span>
       }
+      <span class="sr-only">{{ selectionAnnouncement() }}</span>
     </p>
     <hlm-native-select size="sm" [value]="sort()" (change)="onSortChange($event)">
       <option hlmNativeSelectOption value="last_seen">Sort: last seen</option>
@@ -105,7 +150,16 @@
         class="sticky top-0 z-10 bg-muted text-left text-xs text-muted-foreground [&_th]:h-auto [&_th]:px-3 [&_th]:py-2"
       >
         <tr hlmTr>
-          <th hlmTh class="px-4">Issue</th>
+          <th hlmTh class="w-px !pr-0 !pl-4">
+            <hlm-checkbox
+              class="flex"
+              aria-label="Select all loaded issues"
+              [checked]="allSelected()"
+              [indeterminate]="selectedIssues().length > 0 && !allSelected()"
+              (checkedChange)="selectAll($event)"
+            />
+          </th>
+          <th hlmTh>Issue</th>
           <th hlmTh class="text-right">Total events</th>
           <th hlmTh class="hidden text-right lg:table-cell">Total users</th>
           <th hlmTh class="hidden lg:table-cell">Environments</th>
@@ -117,10 +171,19 @@
         @for (issue of issues(); track issue.id) {
           <tr
             hlmTr
-            class="cursor-pointer has-[a:focus]:bg-accent [&_td]:px-3 [&_td]:py-2.5"
+            class="cursor-pointer has-[a:focus]:bg-accent data-[selected]:bg-primary/5 data-[selected]:has-[a:focus]:bg-primary/10 [&_td]:px-3 [&_td]:py-2.5"
+            [attr.data-selected]="selected().has(issue.id) ? '' : null"
             (click)="openFromRow($event)"
           >
-            <td hlmTd class="max-w-xs px-4 whitespace-normal lg:max-w-md xl:max-w-xl">
+            <td hlmTd class="w-px !pr-0 !pl-4" data-select-cell>
+              <hlm-checkbox
+                class="flex"
+                [aria-label]="'Select ' + issue.title"
+                [checked]="selected().has(issue.id)"
+                (checkedChange)="toggleSelected(issue.id, $event)"
+              />
+            </td>
+            <td hlmTd class="max-w-xs whitespace-normal lg:max-w-md xl:max-w-xl">
               <div class="flex items-center gap-2">
                 <app-level-badge [level]="issue.level" />
                 <a
@@ -190,11 +253,14 @@
         } @empty {
           @if (loading()) {
             <tr hlmTr class="sr-only">
-              <td hlmTd colspan="6">Loading issues…</td>
+              <td hlmTd colspan="7">Loading issues…</td>
             </tr>
             @for (row of [0, 1, 2, 3, 4, 5]; track row) {
               <tr hlmTr aria-hidden="true" class="[&_td]:px-3 [&_td]:py-2.5">
-                <td hlmTd class="px-4">
+                <td hlmTd class="w-px !pr-0 !pl-4">
+                  <hlm-skeleton class="size-4 rounded-[4px]" />
+                </td>
+                <td hlmTd>
                   <div class="flex items-center gap-2">
                     <hlm-skeleton class="h-5 w-12 rounded-full" />
                     <hlm-skeleton class="h-4 w-64 max-w-full" />

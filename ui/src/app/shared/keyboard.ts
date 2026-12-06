@@ -42,7 +42,13 @@ export function ariaKeys(shortcut: Shortcut): string {
   return shortcut.keys.join(' ');
 }
 
-const KEY_LABELS: Partial<Record<string, string>> = { ArrowDown: '↓', ArrowUp: '↑' };
+const KEY_LABELS: Partial<Record<string, string>> = {
+  ArrowDown: '↓',
+  ArrowUp: '↑',
+  Escape: 'Esc',
+  J: '⇧ J',
+  K: '⇧ K',
+};
 
 function isTyping(target: EventTarget | null): boolean {
   return (
