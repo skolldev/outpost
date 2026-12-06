@@ -2,4 +2,4 @@
 type: changed
 ---
 
-Issue pages now group the event and user counts apart from when the issue was first and last seen.
+Issue pages now show an issue's events, users and environments on one line and when it was first and last seen on the next.

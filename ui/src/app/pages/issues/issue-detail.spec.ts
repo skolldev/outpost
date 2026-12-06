@@ -464,6 +464,34 @@ describe('IssueDetailPage', () => {
       expect(within(strip.closest('figure')!).getByText(/^event in the last/)).toBeInTheDocument();
     });
 
+    it('keeps the strip on screen while a changed filter reloads it', async () => {
+      seedHandlers();
+      const reload = held();
+      let calls = 0;
+      server.use(
+        http.get(`${BASE}/issues/:id/frequency`, () =>
+          ++calls === 1
+            ? HttpResponse.json(FREQUENCY)
+            : reload.answer(() =>
+                HttpResponse.json({ ...FREQUENCY, buckets: [{ start: FREQUENCY.to, count: 9 }] }),
+              ),
+        ),
+      );
+      const filters = fakeGlobalFilters();
+      await renderDetail({}, filters);
+      await screen.findByRole('img', { name: /^7 events/ });
+
+      filters.environments.set(['staging']);
+      await reload.requested;
+
+      expect(screen.getByRole('img', { name: /^7 events/ })).toBeInTheDocument();
+      reload.release();
+      await reload.answered;
+      expect(
+        await screen.findByRole('img', { name: /^9 events .* in staging/ }),
+      ).toBeInTheDocument();
+    });
+
     it('offers to try again when the frequency fails to load', async () => {
       seedHandlers();
       let calls = 0;
@@ -577,6 +605,25 @@ describe('IssueDetailPage', () => {
       expect(crumb).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it('names a truncated breadcrumb’s whole category and message on hover until expanded', async () => {
+      const message = 'b'.repeat(41);
+      seedCrumbs([{ category: 'navigation.history', message }]);
+      await renderDetail();
+      const user = userEvent.setup();
+
+      const crumb = await screen.findByRole('button', { name: /navigation\.history/ });
+      expect(within(crumb).getByText('navigation.history')).toHaveAttribute(
+        'title',
+        'navigation.history',
+      );
+      expect(within(crumb).getByText(message)).toHaveAttribute('title', message);
+
+      await user.click(crumb);
+
+      expect(within(crumb).getByText('navigation.history')).toHaveAttribute('title', '');
+      expect(within(crumb).getByText(message)).toHaveAttribute('title', '');
+    });
+
     it('expands a breadcrumb whose message hides its data, however short', async () => {
       seedCrumbs([{ category: 'http', message: 'ok', data: { url: '/a' } }]);
       await renderDetail();
@@ -594,7 +641,7 @@ describe('IssueDetailPage', () => {
     it('leaves a breadcrumb that fits as plain text', async () => {
       seedCrumbs([
         { category: 'ui.click', message: 'button#pay' },
-        { category: 'abcdefghijklmn', message: 'a'.repeat(64) },
+        { category: 'abcdefghijklmn', message: 'a'.repeat(40) },
       ]);
       await renderDetail();
 

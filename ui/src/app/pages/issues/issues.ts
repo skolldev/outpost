@@ -30,7 +30,7 @@ import {
 } from '@spartan-ng/helm/empty';
 
 import { API_BASE } from '../../core/api-base';
-import { GlobalFilters, RANGES } from '../../core/filters';
+import { GlobalFilters } from '../../core/filters';
 import { IssueTrail } from '../../core/issue-trail';
 import { KeysetRequest, keysetList } from '../../core/keyset-list';
 import { Issue, IssueFilters, IssuePage } from '../../core/models';
@@ -179,8 +179,8 @@ export class IssuesPage {
     if (query) return `No ${status}issues match “${query}”.`;
     const environments = this.filters.environments();
     const inEnvironments = environments.length > 0 ? ` in ${environments.join(', ')}` : '';
-    const range = RANGES.find((r) => r.value === this.filters.range());
-    const within = range?.hours ? ` in the ${range.label.toLowerCase()}` : '';
+    const range = this.filters.rangePhrase();
+    const within = range ? ` ${range}` : '';
     return `No ${status}issues${inEnvironments}${within}.`;
   });
 

@@ -1,8 +1,8 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { Params } from '@angular/router';
 import { vi } from 'vitest';
 
-import { GLOBAL_FILTERS, GlobalFilters, RangeKey } from '../app/core/filters';
+import { GLOBAL_FILTERS, GlobalFilters, RangeKey, rangePhrase } from '../app/core/filters';
 import { formatParams } from '../app/core/url-state';
 
 export function fakeGlobalFilters(
@@ -15,6 +15,7 @@ export function fakeGlobalFilters(
     project,
     environments,
     range,
+    rangePhrase: computed(() => rangePhrase(range())),
     from: signal<string | undefined>(initial.from),
     linkParams: (extra: Params = {}): Params => ({
       ...formatParams(GLOBAL_FILTERS, {

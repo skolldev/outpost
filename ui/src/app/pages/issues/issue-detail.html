@@ -118,35 +118,25 @@
               aria-label="Timing"
               class="flex flex-wrap items-baseline gap-x-2 gap-y-1 [&_a]:rounded-sm [&_a]:font-mono [&_a]:text-foreground [&_a]:underline-offset-4 [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-3 [&_a]:focus-visible:ring-ring/50"
             >
-              <span
-                >First seen
-                <span [title]="issue.first_seen | date: FULL_TIMESTAMP">{{
-                  timeAgo(issue.first_seen)
-                }}</span>
-                @if (issue.first_release; as release) {
-                  in
-                  <a
-                    routerLink="/releases"
-                    [queryParams]="releaseParams(issue.project_id, release)"
-                    >{{ release }}</a
-                  >
-                }
-              </span>
+              <ng-container
+                [ngTemplateOutlet]="seenAt"
+                [ngTemplateOutletContext]="{
+                  $implicit: 'First seen',
+                  at: issue.first_seen,
+                  release: issue.first_release,
+                  projectId: issue.project_id,
+                }"
+              />
               <span aria-hidden="true">·</span>
-              <span
-                >Last seen
-                <span [title]="issue.last_seen | date: FULL_TIMESTAMP">{{
-                  timeAgo(issue.last_seen)
-                }}</span>
-                @if (issue.last_release; as release) {
-                  in
-                  <a
-                    routerLink="/releases"
-                    [queryParams]="releaseParams(issue.project_id, release)"
-                    >{{ release }}</a
-                  >
-                }
-              </span>
+              <ng-container
+                [ngTemplateOutlet]="seenAt"
+                [ngTemplateOutletContext]="{
+                  $implicit: 'Last seen',
+                  at: issue.last_seen,
+                  release: issue.last_release,
+                  projectId: issue.project_id,
+                }"
+              />
             </p>
           </div>
           <div class="w-full max-w-md shrink-0 lg:w-80">
@@ -430,12 +420,16 @@
       <span class="w-24 shrink-0 font-mono text-muted-foreground tabular-nums">{{
         crumbTime(crumb) | date: 'HH:mm:ss.SSS'
       }}</span>
-      <span class="w-24 shrink-0 text-muted-foreground" [class]="open ? 'break-all' : 'truncate'">{{
-        crumb.category || crumb.type || '—'
-      }}</span>
+      <span
+        class="w-24 shrink-0 text-muted-foreground"
+        [class]="open ? 'break-all' : 'truncate'"
+        [title]="open ? '' : crumb.category || crumb.type || ''"
+        >{{ crumb.category || crumb.type || '—' }}</span
+      >
       <span
         class="min-w-0 flex-1 text-foreground"
         [class]="open ? 'break-words whitespace-pre-wrap' : 'truncate'"
+        [title]="open ? '' : crumbText(crumb)"
         >{{ crumbText(crumb) }}
         @if (open && crumb.message && crumbData(crumb).length > 0) {
           <span
@@ -787,6 +781,17 @@
     <ng-container [ngTemplateOutlet]="eventSkeleton" />
   </div>
 }
+
+<ng-template #seenAt let-label let-at="at" let-release="release" let-projectId="projectId">
+  <span
+    >{{ label }}
+    <span [title]="at | date: FULL_TIMESTAMP">{{ timeAgo(at) }}</span>
+    @if (release) {
+      in
+      <a routerLink="/releases" [queryParams]="releaseParams(projectId, release)">{{ release }}</a>
+    }
+  </span>
+</ng-template>
 
 <ng-template #frequencySkeleton>
   <div aria-hidden="true">

@@ -34,7 +34,7 @@ import {
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { Feedback, Outcome } from '../../core/feedback';
-import { GlobalFilters, RANGES } from '../../core/filters';
+import { GlobalFilters } from '../../core/filters';
 import { IssueTrail } from '../../core/issue-trail';
 import { PageTitle } from '../../core/page-title';
 import { ProjectsStore } from '../../core/projects';
@@ -53,7 +53,7 @@ import {
 } from '../../core/models';
 import { toQueryParams } from '../../core/query-params';
 import { param, urlState } from '../../core/url-state';
-import { valueOr } from '../../core/value-or';
+import { latestValue } from '../../core/latest-value';
 import {
   Shortcut,
   ShortcutGroup,
@@ -157,12 +157,11 @@ export class IssueDetailPage {
     };
   });
 
-  readonly frequency = valueOr(this.frequencyResource, null);
+  readonly frequency = latestValue(this.frequencyResource, () => this.id());
   readonly frequencyFailed = computed(() => this.frequencyResource.status() === 'error');
 
   readonly frequencyPeriod = computed(() => {
-    const range = RANGES.find((r) => r.value === this.filters.range());
-    const when = range?.hours ? `in the ${range.label.toLowerCase()}` : 'since first seen';
+    const when = this.filters.rangePhrase() ?? 'since first seen';
     const environments = this.filters.environments();
     return environments.length > 0 ? `${when} in ${environments.join(', ')}` : when;
   });
@@ -719,7 +718,7 @@ function frameRows(frames: readonly StackFrame[]): FrameRow[] {
 const LOG_WINDOW_MS = 60_000;
 
 const CRUMB_CATEGORY_FITS = 14;
-const CRUMB_TEXT_FITS = 64;
+const CRUMB_TEXT_FITS = 40;
 
 interface LogScope {
   readonly query: LogFilters;
