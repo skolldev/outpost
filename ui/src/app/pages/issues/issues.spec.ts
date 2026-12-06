@@ -743,15 +743,17 @@ describe('IssuesPage keyboard triage', () => {
   }
 
   it('focuses the issue the reader comes back from', async () => {
-    await renderReturningTo(2, [ISSUE, SECOND]);
+    const trail = await renderReturningTo(2, [ISSUE, SECOND]);
 
     await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
+    expect(trail.positionOf(2)).toMatchObject({ index: 1, total: 2 });
   });
 
   it('focuses the issue that took the place of one that left the list', async () => {
-    await renderReturningTo(1, [SECOND], [1, 2]);
+    const trail = await renderReturningTo(1, [SECOND], [1, 2]);
 
     await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
+    expect(trail.positionOf(2)).toMatchObject({ index: 0, total: 1 });
   });
 
   it('starts the returning candidates at the issue the reader left', async () => {
@@ -830,6 +832,97 @@ describe('IssuesPage keyboard triage', () => {
     await screen.findByText('RangeError: too deep');
     await waitFor(() => expect(trail.returnCandidates()).toEqual([]));
     expect(cursors).toEqual([null, 'two']);
+  });
+
+  it('loads as many pages as it takes to reach the returning issue', async () => {
+    const issue = (id: number): Issue => ({ ...ISSUE, id, title: `Error ${id}` });
+    const pages = recordPages({
+      first: page([issue(1), issue(2)], 'p2'),
+      p2: page([issue(3)], 'p3'),
+      p3: page([issue(4), issue(5)]),
+    });
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        return cursor ? pages(cursor) : list.answer(() => pages(null));
+      }),
+    );
+    await renderIssues();
+    await list.requested;
+    const trail = TestBed.inject(IssueTrail);
+    trail.record([1, 2, 3, 4, 5], null);
+    trail.leftFrom(4);
+    list.release();
+
+    await waitFor(() => expect(issueLink('Error 4')).toHaveFocus());
+    expect(trail.positionOf(4)).toMatchObject({ index: 3, total: 5 });
+  });
+
+  it('records the list when the returning issue comes from another list', async () => {
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([ISSUE], 'two')))),
+    );
+    await renderIssues();
+    await list.requested;
+    const trail = TestBed.inject(IssueTrail);
+    trail.leftFrom(42);
+    list.release();
+
+    await list.answered;
+    await waitFor(() => expect(trail.positionOf(1)).toMatchObject({ index: 0, hasMore: true }));
+    expect(trail.returnCandidates()).toEqual([]);
+  });
+
+  it('focuses the returning issue once a failed list loads on Try again', async () => {
+    let failures = 1;
+    const list = held();
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        failures-- > 0
+          ? list.answer(() => new HttpResponse(null, { status: 500 }))
+          : HttpResponse.json(page([ISSUE, SECOND])),
+      ),
+    );
+    await renderIssues();
+    await list.requested;
+    TestBed.inject(IssueTrail).leftFrom(2);
+    list.release();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(issueLink('RangeError: too deep')).toHaveFocus());
+  });
+
+  it('gives the issue page the request for the list’s next page', async () => {
+    const seen: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        seen.push(params);
+        return HttpResponse.json(params.get('cursor') ? page([SECOND]) : page([ISSUE], 'c2'));
+      }),
+    );
+    await renderIssues({ status: 'resolved' });
+    await screen.findByText('TypeError: cannot read x');
+    const trail = TestBed.inject(IssueTrail);
+    await waitFor(() => expect(trail.positionOf(1)?.hasMore).toBe(true));
+
+    await trail.extend();
+
+    const last = seen.at(-1)!;
+    expect([last.get('cursor'), last.get('status')]).toEqual(['c2', 'resolved']);
+    expect(trail.positionOf(2)).toMatchObject({ index: 1, total: 2, hasMore: false });
+  });
+
+  it('tells the keyboard shortcuts button’s key in its tooltip', async () => {
+    await renderTwoIssues();
+
+    expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toHaveAccessibleDescription(
+      'Keyboard shortcuts (?)',
+    );
   });
 
   it('focuses the returning issue only once', async () => {

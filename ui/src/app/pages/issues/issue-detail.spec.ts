@@ -1168,6 +1168,116 @@ describe('IssueDetailPage keyboard triage', () => {
     expect(screen.getByRole('button', { name: 'Next issue' })).toBeEnabled();
   });
 
+  it('keeps the list’s filters but not the event when j opens the next issue', async () => {
+    seedHandlers();
+    const { user } = await renderFromList({ status: 'resolved', event: 'evt-1' });
+    listed([5, 1, 7]);
+    await screen.findByText('2 of 3');
+
+    await user.keyboard('j');
+
+    await waitFor(() => expect(url()).toBe('/issues/7?status=resolved'));
+  });
+
+  it('loads each further page as j keeps reaching the end of the list', async () => {
+    seedHandlers();
+    const cursors: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        cursors.push(cursor);
+        return HttpResponse.json(
+          cursor === 'page-2'
+            ? { issues: [{ id: 9 }], next_cursor: 'page-3' }
+            : { issues: [{ id: 11 }], next_cursor: null },
+        );
+      }),
+    );
+    const { user, rerender } = await renderFromList();
+    listed([5, 1], true);
+    await screen.findByText('2 of 2+');
+    await user.keyboard('j');
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+
+    await rerender({ inputs: { id: '9' }, partialUpdate: true });
+    await waitFor(() => expect(screen.getByText('3 of 3+')).toBeInTheDocument());
+    await user.keyboard('j');
+
+    await waitFor(() => expect(url()).toBe('/issues/11'));
+    expect(cursors).toEqual(['page-2', 'page-3']);
+  });
+
+  it('keeps a list recorded again over a next page that answers late', async () => {
+    seedHandlers();
+    const nextPage = held();
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        nextPage.answer(() => HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null })),
+      ),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+    await screen.findByText('2 of 2+');
+    await user.keyboard('j');
+    await nextPage.requested;
+
+    listed([1, 4]);
+    nextPage.release();
+
+    await nextPage.answered;
+    await waitFor(() => expect(url()).toBe('/issues/4'));
+    expect(TestBed.inject(IssueTrail).positionOf(1)).toMatchObject({ total: 2, next: 4 });
+  });
+
+  it('asks for no further page while the neighbouring issue is already loaded', async () => {
+    seedHandlers();
+    let pageRequests = 0;
+    server.use(
+      http.get(`${BASE}/issues`, () => {
+        pageRequests++;
+        return HttpResponse.json({ issues: [], next_cursor: null });
+      }),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1, 7], true);
+    await screen.findByText('2 of 3+');
+
+    await user.keyboard('j');
+    await waitFor(() => expect(url()).toBe('/issues/7'));
+    await user.keyboard('k');
+
+    await waitFor(() => expect(url()).toBe('/issues/5'));
+    expect(pageRequests).toBe(0);
+  });
+
+  it('disables Next issue while the next page is loading', async () => {
+    seedHandlers();
+    const nextPage = held();
+    server.use(
+      http.get(`${BASE}/issues`, () =>
+        nextPage.answer(() => HttpResponse.json({ issues: [{ id: 9 }], next_cursor: null })),
+      ),
+    );
+    const { user } = await renderFromList();
+    listed([5, 1], true);
+
+    await user.click(await screen.findByRole('button', { name: 'Next issue' }));
+    await nextPage.requested;
+    expect(screen.getByRole('button', { name: 'Next issue' })).toBeDisabled();
+    nextPage.release();
+
+    await waitFor(() => expect(url()).toBe('/issues/9'));
+  });
+
+  it('tells each status button’s keys to assistive tech and in its tooltip', async () => {
+    seedHandlers();
+    await renderFromList();
+
+    const resolve = screen.getByRole('button', { name: 'Resolve' });
+    expect(resolve).toHaveAttribute('aria-keyshortcuts', 'r e');
+    expect(resolve).toHaveAccessibleDescription('Resolve or unresolve (r or e)');
+  });
+
   it('resolves with e as well as r', async () => {
     seedHandlers();
     const patched = patchStatus();
