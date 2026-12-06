@@ -8,6 +8,7 @@ import type { Mock } from 'vitest';
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
+import { deferred } from '../../../mocks/deferred';
 import { Feedback } from '../../core/feedback';
 import { EventDetail, EventPage, IssueDetail, IssueStatus } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
@@ -355,5 +356,179 @@ describe('IssueDetailPage', () => {
     expect(screen.getByRole('heading', { name: /other issue/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Resolve' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+  });
+
+  it('says the issue was not found, with a way back, when the API answers 404', async () => {
+    server.use(http.get(`${BASE}/issues/:id`, () => new HttpResponse(null, { status: 404 })));
+    await renderDetail({ status: 'resolved' });
+
+    expect(await screen.findByRole('heading', { name: 'Issue not found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Issues' })).toHaveAttribute(
+      'href',
+      '/issues?status=resolved',
+    );
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+  });
+
+  it.each(['abc', '0', '1.5', '99999999999999999999'])(
+    'treats the id %s as not found, without asking the API',
+    async (id) => {
+      let asked = false;
+      server.use(
+        http.get(`${BASE}/issues/:id`, () => {
+          asked = true;
+          return HttpResponse.json(ISSUE);
+        }),
+      );
+      await render(IssueDetailPage, {
+        providers: [
+          provideHttpClient(),
+          provideRouter([]),
+          provideGlobalFilters(fakeGlobalFilters()),
+          { provide: Feedback, useValue: { success: vi.fn(), undoable: vi.fn(), error: vi.fn() } },
+        ],
+        inputs: { id },
+      });
+
+      expect(await screen.findByRole('heading', { name: 'Issue not found' })).toBeInTheDocument();
+      expect(asked).toBe(false);
+    },
+  );
+
+  it('reports a failed issue load and shows Loading… while Try again runs', async () => {
+    const second = deferred();
+    let calls = 0;
+    seedHandlers();
+    server.use(
+      http.get(`${BASE}/issues/:id`, async () => {
+        if (++calls === 1) return new HttpResponse(null, { status: 500 });
+        await second.promise;
+        return HttpResponse.json(ISSUE);
+      }),
+    );
+    await renderDetail();
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Couldn’t load this issue' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this issue')).not.toBeInTheDocument();
+    second.resolve();
+    expect(await screen.findByRole('heading', { name: /cannot read x/ })).toBeInTheDocument();
+    expect(await screen.findByText('checkout')).toBeInTheDocument();
+  });
+
+  it('says when the selected environments hold no events of the issue', async () => {
+    seedHandlers();
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, () =>
+        HttpResponse.json({ events: [], next_cursor: null }),
+      ),
+    );
+    await renderDetail({}, fakeGlobalFilters({ environments: ['staging', 'dev'] }));
+
+    expect(await screen.findByText('No events in staging, dev.')).toBeInTheDocument();
+    expect(screen.queryByText('Loading event…')).not.toBeInTheDocument();
+  });
+
+  it('says when the issue has no stored events at all', async () => {
+    seedHandlers();
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, () =>
+        HttpResponse.json({ events: [], next_cursor: null }),
+      ),
+    );
+    await renderDetail();
+
+    expect(await screen.findByText('This issue has no stored events.')).toBeInTheDocument();
+  });
+
+  it('reports failed events and loads them again on Try again', async () => {
+    let calls = 0;
+    seedHandlers();
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, () =>
+        ++calls === 1 ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(eventPage()),
+      ),
+    );
+    await renderDetail();
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('Couldn’t load this issue’s events.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('checkout')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this issue’s events.')).not.toBeInTheDocument();
+  });
+
+  it('keeps the shown event and reports it when paging to another event fails', async () => {
+    seedHandlers(ISSUE, { ...EVENT, prev_event_id: 'evt-0' });
+    server.use(http.get(`${BASE}/events/evt-0`, () => new HttpResponse(null, { status: 500 })));
+    await renderDetail();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Older ›' }));
+
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith('Couldn’t load that event. Try again.'),
+    );
+    expect(screen.getByText('checkout')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this issue’s events.')).not.toBeInTheDocument();
+  });
+
+  it('clears the previous issue while the next one loads', async () => {
+    seedHandlers();
+    const { rerender } = await renderDetail();
+    expect(await screen.findByRole('heading', { name: /cannot read x/ })).toBeInTheDocument();
+    server.use(http.get(`${BASE}/issues/:id`, () => new HttpResponse(null, { status: 404 })));
+
+    await rerender({ inputs: { id: '2' }, partialUpdate: true });
+
+    expect(await screen.findByRole('heading', { name: 'Issue not found' })).toBeInTheDocument();
+    expect(screen.queryByText('checkout')).not.toBeInTheDocument();
+  });
+
+  it('drops the previous issue’s event when the next issue’s events fail', async () => {
+    seedHandlers();
+    const { rerender } = await renderDetail();
+    expect(await screen.findByText('checkout')).toBeInTheDocument();
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, () => new HttpResponse(null, { status: 500 })),
+    );
+
+    await rerender({ inputs: { id: '2' }, partialUpdate: true });
+
+    expect(await screen.findByText('Couldn’t load this issue’s events.')).toBeInTheDocument();
+    expect(screen.queryByText('checkout')).not.toBeInTheDocument();
+    expect(feedback.error).not.toHaveBeenCalled();
+  });
+
+  it('drops “no stored events” while the next issue’s events load', async () => {
+    seedHandlers();
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, () =>
+        HttpResponse.json({ events: [], next_cursor: null }),
+      ),
+    );
+    const { rerender } = await renderDetail();
+    expect(await screen.findByText('This issue has no stored events.')).toBeInTheDocument();
+    const held = deferred();
+    server.use(
+      http.get(`${BASE}/issues/:id/events`, async () => {
+        await held.promise;
+        return HttpResponse.json(eventPage());
+      }),
+    );
+
+    await rerender({ inputs: { id: '2' }, partialUpdate: true });
+
+    expect(await screen.findByText('Loading event…')).toBeInTheDocument();
+    expect(screen.queryByText('This issue has no stored events.')).not.toBeInTheDocument();
+    held.resolve();
+    expect(await screen.findByText('checkout')).toBeInTheDocument();
   });
 });

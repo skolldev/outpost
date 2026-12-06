@@ -181,6 +181,23 @@ describe('urlSearch', () => {
     expect(box.query()).toBe('');
   });
 
+  it('clears the search at once, dropping a pending pause', async () => {
+    const router = await at('/x?query=boom&status=resolved');
+    const navigate = vi.spyOn(router, 'navigate');
+    const box = search();
+
+    box.type('boomer');
+    box.clear();
+
+    expect(box.text()).toBe('');
+    expect(box.query()).toBe('');
+    await vi.waitFor(() => expect(router.url).toBe('/x?status=resolved'));
+    expect(navigate.mock.calls[0][1]?.replaceUrl).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, PAUSE * 2));
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(router.url).toBe('/x?status=resolved');
+  });
+
   it('follows a search that arrives through the URL', async () => {
     const router = await at('/x?query=boom');
     const box = search();

@@ -164,6 +164,8 @@ export interface UrlSearch {
   readonly query: Signal<string>;
 
   type(text: string): void;
+
+  clear(): void;
 }
 
 export function urlSearch(key = 'query', debounceMs = 300): UrlSearch {
@@ -189,22 +191,29 @@ export function urlSearch(key = 'query', debounceMs = 300): UrlSearch {
 
   inject(DestroyRef).onDestroy(() => clearTimeout(pending));
 
+  const commit = (typed: string) => {
+    if (typed === settled) return;
+    settled = typed;
+    query.set(typed);
+    void router.navigate([], {
+      queryParams: { [key]: codec.format(typed) },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  };
+
   return {
     text: text.asReadonly(),
     query: query.asReadonly(),
     type(typed) {
       text.set(typed);
       clearTimeout(pending);
-      pending = setTimeout(() => {
-        if (typed === settled) return;
-        settled = typed;
-        query.set(typed);
-        void router.navigate([], {
-          queryParams: { [key]: codec.format(typed) },
-          queryParamsHandling: 'merge',
-          replaceUrl: true,
-        });
-      }, debounceMs);
+      pending = setTimeout(() => commit(typed), debounceMs);
+    },
+    clear() {
+      clearTimeout(pending);
+      text.set('');
+      commit('');
     },
   };
 }

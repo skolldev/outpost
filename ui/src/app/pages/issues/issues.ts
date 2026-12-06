@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, ElementRef, inject, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
+import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -13,10 +21,11 @@ import {
   HlmEmptyHeader,
   HlmEmptyTitle,
   HlmEmptyDescription,
+  HlmEmptyContent,
 } from '@spartan-ng/helm/empty';
 
 import { API_BASE } from '../../core/api-base';
-import { GlobalFilters } from '../../core/filters';
+import { GlobalFilters, RANGES } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
 import { Issue, IssueFilters, IssuePage } from '../../core/models';
 import { toQueryParams } from '../../core/query-params';
@@ -52,6 +61,7 @@ type Sort = (typeof SORTS)[number];
     HlmEmptyHeader,
     HlmEmptyTitle,
     HlmEmptyDescription,
+    HlmEmptyContent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
@@ -98,6 +108,40 @@ export class IssuesPage {
   readonly issues = this.list.items;
   readonly loading = this.list.loading;
   readonly nextCursor = this.list.nextCursor;
+
+  private readonly anyIssue = httpResource<IssuePage>(() =>
+    this.issues().length === 0 && !this.loading()
+      ? {
+          url: `${BASE}/issues`,
+          params: toQueryParams<IssueFilters>({ project: this.filters.project() }),
+        }
+      : undefined,
+  );
+
+  readonly neverReceived = computed(
+    () => this.anyIssue.hasValue() && this.anyIssue.value().issues.length === 0,
+  );
+
+  readonly showEmpty = computed(
+    () => this.issues().length === 0 && !this.loading() && !this.anyIssue.isLoading(),
+  );
+
+  readonly emptyTitle = computed(() => {
+    const status = this.status() ? `${this.status()} ` : '';
+    const query = this.search.query();
+    if (query) return `No ${status}issues match “${query}”.`;
+    const environments = this.filters.environments();
+    const inEnvironments = environments.length > 0 ? ` in ${environments.join(', ')}` : '';
+    const range = RANGES.find((r) => r.value === this.filters.range());
+    const within = range?.hours ? ` in the ${range.label.toLowerCase()}` : '';
+    return `No ${status}issues${inEnvironments}${within}.`;
+  });
+
+  readonly count = computed(() => {
+    const shown = this.issues().length;
+    if (this.nextCursor()) return `${shown}+ issues`;
+    return shown === 1 ? '1 issue' : `${shown} issues`;
+  });
 
   loadMore(): void {
     this.list.loadMore();

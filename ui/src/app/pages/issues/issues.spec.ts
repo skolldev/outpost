@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/ang
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
-import { provideGlobalFilters } from '../../../mocks/global-filters';
+import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { deferred } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
@@ -35,9 +35,9 @@ function page(issues: Issue[], next: string | null = null): IssuePage {
   return { issues, next_cursor: next };
 }
 
-async function renderIssues(queryParams: Params = {}) {
+async function renderIssues(queryParams: Params = {}, filters = fakeGlobalFilters()) {
   return render(IssuesPage, {
-    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
     ...startAt(queryParams, [
       { path: '', children: [] },
       { path: 'issues/:id', children: [] },
@@ -82,11 +82,163 @@ describe('IssuesPage', () => {
     expect(screen.getByText('cart.service.ts')).toBeInTheDocument();
   });
 
-  it('shows the empty state when no issues match', async () => {
-    server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([]))));
+  function emptyListButProjectHasIssues(): URLSearchParams[] {
+    const probes: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        if (params.has('sort')) return HttpResponse.json(page([]));
+        probes.push(params);
+        return HttpResponse.json(page([ISSUE]));
+      }),
+    );
+    return probes;
+  }
+
+  it('names the status and range when filters empty the list, without the DSN hint', async () => {
+    emptyListButProjectHasIssues();
     await renderIssues();
 
-    expect(await screen.findByText(/No issues match the current filters/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'No unresolved issues in the last 14 days.' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Try another status or environment, or a longer time range.'),
+    ).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(/Check the DSN/)).not.toBeInTheDocument();
+  });
+
+  it('leaves out the status on All and the range on All time', async () => {
+    emptyListButProjectHasIssues();
+    await renderIssues({ status: '' }, fakeGlobalFilters({ range: 'all' }));
+
+    expect(await screen.findByRole('heading', { name: 'No issues.' })).toBeInTheDocument();
+  });
+
+  it('says “in the last hour” for the one-hour range', async () => {
+    emptyListButProjectHasIssues();
+    await renderIssues({ status: 'resolved' }, fakeGlobalFilters({ range: '1h' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'No resolved issues in the last hour.' }),
+    ).toBeInTheDocument();
+  });
+
+  it('names the environments that emptied the list', async () => {
+    emptyListButProjectHasIssues();
+    await renderIssues({}, fakeGlobalFilters({ environments: ['prod', 'staging'] }));
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'No unresolved issues in prod, staging in the last 14 days.',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no empty-state copy until it knows whether the project has any issues', async () => {
+    const probe = deferred();
+    server.use(
+      http.get(`${BASE}/issues`, async ({ request }) => {
+        if (new URL(request.url).searchParams.has('sort')) return HttpResponse.json(page([]));
+        await probe.promise;
+        return HttpResponse.json(page([]));
+      }),
+    );
+    await renderIssues();
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('heading', { name: /No unresolved issues/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'No issues yet.' })).not.toBeInTheDocument();
+    probe.resolve();
+
+    expect(await screen.findByRole('heading', { name: 'No issues yet.' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /No unresolved issues/ })).not.toBeInTheDocument();
+  });
+
+  it('falls back to the filter copy when the project check fails', async () => {
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) =>
+        new URL(request.url).searchParams.has('sort')
+          ? HttpResponse.json(page([]))
+          : new HttpResponse(null, { status: 500 }),
+      ),
+    );
+    await renderIssues();
+
+    expect(
+      await screen.findByRole('heading', { name: 'No unresolved issues in the last 14 days.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Check the DSN/)).not.toBeInTheDocument();
+  });
+
+  it('names the search that emptied the list and clears it', async () => {
+    emptyListButProjectHasIssues();
+    await renderIssues({ query: 'boom' });
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByRole('heading', { name: 'No unresolved issues match “boom”.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/longer time range/)).not.toBeInTheDocument();
+    server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([ISSUE]))));
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+
+    expect(await screen.findByText('TypeError: cannot read x')).toBeInTheDocument();
+    expect(currentUrl()).not.toContain('query=');
+    expect(screen.getByRole('searchbox', { name: 'Search issues' })).toHaveValue('');
+  });
+
+  it('keeps the DSN hint for projects that have no issues at all', async () => {
+    const probes = emptyListButProjectHasIssues();
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        if (!params.has('sort')) probes.push(params);
+        return HttpResponse.json(page([]));
+      }),
+    );
+    await renderIssues(
+      { query: 'boom', status: 'resolved' },
+      fakeGlobalFilters({ project: [3], environments: ['prod'], from: '2026-07-01T00:00:00Z' }),
+    );
+
+    expect(await screen.findByRole('heading', { name: 'No issues yet.' })).toBeInTheDocument();
+    expect(screen.getByText(/Check the DSN under Settings → Projects/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).toBeInTheDocument();
+    expect(probes.map((params) => params.toString())).toEqual(['project=3']);
+  });
+
+  it('does not ask whether the project has issues while the list has rows', async () => {
+    const seen = recordRequests(page([ISSUE]));
+    await renderIssues();
+
+    await screen.findByText('TypeError: cannot read x');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(seen.every((params) => params.has('sort'))).toBe(true);
+  });
+
+  it.each<[Issue[], string | null, string]>([
+    [[ISSUE], null, '1 issue'],
+    [[ISSUE, SECOND], null, '2 issues'],
+    [[ISSUE, SECOND], 'next', '2+ issues'],
+  ])('counts the loaded issues (%#)', async (issues, next, label) => {
+    server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page(issues, next))));
+    await renderIssues();
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent(
+        new RegExp(`^${label.replace('+', '\\+')}$`),
+      ),
+    );
+  });
+
+  it('shows no count on an empty list', async () => {
+    emptyListButProjectHasIssues();
+    await renderIssues();
+
+    await screen.findByRole('heading', { name: /No unresolved issues/ });
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
   it('reloads with a status filter when a status tab is clicked', async () => {
@@ -393,7 +545,7 @@ describe('IssuesPage keyboard triage', () => {
   it('does nothing on j when the list is empty', async () => {
     server.use(http.get(`${BASE}/issues`, () => HttpResponse.json(page([]))));
     await renderIssues();
-    await screen.findByText(/No issues match the current filters/);
+    await screen.findByRole('heading', { name: /No issues yet|No unresolved issues/ });
     const user = userEvent.setup();
 
     await user.keyboard('jk');

@@ -369,9 +369,42 @@
         }
       }
     </section>
+  } @else if (eventProblem() === 'none') {
+    <p class="py-8 text-center text-sm text-muted-foreground">
+      @if (filters.environments().length > 0) {
+        No events in {{ filters.environments().join(', ') }}.
+      } @else {
+        This issue has no stored events.
+      }
+    </p>
+  } @else if (eventProblem() === 'failed') {
+    <div class="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
+      <p>Couldn’t load this issue’s events.</p>
+      <button hlmBtn size="sm" variant="outline" (click)="loadLatest()">Try again</button>
+    </div>
   } @else {
     <p class="py-8 text-center text-sm text-muted-foreground">Loading event…</p>
   }
+} @else if (issueProblem(); as problem) {
+  <div hlmEmpty class="rounded-lg border border-border">
+    <div hlmEmptyHeader>
+      @if (problem === 'not-found') {
+        <h1 hlmEmptyTitle>Issue not found</h1>
+        <p hlmEmptyDescription>It may have been deleted, or the link is wrong.</p>
+      } @else {
+        <h1 hlmEmptyTitle>Couldn’t load this issue</h1>
+        <p hlmEmptyDescription>Outpost didn’t respond as expected. Try again in a moment.</p>
+      }
+    </div>
+    <div hlmEmptyContent class="flex-row justify-center">
+      @if (problem === 'failed') {
+        <button hlmBtn size="sm" (click)="reload()">Try again</button>
+      }
+      <a hlmBtn size="sm" variant="outline" routerLink="/issues" queryParamsHandling="merge"
+        >Back to Issues</a
+      >
+    </div>
+  </div>
 } @else {
   <p class="py-12 text-center text-sm text-muted-foreground">Loading…</p>
 }
