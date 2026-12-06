@@ -7,6 +7,14 @@ export class Feedback {
     toast.success(message);
   }
 
+  undoable(message: string, consequence: string, undo: () => void): void {
+    toast.success(message, {
+      description: consequence,
+      duration: 10_000,
+      action: { label: 'Undo', onClick: () => undo() },
+    });
+  }
+
   error(message: string): void {
     toast.error(message, { duration: 10_000 });
   }

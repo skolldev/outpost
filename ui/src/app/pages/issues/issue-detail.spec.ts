@@ -3,11 +3,13 @@ import { Params, provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import type { Mock } from 'vitest';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
-import { EventDetail, EventPage, IssueDetail } from '../../core/models';
+import { Feedback } from '../../core/feedback';
+import { EventDetail, EventPage, IssueDetail, IssueStatus } from '../../core/models';
 import { IssueDetailPage } from './issue-detail';
 
 const BASE = '*/api/internal';
@@ -77,9 +79,17 @@ function seedHandlers(issue: IssueDetail = ISSUE, event: EventDetail = EVENT) {
   );
 }
 
+let feedback: { success: Mock; undoable: Mock; error: Mock };
+
 async function renderDetail(queryParams: Params = {}, filters = fakeGlobalFilters()) {
+  feedback = { success: vi.fn(), undoable: vi.fn(), error: vi.fn() };
   return render(IssueDetailPage, {
-    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
+    providers: [
+      provideHttpClient(),
+      provideRouter([]),
+      provideGlobalFilters(filters),
+      { provide: Feedback, useValue: feedback },
+    ],
     ...startAt(queryParams, [{ path: '', children: [] }]),
     inputs: { id: '1' },
   });
@@ -187,5 +197,131 @@ describe('IssueDetailPage', () => {
     await waitFor(() => expect(patched).toEqual({ status: 'unresolved' }));
     expect(await screen.findByRole('button', { name: 'Resolve' })).toBeInTheDocument();
     expect(screen.queryByText(/events dropped/)).not.toBeInTheDocument();
+  });
+
+  function patchStatus(
+    issueFor: (status: IssueStatus) => IssueDetail = (status) => ({ ...ISSUE, status }),
+  ) {
+    const patched: IssueStatus[] = [];
+    server.use(
+      http.patch(`${BASE}/issues/:id`, async ({ request }) => {
+        const { status } = (await request.json()) as { status: IssueStatus };
+        patched.push(status);
+        return HttpResponse.json(issueFor(status));
+      }),
+    );
+    return patched;
+  }
+
+  it('confirms Ignore with its consequence, and Undo restores the previous status', async () => {
+    seedHandlers();
+    const patched = patchStatus();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Ignore' }));
+
+    await waitFor(() =>
+      expect(feedback.undoable).toHaveBeenCalledWith(
+        'Issue ignored.',
+        'New events are dropped, not stored.',
+        expect.any(Function),
+      ),
+    );
+    const undo = feedback.undoable.mock.calls[0][2] as () => void;
+    undo();
+
+    expect(await screen.findByRole('button', { name: 'Resolve' })).toBeInTheDocument();
+    expect(patched).toEqual(['ignored', 'unresolved']);
+    expect(feedback.undoable).toHaveBeenCalledOnce();
+  });
+
+  it.each<[IssueStatus, string, string, string, string]>([
+    ['unresolved', 'Resolve', 'Issue resolved.', 'It reopens if a new event arrives.', 'resolved'],
+    [
+      'resolved',
+      'Unresolve',
+      'Issue unresolved.',
+      'It’s back in the unresolved list.',
+      'unresolved',
+    ],
+    ['ignored', 'Un-ignore', 'Issue un-ignored.', 'New events are stored again.', 'unresolved'],
+  ])(
+    'from %s, %s confirms with its consequence',
+    async (from, button, message, consequence, to) => {
+      seedHandlers({ ...ISSUE, status: from });
+      const patched = patchStatus();
+      await renderDetail();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: button }));
+
+      await waitFor(() =>
+        expect(feedback.undoable).toHaveBeenCalledWith(message, consequence, expect.any(Function)),
+      );
+      expect(patched).toEqual([to]);
+    },
+  );
+
+  it('announces the status in a live region', async () => {
+    seedHandlers();
+    patchStatus();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    const region = await screen.findByRole('status');
+    expect(region).toHaveTextContent(/^$/);
+    await user.click(screen.getByRole('button', { name: 'Resolve' }));
+
+    await waitFor(() =>
+      expect(region).toHaveTextContent('Resolved · reopens if a new event arrives'),
+    );
+    expect(screen.getByRole('status')).toBe(region);
+  });
+
+  it('explains what Ignore does on the button', async () => {
+    seedHandlers();
+    await renderDetail();
+
+    expect(await screen.findByRole('button', { name: 'Ignore' })).toHaveAccessibleDescription(
+      'Ignore drops this issue’s new events',
+    );
+  });
+
+  it('reports a failed status change and leaves the status as it was', async () => {
+    seedHandlers();
+    server.use(http.patch(`${BASE}/issues/:id`, () => new HttpResponse(null, { status: 500 })));
+    await renderDetail();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }));
+
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith('Couldn’t change the issue’s status. Try again.'),
+    );
+    expect(feedback.undoable).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Resolve' })).toBeInTheDocument();
+  });
+
+  it('does not let a late Undo overwrite another issue the page has moved on to', async () => {
+    seedHandlers();
+    const patched = patchStatus((status) => ({ ...ISSUE, status }));
+    const { rerender } = await renderDetail();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Resolve' }));
+    await waitFor(() => expect(feedback.undoable).toHaveBeenCalled());
+    const undo = feedback.undoable.mock.calls[0][2] as () => void;
+
+    server.use(
+      http.get(`${BASE}/issues/:id`, () =>
+        HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
+      ),
+    );
+    await rerender({ inputs: { id: '2' }, partialUpdate: true });
+    expect(await screen.findByRole('heading', { name: /other issue/ })).toBeInTheDocument();
+    undo();
+
+    await waitFor(() => expect(patched).toEqual(['resolved', 'unresolved']));
+    expect(screen.getByRole('heading', { name: /other issue/ })).toBeInTheDocument();
   });
 });
