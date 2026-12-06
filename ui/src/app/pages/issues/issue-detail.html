@@ -11,11 +11,11 @@
         class="rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
         >← Issues</a
       >
-      <div class="flex items-center gap-1">
+      <div class="flex min-w-0 items-center gap-1">
         @if (position(); as position) {
-          <span class="mr-1 text-xs text-muted-foreground tabular-nums"
+          <span class="mr-1 min-w-0 truncate text-xs text-muted-foreground tabular-nums"
             >{{ position.index + 1 | number }} of {{ position.total | number
-            }}{{ position.hasMore ? '+' : '' }}</span
+            }}{{ position.hasMore ? '+' : '' }} in {{ position.source }}</span
           >
           @if (position.previous !== null) {
             <a

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   afterRenderEffect,
   computed,
@@ -115,6 +116,7 @@ export class IssueDetailPage {
   private shownEventId: string | null = null;
   private eventRequests = 0;
   private revealOnLoad = false;
+  private destroyed = false;
 
   readonly issue = signal<IssueDetail | null>(null);
   readonly issueProblem = signal<'not-found' | 'failed' | null>(null);
@@ -143,6 +145,7 @@ export class IssueDetailPage {
   );
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect(() => {
       const id = this.id();
       const eventId = this.eventId();
@@ -366,13 +369,20 @@ export class IssueDetailPage {
       this.issueProblem.set('not-found');
       return;
     }
+    let issue: IssueDetail;
     try {
-      this.issue.set(await firstValueFrom(this.api.issue(issueId)));
+      issue = await firstValueFrom(this.api.issue(issueId));
     } catch (error) {
       this.issueProblem.set(isNotFound(error) ? 'not-found' : 'failed');
       return;
     }
+    this.issue.set(issue);
+    void this.trail.rebuildFor(issue, () => this.stillShowing(issue));
     await this.showEvent();
+  }
+
+  private stillShowing(issue: IssueDetail): boolean {
+    return !this.destroyed && Number(this.id()) === issue.id && this.issue()?.id === issue.id;
   }
 
   reload(): void {
