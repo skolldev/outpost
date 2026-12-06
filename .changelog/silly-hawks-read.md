@@ -2,4 +2,4 @@
 type: added
 ---
 
-Press z on an Issue to undo its last status change while the Undo toast is showing.
+Pressing z on an Issue or on the Issues list now undoes the last status change while its Undo toast is showing.

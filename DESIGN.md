@@ -341,7 +341,7 @@ Quiet and exact: compact, medium-weight labels, minimal chrome.
 
 ### Badges and chips
 - **Badge:** a 20px pill with a 12px medium label. Outline badges name Environments
-  and states ("ignored").
+  and states ("muted").
 - **Level badge:** uppercase semibold severity on its level's pale fill, with a border
   of the level colour at 30%.
 - **Filter chip:** a mono `key = value ✕` pill in the Info palette. Clicking it removes

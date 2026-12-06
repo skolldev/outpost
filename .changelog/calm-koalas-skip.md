@@ -2,4 +2,4 @@
 type: added
 ---
 
-Issues can be resolved, muted and selected in bulk from the Issues list with the keyboard or row checkboxes. Press ? on the list to see the keys.
+Issues can now be resolved and muted from the Issues list, one at a time or several at once, with the keyboard or row checkboxes.

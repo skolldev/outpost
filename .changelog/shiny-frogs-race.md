@@ -2,4 +2,4 @@
 type: changed
 ---
 
-Dropping an Issue's new events is a separate action in the Issue's menu and asks for confirmation first.
+Dropping an Issue's new events is now a separate action in the Issue's ⋯ menu that asks for confirmation first.
