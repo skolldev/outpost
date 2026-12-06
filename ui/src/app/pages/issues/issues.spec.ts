@@ -431,6 +431,10 @@ describe('IssuesPage', () => {
     expect(await table.findByText('muted, dropping')).toBeInTheDocument();
     expect(table.queryByText('muted')).not.toBeInTheDocument();
     expect(screen.getByText('Every muted issue, whatever the time range.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'All' }));
+
+    expect(await within(screen.getByRole('table')).findByText('muted')).toBeInTheDocument();
   });
 
   it('gives last and first seen their full time on hover', async () => {
@@ -683,7 +687,7 @@ describe('IssuesPage', () => {
     const user = userEvent.setup();
     await screen.findByText('TypeError: cannot read x');
 
-    await user.selectOptions(screen.getByRole('combobox'), 'Sort: event count');
+    await user.selectOptions(screen.getByLabelText('Sort Issues'), 'Sort: event count');
 
     await waitFor(() => expect(seen.at(-1)?.get('sort')).toBe('count'));
   });
@@ -694,7 +698,7 @@ describe('IssuesPage', () => {
     const user = userEvent.setup();
     await screen.findByText('TypeError: cannot read x');
 
-    await user.selectOptions(screen.getByRole('combobox'), 'Sort: first seen');
+    await user.selectOptions(screen.getByLabelText('Sort Issues'), 'Sort: first seen');
 
     await waitFor(() => expect(seen.at(-1)?.get('sort')).toBe('first_seen'));
   });
@@ -912,7 +916,7 @@ describe('IssuesPage keyboard triage', () => {
 
   it('leaves j and k to the sort select while it has focus', async () => {
     const user = await renderTwoIssues();
-    const sort = screen.getByRole('combobox');
+    const sort = screen.getByLabelText('Sort Issues');
     sort.focus();
 
     await user.keyboard('j');

@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-A search that finds no issues now names the environments and time range it searched, such as “in the last 14 days”.
+A search in Issues that finds nothing now names the environments and time range it searched, such as “in the last 14 days”.

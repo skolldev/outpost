@@ -49,8 +49,12 @@ function applyWithoutTransitions(dark: boolean): void {
   const root = document.documentElement;
   root.classList.add(THEME_SWITCHING_CLASS);
   root.classList.toggle('dark', dark);
-  void getComputedStyle(root).color;
+  flushStylesSoNewColoursApplyWithoutTransitions(root);
   root.classList.remove(THEME_SWITCHING_CLASS);
+}
+
+function flushStylesSoNewColoursApplyWithoutTransitions(element: Element): void {
+  void getComputedStyle(element).color;
 }
 
 function asThemeChoice(value: string | null): ThemeChoice {

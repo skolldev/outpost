@@ -201,12 +201,12 @@ export class IssuesPage {
   private readonly emptyTitle = computed(() => {
     const status = this.status() ? `${this.status()} ` : '';
     const query = this.search.query();
-    const matching = query ? ` match “${query}”` : '';
+    const matchPhrase = query ? ` match “${query}”` : '';
     const environments = this.filters.environments();
     const inEnvironments = environments.length > 0 ? ` in ${environments.join(', ')}` : '';
     const range = this.filters.rangePhrase();
     const within = range && this.status() !== 'muted' ? ` ${range}` : '';
-    return `No ${status}issues${matching}${inEnvironments}${within}.`;
+    return `No ${status}issues${matchPhrase}${inEnvironments}${within}.`;
   });
 
   readonly outcomeTitle = computed(() => {
