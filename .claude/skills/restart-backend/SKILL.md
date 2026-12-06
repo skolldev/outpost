@@ -37,7 +37,15 @@ Stop each holder by what it is:
   another checkout. `kill <pid>`; its Gradle wrapper exits with it.
 - **Anything else**: not Outpost. Leave it and ask the user before going on.
 
-Step done when `lsof -iTCP:8080 -sTCP:LISTEN` prints nothing.
+A killed `bootRun` lets go of :8080 first but keeps the management port :9090
+while it shuts down (about 20s), and a new start in that window fails with
+`Port 9090 was already in use`. So wait for each killed PID to exit:
+
+```sh
+for i in $(seq 1 90); do kill -0 <pid> 2>/dev/null || break; sleep 1; done
+```
+
+Step done when `lsof -iTCP:8080 -iTCP:9090 -sTCP:LISTEN` prints nothing.
 
 ## 2. Database
 
