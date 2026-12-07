@@ -63,6 +63,7 @@ import {
   isFilterable,
   isFilterableKey,
   isRecordField,
+  isSdkKey,
   keySuggestions,
   parseAttr,
   valueSuggestions,
@@ -73,6 +74,7 @@ interface DetailEntry {
   key: string;
   text: string;
   filterable: boolean;
+  note?: string;
 }
 
 const BASE = API_BASE;
@@ -199,6 +201,19 @@ export class LogsPage {
       this.locale,
     )}`;
   });
+  readonly windowChip = computed<FilterChip[]>(() => {
+    const label = this.windowLabel();
+    return label
+      ? [
+          {
+            key: 'window',
+            label: 'window',
+            value: label,
+            removeLabel: 'Clear the selected time window',
+          },
+        ]
+      : [];
+  });
   readonly search = urlSearch();
 
   private readonly contextId = this.url.select('context');
@@ -262,7 +277,9 @@ export class LogsPage {
   readonly draftValue = signal('');
   readonly keySuggestions = computed(() => keySuggestions(this.logs()));
   readonly valueSuggestions = computed(() => valueSuggestions(this.logs(), this.draftKey().trim()));
-  readonly canSubmitDraft = computed(() => isFilterableKey(this.draftKey().trim()));
+  readonly canSubmitDraft = computed(
+    () => isFilterableKey(this.draftKey().trim()) && this.draftValue().trim() !== '',
+  );
   private readonly keyInput = viewChild<ElementRef<HTMLInputElement>>('keyInput');
 
   private readonly baseFilters = computed<LogFilters>(() => ({
@@ -406,6 +423,14 @@ export class LogsPage {
       !!data &&
       data.buckets.every((bucket) => Object.values(bucket.counts).every((count) => count === 0))
     );
+  });
+
+  readonly endOfResults = computed(() => {
+    const target = this.contextTarget();
+    if (target) return `No older log records within ${target.padding.label}.`;
+    const where = environmentPhrase(this.filters.environments());
+    const when = this.window() ? 'in the selected time window' : this.filters.rangePhrase();
+    return `${['No older log records', where, when].filter(Boolean).join(' ')}.`;
   });
 
   readonly emptyTitle = computed(() => {
@@ -676,17 +701,24 @@ export class LogsPage {
       { key: 'span_id', text: record.span_id, filterable: false },
       { key: 'release', text: record.release, filterable: true },
       {
-        key: 'severity',
+        key: 'severity_number',
         text: record.severity_number === null ? null : String(record.severity_number),
         filterable: false,
+        note: 'OpenTelemetry, 1–24',
       },
     ].filter((entry): entry is DetailEntry => entry.text !== null);
-    const attributes = Object.entries(record.attributes).map(([key, value]) => ({
-      key,
-      text: typeof value === 'object' ? JSON.stringify(value) : String(value),
-      filterable: isFilterable(value) && isFilterableKey(key),
-    }));
-    return [...fields, ...attributes];
+    const attributes = Object.entries(record.attributes)
+      .filter(([key, value]) => !(key === 'sentry.release' && value === record.release))
+      .map(([key, value]) => ({
+        key,
+        text: typeof value === 'object' ? JSON.stringify(value) : String(value),
+        filterable: isFilterable(value) && isFilterableKey(key),
+      }));
+    return [
+      ...fields,
+      ...attributes.filter((entry) => !isSdkKey(entry.key)),
+      ...attributes.filter((entry) => isSdkKey(entry.key)),
+    ];
   }
 
   toggleFromRow(event: MouseEvent): void {

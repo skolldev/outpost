@@ -26,6 +26,10 @@ export function isRecordField(key: string): key is RecordField {
   return Object.hasOwn(RECORD_FIELDS, key);
 }
 
+export function isSdkKey(key: string): boolean {
+  return key.startsWith(SDK_PREFIX);
+}
+
 export function isFilterableKey(key: string): boolean {
   return key.length > 0 && !key.includes('=');
 }
@@ -61,8 +65,8 @@ export function keySuggestions(records: readonly LogRecord[]): string[] {
   const keys = byFrequency(counts);
   return [
     ...Object.keys(RECORD_FIELDS),
-    ...keys.filter((key) => !key.startsWith(SDK_PREFIX)),
-    ...keys.filter((key) => key.startsWith(SDK_PREFIX)),
+    ...keys.filter((key) => !isSdkKey(key)),
+    ...keys.filter(isSdkKey),
   ];
 }
 

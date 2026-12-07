@@ -244,14 +244,16 @@ describe('LogsPage', () => {
     await renderLogs();
     const user = userEvent.setup();
 
-    expect(await screen.findByRole('heading', { name: 'Couldn’t load logs.' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Couldn’t load log records.' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/No log records/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     await retried.requested;
     await waitFor(() =>
       expect(
-        screen.queryByRole('heading', { name: 'Couldn’t load logs.' }),
+        screen.queryByRole('heading', { name: 'Couldn’t load log records.' }),
       ).not.toBeInTheDocument(),
     );
     expect(screen.queryByText(/No log records/)).not.toBeInTheDocument();
@@ -259,7 +261,9 @@ describe('LogsPage', () => {
 
     await retried.answered;
     expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Couldn’t load logs.' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Couldn’t load log records.' }),
+    ).not.toBeInTheDocument();
   });
 
   it('keeps the shown logs when the next page fails, and loads it on Try again', async () => {
@@ -277,29 +281,31 @@ describe('LogsPage', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Load more' }));
 
-    expect(await screen.findByText('Couldn’t load more logs.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load more log records.')).toBeInTheDocument();
     expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('second page record')).toBeInTheDocument();
     expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
-    expect(screen.queryByText('Couldn’t load more logs.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load more log records.')).not.toBeInTheDocument();
   });
 
   it('drops the failure report and streams records when live tail starts after a failed list', async () => {
     server.use(http.get(`${BASE}/logs`, () => new HttpResponse(null, { status: 500 })));
     await renderLogs();
     const user = userEvent.setup();
-    await screen.findByRole('heading', { name: 'Couldn’t load logs.' });
+    await screen.findByRole('heading', { name: 'Couldn’t load log records.' });
 
     await user.click(screen.getByRole('switch', { name: 'Live tail' }));
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     FakeEventSource.instances[0].emit({ ...LOG, id: 'log-4', body: 'streamed after failure' });
 
     expect(await screen.findByText('streamed after failure')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Couldn’t load logs.' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Couldn’t load more logs.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Couldn’t load log records.' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load more log records.')).not.toBeInTheDocument();
   });
 
   it('reloads with a level filter when a level chip is toggled', async () => {
@@ -359,15 +365,62 @@ describe('LogsPage', () => {
       'trace_id',
       'span_id',
       'release',
-      'severity',
+      'severity_number',
       'cart.size',
     ]);
-    expect(screen.getAllByRole('definition')[3]).toHaveTextContent('17');
+    expect(screen.getAllByRole('definition')[3]).toHaveTextContent('17 (OpenTelemetry, 1–24)');
     await user.click(screen.getAllByText('checkout failed for user')[0]);
 
     await user.click(screen.getByText('bare record'));
     expect(screen.queryAllByRole('term')).toEqual([]);
     expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
+  });
+
+  it('lists SDK attributes after the others, leaving out an SDK release that repeats the record’s', async () => {
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        HttpResponse.json(
+          page([
+            {
+              ...LOG,
+              trace_id: null,
+              span_id: null,
+              severity_number: null,
+              attributes: {
+                'sentry.sdk.name': 'sentry.python',
+                'sentry.release': 'shop@1.0.0',
+                'logger.name': 'checkout',
+                'sentry.environment': 'prod',
+                'cart.size': 3,
+              },
+            },
+            {
+              ...SECOND,
+              trace_id: null,
+              span_id: null,
+              severity_number: null,
+              attributes: { 'sentry.release': 'shop@0.9.0' },
+            },
+          ]),
+        ),
+      ),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+    const terms = () => screen.getAllByRole('term').map((term) => term.textContent?.trim());
+
+    await user.click(await screen.findByText('checkout failed for user'));
+    expect(terms()).toEqual([
+      'release',
+      'logger.name',
+      'cart.size',
+      'sentry.sdk.name',
+      'sentry.environment',
+    ]);
+    await user.click(screen.getAllByText('checkout failed for user')[0]);
+
+    await user.click(screen.getByText('payment declined'));
+    expect(terms()).toEqual(['release', 'sentry.release']);
   });
 
   it('shows values as plain text and filters only from each value’s own control', async () => {
@@ -548,7 +601,9 @@ describe('LogsPage', () => {
     expect(latestSource().url).not.toContain('to=');
     expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
     expect(container.querySelector('app-log-timeline svg')).toBeNull();
-    expect(screen.getByText(/the time window .* is set aside/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/the time window Jul 1, \d\d:\d\d:\d\d – \d\d:\d\d:\d\d is set aside/),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('switch', { name: 'Live tail' }));
 
@@ -804,6 +859,20 @@ describe('LogsPage', () => {
       await user.click(await screen.findByRole('button', { name: /^Filter logs by note =/ }));
 
       await waitFor(() => expect(attrs.at(-1)).toEqual(['note= padded ']));
+    });
+
+    it('refuses a filter without a value', async () => {
+      const seen = captureFilterParams();
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await addFilter('user.id', '   ');
+      expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+
+      await user.type(screen.getByRole('combobox', { name: 'Filter value' }), '42');
+      expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+      expect(seen.every((request) => request.attr.length === 0)).toBe(true);
     });
 
     it('refuses a key containing "="', async () => {
@@ -1103,6 +1172,29 @@ describe('LogsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Load more' }));
 
       await waitFor(() => expect(liveStatus()).toHaveTextContent(/^3 log records$/));
+      expect(screen.getByText('No older log records in the last 14 days.')).toBeInTheDocument();
+    });
+
+    it('marks the end of the list only once no older page remains', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG], 'cursor-2'))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      expect(screen.queryByText(/^No older log records/)).not.toBeInTheDocument();
+    });
+
+    it('names the Environment Names and the time window the list ended in', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs({
+        filters: fakeGlobalFilters({ environments: ['prod', 'staging'] }),
+        queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:11:00.000Z' },
+      });
+
+      expect(
+        await screen.findByText(
+          'No older log records in prod, staging in the selected time window.',
+        ),
+      ).toBeInTheDocument();
     });
   });
 
@@ -1697,7 +1789,11 @@ describe('LogsPage', () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
       await renderLogs({ queryParams: { window: `${from}..${to}` } });
       const badge = await screen.findByRole('button', { name: 'Clear the selected time window' });
-      return badge.textContent!.replace(/\s+/g, ' ').replace('✕', '').trim();
+      return badge
+        .textContent!.replace(/\s+/g, ' ')
+        .replace('✕', '')
+        .replace('window = ', '')
+        .trim();
     }
 
     it('shows seconds, and the date once', async () => {
@@ -1926,6 +2022,7 @@ describe('LogsPage', () => {
       expect(
         screen.queryByRole('button', { name: /^Load (newer|older)$/ }),
       ).not.toBeInTheDocument();
+      expect(screen.getByText('No older log records within ±30 s.')).toBeInTheDocument();
     });
 
     it('marks the other records of the target’s trace', async () => {
