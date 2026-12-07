@@ -18,6 +18,48 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": ["-c", "cd ui && OUTPOST_API_PORT=8081 npx ng serve --port 4202"],
       "port": 4202
+    },
+    {
+      "name": "outpost-ui-4203",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4203"],
+      "port": 4203
+    },
+    {
+      "name": "outpost-ui-4204",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4204"],
+      "port": 4204
+    },
+    {
+      "name": "outpost-ui-4205",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4205"],
+      "port": 4205
+    },
+    {
+      "name": "outpost-ui-4206",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4206"],
+      "port": 4206
+    },
+    {
+      "name": "outpost-ui-4207",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4207"],
+      "port": 4207
+    },
+    {
+      "name": "outpost-ui-4208",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4208"],
+      "port": 4208
+    },
+    {
+      "name": "outpost-ui-4209",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd ui && npx ng serve --port 4209"],
+      "port": 4209
     }
   ]
 }

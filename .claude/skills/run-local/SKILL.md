@@ -74,11 +74,14 @@ something you created for the check, or ask the user first.
      :8081. Outpost assumes one instance per database (ADR-0001), so the
      primary keeps probing Uptime Monitors and this one stays quiet.
 
-3. **UI.** Start `outpost-ui` from `.claude/launch.json` (`outpost-ui-alt` if
-   :4200 is taken, `outpost-ui-api-8081` for a second instance), or without a
-   preview tool `cd ui && npx ng serve` (add `--port 4201`, or prefix
-   `OUTPOST_API_PORT=8081` and add `--port 4202`). Done when the UI port
-   serves the login page.
+3. **UI.** Start the first free entry from `.claude/launch.json`, in order
+   `outpost-ui` (:4200), `outpost-ui-alt` (:4201), then `outpost-ui-4203`
+   through `outpost-ui-4209`; a second instance uses `outpost-ui-api-8081`
+   (:4202). A port is free when `lsof -nP -iTCP:<port> -sTCP:LISTEN` prints
+   nothing. The range covers parallel worktree sessions, so the file stays
+   as it is. Without a preview tool, run `cd ui && npx ng serve --port <port>`
+   (prefix `OUTPOST_API_PORT=8081` for a second instance). Done when the UI
+   port serves the login page.
 
 4. **Sign in** on the UI port. On a throwaway database, use the admin from
    the env vars in step 2. Otherwise a natively started backend creates no
