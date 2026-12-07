@@ -12,7 +12,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { httpResource } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
+import { DatePipe, LowerCasePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideChevronRight } from '@ng-icons/lucide';
@@ -34,10 +35,11 @@ import {
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
-import { GlobalFilters } from '../../core/filters';
+import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { toQueryParams } from '../../core/query-params';
+import { Session } from '../../core/session';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { LevelBadge } from '../../shared/level-badge';
@@ -94,6 +96,8 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
   selector: 'app-logs',
   imports: [
     DatePipe,
+    LowerCasePipe,
+    RouterLink,
     FormsModule,
     FilterChips,
     LevelBadge,
@@ -123,6 +127,7 @@ export class LogsPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   readonly filters = inject(GlobalFilters);
+  readonly session = inject(Session);
 
   readonly allLevels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
   readonly liveBuffer = LIVE_BUFFER;
@@ -257,6 +262,41 @@ export class LogsPage {
     }
   });
 
+  readonly hasSearch = computed(() => this.search.query().trim() !== '');
+
+  readonly hasFilters = computed(
+    () => this.selectedLevels().length > 0 || this.filterChips().length > 0,
+  );
+
+  readonly isNarrowed = computed(
+    () =>
+      this.hasSearch() ||
+      this.hasFilters() ||
+      !!this.window() ||
+      this.filters.environments().length > 0,
+  );
+
+  readonly widenTo = computed(() => (this.window() ? null : widerRange(this.filters.range())));
+
+  readonly noVolume = computed(() => {
+    const data = this.timelineData();
+    return (
+      !!data &&
+      data.buckets.every((bucket) => Object.values(bucket.counts).every((count) => count === 0))
+    );
+  });
+
+  readonly emptyTitle = computed(() => {
+    const matched = [
+      ...(this.hasSearch() ? [`“${this.search.query()}”`] : []),
+      ...(this.hasFilters() ? ['the current filters'] : []),
+    ];
+    const match = matched.length > 0 ? `match ${matched.join(' and ')}` : null;
+    const where = environmentPhrase(this.filters.environments());
+    const when = this.window() ? 'in the selected time window' : this.filters.rangePhrase();
+    return `${['No log records', match, where, when].filter(Boolean).join(' ')}.`;
+  });
+
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
 
@@ -324,6 +364,14 @@ export class LogsPage {
 
   retry(): void {
     this.list.retry();
+  }
+
+  clearFilters(): void {
+    this.url.set({ level: [], trace_id: '', release: '', attr: [] });
+  }
+
+  showAllEnvironments(): void {
+    this.filters.setEnvironments([]);
   }
 
   toggleLive(): void {

@@ -138,7 +138,7 @@
       applies again when live tail stops.
     </p>
   }
-} @else {
+} @else if (!noVolume()) {
   <div class="mb-4 rounded-lg border border-border bg-card p-3">
     <div class="mb-1 flex items-center justify-between text-xs text-muted-foreground">
       <span>Log volume by level</span>
@@ -181,16 +181,57 @@
 } @else if (showEmpty()) {
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
-      <h3 hlmEmptyTitle>No log records match the current filters.</h3>
-      @if (attributeFilters().length) {
-        <p hlmEmptyDescription>Attribute values are matched exactly and case-sensitively.</p>
+      <h3 hlmEmptyTitle>{{ emptyTitle() }}</h3>
+      @if (isNarrowed()) {
+        @if (hasSearch()) {
+          <p hlmEmptyDescription>Search finds text anywhere in the log body, ignoring case.</p>
+        }
+        @if (filterChips().length) {
+          <p hlmEmptyDescription>Filter values match exactly, including case.</p>
+        }
+      } @else {
+        <p hlmEmptyDescription>
+          Not sending log records yet? Turn on logs in a Sentry SDK (<code
+            class="whitespace-nowrap rounded bg-muted px-1"
+            >enableLogs: true</code
+          >, or <code class="whitespace-nowrap rounded bg-muted px-1">logs.enabled: true</code> in
+          Spring Boot), or send them from an OpenTelemetry exporter.
+        </p>
+        @if (session.isAdmin()) {
+          <p hlmEmptyDescription>
+            Setup snippets for each project are in
+            <a routerLink="/settings/projects">Settings → Projects</a>.
+          </p>
+        } @else {
+          <p hlmEmptyDescription>An admin can find setup snippets in Settings → Projects.</p>
+        }
       }
-      <p hlmEmptyDescription>
-        Enable logs in the SDK (<code class="rounded bg-muted px-1">enableLogs: true</code> /
-        <code class="rounded bg-muted px-1">logs.enabled: true</code>) — snippets under Settings →
-        Projects.
-      </p>
     </div>
+    @if (isNarrowed() || widenTo()) {
+      <div hlmEmptyContent class="flex-row flex-wrap justify-center gap-2">
+        @if (hasSearch()) {
+          <button hlmBtn size="sm" variant="outline" (click)="search.clear()">Clear search</button>
+        }
+        @if (hasFilters()) {
+          <button hlmBtn size="sm" variant="outline" (click)="clearFilters()">Clear filters</button>
+        }
+        @if (filters.environments().length) {
+          <button hlmBtn size="sm" variant="outline" (click)="showAllEnvironments()">
+            Show all environments
+          </button>
+        }
+        @if (window()) {
+          <button hlmBtn size="sm" variant="outline" (click)="selectWindow(null)">
+            Clear time window
+          </button>
+        }
+        @if (widenTo(); as wider) {
+          <button hlmBtn size="sm" variant="outline" (click)="filters.setRange(wider.value)">
+            Widen to {{ wider.label | lowercase }}
+          </button>
+        }
+      </div>
+    }
   </div>
 } @else {
   <div

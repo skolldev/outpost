@@ -5,12 +5,17 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/ang
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
-import { provideGlobalFilters } from '../../../mocks/global-filters';
+import {
+  FakeGlobalFilters,
+  fakeGlobalFilters,
+  provideGlobalFilters,
+} from '../../../mocks/global-filters';
 import { deferred, held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';
 import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
 import { LogPage, LogRecord, LogTimeline } from '../../core/models';
+import { Session } from '../../core/session';
 import { LogsPage } from './logs';
 
 const BASE = '*/api/internal';
@@ -143,10 +148,21 @@ function captureLogWindows(): { from: string | null; to: string | null }[] {
   return windows;
 }
 
-async function renderLogs(queryParams?: Params) {
+async function renderLogs(
+  options: {
+    filters?: FakeGlobalFilters;
+    role?: 'admin' | 'member';
+    queryParams?: Params;
+  } = {},
+) {
   return render(LogsPage, {
-    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
-    ...(queryParams ? startAt(queryParams, [{ path: '', children: [] }]) : {}),
+    providers: [
+      provideHttpClient(),
+      provideRouter([]),
+      provideGlobalFilters(options.filters),
+      { provide: Session, useValue: { isAdmin: () => options.role === 'admin' } },
+    ],
+    ...(options.queryParams ? startAt(options.queryParams, [{ path: '', children: [] }]) : {}),
   });
 }
 
@@ -179,11 +195,11 @@ describe('LogsPage', () => {
     expect(await screen.findByText('checkout failed for user')).toBeInTheDocument();
   });
 
-  it('shows the empty state when no logs match', async () => {
+  it('says no log records arrived when the list is empty', async () => {
     server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
     await renderLogs();
 
-    expect(await screen.findByText(/No log records match the current filters/)).toBeInTheDocument();
+    expect(await screen.findByText(/No log records/)).toBeInTheDocument();
   });
 
   it('reports a failed list instead of saying no logs match, and loads it on Try again', async () => {
@@ -200,7 +216,7 @@ describe('LogsPage', () => {
     const user = userEvent.setup();
 
     expect(await screen.findByRole('heading', { name: 'Couldn’t load logs.' })).toBeInTheDocument();
-    expect(screen.queryByText(/No log records match/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No log records/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     await retried.requested;
@@ -209,7 +225,7 @@ describe('LogsPage', () => {
         screen.queryByRole('heading', { name: 'Couldn’t load logs.' }),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText(/No log records match/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No log records/)).not.toBeInTheDocument();
     retried.release();
 
     await retried.answered;
@@ -611,13 +627,52 @@ describe('LogsPage', () => {
     it('says how values are matched when attribute filters leave nothing', async () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
       await renderLogs();
-      await screen.findByText(/No log records match the current filters/);
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+      expect(
+        screen.queryByText('Filter values match exactly, including case.'),
+      ).not.toBeInTheDocument();
 
       await addFilter('user.id', '42');
 
       expect(
-        await screen.findByText('Attribute values are matched exactly and case-sensitively.'),
+        await screen.findByRole('heading', {
+          name: 'No log records match the current filters in the last 14 days.',
+        }),
       ).toBeInTheDocument();
+      expect(screen.getByText('Filter values match exactly, including case.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    });
+
+    it('clears every level and value filter at once from the empty state', async () => {
+      const requests: URLSearchParams[] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          requests.push(new URL(request.url).searchParams);
+          return HttpResponse.json(page([]));
+        }),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+      await user.click(screen.getByRole('button', { name: 'error' }));
+      await addFilter('trace_id', 't-1');
+      await addFilter('release', 'shop@2');
+      await addFilter('user.id', '42');
+      await waitFor(() => expect(requests.at(-1)?.getAll('attr')).toEqual(['user.id=42']));
+      expect(requests.at(-1)?.get('trace_id')).toBe('t-1');
+      expect(requests.at(-1)?.get('release')).toBe('shop@2');
+      expect(requests.at(-1)?.getAll('level')).toEqual(['error']);
+
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
+      ).toBeInTheDocument();
+      const last = requests.at(-1)!;
+      expect(last.getAll('level')).toEqual([]);
+      expect(last.get('trace_id')).toBeNull();
+      expect(last.get('release')).toBeNull();
+      expect(last.getAll('attr')).toEqual([]);
     });
 
     it('keeps the surrounding whitespace of a clicked value', async () => {
@@ -727,7 +782,7 @@ describe('LogsPage', () => {
     it('leaves focus alone on j and k when no records are shown', async () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
       await renderLogs();
-      await screen.findByText(/No log records match/);
+      await screen.findByRole('heading', { name: /^No log records/ });
 
       await userEvent.setup().keyboard('jk');
 
@@ -1023,7 +1078,7 @@ describe('LogsPage', () => {
     it('waits visibly for the first record when live starts on an empty list', async () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
       await renderLogs();
-      await screen.findByText(/No log records match/);
+      await screen.findByRole('heading', { name: /^No log records/ });
 
       const source = await startLive();
 
@@ -1197,7 +1252,7 @@ describe('LogsPage', () => {
     it('keeps the newest records when the stream outgrows the live buffer', async () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
       await renderLogs();
-      await screen.findByText(/No log records match/);
+      await screen.findByRole('heading', { name: /^No log records/ });
       const source = await startLive();
       source.open();
 
@@ -1233,7 +1288,7 @@ describe('LogsPage', () => {
 
     it('keeps live tail in the URL and starts streaming from a shared live link', async () => {
       const network = watchNetwork();
-      await renderLogs({ live: 'true' });
+      await renderLogs({ queryParams: { live: 'true' } });
 
       await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
       expect(screen.getByRole('switch', { name: 'Live tail' })).toBeChecked();
@@ -1276,6 +1331,276 @@ describe('LogsPage', () => {
       await startLive();
 
       expect(TestBed.inject(Router).url).toContain('live=true');
+    });
+  });
+
+  describe('empty state', () => {
+    function emptyTimeline(): LogTimeline {
+      return { ...timeline(), buckets: [{ start: TIMELINE_FROM, counts: { error: 0 } }] };
+    }
+
+    function noLogs(chart: LogTimeline = emptyTimeline()): void {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))),
+        http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(chart)),
+      );
+    }
+
+    const SETUP =
+      /Not sending log records yet\? Turn on logs in a Sentry SDK .*, or send them from an OpenTelemetry exporter\./;
+
+    it('explains how log records arrive when no filter is set', async () => {
+      noLogs();
+      await renderLogs();
+
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(SETUP)).toBeInTheDocument();
+      expect(screen.getByText('enableLogs: true')).toHaveClass('whitespace-nowrap');
+      expect(screen.getByText('logs.enabled: true')).toHaveClass('whitespace-nowrap');
+      expect(screen.queryByText(/Search finds text/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Clear/ })).not.toBeInTheDocument();
+    });
+
+    it('sends members to an admin for the setup snippets', async () => {
+      noLogs();
+      await renderLogs({ role: 'member' });
+
+      expect(
+        await screen.findByText('An admin can find setup snippets in Settings → Projects.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Settings → Projects' })).not.toBeInTheDocument();
+    });
+
+    it('links admins to the setup snippets in Settings → Projects', async () => {
+      noLogs();
+      await renderLogs({ role: 'admin' });
+
+      expect(await screen.findByRole('link', { name: 'Settings → Projects' })).toHaveAttribute(
+        'href',
+        '/settings/projects',
+      );
+      expect(screen.queryByText(/An admin can find/)).not.toBeInTheDocument();
+    });
+
+    it('hides the volume chart when the range holds no log records', async () => {
+      noLogs();
+      await renderLogs();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+
+      expect(screen.queryByText('Log volume by level')).not.toBeInTheDocument();
+    });
+
+    it('keeps the volume chart when the range holds log records', async () => {
+      noLogs(timeline());
+      await renderLogs();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+
+      expect(await screen.findByText('Log volume by level')).toBeInTheDocument();
+    });
+
+    it('keeps the volume chart when only some buckets or levels are empty', async () => {
+      noLogs({
+        ...timeline(),
+        buckets: [
+          { start: TIMELINE_FROM, counts: { error: 0, info: 3 } },
+          { start: '2026-07-01T00:10:00.000Z', counts: { error: 0 } },
+        ],
+      });
+      await renderLogs();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+
+      expect(await screen.findByText('Log volume by level')).toBeInTheDocument();
+    });
+
+    it('names a search that matched nothing, says how search matches, and clears it', async () => {
+      const queries: (string | null)[] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          queries.push(new URL(request.url).searchParams.get('query'));
+          return HttpResponse.json(page([]));
+        }),
+        http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(emptyTimeline())),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+
+      await user.type(screen.getByPlaceholderText('Search log body…'), 'chekout');
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No log records match “chekout” in the last 14 days.',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Search finds text anywhere in the log body, ignoring case.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(SETUP)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+      expect(queries.at(-1)).toBe('chekout');
+
+      await user.click(screen.getByRole('button', { name: 'Clear search' }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
+      ).toBeInTheDocument();
+      expect(queries.at(-1)).toBeNull();
+      expect(screen.getByPlaceholderText('Search log body…')).toHaveValue('');
+    });
+
+    it('names a search and the other filters together when both are set', async () => {
+      noLogs();
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+
+      await user.click(screen.getByRole('button', { name: 'warn' }));
+      await user.type(screen.getByPlaceholderText('Search log body…'), 'timeout');
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No log records match “timeout” and the current filters in the last 14 days.',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+      expect(
+        screen.queryByText('Filter values match exactly, including case.'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('treats a level alone as a filter that matched nothing', async () => {
+      noLogs();
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+
+      await user.click(screen.getByRole('button', { name: 'fatal' }));
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No log records match the current filters in the last 14 days.',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(SETUP)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
+      ).toBeInTheDocument();
+    });
+
+    it('names the selected environments and offers to show them all', async () => {
+      noLogs();
+      const filters = fakeGlobalFilters({ environments: ['prod', 'staging'] });
+      await renderLogs({ filters });
+      const user = userEvent.setup();
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No log records in prod, staging in the last 14 days.',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(SETUP)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Show all environments' }));
+
+      expect(filters.setEnvironments).toHaveBeenCalledWith([]);
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(SETUP)).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Show all environments' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('treats a search of only spaces as no search, as the server does', async () => {
+      const queries: (string | null)[] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          queries.push(new URL(request.url).searchParams.get('query'));
+          return HttpResponse.json(page([]));
+        }),
+        http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(emptyTimeline())),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+
+      await user.type(screen.getByPlaceholderText('Search log body…'), '   ');
+
+      await waitFor(() => expect(queries.at(-1)).toBe('   '));
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(SETUP)).toBeInTheDocument();
+      expect(screen.queryByText(/Search finds text/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+    });
+
+    it('offers the next wider time range and switches to it', async () => {
+      noLogs();
+      const filters = fakeGlobalFilters({ range: '7d' });
+      await renderLogs({ filters });
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'No log records in the last 7 days.' });
+
+      await user.click(screen.getByRole('button', { name: 'Widen to last 14 days' }));
+
+      expect(filters.setRange).toHaveBeenCalledWith('14d');
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Widen to last 30 days' })).toBeInTheDocument();
+    });
+
+    it('offers all time after the longest fixed range', async () => {
+      noLogs();
+      await renderLogs({ filters: fakeGlobalFilters({ range: '30d' }) });
+
+      expect(await screen.findByRole('button', { name: 'Widen to all time' })).toBeInTheDocument();
+    });
+
+    it('offers nothing wider when the range is already all time', async () => {
+      noLogs();
+      await renderLogs({ filters: fakeGlobalFilters({ range: 'all' }) });
+
+      expect(await screen.findByRole('heading', { name: 'No log records.' })).toBeInTheDocument();
+      expect(screen.getByText(SETUP)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Widen/ })).not.toBeInTheDocument();
+    });
+
+    it('names a selected time window that holds nothing and clears it', async () => {
+      const windows: (string | null)[] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          windows.push(new URL(request.url).searchParams.get('to'));
+          return HttpResponse.json(page([]));
+        }),
+      );
+      const { container } = await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByRole('heading', { name: 'No log records in the last 14 days.' });
+
+      await brush(container, 100);
+
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the selected time window.' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(SETUP)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Widen/ })).not.toBeInTheDocument();
+      expect(windows.at(-1)).toBe('2026-07-01T00:11:00.000Z');
+
+      await user.click(screen.getByRole('button', { name: 'Clear time window' }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
+      ).toBeInTheDocument();
+      expect(windows.at(-1)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Widen to last 30 days' })).toBeInTheDocument();
     });
   });
 });
