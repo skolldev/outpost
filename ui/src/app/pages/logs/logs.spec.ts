@@ -414,6 +414,48 @@ describe('LogsPage', () => {
     expect(await within(detail).findByText('checkout failed for user')).toBeInTheDocument();
   });
 
+  it('shows a one-line body in the open detail row once a resize cuts it off', async () => {
+    const watchers: { callback: ResizeObserverCallback; elements: Element[] }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly watcher: { callback: ResizeObserverCallback; elements: Element[] };
+        constructor(callback: ResizeObserverCallback) {
+          this.watcher = { callback, elements: [] };
+          watchers.push(this.watcher);
+        }
+        observe(element: Element): void {
+          this.watcher.elements.push(element);
+        }
+        unobserve(): void {
+          return;
+        }
+        disconnect(): void {
+          return;
+        }
+      },
+    );
+    try {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      const user = userEvent.setup();
+      const rowBody = await screen.findByText('checkout failed for user');
+      await user.click(rowBody);
+      const detail = document.getElementById('log-detail-log-1')!;
+      expect(detail.querySelector('p')).toBeNull();
+
+      Object.defineProperty(rowBody, 'scrollWidth', { value: 900 });
+      Object.defineProperty(rowBody, 'clientWidth', { value: 300 });
+      for (const watcher of watchers.filter((w) => w.elements.includes(rowBody))) {
+        watcher.callback([], {} as ResizeObserver);
+      }
+
+      expect(await within(detail).findByText('checkout failed for user')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('lists the record’s fields, leaving out the ones it lacks', async () => {
     server.use(
       http.get(`${BASE}/logs`, () =>
@@ -503,12 +545,19 @@ describe('LogsPage', () => {
     expect(terms()).toEqual(['environment', 'release', 'sentry.release', 'sentry.environment']);
   });
 
-  it('keeps an attribute that only shares its value with the release, and shows objects as JSON without a filter', async () => {
+  it('keeps an attribute that only shares its value with the release or environment, and shows objects as JSON without a filter', async () => {
     server.use(
       http.get(`${BASE}/logs`, () =>
         HttpResponse.json(
           page([
-            { ...LOG, attributes: { 'service.version': 'shop@1.0.0', ctx: { nested: true } } },
+            {
+              ...LOG,
+              attributes: {
+                'service.version': 'shop@1.0.0',
+                'deployment.environment': 'prod',
+                ctx: { nested: true },
+              },
+            },
           ]),
         ),
       ),
@@ -518,8 +567,8 @@ describe('LogsPage', () => {
 
     await user.click(await screen.findByText('checkout failed for user'));
 
-    expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toContain(
-      'service.version',
+    expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toEqual(
+      expect.arrayContaining(['service.version', 'deployment.environment']),
     );
     expect(screen.getByText('{"nested":true}')).toBeInTheDocument();
     expect(
