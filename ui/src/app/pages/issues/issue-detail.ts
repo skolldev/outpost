@@ -44,7 +44,7 @@ import {
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
-import { GlobalFilters } from '../../core/filters';
+import { GlobalFilters, environmentPhrase } from '../../core/filters';
 import { logContextParams } from '../../core/log-context';
 import {
   DROPPING,
@@ -197,8 +197,8 @@ export class IssueDetailPage {
 
   readonly frequencyPeriod = computed(() => {
     const when = this.filters.rangePhrase() ?? 'since first seen';
-    const environments = this.filters.environments();
-    return environments.length > 0 ? `${when} in ${environments.join(', ')}` : when;
+    const where = environmentPhrase(this.filters.environments());
+    return where ? `${when} ${where}` : when;
   });
 
   retryFrequency(): void {
