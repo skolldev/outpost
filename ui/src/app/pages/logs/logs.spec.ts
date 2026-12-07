@@ -685,14 +685,31 @@ describe('LogsPage', () => {
     await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
   });
 
-  it('offers no chip in the chart header while no window is selected', async () => {
+  it('offers no window chip while no window is selected', async () => {
     server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
     const { container } = await renderLogs();
     await timelineSvg(container);
 
     expect(
-      within(chartHeader()).queryByRole('button', { name: 'Clear the selected time window' }),
+      screen.queryByRole('button', { name: 'Clear the selected time window' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows a selected window once, among the filter chips beside the search box, while the chart is drawn', async () => {
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    const { container } = await renderLogs({
+      queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:11:00.000Z' },
+    });
+    await timelineSvg(container);
+
+    const chips = screen.getAllByRole('button', { name: 'Clear the selected time window' });
+    expect(chips).toHaveLength(1);
+    expect(
+      within(chartHeader()).queryByRole('button', { name: 'Clear the selected time window' }),
+    ).toBeNull();
+    const filterCluster = screen.getByRole('searchbox', { name: 'Search log body' }).parentElement!
+      .parentElement!;
+    expect(filterCluster).toContainElement(chips[0]);
   });
 
   it('restores the unbrushed window when the selection is cleared', async () => {
@@ -2480,7 +2497,7 @@ describe('LogsPage', () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
       await renderLogs({ queryParams: { window: `${from}..${to}` } });
       await screen.findByText('Log volume by level');
-      const badge = await within(chartHeader()).findByRole('button', {
+      const badge = await screen.findByRole('button', {
         name: 'Clear the selected time window',
       });
       return badge.textContent!.replace(/\s+/g, ' ').replace('✕', '').trim();

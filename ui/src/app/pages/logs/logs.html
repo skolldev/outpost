@@ -45,47 +45,47 @@
     </p>
   }
 } @else {
-  <div class="mb-3 flex flex-wrap items-start gap-3 md:flex-nowrap">
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-md:basis-full">
-      <div hlmButtonGroup aria-label="Level" class="gap-0.5">
-        @let filtered = selectedLevels().length > 0;
+  <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div hlmButtonGroup aria-label="Level" class="shrink-0 gap-0.5">
+      @let filtered = selectedLevels().length > 0;
+      <button
+        hlmBtn
+        size="sm"
+        variant="ghost"
+        class="toggle-pressed rounded-md!"
+        [attr.aria-pressed]="!filtered"
+        [attr.aria-keyshortcuts]="ariaKeys(allLevelsKey)"
+        [title]="'All levels (' + allLevelsKey.keys[0] + ')'"
+        (click)="showAllLevels()"
+      >
+        All
+      </button>
+      @for (levelKey of levelKeys; track levelKey.level) {
+        @let level = levelKey.level;
+        @let pressed = selectedLevels().includes(level);
         <button
           hlmBtn
           size="sm"
           variant="ghost"
           class="toggle-pressed rounded-md!"
-          [attr.aria-pressed]="!filtered"
-          [attr.aria-keyshortcuts]="ariaKeys(allLevelsKey)"
-          [title]="'All levels (' + allLevelsKey.keys[0] + ')'"
-          (click)="showAllLevels()"
+          [class.text-muted-foreground]="filtered && !pressed"
+          [attr.aria-pressed]="pressed"
+          [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
+          [title]="level + ' (' + levelKey.shortcut.keys[0] + ')'"
+          (click)="toggleLevel(level)"
         >
-          All
+          <span
+            aria-hidden="true"
+            data-level-swatch
+            class="size-2 shrink-0 rounded-[2px] transition-opacity"
+            [class.opacity-35]="filtered && !pressed"
+            [style.background]="levelKey.color"
+          ></span>
+          {{ level }}
         </button>
-        @for (levelKey of levelKeys; track levelKey.level) {
-          @let level = levelKey.level;
-          @let pressed = selectedLevels().includes(level);
-          <button
-            hlmBtn
-            size="sm"
-            variant="ghost"
-            class="toggle-pressed rounded-md!"
-            [class.text-muted-foreground]="filtered && !pressed"
-            [attr.aria-pressed]="pressed"
-            [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
-            [title]="level + ' (' + levelKey.shortcut.keys[0] + ')'"
-            (click)="toggleLevel(level)"
-          >
-            <span
-              aria-hidden="true"
-              data-level-swatch
-              class="size-2 shrink-0 rounded-[2px] transition-opacity"
-              [class.opacity-35]="filtered && !pressed"
-              [style.background]="levelKey.color"
-            ></span>
-            {{ level }}
-          </button>
-        }
-      </div>
+      }
+    </div>
+    <div class="flex min-w-0 flex-auto flex-wrap items-center gap-2">
       <div class="relative w-48 max-w-72 grow">
         <input
           #searchBox
@@ -106,12 +106,12 @@
         >
       </div>
       <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
-      @if (showWindowInToolbar()) {
+      @if (showWindowChip()) {
         <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
       }
       @if (builderOpen()) {
         <form
-          class="flex flex-wrap items-center gap-2"
+          class="flex max-w-full min-w-0 items-center gap-2"
           (ngSubmit)="submitDraft()"
           (keydown.escape)="dismissBuilder()"
         >
@@ -119,7 +119,7 @@
             #keyInput
             hlmInput
             name="filterKey"
-            class="h-8 w-44 font-mono"
+            class="h-8 w-44 min-w-20 shrink font-mono"
             list="log-filter-keys"
             autocomplete="off"
             placeholder="key"
@@ -131,7 +131,7 @@
           <input
             hlmInput
             name="filterValue"
-            class="h-8 w-44 font-mono"
+            class="h-8 w-44 min-w-20 shrink font-mono"
             list="log-filter-values"
             autocomplete="off"
             placeholder="value"
@@ -167,25 +167,32 @@
           Add filter
         </button>
       }
+      @if (!live()) {
+        <p
+          id="logs-status"
+          role="status"
+          class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+        >
+          @if (logs().length > 0) {
+            {{ count() }}
+          }
+        </p>
+      }
     </div>
-    <div class="flex h-8 shrink-0 items-center gap-3 max-md:w-full max-md:justify-end">
-      <p
-        id="logs-status"
-        role="status"
-        class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-      >
-        @if (live()) {
+    <div class="ml-auto flex h-8 shrink-0 items-center gap-3">
+      @if (live()) {
+        <p
+          id="logs-status"
+          role="status"
+          class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+        >
           <span
             class="size-1.5 shrink-0 rounded-full"
             aria-hidden="true"
             [style.background-color]="liveTone()"
           ></span>
           {{ liveStatus() }}
-        } @else if (logs().length > 0) {
-          {{ count() }}
-        }
-      </p>
-      @if (live()) {
+        </p>
         <span
           id="logs-last-record"
           class="-ml-1.5 w-36 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
@@ -249,7 +256,6 @@
     <div class="text-xs text-muted-foreground" [class]="layout.header">
       <span [class]="layout.title">Log volume by level</span>
       <span class="ml-auto flex items-center gap-2" [class.order-last]="layout.slim">
-        <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
         <button
           hlmBtn
           type="button"
