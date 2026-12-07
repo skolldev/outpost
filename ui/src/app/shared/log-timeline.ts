@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  afterNextRender,
+  booleanAttribute,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 
 import { LogTimeline as TimelineData } from '../core/models';
 import { bucketCount, bucketIndex } from './bucket-grid';
@@ -34,6 +46,16 @@ const MIN_SEGMENT_UNITS = 4;
 const NOW_CLEARANCE_PERCENT = 10;
 
 const LABELLED_RUN_PERCENT = 12;
+
+const TICK_CHAR_PX = 7;
+
+const TICK_PADDING_PX = 12;
+
+const NOW_LABEL_PX = 32;
+
+export function tickLabelPx(text: string): number {
+  return text.length * TICK_CHAR_PX + TICK_PADDING_PX;
+}
 
 const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
   month: 'short',
@@ -98,7 +120,21 @@ let nextId = 0;
 export class LogTimelineChart {
   readonly data = input<TimelineData | undefined>();
   readonly window = input<TimelineWindow | null>(null);
+  readonly slim = input(false, { transform: booleanAttribute });
   readonly windowChange = output<TimelineWindow | null>();
+
+  private readonly widthPx = signal<number | null>(null);
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(([entry]) => this.widthPx.set(entry.contentRect.width));
+      observer.observe(host);
+      destroyRef.onDestroy(() => observer.disconnect());
+    });
+  }
 
   readonly height = HEIGHT;
   readonly barWidth = 1 - GAP;
@@ -223,12 +259,21 @@ export class LogTimelineChart {
     const stepMs = tickStep(spanMs, data.bucket_seconds * 1000);
     const format = stepMs >= DAY_MS ? DATE_FORMAT : spanMs > DAY_MS ? TIME_FORMAT : CLOCK_FORMAT;
     const nowLeft = this.nowLeft();
+    const width = this.widthPx();
+    const px = (percent: number): number => (width! * percent) / 100;
 
     const ticks: Tick[] = [];
+    let freeFromPx = 0;
     for (let t = alignUp(origin, stepMs); t < end; t += stepMs) {
       const left = ((t - origin) / gridMs) * 100;
       if (nowLeft - left < NOW_CLEARANCE_PERCENT) break;
-      ticks.push({ left, text: format.format(t) });
+      const text = format.format(t);
+      if (width) {
+        if (px(nowLeft - left) < tickLabelPx(text) + NOW_LABEL_PX) break;
+        if (px(left) < freeFromPx) continue;
+        freeFromPx = px(left) + tickLabelPx(text);
+      }
+      ticks.push({ left, text });
     }
     return ticks;
   });

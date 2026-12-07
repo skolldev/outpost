@@ -45,124 +45,130 @@
     </p>
   }
 } @else {
-  <div class="mb-4 flex flex-wrap items-center gap-3">
-    <div hlmButtonGroup aria-label="Level" class="gap-0.5">
-      @let filtered = selectedLevels().length > 0;
-      <button
-        hlmBtn
-        size="sm"
-        variant="ghost"
-        class="toggle-pressed rounded-md!"
-        [attr.aria-pressed]="!filtered"
-        [attr.aria-keyshortcuts]="ariaKeys(allLevelsKey)"
-        [title]="'All levels (' + allLevelsKey.keys[0] + ')'"
-        (click)="showAllLevels()"
-      >
-        All
-      </button>
-      @for (levelKey of levelKeys; track levelKey.level) {
-        @let level = levelKey.level;
-        @let pressed = selectedLevels().includes(level);
+  <div class="mb-3 flex flex-wrap items-start gap-3 md:flex-nowrap">
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-md:basis-full">
+      <div hlmButtonGroup aria-label="Level" class="gap-0.5">
+        @let filtered = selectedLevels().length > 0;
         <button
           hlmBtn
           size="sm"
           variant="ghost"
           class="toggle-pressed rounded-md!"
-          [class.text-muted-foreground]="filtered && !pressed"
-          [attr.aria-pressed]="pressed"
-          [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
-          [title]="level + ' (' + levelKey.shortcut.keys[0] + ')'"
-          (click)="toggleLevel(level)"
+          [attr.aria-pressed]="!filtered"
+          [attr.aria-keyshortcuts]="ariaKeys(allLevelsKey)"
+          [title]="'All levels (' + allLevelsKey.keys[0] + ')'"
+          (click)="showAllLevels()"
         >
-          <span
-            aria-hidden="true"
-            data-level-swatch
-            class="size-2 shrink-0 rounded-[2px] transition-opacity"
-            [class.opacity-35]="filtered && !pressed"
-            [style.background]="levelKey.color"
-          ></span>
-          {{ level }}
+          All
+        </button>
+        @for (levelKey of levelKeys; track levelKey.level) {
+          @let level = levelKey.level;
+          @let pressed = selectedLevels().includes(level);
+          <button
+            hlmBtn
+            size="sm"
+            variant="ghost"
+            class="toggle-pressed rounded-md!"
+            [class.text-muted-foreground]="filtered && !pressed"
+            [attr.aria-pressed]="pressed"
+            [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
+            [title]="level + ' (' + levelKey.shortcut.keys[0] + ')'"
+            (click)="toggleLevel(level)"
+          >
+            <span
+              aria-hidden="true"
+              data-level-swatch
+              class="size-2 shrink-0 rounded-[2px] transition-opacity"
+              [class.opacity-35]="filtered && !pressed"
+              [style.background]="levelKey.color"
+            ></span>
+            {{ level }}
+          </button>
+        }
+      </div>
+      <div class="relative w-48 max-w-72 grow">
+        <input
+          #searchBox
+          hlmInput
+          type="search"
+          aria-label="Search log body"
+          [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
+          placeholder="Search log body…"
+          class="peer h-8 w-full pr-8"
+          [ngModel]="search.text()"
+          (ngModelChange)="search.type($event)"
+        />
+        <kbd
+          hlmKbd
+          aria-hidden="true"
+          class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+          >{{ keyLabel(keys.search.keys[0]) }}</kbd
+        >
+      </div>
+      <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
+      @if (showWindowInToolbar()) {
+        <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
+      }
+      @if (builderOpen()) {
+        <form
+          class="flex flex-wrap items-center gap-2"
+          (ngSubmit)="submitDraft()"
+          (keydown.escape)="dismissBuilder()"
+        >
+          <input
+            #keyInput
+            hlmInput
+            name="filterKey"
+            class="h-8 w-44 font-mono"
+            list="log-filter-keys"
+            autocomplete="off"
+            placeholder="key"
+            aria-label="Filter key"
+            [ngModel]="draftKey()"
+            (ngModelChange)="draftKey.set($event)"
+          />
+          <span class="text-sm text-muted-foreground" aria-hidden="true">=</span>
+          <input
+            hlmInput
+            name="filterValue"
+            class="h-8 w-44 font-mono"
+            list="log-filter-values"
+            autocomplete="off"
+            placeholder="value"
+            aria-label="Filter value"
+            [ngModel]="draftValue()"
+            (ngModelChange)="draftValue.set($event)"
+          />
+          <button hlmBtn size="sm" type="submit" [disabled]="!canSubmitDraft()">Add</button>
+          <button hlmBtn size="sm" variant="ghost" type="button" (click)="dismissBuilder()">
+            Cancel
+          </button>
+          <datalist id="log-filter-keys">
+            @for (key of keySuggestions(); track key) {
+              <option [value]="key"></option>
+            }
+          </datalist>
+          <datalist id="log-filter-values">
+            @for (value of valueSuggestions(); track value) {
+              <option [value]="value"></option>
+            }
+          </datalist>
+        </form>
+      } @else {
+        <button
+          #addFilterButton
+          hlmBtn
+          size="sm"
+          variant="ghost"
+          type="button"
+          (click)="openBuilder()"
+        >
+          <ng-icon name="lucidePlus" aria-hidden="true" />
+          Add filter
         </button>
       }
     </div>
-    <div class="relative w-48 max-w-72 grow">
-      <input
-        #searchBox
-        hlmInput
-        type="search"
-        aria-label="Search log body"
-        [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
-        placeholder="Search log body…"
-        class="peer h-8 w-full pr-8"
-        [ngModel]="search.text()"
-        (ngModelChange)="search.type($event)"
-      />
-      <kbd
-        hlmKbd
-        aria-hidden="true"
-        class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
-        >{{ keyLabel(keys.search.keys[0]) }}</kbd
-      >
-    </div>
-    <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
-    @if (builderOpen()) {
-      <form
-        class="flex items-center gap-2"
-        (ngSubmit)="submitDraft()"
-        (keydown.escape)="dismissBuilder()"
-      >
-        <input
-          #keyInput
-          hlmInput
-          name="filterKey"
-          class="h-8 w-44 font-mono"
-          list="log-filter-keys"
-          autocomplete="off"
-          placeholder="key"
-          aria-label="Filter key"
-          [ngModel]="draftKey()"
-          (ngModelChange)="draftKey.set($event)"
-        />
-        <span class="text-sm text-muted-foreground" aria-hidden="true">=</span>
-        <input
-          hlmInput
-          name="filterValue"
-          class="h-8 w-44 font-mono"
-          list="log-filter-values"
-          autocomplete="off"
-          placeholder="value"
-          aria-label="Filter value"
-          [ngModel]="draftValue()"
-          (ngModelChange)="draftValue.set($event)"
-        />
-        <button hlmBtn size="sm" type="submit" [disabled]="!canSubmitDraft()">Add</button>
-        <button hlmBtn size="sm" variant="ghost" type="button" (click)="dismissBuilder()">
-          Cancel
-        </button>
-        <datalist id="log-filter-keys">
-          @for (key of keySuggestions(); track key) {
-            <option [value]="key"></option>
-          }
-        </datalist>
-        <datalist id="log-filter-values">
-          @for (value of valueSuggestions(); track value) {
-            <option [value]="value"></option>
-          }
-        </datalist>
-      </form>
-    } @else {
-      <button
-        #addFilterButton
-        hlmBtn
-        size="sm"
-        variant="ghost"
-        type="button"
-        (click)="openBuilder()"
-      >
-        <span aria-hidden="true">+</span> Add filter
-      </button>
-    }
-    <div class="ml-auto flex items-center gap-3">
+    <div class="flex h-8 shrink-0 items-center gap-3 max-md:w-full max-md:justify-end">
       <p
         id="logs-status"
         role="status"
@@ -227,12 +233,35 @@
     </p>
   }
 } @else if (showChart()) {
-  <div class="mb-4 rounded-lg border border-border bg-card p-3">
-    <div class="mb-1 flex items-center justify-between text-xs text-muted-foreground">
-      <span>Log volume by level</span>
-      <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
+  @let layout = chartLayout();
+  <div
+    data-log-chart
+    [attr.data-display]="chartDisplay()"
+    class="mb-3 rounded-lg border border-border bg-card"
+    [class]="layout.card"
+  >
+    <div class="text-xs text-muted-foreground" [class]="layout.header">
+      <span [class]="layout.title">Log volume by level</span>
+      <span class="ml-auto flex items-center gap-2" [class.order-last]="layout.slim">
+        <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
+        <button
+          hlmBtn
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          class="text-muted-foreground hover:text-foreground"
+          [attr.aria-label]="layout.toggleLabel"
+          [title]="layout.toggleLabel"
+          (click)="toggleChartSize()"
+        >
+          <ng-icon [name]="layout.toggleIcon" aria-hidden="true" />
+        </button>
+      </span>
     </div>
     <app-log-timeline
+      [class.min-w-0]="layout.slim"
+      [class.flex-1]="layout.slim"
+      [slim]="layout.slim"
       [data]="timelineData()"
       [window]="window()"
       (windowChange)="selectWindow($event)"
@@ -243,7 +272,7 @@
 @if (showFailed()) {
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
-      <h3 hlmEmptyTitle>Couldn’t load log records.</h3>
+      <h2 hlmEmptyTitle>Couldn’t load log records.</h2>
       <p hlmEmptyDescription>Outpost didn’t respond as expected. Try again in a moment.</p>
     </div>
     <div hlmEmptyContent>
@@ -255,7 +284,7 @@
 } @else if (showEmpty()) {
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
-      <h3 hlmEmptyTitle>{{ emptyTitle() }}</h3>
+      <h2 hlmEmptyTitle>{{ emptyTitle() }}</h2>
       @if (isNarrowed()) {
         @if (hasSearch()) {
           <p hlmEmptyDescription>Search finds text anywhere in the log body, ignoring case.</p>
@@ -323,9 +352,9 @@
           <th hlmTh class="w-44">Time</th>
           <th hlmTh class="w-16">Level</th>
           @if (showProject()) {
-            <th hlmTh class="w-36">Project</th>
+            <th hlmTh class="w-28 lg:w-36">Project</th>
           }
-          <th hlmTh class="w-28">Environment</th>
+          <th hlmTh class="hidden w-28 lg:table-cell">Environment</th>
           <th hlmTh>Body</th>
         </tr>
       </thead>
@@ -398,10 +427,11 @@
               >
                 <ng-icon
                   name="lucideChevronRight"
-                  size="14"
+                  size="16"
                   aria-hidden="true"
                   class="shrink-0 transition-transform duration-150 motion-reduce:transition-none"
                   [class.rotate-90]="open"
+                  [class.text-foreground]="open"
                 />
                 {{ record.timestamp | date: 'MMM d, HH:mm:ss.SSS' }}
                 @if (sameTraceAsTarget(record)) {
@@ -419,15 +449,15 @@
               <app-level-badge [level]="record.level" />
             </td>
             @if (showProject()) {
-              <td hlmTd class="max-w-36 font-sans">
+              <td hlmTd class="max-w-28 font-sans lg:max-w-36">
                 <app-project-label class="max-w-full" [projectId]="record.project_id" />
               </td>
             }
-            <td hlmTd>
+            <td hlmTd class="hidden lg:table-cell">
               <span hlmBadge variant="outline" class="font-sans">{{ record.environment }}</span>
             </td>
             <td hlmTd class="max-w-0">
-              <span class="block truncate text-foreground">{{ record.body }}</span>
+              <span data-log-body class="block truncate text-foreground">{{ record.body }}</span>
             </td>
           </tr>
           @if (open) {
@@ -447,6 +477,10 @@
                   [back]="backForContextLinks()"
                 />
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
+                  <dt class="text-muted-foreground lg:hidden">environment</dt>
+                  <dd class="py-1 wrap-anywhere text-foreground lg:hidden">
+                    {{ record.environment }}
+                  </dd>
                   @for (entry of detailEntries(record); track entry.key) {
                     <dt class="text-muted-foreground">{{ entry.key }}</dt>
                     <dd class="flex items-start gap-1 [&>span]:py-1">

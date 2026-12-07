@@ -1,0 +1,44 @@
+<div class="max-w-xl">
+  <h1 class="text-lg font-semibold text-foreground">Preferences</h1>
+  <p class="mt-1 text-sm text-muted-foreground">
+    Saved in this browser only. Other browsers and devices keep their own preferences.
+  </p>
+
+  <section aria-labelledby="preferences-logs" class="mt-6">
+    <h2 id="preferences-logs" class="mb-3 text-sm font-medium text-foreground">Logs</h2>
+    <fieldset aria-describedby="log-chart-hint">
+      <legend class="text-sm text-foreground">Log volume chart</legend>
+      <p id="log-chart-hint" class="mt-0.5 mb-3 text-xs text-muted-foreground">
+        The chart above the Logs table. A change applies straight away.
+      </p>
+      <div class="grid gap-2">
+        @for (option of chartOptions; track option.value) {
+          @let checked = preferences.logChart() === option.value;
+          <label
+            class="flex cursor-pointer items-start gap-3 rounded-lg border bg-card px-3 py-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
+            [class.border-primary]="checked"
+            [class.border-border]="!checked"
+          >
+            <input
+              type="radio"
+              name="log-chart"
+              class="mt-0.5 size-4 shrink-0 accent-primary outline-none"
+              [value]="option.value"
+              [checked]="checked"
+              [attr.aria-describedby]="'log-chart-' + option.value + '-description'"
+              (change)="chooseLogChart(option.value)"
+            />
+            <span class="flex flex-col gap-0.5">
+              <span class="text-sm font-medium text-foreground">{{ option.label }}</span>
+              <span
+                [id]="'log-chart-' + option.value + '-description'"
+                class="text-xs text-muted-foreground"
+                >{{ option.description }}</span
+              >
+            </span>
+          </label>
+        }
+      </div>
+    </fieldset>
+  </section>
+</div>

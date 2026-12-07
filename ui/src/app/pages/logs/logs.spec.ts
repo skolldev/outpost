@@ -22,6 +22,7 @@ import {
   TraceDetail,
   TraceError,
 } from '../../core/models';
+import { PREFERENCES_STORAGE_KEY } from '../../core/preferences';
 import { RangeHold } from '../../core/range-hold';
 import { Session } from '../../core/session';
 import { LEVEL_COLOR } from '../../shared/level-badge';
@@ -397,17 +398,20 @@ describe('LogsPage', () => {
 
     await user.click(await screen.findByText('checkout failed for user'));
     expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toEqual([
+      'environment',
       'trace_id',
       'span_id',
       'release',
       'severity_number',
       'cart.size',
     ]);
-    expect(screen.getAllByRole('definition')[3]).toHaveTextContent('17 (OpenTelemetry, 1–24)');
+    expect(screen.getAllByRole('definition')[4]).toHaveTextContent('17 (OpenTelemetry, 1–24)');
     await user.click(screen.getAllByText('checkout failed for user')[0]);
 
     await user.click(screen.getByText('bare record'));
-    expect(screen.queryAllByRole('term')).toEqual([]);
+    expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toEqual([
+      'environment',
+    ]);
     expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
   });
 
@@ -446,6 +450,7 @@ describe('LogsPage', () => {
 
     await user.click(await screen.findByText('checkout failed for user'));
     expect(terms()).toEqual([
+      'environment',
       'release',
       'logger.name',
       'cart.size',
@@ -455,7 +460,7 @@ describe('LogsPage', () => {
     await user.click(screen.getAllByText('checkout failed for user')[0]);
 
     await user.click(screen.getByText('payment declined'));
-    expect(terms()).toEqual(['release', 'sentry.release']);
+    expect(terms()).toEqual(['environment', 'release', 'sentry.release']);
   });
 
   it('keeps an attribute that only shares its value with the release, and shows objects as JSON without a filter', async () => {
@@ -676,7 +681,9 @@ describe('LogsPage', () => {
     const { container } = await renderLogs();
     await timelineSvg(container);
 
-    expect(within(chartHeader()).queryByRole('button')).not.toBeInTheDocument();
+    expect(
+      within(chartHeader()).queryByRole('button', { name: 'Clear the selected time window' }),
+    ).not.toBeInTheDocument();
   });
 
   it('restores the unbrushed window when the selection is cleared', async () => {
@@ -2426,7 +2433,7 @@ describe('LogsPage', () => {
         .getAllByRole('row')
         .map((row) => row.querySelectorAll('td'))
         .filter((cells) => cells.length === 4)
-        .map((cells) => cells[3].textContent?.trim() ?? '');
+        .map((cells) => cells[3].querySelector('[data-log-body]')?.textContent?.trim() ?? '');
     }
 
     it('loads both sides of the target with the page filters off', async () => {
@@ -3138,5 +3145,98 @@ describe('LogsPage', () => {
       expect(windows.at(-1)).toBeNull();
       expect(screen.getByRole('button', { name: 'Widen to last 30 days' })).toBeInTheDocument();
     });
+  });
+});
+
+describe('LogsPage Log volume chart preference', () => {
+  const WINDOW = '2026-07-01T00:10:00.000Z..2026-07-01T00:11:00.000Z';
+
+  function saveChartDisplay(display: string): void {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ log_chart: display }));
+  }
+
+  function savedChartDisplay(): string | undefined {
+    return JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY) ?? '{}').log_chart;
+  }
+
+  function chartCard(container: Element): HTMLElement | null {
+    return container.querySelector<HTMLElement>('[data-log-chart]');
+  }
+
+  beforeEach(() => {
+    localStorage.removeItem(PREFERENCES_STORAGE_KEY);
+    server.use(
+      http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))),
+      http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())),
+      http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])),
+    );
+  });
+
+  afterEach(() => localStorage.removeItem(PREFERENCES_STORAGE_KEY));
+
+  it('draws the full chart when nothing is saved', async () => {
+    const { container } = await renderLogs();
+    await timelineSvg(container);
+
+    expect(chartCard(container)).toHaveAttribute('data-display', 'full');
+    expect(screen.getByRole('slider', { name: 'Log volume by level' })).toHaveClass('h-16');
+  });
+
+  it('draws a slim strip when that is the saved preference', async () => {
+    saveChartDisplay('slim');
+    const { container } = await renderLogs();
+    await timelineSvg(container);
+
+    expect(chartCard(container)).toHaveAttribute('data-display', 'slim');
+    expect(screen.getByRole('slider', { name: 'Log volume by level' })).toHaveClass('h-6');
+  });
+
+  it('leaves the chart out when it is hidden, and drops its keyboard shortcuts from help', async () => {
+    saveChartDisplay('hidden');
+    const { container } = await renderLogs();
+    await screen.findByText('checkout failed for user');
+
+    expect(container.querySelector('app-log-timeline')).toBeNull();
+    expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
+    await userEvent.setup().keyboard('?');
+    const dialog = await screen.findByRole('dialog');
+    expect(shortcutGroups(dialog)).not.toContain(expect.stringMatching(/volume|timeline/i));
+  });
+
+  it('shows a selected window as a toolbar chip while the chart is hidden, and clears it', async () => {
+    saveChartDisplay('hidden');
+    const windows: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/logs`, ({ request }) => {
+        windows.push(new URL(request.url).searchParams.get('to'));
+        return HttpResponse.json(page([LOG]));
+      }),
+    );
+    await renderLogs({ queryParams: { window: WINDOW } });
+    await screen.findByText('checkout failed for user');
+    expect(windows).toEqual(['2026-07-01T00:11:00.000Z']);
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Clear the selected time window' }));
+
+    await waitFor(() => expect(windows.at(-1)).toBeNull());
+    expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
+  });
+
+  it('collapses the chart to a strip and expands it again, saving each choice', async () => {
+    const { container } = await renderLogs();
+    await timelineSvg(container);
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'Collapse the volume chart to a strip' }));
+
+    expect(chartCard(container)).toHaveAttribute('data-display', 'slim');
+    expect(savedChartDisplay()).toBe('slim');
+
+    await user.click(screen.getByRole('button', { name: 'Expand the volume chart' }));
+
+    expect(chartCard(container)).toHaveAttribute('data-display', 'full');
+    expect(savedChartDisplay()).toBe('full');
   });
 });
