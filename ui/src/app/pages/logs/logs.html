@@ -181,8 +181,8 @@
             [style.background-color]="liveTone()"
           ></span>
           {{ liveStatus() }}
-        } @else if (logs().length > 0) {
-          {{ count() }}
+        } @else if (count(); as text) {
+          {{ text }}
         }
       </p>
       @if (live()) {
@@ -279,7 +279,7 @@
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
       <h2 hlmEmptyTitle>Couldn’t load log records.</h2>
-      <p hlmEmptyDescription>Outpost didn’t respond as expected. Try again in a moment.</p>
+      <p hlmEmptyDescription>{{ failureDetail() }}</p>
     </div>
     <div hlmEmptyContent>
       <button hlmBtn size="sm" variant="outline" [disabled]="loading()" (click)="retry()">

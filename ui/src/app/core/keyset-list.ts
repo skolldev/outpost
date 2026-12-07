@@ -1,4 +1,4 @@
-import { httpResource } from '@angular/common/http';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import {
   Signal,
   WritableSignal,
@@ -16,11 +16,22 @@ export interface KeysetRequest {
   params: QueryParams;
 }
 
+export type LoadFailure =
+  { kind: 'http'; status: number } | { kind: 'unreachable' } | { kind: 'unreadable' };
+
+function loadFailure(error: unknown): LoadFailure {
+  if (!(error instanceof HttpErrorResponse)) return { kind: 'unreadable' };
+  if (error.status === 0) return { kind: 'unreachable' };
+  if (error.status >= 400) return { kind: 'http', status: error.status };
+  return { kind: 'unreadable' };
+}
+
 export interface KeysetList<T> {
   readonly items: WritableSignal<T[]>;
   readonly loading: Signal<boolean>;
   readonly nextCursor: Signal<string | null>;
   readonly failed: Signal<boolean>;
+  readonly failure: Signal<LoadFailure | null>;
   loadMore(): void;
   retry(): void;
 }
@@ -68,6 +79,7 @@ export function keysetList<P extends { next_cursor: string | null }, T>(options:
     loading: page.isLoading,
     nextCursor: computed(() => loaded()?.next_cursor ?? null),
     failed,
+    failure: computed(() => (failed() ? loadFailure(page.error()) : null)),
     loadMore() {
       const next = loaded()?.next_cursor;
       if (next) cursor.set(next);

@@ -137,7 +137,7 @@ public class LogController {
 			lower = upper;
 		}
 		Duration bucket = TimeBuckets.width(lower, upper);
-		lower = TimeBuckets.alignDown(lower, bucket);
+		Instant gridFrom = TimeBuckets.alignDown(lower, bucket);
 
 		SearchQuery search = buildTimelineQuery(LogRecordFilter.of(project, environment, level, traceId, release, query,
 				attr, TimeWindow.between(lower, upper)));
@@ -147,7 +147,7 @@ public class LogController {
 				.put(rs.getString("level"), rs.getLong("n"));
 		}, search.params().toArray());
 
-		return new Timeline(lower, upper, bucket.toSeconds(),
+		return new Timeline(gridFrom, upper, bucket.toSeconds(),
 				buckets.entrySet().stream().map(entry -> new TimelineBucket(entry.getKey(), entry.getValue())).toList());
 	}
 
