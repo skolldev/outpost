@@ -229,6 +229,10 @@ Fatal (deep crimson), Error (red), Warn (ochre), Info (blue), Success (green) an
 (grey). Each level has a text colour and a pale `-bg` fill (in dark mode, a translucent
 fill). Level badges pair them with a border of the text colour at 30%.
 
+Fatal outranks Error in both themes: it is darker and more chromatic, never a paler
+pink. In dark mode that puts Fatal below Error in lightness while it keeps 4.5:1 on its
+badge fill.
+
 Below Info, log levels step down in grey rather than taking a hue: Debug uses Muted, and
 Trace (`level-trace`) is a paler grey (darker in dark mode), so the two stay apart in
 the volume chart. A Trace badge is outlined in `level-trace` with no fill where a Debug
