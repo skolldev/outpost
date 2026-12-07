@@ -22,6 +22,7 @@ import {
   TraceDetail,
   TraceError,
 } from '../../core/models';
+import { RangeHold } from '../../core/range-hold';
 import { Session } from '../../core/session';
 import { LogsPage } from './logs';
 
@@ -1481,7 +1482,7 @@ describe('LogsPage', () => {
       expect(liveStatus()).toHaveTextContent('Connecting…');
       expect(screen.getByRole('switch', { name: 'Live tail' })).toHaveAttribute(
         'aria-describedby',
-        'logs-status',
+        'logs-status logs-last-record',
       );
 
       source.open();
@@ -1807,6 +1808,187 @@ describe('LogsPage', () => {
       await startLive();
 
       expect(TestBed.inject(Router).url).toContain('live=true');
+    });
+
+    describe('last arrival', () => {
+      function lastRecord(): HTMLElement | null {
+        return document.getElementById('logs-last-record');
+      }
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('says no records have arrived once the stream opens', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const source = await startLive();
+        expect(lastRecord()).toBeInTheDocument();
+        expect(lastRecord()!.textContent!.trim()).toBe('');
+
+        source.open();
+
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('no records yet'));
+      });
+
+      it('ticks coarsely after the last record, outside the live region', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const source = await startLive();
+        source.open();
+        source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
+        await screen.findByText('latest arrival');
+        expect(lastRecord()).toHaveTextContent('last record just now');
+
+        vi.advanceTimersByTime(24_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 20 s ago'));
+        vi.advanceTimersByTime(5_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 20 s ago'));
+        vi.advanceTimersByTime(110_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 2 min ago'));
+        vi.advanceTimersByTime(3_600_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record over an hour ago'));
+
+        expect(lastRecord()!.closest('[role="status"], [aria-live]')).toBeNull();
+        expect(liveStatus()).toHaveTextContent(/^Streaming$/);
+        expect(screen.getByRole('switch', { name: 'Live tail' })).toHaveAttribute(
+          'aria-describedby',
+          'logs-status logs-last-record',
+        );
+      });
+
+      it('moves to the next step exactly at 10 s, 1 min and 1 h', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const source = await startLive();
+        source.open();
+        source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
+        await screen.findByText('latest arrival');
+
+        vi.advanceTimersByTime(10_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 10 s ago'));
+        vi.advanceTimersByTime(50_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 1 min ago'));
+        vi.advanceTimersByTime(3_540_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record over an hour ago'));
+      });
+
+      it('keeps the last arrival through a dropped connection', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const source = await startLive();
+        source.open();
+        source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
+        await screen.findByText('latest arrival');
+        vi.advanceTimersByTime(45_000);
+
+        source.fail(FakeEventSource.CONNECTING);
+
+        await waitFor(() => expect(liveStatus()).toHaveTextContent('Reconnecting…'));
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 40 s ago'));
+      });
+
+      it('forgets the last arrival when live tail stops', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const source = await startLive();
+        source.open();
+        source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
+        await screen.findByText('latest arrival');
+
+        await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
+        await waitFor(() => expect(lastRecord()).not.toBeInTheDocument());
+        const next = await startLive();
+        next.open();
+
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('no records yet'));
+      });
+    });
+
+    describe('the global time range', () => {
+      it('is held while live tail is on and released when it stops', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const hold = TestBed.inject(RangeHold);
+        expect(hold.reason()).toBeNull();
+
+        await startLive();
+        expect(hold.reason()).toBe('Paused by live tail');
+
+        await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
+        await waitFor(() => expect(hold.reason()).toBeNull());
+      });
+
+      it('is released when the page closes during live tail', async () => {
+        const { fixture } = await renderLogs({ queryParams: { live: 'true' } });
+        await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+        const hold = TestBed.inject(RangeHold);
+        expect(hold.reason()).toBe('Paused by live tail');
+
+        fixture.destroy();
+
+        expect(hold.reason()).toBeNull();
+      });
+    });
+
+    describe('the l key', () => {
+      it.each(['metaKey', 'ctrlKey', 'altKey'])(
+        'leaves live tail alone with %s held',
+        async (modifier) => {
+          await renderLogs();
+          await screen.findByText('checkout failed for user');
+
+          expect(fireEvent.keyDown(document, { key: 'l', [modifier]: true })).toBe(true);
+
+          expect(screen.getByRole('switch', { name: 'Live tail' })).not.toBeChecked();
+          expect(TestBed.inject(Router).url).not.toContain('live=');
+        },
+      );
+
+      it('turns live tail on and off', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const user = userEvent.setup();
+        const toggle = screen.getByRole('switch', { name: 'Live tail' });
+
+        await user.keyboard('l');
+        await waitFor(() => expect(toggle).toBeChecked());
+        expect(FakeEventSource.instances).toHaveLength(1);
+
+        await user.keyboard('l');
+        await waitFor(() => expect(toggle).not.toBeChecked());
+        expect(FakeEventSource.instances[0].closed).toBe(true);
+      });
+
+      it('types into the search box instead', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const user = userEvent.setup();
+
+        await user.click(screen.getByRole('searchbox', { name: 'Search log body' }));
+        await user.keyboard('l');
+
+        expect(screen.getByRole('searchbox', { name: 'Search log body' })).toHaveValue('l');
+        expect(screen.getByRole('switch', { name: 'Live tail' })).not.toBeChecked();
+        expect(FakeEventSource.instances).toHaveLength(0);
+      });
+
+      it('is listed in the shortcuts help', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const user = userEvent.setup();
+
+        await user.keyboard('?');
+
+        const dialog = await screen.findByRole('dialog');
+        const group = within(dialog).getByRole('heading', { name: 'Logs' }).parentElement!;
+        const term = within(group).getByText('Turn live tail on or off');
+        expect(term.nextElementSibling).toHaveTextContent('l');
+      });
     });
   });
 
@@ -2709,6 +2891,35 @@ describe('LogsPage', () => {
       await userEvent.setup().keyboard('50');
 
       expect(new URL(router.url, 'http://x').searchParams.getAll('level')).toEqual(['warn']);
+    });
+
+    it('ignores the live tail key, since the context view is a fixed window', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+
+      expect(fireEvent.keyDown(document, { key: 'l' })).toBe(true);
+      await userEvent.setup().keyboard('l');
+
+      expect(TestBed.inject(Router).url).not.toContain('live=');
+      expect(FakeEventSource.instances).toHaveLength(0);
+    });
+
+    it('turns live tail on with the same key once back in the full list', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+      const router = TestBed.inject(Router);
+      await router.navigate([], {
+        queryParams: { context: null, at: null },
+        queryParamsHandling: 'merge',
+      });
+      await screen.findByRole('switch', { name: 'Live tail' });
+
+      await userEvent.setup().keyboard('l');
+
+      await waitFor(() => expect(router.url).toContain('live=true'));
+      expect(FakeEventSource.instances).toHaveLength(1);
     });
 
     it('keeps the rows the reader opened or closed when the context widens', async () => {
