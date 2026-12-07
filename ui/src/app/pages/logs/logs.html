@@ -189,7 +189,26 @@
         </tr>
       </thead>
       <tbody hlmTBody class="font-mono text-xs">
-        @if (contextTarget() && newerCursor()) {
+        @if (contextTarget() && newerFailed()) {
+          <tr hlmTr>
+            <td hlmTd colspan="4" class="p-2">
+              <div
+                class="flex items-center justify-center gap-3 font-sans text-sm text-muted-foreground"
+              >
+                <p>Couldn’t load newer records.</p>
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  [disabled]="newerLoading()"
+                  (click)="retryNewer()"
+                >
+                  Try again
+                </button>
+              </div>
+            </td>
+          </tr>
+        } @else if (contextTarget() && newerCursor()) {
           <tr hlmTr>
             <td hlmTd colspan="4" class="p-2 text-center">
               <button
@@ -254,7 +273,7 @@
                     <dt class="text-muted-foreground">{{ entry.key }}</dt>
                     <dd class="flex min-h-6 items-baseline gap-1">
                       <span class="break-all text-foreground">{{ entry.text }}</span>
-                      @if (entry.filterable) {
+                      @if (entry.filterable && !contextTarget()) {
                         <button
                           hlmBtn
                           type="button"

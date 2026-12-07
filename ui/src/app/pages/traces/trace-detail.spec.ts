@@ -283,6 +283,15 @@ describe('TraceDetailPage', () => {
       ).toBeInTheDocument();
       expect(selectedRows()).toHaveLength(1);
       expect(within(selectedRows()[0]).getByText('SELECT * FROM orders')).toBeInTheDocument();
+      expect(screen.queryByText(/isn’t among the spans received/)).not.toBeInTheDocument();
+    });
+
+    it('selects a transaction the URL names by its span', async () => {
+      await renderTrace(TRACE, { span: 'fe-root' });
+
+      const aside = await screen.findByRole('complementary');
+      expect(within(aside).getByRole('heading', { name: '/checkout' })).toBeInTheDocument();
+      expect(screen.queryByText(/isn’t among the spans received/)).not.toBeInTheDocument();
     });
 
     it('reveals a resource span the toggle would hide', async () => {

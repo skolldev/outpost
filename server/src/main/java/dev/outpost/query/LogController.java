@@ -29,6 +29,8 @@ public class LogController {
 
 	private static final KeysetPage OLDEST_FIRST = PAGE.ascending();
 
+	private static final Map<String, KeysetPage> PAGES_BY_ORDER = Map.of("desc", PAGE, "asc", OLDEST_FIRST);
+
 	private final JdbcTemplate jdbc;
 	private final LogTail tail;
 	private final ObjectMapper mapper;
@@ -54,13 +56,9 @@ public class LogController {
 			@RequestParam(required = false) String cursor,
 			@RequestParam(defaultValue = "desc") String order) {
 
-		KeysetPage keyset = switch (order) {
-			case "desc" -> PAGE;
-			case "asc" -> OLDEST_FIRST;
-			default -> null;
-		};
+		KeysetPage keyset = PAGES_BY_ORDER.get(order);
 		if (keyset == null) {
-			return ResponseEntity.badRequest().body(Map.of("detail", "order must be asc or desc", "field", "order"));
+			return ResponseEntity.badRequest().body(Map.of("detail", "Order must be asc or desc.", "field", "order"));
 		}
 		SearchQuery search = buildLogQuery(LogRecordFilter.of(project, environment, level, traceId, release, query,
 				attr, TimeWindow.between(from, to)), cursor, keyset);

@@ -166,7 +166,7 @@ class LogPaginationIntegrationTest {
 		ResponseEntity<Map> response = rest.exchange(url("/api/internal/logs?order=sideways&project=" + project),
 				HttpMethod.GET, new HttpEntity<>(headers), Map.class);
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-		assertThat(response.getBody()).containsEntry("detail", "order must be asc or desc").containsEntry("field", "order");
+		assertThat(response.getBody()).containsEntry("detail", "Order must be asc or desc.").containsEntry("field", "order");
 	}
 
 	private String login() {

@@ -34,7 +34,7 @@ import {
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
-import { CONTEXT_PADDING_SECONDS } from '../../core/log-context';
+import { CONTEXT_PADDINGS, ContextPadding } from '../../core/log-context';
 import { GlobalFilters } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
@@ -66,20 +66,14 @@ const LIVE_BUFFER = 500;
 const MINUTE_MS = 60_000;
 const SECOND_MS = 1000;
 
-const CONTEXT_PADDINGS = [
-  { seconds: CONTEXT_PADDING_SECONDS, label: `±${CONTEXT_PADDING_SECONDS} s` },
-  { seconds: 120, label: '±2 min' },
-  { seconds: 600, label: '±10 min' },
-];
-
 interface ContextTarget {
   id: string;
   at: string;
   atMs: number;
-  padding: (typeof CONTEXT_PADDINGS)[number];
-  wider: (typeof CONTEXT_PADDINGS)[number][];
+  padding: ContextPadding;
+  wider: ContextPadding[];
   from: string;
-  split: string;
+  boundary: string;
   to: string;
 }
 
@@ -192,7 +186,7 @@ export class LogsPage {
         padding,
         wider: CONTEXT_PADDINGS.slice(index + 1),
         from: iso(atMs - padMs),
-        split: iso(atMs + 1),
+        boundary: iso(atMs + 1),
         to: iso(atMs + padMs),
       };
     },
@@ -254,7 +248,7 @@ export class LogsPage {
       if (this.live()) return undefined;
       const target = this.contextTarget();
       const filters = target
-        ? { ...this.contextScope(), from: target.from, to: target.split }
+        ? { ...this.contextScope(), from: target.from, to: target.boundary }
         : this.currentFilters();
       return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(filters) };
     },
@@ -267,7 +261,7 @@ export class LogsPage {
       if (!target) return undefined;
       const filters: LogFilters = {
         ...this.contextScope(),
-        from: target.split,
+        from: target.boundary,
         to: target.to,
         order: 'asc',
       };
@@ -290,6 +284,7 @@ export class LogsPage {
   readonly failed = this.list.failed;
   readonly newerCursor = this.newer.nextCursor;
   readonly newerLoading = this.newer.loading;
+  readonly newerFailed = this.newer.failed;
 
   readonly rows = computed(() =>
     this.contextTarget() ? [...this.newer.items()].reverse().concat(this.logs()) : this.logs(),
@@ -312,20 +307,32 @@ export class LogsPage {
   );
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private scrolledTo: string | null = null;
 
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
 
+    let expandedFor: string | null = null;
     effect(() => {
-      const id = this.contextTarget()?.id;
-      if (id) untracked(() => this.expanded.set(new Set([id])));
+      const id = this.contextTarget()?.id ?? null;
+      if (!id) return;
+      untracked(() => {
+        if (this.live()) this.toggleLive();
+        if (expandedFor !== id) this.expanded.set(new Set([id]));
+        expandedFor = id;
+      });
     });
 
+    let scrolledTo: string | null = null;
     afterRenderEffect(() => {
-      const id = this.contextTarget()?.id;
-      if (!id || this.scrolledTo === id || !this.rows().some((record) => record.id === id)) return;
-      this.scrolledTo = id;
+      const target = this.contextTarget();
+      if (!target) {
+        scrolledTo = null;
+        return;
+      }
+      const view = `${target.id}|${target.padding.seconds}`;
+      const settled = !this.loading() && !this.newerLoading();
+      if (scrolledTo === view || !settled || !this.rows().some((r) => r.id === target.id)) return;
+      scrolledTo = view;
       this.host.nativeElement
         .querySelector('tr[aria-current="true"]')
         ?.scrollIntoView?.({ block: 'center' });
@@ -386,6 +393,10 @@ export class LogsPage {
 
   loadNewer(): void {
     this.newer.loadMore();
+  }
+
+  retryNewer(): void {
+    this.newer.retry();
   }
 
   private currentFilters(): LogFilters {

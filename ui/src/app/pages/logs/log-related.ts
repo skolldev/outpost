@@ -4,7 +4,7 @@ import { Params, RouterLink } from '@angular/router';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
-import { CONTEXT_PADDING_SECONDS, logContextParams } from '../../core/log-context';
+import { CONTEXT_PADDINGS, logContextParams } from '../../core/log-context';
 import { LogRecord, TraceDetail } from '../../core/models';
 import { valueOr } from '../../core/value-or';
 
@@ -71,7 +71,7 @@ export class LogRelated {
     return traceId ? `${API_BASE}/traces/${encodeURIComponent(traceId)}` : undefined;
   });
 
-  private readonly received = valueOr(this.trace, undefined);
+  private readonly traceDetail = valueOr(this.trace, undefined);
 
   readonly traceMissing = computed(() => {
     const error = this.trace.error();
@@ -85,7 +85,7 @@ export class LogRelated {
   private readonly allIssues = computed<IssueLink[]>(() => {
     const spanId = this.record().span_id;
     const byIssue = new Map<number, IssueLink>();
-    for (const error of this.received()?.errors ?? []) {
+    for (const error of this.traceDetail()?.errors ?? []) {
       const sameSpan = spanId !== null && error.span_id === spanId;
       const known = byIssue.get(error.issue_id);
       if (known) {
@@ -105,28 +105,28 @@ export class LogRelated {
     const record = this.record();
     const items: RelatedItem[] = [];
     if (record.trace_id) {
-      items.push(
-        this.traceMissing()
-          ? { key: 'trace', label: 'Only log records arrived for this trace.' }
-          : {
-              key: 'trace',
-              label: 'Trace',
-              link: { commands: ['/traces', record.trace_id], params: this.traceLink() },
-            },
-        {
-          key: 'trace-logs',
-          label: 'Logs in this trace',
-          link: {
-            commands: ['/logs'],
-            params: this.filters.linkParams({ trace_id: record.trace_id }),
-          },
+      if (this.traceMissing()) {
+        items.push({ key: 'trace', label: 'Only log records arrived for this trace.' });
+      } else if (!this.trace.isLoading()) {
+        items.push({
+          key: 'trace',
+          label: 'Trace',
+          link: { commands: ['/traces', record.trace_id], params: this.traceLink() },
+        });
+      }
+      items.push({
+        key: 'trace-logs',
+        label: 'Logs in this trace',
+        link: {
+          commands: ['/logs'],
+          params: this.filters.linkParams({ trace_id: record.trace_id }),
         },
-      );
+      });
     }
     if (!this.isTarget()) {
       items.push({
         key: 'context',
-        label: `Context ±${CONTEXT_PADDING_SECONDS} s`,
+        label: `Context ${CONTEXT_PADDINGS[0].label}`,
         link: { commands: ['/logs'], params: this.filters.linkParams(logContextParams(record)) },
       });
     }
