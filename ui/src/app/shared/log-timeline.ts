@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { LogTimeline as TimelineData } from '../core/models';
 import { bucketCount, bucketIndex } from './bucket-grid';
 import { bucketName } from './frequency-strip';
+import { ShortcutGroup } from './keyboard';
 import { LEVEL_COLOR, Level, resolveLevel } from './level-badge';
 
 export interface TimelineWindow {
@@ -28,6 +29,8 @@ const TICK_STEPS_MS = [1, 5, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 1
 
 const MAX_TICKS = 5;
 
+const MIN_SEGMENT_UNITS = 4;
+
 const NOW_CLEARANCE_PERCENT = 10;
 
 const LABELLED_RUN_PERCENT = 12;
@@ -37,9 +40,14 @@ const TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
+  hourCycle: 'h23',
 });
 
-const CLOCK_FORMAT = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const CLOCK_FORMAT = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
 const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
@@ -150,7 +158,7 @@ export class LogTimelineChart {
 
       const heights = STACK_ORDER.map((level) => {
         const value = byLevel[level] ?? 0;
-        return value ? Math.max(1, Math.round((value / max) * HEIGHT)) : 0;
+        return value ? Math.max(MIN_SEGMENT_UNITS, Math.round((value / max) * HEIGHT)) : 0;
       });
       let y = Math.max(0, HEIGHT - heights.reduce((a, b) => a + b, 0));
       const segments: Segment[] = [];
@@ -411,3 +419,14 @@ function alignUp(instant: number, stepMs: number): number {
   const offset = new Date(instant).getTimezoneOffset() * MINUTE_MS;
   return Math.ceil((instant - offset) / stepMs) * stepMs + offset;
 }
+
+export const TIMELINE_SHORTCUTS: ShortcutGroup = {
+  title: 'Volume chart',
+  shortcuts: [
+    { keys: ['←', '→'], action: 'Move between time buckets' },
+    { keys: ['⇧ ←', '⇧ →'], action: 'Extend the selection' },
+    { keys: ['Home', 'End'], action: 'First or last bucket' },
+    { keys: ['Enter'], action: 'Show the logs in the selection' },
+    { keys: ['Esc'], action: 'Clear the selection' },
+  ],
+};

@@ -3,9 +3,10 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 
 export interface FilterChip {
   key: string;
-  label: string;
+  label?: string;
   op?: string;
   value: string;
+  removeLabel?: string;
 }
 
 @Component({
@@ -24,10 +25,13 @@ export interface FilterChip {
         [style.color]="'var(--level-info)'"
         [style.border-color]="'color-mix(in oklch, var(--level-info) 40%, transparent)'"
         (click)="remove.emit(chip.key)"
-        [attr.aria-label]="'Remove ' + chip.key + ' filter'"
-        [title]="'Remove ' + chip.key + ' filter'"
+        [attr.aria-label]="chip.removeLabel ?? 'Remove ' + chip.key + ' filter'"
+        [title]="chip.removeLabel ?? 'Remove ' + chip.key + ' filter'"
       >
-        {{ chip.label }} {{ chip.op ?? '=' }} {{ chip.value }} <span aria-hidden="true">✕</span>
+        @if (chip.label) {
+          {{ chip.label }} {{ chip.op ?? '=' }}
+        }
+        {{ chip.value }} <span aria-hidden="true">✕</span>
       </button>
     }
   `,

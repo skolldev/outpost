@@ -14,11 +14,27 @@ import { deferred, held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';
 import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
-import { LogPage, LogRecord, LogTimeline, TraceDetail, TraceError } from '../../core/models';
+import {
+  LogPage,
+  LogRecord,
+  LogTimeline,
+  Project,
+  TraceDetail,
+  TraceError,
+} from '../../core/models';
 import { Session } from '../../core/session';
 import { LogsPage } from './logs';
 
 const BASE = '*/api/internal';
+
+const SHOP: Project = {
+  id: 1,
+  slug: 'shop',
+  name: 'Shop',
+  platform: null,
+  created_at: '2026-01-01T00:00:00Z',
+};
+const BILLING: Project = { ...SHOP, id: 2, slug: 'billing', name: 'Billing' };
 
 const LOG: LogRecord = {
   id: 'log-1',
@@ -87,6 +103,16 @@ function liveStatus(): HTMLElement {
 
 function recordRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('button[data-log-toggle]')];
+}
+
+function chartHeader(): HTMLElement {
+  return screen.getByText('Log volume by level').parentElement!;
+}
+
+function shortcutGroups(dialog: HTMLElement): string[] {
+  return within(dialog)
+    .getAllByRole('heading', { level: 3 })
+    .map((heading) => heading.textContent?.trim() ?? '');
 }
 
 function copyAnnouncer(): HTMLElement {
@@ -209,7 +235,10 @@ describe('LogsPage', () => {
   beforeEach(() => {
     FakeEventSource.instances = [];
     globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
-    server.use(http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())));
+    server.use(
+      http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())),
+      http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])),
+    );
     answerTrace(traceWith([]));
   });
 
@@ -244,14 +273,16 @@ describe('LogsPage', () => {
     await renderLogs();
     const user = userEvent.setup();
 
-    expect(await screen.findByRole('heading', { name: 'Couldn’t load logs.' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Couldn’t load log records.' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/No log records/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     await retried.requested;
     await waitFor(() =>
       expect(
-        screen.queryByRole('heading', { name: 'Couldn’t load logs.' }),
+        screen.queryByRole('heading', { name: 'Couldn’t load log records.' }),
       ).not.toBeInTheDocument(),
     );
     expect(screen.queryByText(/No log records/)).not.toBeInTheDocument();
@@ -259,7 +290,9 @@ describe('LogsPage', () => {
 
     await retried.answered;
     expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Couldn’t load logs.' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Couldn’t load log records.' }),
+    ).not.toBeInTheDocument();
   });
 
   it('keeps the shown logs when the next page fails, and loads it on Try again', async () => {
@@ -277,29 +310,31 @@ describe('LogsPage', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Load more' }));
 
-    expect(await screen.findByText('Couldn’t load more logs.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load more log records.')).toBeInTheDocument();
     expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('second page record')).toBeInTheDocument();
     expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
-    expect(screen.queryByText('Couldn’t load more logs.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load more log records.')).not.toBeInTheDocument();
   });
 
   it('drops the failure report and streams records when live tail starts after a failed list', async () => {
     server.use(http.get(`${BASE}/logs`, () => new HttpResponse(null, { status: 500 })));
     await renderLogs();
     const user = userEvent.setup();
-    await screen.findByRole('heading', { name: 'Couldn’t load logs.' });
+    await screen.findByRole('heading', { name: 'Couldn’t load log records.' });
 
     await user.click(screen.getByRole('switch', { name: 'Live tail' }));
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
     FakeEventSource.instances[0].emit({ ...LOG, id: 'log-4', body: 'streamed after failure' });
 
     expect(await screen.findByText('streamed after failure')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Couldn’t load logs.' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Couldn’t load more logs.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Couldn’t load log records.' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load more log records.')).not.toBeInTheDocument();
   });
 
   it('reloads with a level filter when a level chip is toggled', async () => {
@@ -359,15 +394,86 @@ describe('LogsPage', () => {
       'trace_id',
       'span_id',
       'release',
-      'severity',
+      'severity_number',
       'cart.size',
     ]);
-    expect(screen.getAllByRole('definition')[3]).toHaveTextContent('17');
+    expect(screen.getAllByRole('definition')[3]).toHaveTextContent('17 (OpenTelemetry, 1–24)');
     await user.click(screen.getAllByText('checkout failed for user')[0]);
 
     await user.click(screen.getByText('bare record'));
     expect(screen.queryAllByRole('term')).toEqual([]);
     expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
+  });
+
+  it('lists SDK attributes after the others, leaving out an SDK release that repeats the record’s', async () => {
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        HttpResponse.json(
+          page([
+            {
+              ...LOG,
+              trace_id: null,
+              span_id: null,
+              severity_number: null,
+              attributes: {
+                'sentry.sdk.name': 'sentry.python',
+                'sentry.release': 'shop@1.0.0',
+                'logger.name': 'checkout',
+                'sentry.environment': 'prod',
+                'cart.size': 3,
+              },
+            },
+            {
+              ...SECOND,
+              trace_id: null,
+              span_id: null,
+              severity_number: null,
+              attributes: { 'sentry.release': 'shop@0.9.0' },
+            },
+          ]),
+        ),
+      ),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+    const terms = () => screen.getAllByRole('term').map((term) => term.textContent?.trim());
+
+    await user.click(await screen.findByText('checkout failed for user'));
+    expect(terms()).toEqual([
+      'release',
+      'logger.name',
+      'cart.size',
+      'sentry.sdk.name',
+      'sentry.environment',
+    ]);
+    await user.click(screen.getAllByText('checkout failed for user')[0]);
+
+    await user.click(screen.getByText('payment declined'));
+    expect(terms()).toEqual(['release', 'sentry.release']);
+  });
+
+  it('keeps an attribute that only shares its value with the release, and shows objects as JSON without a filter', async () => {
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        HttpResponse.json(
+          page([
+            { ...LOG, attributes: { 'service.version': 'shop@1.0.0', ctx: { nested: true } } },
+          ]),
+        ),
+      ),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByText('checkout failed for user'));
+
+    expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toContain(
+      'service.version',
+    );
+    expect(screen.getByText('{"nested":true}')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^Filter logs by ctx = / }),
+    ).not.toBeInTheDocument();
   });
 
   it('shows values as plain text and filters only from each value’s own control', async () => {
@@ -548,13 +654,23 @@ describe('LogsPage', () => {
     expect(latestSource().url).not.toContain('to=');
     expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
     expect(container.querySelector('app-log-timeline svg')).toBeNull();
-    expect(screen.getByText(/the time window .* is set aside/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/the time window Jul 1, \d\d:\d\d:\d\d – \d\d:\d\d:\d\d is set aside/),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('switch', { name: 'Live tail' }));
 
     expect(await screen.findByTitle('Clear the selected time window')).toBeVisible();
     await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
     expect(screen.queryByText(/is set aside/)).not.toBeInTheDocument();
+  });
+
+  it('offers no chip in the chart header while no window is selected', async () => {
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    const { container } = await renderLogs();
+    await timelineSvg(container);
+
+    expect(within(chartHeader()).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('restores the unbrushed window when the selection is cleared', async () => {
@@ -806,6 +922,24 @@ describe('LogsPage', () => {
       await waitFor(() => expect(attrs.at(-1)).toEqual(['note= padded ']));
     });
 
+    it('refuses a filter without a value', async () => {
+      const seen = captureFilterParams();
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await addFilter('   ', '42');
+      expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await addFilter('user.id', '   ');
+      expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+
+      await user.type(screen.getByRole('combobox', { name: 'Filter value' }), '42');
+      expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
+      expect(seen.every((request) => request.attr.length === 0)).toBe(true);
+    });
+
     it('refuses a key containing "="', async () => {
       const seen = captureFilterParams();
       await renderLogs();
@@ -965,6 +1099,47 @@ describe('LogsPage', () => {
       expect(search).toHaveFocus();
     });
 
+    it('groups the shortcuts help by what the page shows', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+      const user = userEvent.setup();
+
+      await user.keyboard('?');
+      let dialog = await screen.findByRole('dialog');
+      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Levels', 'Volume chart', 'Help']);
+      expect(within(dialog).getByText('Search')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      await startLive();
+      await user.keyboard('?');
+      dialog = await screen.findByRole('dialog');
+      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Levels', 'Help']);
+    });
+
+    it('lists the level keys in the shortcuts help', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+
+      await userEvent.setup().keyboard('?');
+
+      const dialog = await screen.findByRole('dialog');
+      const group = within(dialog).getByRole('heading', { name: 'Levels' }).parentElement!;
+      expect(
+        within(group)
+          .getAllByRole('term')
+          .map((term) => [term.textContent?.trim(), term.nextElementSibling!.textContent?.trim()]),
+      ).toEqual([
+        ['Show or hide trace', '1'],
+        ['Show or hide debug', '2'],
+        ['Show or hide info', '3'],
+        ['Show or hide warn', '4'],
+        ['Show or hide error', '5'],
+        ['Show or hide fatal', '6'],
+        ['All levels', '0'],
+      ]);
+    });
+
     it('opens the shortcuts help on ?', async () => {
       await renderLogs();
       await screen.findByText('payment declined');
@@ -976,6 +1151,21 @@ describe('LogsPage', () => {
       expect(within(dialog).getByRole('heading', { name: 'Logs' })).toBeInTheDocument();
       expect(within(dialog).getByRole('heading', { name: 'Help' })).toBeInTheDocument();
       expect(within(dialog).getByText('Show these shortcuts')).toBeInTheDocument();
+      const chart = within(dialog).getByRole('heading', { name: 'Volume chart' }).parentElement!;
+      expect(
+        within(chart)
+          .getAllByRole('term')
+          .map((term) => [
+            term.textContent?.trim(),
+            [...term.nextElementSibling!.querySelectorAll('kbd')].map((key) => key.textContent),
+          ]),
+      ).toEqual([
+        ['Move between time buckets', ['←', '→']],
+        ['Extend the selection', ['⇧ ←', '⇧ →']],
+        ['First or last bucket', ['Home', 'End']],
+        ['Show the logs in the selection', ['Enter']],
+        ['Clear the selection', ['Esc']],
+      ]);
     });
 
     it('focuses the toggle of a row clicked outside its buttons', async () => {
@@ -1025,7 +1215,7 @@ describe('LogsPage', () => {
 
       const announcement = await screen.findByText('Copied the log record as JSON.');
       expect(announcement).toHaveAttribute('role', 'status');
-      expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
       expect(JSON.parse(await navigator.clipboard.readText())).toEqual(LOG);
       await waitFor(() => expect(screen.getByRole('button', { name: 'Copy JSON' })).toBeVisible(), {
         timeout: 2500,
@@ -1059,6 +1249,66 @@ describe('LogsPage', () => {
     });
   });
 
+  describe('Project column', () => {
+    const BILLING_LOG: LogRecord = { ...SECOND, project_id: 2 };
+
+    function columnHeaders(): string[] {
+      return within(document.querySelector<HTMLElement>('table[hlmTable]')!)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent?.trim() ?? '');
+    }
+
+    it('names each record’s Project while several Projects are in view', async () => {
+      server.use(
+        http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP, BILLING])),
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG, BILLING_LOG]))),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+
+      await waitFor(() =>
+        expect(columnHeaders()).toEqual(['Time', 'Level', 'Project', 'Environment', 'Body']),
+      );
+      expect(
+        within(screen.getByText('payment declined').closest('tr')!).getByText('Billing'),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByText('checkout failed for user').closest('tr')!).getByText('Shop'),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByText('payment declined'));
+      expect(document.getElementById('log-detail-log-2')!.querySelector('td')).toHaveAttribute(
+        'colspan',
+        '5',
+      );
+    });
+
+    it('leaves the Project out when one Project is selected', async () => {
+      server.use(
+        http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP, BILLING])),
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))),
+      );
+      await renderLogs({ filters: fakeGlobalFilters({ project: [1] }) });
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      expect(columnHeaders()).toEqual(['Time', 'Level', 'Environment', 'Body']);
+      await user.click(screen.getByText('checkout failed for user'));
+      expect(document.getElementById('log-detail-log-1')!.querySelector('td')).toHaveAttribute(
+        'colspan',
+        '4',
+      );
+    });
+
+    it('leaves the Project out when the Installation has only one', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      expect(columnHeaders()).not.toContain('Project');
+    });
+  });
+
   describe('toolbar', () => {
     it('marks the selected levels pressed inside a labelled group', async () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
@@ -1076,6 +1326,66 @@ describe('LogsPage', () => {
         'aria-pressed',
         'false',
       );
+    });
+
+    it('toggles each level with 1 to 6 and shows every level again with 0', async () => {
+      const seen: string[][] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          seen.push(new URL(request.url).searchParams.getAll('level'));
+          return HttpResponse.json(page([LOG]));
+        }),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const levels = screen.getByRole('group', { name: 'Level' });
+      const pressed = () =>
+        within(levels)
+          .getAllByRole('button', { pressed: true })
+          .map((button) => button.textContent?.trim());
+
+      await user.keyboard('123456');
+      await waitFor(() =>
+        expect(pressed()).toEqual(['trace', 'debug', 'info', 'warn', 'error', 'fatal']),
+      );
+      await waitFor(() =>
+        expect(seen.at(-1)).toEqual(['trace', 'debug', 'info', 'warn', 'error', 'fatal']),
+      );
+
+      await user.keyboard('5');
+      await waitFor(() => expect(pressed()).toEqual(['trace', 'debug', 'info', 'warn', 'fatal']));
+
+      await user.keyboard('0');
+      await waitFor(() => expect(seen.at(-1)).toEqual([]));
+      expect(within(levels).queryAllByRole('button', { pressed: true })).toEqual([]);
+    });
+
+    it('names each level’s key on its toggle', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      const error = within(screen.getByRole('group', { name: 'Level' })).getByRole('button', {
+        name: 'error',
+      });
+      expect(error).toHaveAttribute('aria-keyshortcuts', '5');
+      expect(error).toHaveAttribute('title', 'error (5)');
+    });
+
+    it('leaves digits typed into the search box alone', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.type(screen.getByRole('searchbox', { name: 'Search log body' }), '500');
+
+      expect(
+        within(screen.getByRole('group', { name: 'Level' })).queryAllByRole('button', {
+          pressed: true,
+        }),
+      ).toEqual([]);
     });
 
     it('reads out how many records are loaded', async () => {
@@ -1103,6 +1413,48 @@ describe('LogsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Load more' }));
 
       await waitFor(() => expect(liveStatus()).toHaveTextContent(/^3 log records$/));
+      expect(screen.getByText('No older log records in the last 14 days.')).toBeInTheDocument();
+    });
+
+    it('ends the list without a range phrase when the range is all time', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs({ filters: fakeGlobalFilters({ range: 'all' }) });
+      await screen.findByText('checkout failed for user');
+
+      expect(screen.getByText('No older log records.').textContent).toBe('No older log records.');
+    });
+
+    it('says the list ended within the search and filters when they are set', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs({ queryParams: { query: 'checkout', level: 'error' } });
+
+      expect(
+        await screen.findByText(
+          'No older log records match “checkout” and the current filters in the last 14 days.',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('marks the end of the list only once no older page remains', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG], 'cursor-2'))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      expect(screen.queryByText(/^No older log records/)).not.toBeInTheDocument();
+    });
+
+    it('names the Environment Names and the time window the list ended in', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs({
+        filters: fakeGlobalFilters({ environments: ['prod', 'staging'] }),
+        queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:11:00.000Z' },
+      });
+
+      expect(
+        await screen.findByText(
+          'No older log records in prod, staging in the selected time window.',
+        ),
+      ).toBeInTheDocument();
     });
   });
 
@@ -1696,7 +2048,10 @@ describe('LogsPage', () => {
     async function badgeFor(from: string, to: string): Promise<string> {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
       await renderLogs({ queryParams: { window: `${from}..${to}` } });
-      const badge = await screen.findByRole('button', { name: 'Clear the selected time window' });
+      await screen.findByText('Log volume by level');
+      const badge = await within(chartHeader()).findByRole('button', {
+        name: 'Clear the selected time window',
+      });
       return badge.textContent!.replace(/\s+/g, ' ').replace('✕', '').trim();
     }
 
@@ -1926,6 +2281,7 @@ describe('LogsPage', () => {
       expect(
         screen.queryByRole('button', { name: /^Load (newer|older)$/ }),
       ).not.toBeInTheDocument();
+      expect(screen.getByText('No older log records within ±30 s.')).toBeInTheDocument();
     });
 
     it('marks the other records of the target’s trace', async () => {
@@ -1995,6 +2351,38 @@ describe('LogsPage', () => {
       await screen.findByRole('navigation', { name: 'Related' });
       expect(screen.getByText('trace-abc')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
+    });
+
+    it('lists only the keys that work in the context view', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+
+      await userEvent.setup().keyboard('?');
+
+      const dialog = await screen.findByRole('dialog');
+      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Help']);
+      expect(within(dialog).getByText('Next log record')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Search')).not.toBeInTheDocument();
+    });
+
+    it('leaves / to the browser, since the context view has no search box', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+
+      expect(fireEvent.keyDown(document, { key: '/' })).toBe(true);
+    });
+
+    it('ignores the level keys, since the context view takes no level filter', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext({ level: 'warn' });
+      await screen.findByRole('navigation', { name: 'Related' });
+      const router = TestBed.inject(Router);
+
+      await userEvent.setup().keyboard('50');
+
+      expect(new URL(router.url, 'http://x').searchParams.getAll('level')).toEqual(['warn']);
     });
 
     it('keeps the rows the reader opened or closed when the context widens', async () => {

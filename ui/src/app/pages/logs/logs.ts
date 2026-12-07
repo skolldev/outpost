@@ -41,11 +41,13 @@ import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters
 import { CONTEXT_PADDINGS, ContextPadding } from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
+import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
 import { Session } from '../../core/session';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { LevelBadge } from '../../shared/level-badge';
+import { ProjectLabel } from '../../shared/project-label';
 import {
   Shortcut,
   ShortcutGroup,
@@ -55,7 +57,7 @@ import {
   keyLabel,
   matches,
 } from '../../shared/keyboard';
-import { LogTimelineChart, TimelineWindow } from '../../shared/log-timeline';
+import { LogTimelineChart, TIMELINE_SHORTCUTS, TimelineWindow } from '../../shared/log-timeline';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import {
   FieldFilter,
@@ -63,6 +65,7 @@ import {
   isFilterable,
   isFilterableKey,
   isRecordField,
+  isSdkKey,
   keySuggestions,
   parseAttr,
   valueSuggestions,
@@ -73,6 +76,7 @@ interface DetailEntry {
   key: string;
   text: string;
   filterable: boolean;
+  note?: string;
 }
 
 const BASE = API_BASE;
@@ -126,6 +130,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     FormsModule,
     FilterChips,
     LevelBadge,
+    ProjectLabel,
     LogTimelineChart,
     LogRelated,
     NgIconComponent,
@@ -154,12 +159,29 @@ export class LogsPage {
   private readonly injector = inject(Injector);
   readonly filters = inject(GlobalFilters);
   readonly session = inject(Session);
+  private readonly projects = inject(ProjectsStore);
 
-  readonly allLevels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+  readonly levelKeys = LEVELS.map((level) => ({ level, shortcut: LEVEL_KEYS[level] }));
+
+  readonly showProject = computed(
+    () => this.projects.severalProjects() && this.filters.project().length !== 1,
+  );
+  readonly columnCount = computed(() => (this.showProject() ? 5 : 4));
   readonly liveBuffer = LIVE_BUFFER;
 
   readonly shortcutsOpen = signal(false);
-  readonly shortcuts = LOG_SHORTCUTS;
+  readonly shortcuts = computed<readonly ShortcutGroup[]>(() => {
+    const inContext = !!this.contextTarget();
+    return [
+      {
+        title: 'Logs',
+        shortcuts: inContext ? RECORD_SHORTCUTS : [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS],
+      },
+      ...(inContext ? [] : [LEVEL_SHORTCUTS]),
+      ...(this.showChart() ? [TIMELINE_SHORTCUTS] : []),
+      { title: 'Help', shortcuts: [LOG_KEYS.help] },
+    ];
+  });
   readonly keys = LOG_KEYS;
   readonly ariaKeys = ariaKeys;
   readonly keyLabel = keyLabel;
@@ -198,6 +220,18 @@ export class LogsPage {
       sameDay ? time : `MMM d, ${time}`,
       this.locale,
     )}`;
+  });
+  readonly windowChip = computed<FilterChip[]>(() => {
+    const label = this.windowLabel();
+    return label
+      ? [
+          {
+            key: 'window',
+            value: label,
+            removeLabel: 'Clear the selected time window',
+          },
+        ]
+      : [];
   });
   readonly search = urlSearch();
 
@@ -262,7 +296,9 @@ export class LogsPage {
   readonly draftValue = signal('');
   readonly keySuggestions = computed(() => keySuggestions(this.logs()));
   readonly valueSuggestions = computed(() => valueSuggestions(this.logs(), this.draftKey().trim()));
-  readonly canSubmitDraft = computed(() => isFilterableKey(this.draftKey().trim()));
+  readonly canSubmitDraft = computed(
+    () => isFilterableKey(this.draftKey().trim()) && this.draftValue().trim() !== '',
+  );
   private readonly keyInput = viewChild<ElementRef<HTMLInputElement>>('keyInput');
 
   private readonly baseFilters = computed<LogFilters>(() => ({
@@ -408,7 +444,9 @@ export class LogsPage {
     );
   });
 
-  readonly emptyTitle = computed(() => {
+  readonly showChart = computed(() => !this.live() && !this.contextTarget() && !this.noVolume());
+
+  private readonly scopePhrase = computed(() => {
     const matched = [
       ...(this.hasSearch() ? [`“${this.search.query()}”`] : []),
       ...(this.hasFilters() ? ['the current filters'] : []),
@@ -416,8 +454,18 @@ export class LogsPage {
     const match = matched.length > 0 ? `match ${matched.join(' and ')}` : null;
     const where = environmentPhrase(this.filters.environments());
     const when = this.window() ? 'in the selected time window' : this.filters.rangePhrase();
-    return `${['No log records', match, where, when].filter(Boolean).join(' ')}.`;
+    return [match, where, when].filter(Boolean).join(' ');
   });
+
+  readonly endOfResults = computed(() => {
+    const target = this.contextTarget();
+    if (target) return `No older log records within ${target.padding.label}.`;
+    return `${['No older log records', this.scopePhrase()].filter(Boolean).join(' ')}.`;
+  });
+
+  readonly emptyTitle = computed(
+    () => `${['No log records', this.scopePhrase()].filter(Boolean).join(' ')}.`,
+  );
 
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
@@ -676,17 +724,24 @@ export class LogsPage {
       { key: 'span_id', text: record.span_id, filterable: false },
       { key: 'release', text: record.release, filterable: true },
       {
-        key: 'severity',
+        key: 'severity_number',
         text: record.severity_number === null ? null : String(record.severity_number),
         filterable: false,
+        note: 'OpenTelemetry, 1–24',
       },
     ].filter((entry): entry is DetailEntry => entry.text !== null);
-    const attributes = Object.entries(record.attributes).map(([key, value]) => ({
-      key,
-      text: typeof value === 'object' ? JSON.stringify(value) : String(value),
-      filterable: isFilterable(value) && isFilterableKey(key),
-    }));
-    return [...fields, ...attributes];
+    const attributes = Object.entries(record.attributes)
+      .filter(([key, value]) => !(key === 'sentry.release' && value === record.release))
+      .map(([key, value]) => ({
+        key,
+        text: typeof value === 'object' ? JSON.stringify(value) : String(value),
+        filterable: isFilterable(value) && isFilterableKey(key),
+      }));
+    return [
+      ...fields,
+      ...attributes.filter((entry) => !isSdkKey(entry.key)),
+      ...attributes.filter((entry) => isSdkKey(entry.key)),
+    ];
   }
 
   toggleFromRow(event: MouseEvent): void {
@@ -702,7 +757,7 @@ export class LogsPage {
   copyLabel(id: string): string {
     const outcome = this.copyOutcome();
     if (outcome?.id !== id) return 'Copy JSON';
-    return outcome.copied ? 'Copied!' : 'Couldn’t copy';
+    return outcome.copied ? 'Copied' : 'Couldn’t copy';
   }
 
   copyJson(record: LogRecord): void {
@@ -739,17 +794,20 @@ export class LogsPage {
       return;
     }
     if (!isPageShortcut(event) || this.shortcutsOpen()) return;
-    const command = commandFor(event.key, LOG_KEYS);
+    const command = commandFor(event.key, LOG_KEYS) ?? commandFor(event.key, LEVEL_KEYS);
     const action = command && this.actionFor(command, event.key);
     if (!action) return;
     event.preventDefault();
     action();
   }
 
-  private actionFor(command: LogCommand, key: string): (() => void) | null {
+  private actionFor(command: LogCommand | Level, key: string): (() => void) | null {
+    if (isLevel(command)) return this.contextTarget() ? null : () => this.toggleLevel(command);
     switch (command) {
-      case 'search':
-        return () => this.searchBox()?.nativeElement.focus();
+      case 'search': {
+        const box = this.searchBox()?.nativeElement;
+        return box ? () => box.focus() : null;
+      }
       case 'help':
         return () => this.shortcutsOpen.set(true);
       case 'nextRecord':
@@ -757,6 +815,8 @@ export class LogsPage {
         return isLetterKey(key) || this.focusedRow() >= 0
           ? () => this.focusRow(command === 'nextRecord' ? 1 : -1)
           : null;
+      case 'allLevels':
+        return this.contextTarget() ? null : () => this.url.set({ level: [] });
       case 'toggle': {
         const toggle = this.rowToggles()[this.focusedRow()];
         return toggle ? () => toggle.click() : null;
@@ -794,27 +854,44 @@ function isLetterKey(key: string): boolean {
   return key.length === 1;
 }
 
+const LEVEL_KEYS = {
+  trace: { keys: ['1'], action: 'Show or hide trace' },
+  debug: { keys: ['2'], action: 'Show or hide debug' },
+  info: { keys: ['3'], action: 'Show or hide info' },
+  warn: { keys: ['4'], action: 'Show or hide warn' },
+  error: { keys: ['5'], action: 'Show or hide error' },
+  fatal: { keys: ['6'], action: 'Show or hide fatal' },
+} as const satisfies Record<string, Shortcut>;
+
+type Level = keyof typeof LEVEL_KEYS;
+
+const LEVELS = Object.keys(LEVEL_KEYS) as Level[];
+
+function isLevel(command: string): command is Level {
+  return Object.hasOwn(LEVEL_KEYS, command);
+}
+
 const LOG_KEYS = {
   nextRecord: { keys: ['j', 'ArrowDown'], action: 'Next log record' },
   previousRecord: { keys: ['k', 'ArrowUp'], action: 'Previous log record' },
   toggle: { keys: ['Enter', 'o'], action: 'Expand or collapse the log record' },
   search: { keys: ['/'], action: 'Search' },
   fromSearch: { keys: ['ArrowDown'], action: 'From search to the first log record' },
+  allLevels: { keys: ['0'], action: 'All levels' },
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 
 type LogCommand = keyof typeof LOG_KEYS;
 
-const LOG_SHORTCUTS: readonly ShortcutGroup[] = [
-  {
-    title: 'Logs',
-    shortcuts: [
-      LOG_KEYS.nextRecord,
-      LOG_KEYS.previousRecord,
-      LOG_KEYS.toggle,
-      LOG_KEYS.search,
-      LOG_KEYS.fromSearch,
-    ],
-  },
-  { title: 'Help', shortcuts: [LOG_KEYS.help] },
+const RECORD_SHORTCUTS: readonly Shortcut[] = [
+  LOG_KEYS.nextRecord,
+  LOG_KEYS.previousRecord,
+  LOG_KEYS.toggle,
 ];
+
+const SEARCH_SHORTCUTS: readonly Shortcut[] = [LOG_KEYS.search, LOG_KEYS.fromSearch];
+
+const LEVEL_SHORTCUTS: ShortcutGroup = {
+  title: 'Levels',
+  shortcuts: [...LEVELS.map((level) => LEVEL_KEYS[level]), LOG_KEYS.allLevels],
+};
