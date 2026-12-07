@@ -159,10 +159,11 @@
       }
 
       @if (rangeApplies()) {
+        @let heldBy = rangeHold.reason();
         <div class="ml-auto flex items-center gap-2">
-          @if (rangeHold.reason(); as reason) {
+          @if (heldBy) {
             <span id="range-hold" class="text-xs whitespace-nowrap text-muted-foreground">{{
-              reason
+              heldBy
             }}</span>
           }
           <hlm-select
@@ -172,8 +173,8 @@
           >
             <hlm-select-trigger
               size="sm"
-              [class]="rangeHold.reason() ? 'w-40 opacity-50' : 'w-40'"
-              [aria-describedby]="rangeHold.reason() ? 'range-hold' : null"
+              [class]="heldBy ? 'w-40 bg-muted text-muted-foreground dark:bg-muted' : 'w-40'"
+              [aria-describedby]="heldBy ? 'range-hold' : null"
             >
               <hlm-select-value />
             </hlm-select-trigger>

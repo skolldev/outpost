@@ -1,14 +1,19 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
+
+interface Hold {
+  readonly reason: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class RangeHold {
-  private readonly heldBy = signal<string | null>(null);
-  readonly reason = this.heldBy.asReadonly();
+  private readonly current = signal<Hold | null>(null);
+  readonly reason = computed(() => this.current()?.reason ?? null);
 
   hold(reason: string): () => void {
-    this.heldBy.set(reason);
+    const hold: Hold = { reason };
+    this.current.set(hold);
     return () => {
-      if (this.heldBy() === reason) this.heldBy.set(null);
+      if (this.current() === hold) this.current.set(null);
     };
   }
 }

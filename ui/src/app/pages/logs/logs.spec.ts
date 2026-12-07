@@ -1472,7 +1472,7 @@ describe('LogsPage', () => {
       expect(liveStatus()).toHaveTextContent('Connecting…');
       expect(screen.getByRole('switch', { name: 'Live tail' })).toHaveAttribute(
         'aria-describedby',
-        'logs-status',
+        'logs-status logs-last-record',
       );
 
       source.open();
@@ -1817,7 +1817,8 @@ describe('LogsPage', () => {
         await renderLogs();
         await screen.findByText('checkout failed for user');
         const source = await startLive();
-        expect(lastRecord()).not.toBeInTheDocument();
+        expect(lastRecord()).toBeInTheDocument();
+        expect(lastRecord()!.textContent!.trim()).toBe('');
 
         source.open();
 
@@ -1909,6 +1910,19 @@ describe('LogsPage', () => {
     });
 
     describe('the l key', () => {
+      it.each(['metaKey', 'ctrlKey', 'altKey'])(
+        'leaves live tail alone with %s held',
+        async (modifier) => {
+          await renderLogs();
+          await screen.findByText('checkout failed for user');
+
+          expect(fireEvent.keyDown(document, { key: 'l', [modifier]: true })).toBe(true);
+
+          expect(screen.getByRole('switch', { name: 'Live tail' })).not.toBeChecked();
+          expect(TestBed.inject(Router).url).not.toContain('live=');
+        },
+      );
+
       it('turns live tail on and off', async () => {
         await renderLogs();
         await screen.findByText('checkout failed for user');
@@ -2547,6 +2561,23 @@ describe('LogsPage', () => {
 
       expect(TestBed.inject(Router).url).not.toContain('live=');
       expect(FakeEventSource.instances).toHaveLength(0);
+    });
+
+    it('turns live tail on with the same key once back in the full list', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+      const router = TestBed.inject(Router);
+      await router.navigate([], {
+        queryParams: { context: null, at: null },
+        queryParamsHandling: 'merge',
+      });
+      await screen.findByRole('switch', { name: 'Live tail' });
+
+      await userEvent.setup().keyboard('l');
+
+      await waitFor(() => expect(router.url).toContain('live=true'));
+      expect(FakeEventSource.instances).toHaveLength(1);
     });
 
     it('keeps the rows the reader opened or closed when the context widens', async () => {
