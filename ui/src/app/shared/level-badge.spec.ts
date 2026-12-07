@@ -9,6 +9,11 @@ describe('resolveLevel', () => {
     expect(resolveLevel('critical')).toBe('fatal');
   });
 
+  it('keeps trace and debug apart from each other and from unknown levels', () => {
+    expect(resolveLevel('TRACE')).toBe('trace');
+    expect(resolveLevel('debug')).toBe('debug');
+  });
+
   it('treats unknown, missing and prototype-named levels as muted', () => {
     expect(resolveLevel('verbose-ish')).toBe('muted');
     expect(resolveLevel(null)).toBe('muted');
@@ -35,6 +40,15 @@ describe('LevelBadge', () => {
     await render(LevelBadge, { inputs: { level: 'info' } });
 
     expect(screen.getByText('info')).toHaveClass('font-sans');
+  });
+
+  it.each([
+    ['trace', 'bg-transparent'],
+    ['debug', 'bg-[var(--level-muted-bg)]'],
+  ])('tells a %s badge apart by its fill', async (level, fill) => {
+    await render(LevelBadge, { inputs: { level } });
+
+    expect(screen.getByText(level)).toHaveClass(fill);
   });
 
   it('renders an empty badge for a missing level', async () => {

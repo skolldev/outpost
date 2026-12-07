@@ -23,6 +23,7 @@ import {
   TraceError,
 } from '../../core/models';
 import { Session } from '../../core/session';
+import { LEVEL_COLOR } from '../../shared/level-badge';
 import { LogsPage } from './logs';
 
 const BASE = '*/api/internal';
@@ -1358,7 +1359,78 @@ describe('LogsPage', () => {
 
       await user.keyboard('0');
       await waitFor(() => expect(seen.at(-1)).toEqual([]));
-      expect(within(levels).queryAllByRole('button', { pressed: true })).toEqual([]);
+      expect(pressed()).toEqual(['All']);
+    });
+
+    it('presses All while no level is picked, and clicking it shows every level again', async () => {
+      const seen: string[][] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          seen.push(new URL(request.url).searchParams.getAll('level'));
+          return HttpResponse.json(page([LOG]));
+        }),
+      );
+      await renderLogs({ queryParams: { level: ['warn', 'error'] } });
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const levels = screen.getByRole('group', { name: 'Level' });
+      const all = within(levels).getByRole('button', { name: 'All' });
+      expect(all).toHaveAttribute('aria-pressed', 'false');
+      expect(all).toHaveAttribute('aria-keyshortcuts', '0');
+      expect(all).toHaveAttribute('title', 'All levels (0)');
+
+      await user.click(all);
+
+      await waitFor(() => expect(all).toHaveAttribute('aria-pressed', 'true'));
+      expect(seen.at(-1)).toEqual([]);
+      expect(within(levels).getAllByRole('button', { pressed: true })).toEqual([all]);
+    });
+
+    it('keys each level toggle with the colour its level has in the volume chart', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const levels = screen.getByRole('group', { name: 'Level' });
+
+      const swatches = Object.fromEntries(
+        ['trace', 'debug', 'info', 'warn', 'error', 'fatal'].map((level) => [
+          level,
+          within(levels)
+            .getByRole('button', { name: level })
+            .querySelector('[data-level-swatch]')!
+            .getAttribute('style'),
+        ]),
+      );
+
+      expect(swatches).toEqual({
+        trace: expect.stringContaining(LEVEL_COLOR.trace),
+        debug: expect.stringContaining(LEVEL_COLOR.debug),
+        info: expect.stringContaining(LEVEL_COLOR.info),
+        warn: expect.stringContaining(LEVEL_COLOR.warn),
+        error: expect.stringContaining(LEVEL_COLOR.error),
+        fatal: expect.stringContaining(LEVEL_COLOR.fatal),
+      });
+    });
+
+    it('dims the levels left out of a level filter, and none while every level shows', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const levels = screen.getByRole('group', { name: 'Level' });
+      const dimmed = () =>
+        within(levels)
+          .getAllByRole('button')
+          .filter((button) => button.classList.contains('text-muted-foreground'))
+          .map((button) => button.textContent?.trim());
+      expect(dimmed()).toEqual([]);
+
+      await user.click(within(levels).getByRole('button', { name: 'error' }));
+
+      await waitFor(() => expect(dimmed()).toEqual(['trace', 'debug', 'info', 'warn', 'fatal']));
+      expect(
+        within(levels).getByRole('button', { name: 'warn' }).querySelector('[data-level-swatch]'),
+      ).toHaveClass('opacity-35');
     });
 
     it('names each level’s key on its toggle', async () => {
@@ -1382,10 +1454,10 @@ describe('LogsPage', () => {
       await user.type(screen.getByRole('searchbox', { name: 'Search log body' }), '500');
 
       expect(
-        within(screen.getByRole('group', { name: 'Level' })).queryAllByRole('button', {
+        within(screen.getByRole('group', { name: 'Level' })).getAllByRole('button', {
           pressed: true,
         }),
-      ).toEqual([]);
+      ).toEqual([screen.getByRole('button', { name: 'All' })]);
     });
 
     it('reads out how many records are loaded', async () => {

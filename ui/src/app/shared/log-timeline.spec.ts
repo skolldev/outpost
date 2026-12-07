@@ -260,6 +260,17 @@ describe('LogTimelineChart', () => {
     ]);
   });
 
+  it('stacks debug above trace in fills of their own', async () => {
+    const { container } = await renderChart();
+
+    const segments = [...container.querySelectorAll('g[data-bucket="11"] rect')].slice(1);
+    expect(segments.map((rect) => rect.getAttribute('fill'))).toEqual([
+      LEVEL_COLOR.debug,
+      LEVEL_COLOR.trace,
+    ]);
+    expect(LEVEL_COLOR.debug).not.toBe(LEVEL_COLOR.trace);
+  });
+
   it('keeps a bucket with a few records visible beside a much larger one', async () => {
     const { container } = await renderChart(
       timeline({

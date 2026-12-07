@@ -11,7 +11,7 @@ export interface TimelineWindow {
   to: string;
 }
 
-const STACK_ORDER: Level[] = ['fatal', 'error', 'warn', 'info', 'muted'];
+const STACK_ORDER: Level[] = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'muted'];
 
 const HEIGHT = 100;
 

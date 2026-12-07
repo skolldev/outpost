@@ -3,7 +3,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { hlm } from '@spartan-ng/helm/utils';
 import { cva } from 'class-variance-authority';
 
-export type Level = 'fatal' | 'error' | 'warn' | 'info' | 'muted';
+export type Level = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'muted';
 
 const LEVEL_ALIASES: Record<string, Level> = {
   fatal: 'fatal',
@@ -14,6 +14,8 @@ const LEVEL_ALIASES: Record<string, Level> = {
   warning: 'warn',
   info: 'info',
   information: 'info',
+  debug: 'debug',
+  trace: 'trace',
 };
 
 const SPELLING_VARIANTS: Record<string, Level> = {
@@ -27,6 +29,8 @@ export const LEVEL_COLOR: Readonly<Record<Level, string>> = {
   error: 'var(--level-error)',
   warn: 'var(--level-warn)',
   info: 'var(--level-info)',
+  debug: 'var(--level-muted)',
+  trace: 'var(--level-trace)',
   muted: 'var(--level-muted)',
 };
 
@@ -43,6 +47,8 @@ const levelBadge = cva('font-sans font-semibold uppercase', {
         'bg-[var(--level-error-bg)] text-[var(--level-error)] border-[color-mix(in_oklch,var(--level-error)_30%,transparent)]',
       warn: 'bg-[var(--level-warn-bg)] text-[var(--level-warn)] border-[color-mix(in_oklch,var(--level-warn)_30%,transparent)]',
       info: 'bg-[var(--level-info-bg)] text-[var(--level-info)] border-[color-mix(in_oklch,var(--level-info)_30%,transparent)]',
+      debug: 'bg-[var(--level-muted-bg)] text-[var(--level-muted)] border-border',
+      trace: 'bg-transparent text-[var(--level-muted)] border-[var(--level-trace)]',
       muted: 'bg-[var(--level-muted-bg)] text-[var(--level-muted)] border-border',
     },
   },

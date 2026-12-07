@@ -23,6 +23,7 @@ colors:
   level-success: "oklch(0.48 0.13 150)"
   level-success-bg: "oklch(0.94 0.05 150)"
   level-muted-bg: "oklch(0.94 0.006 90)"
+  level-trace: "oklch(0.72 0.012 75)"
   duration-p50: "oklch(0.55 0.14 225)"
   duration-p95: "oklch(0.58 0.19 35)"
 typography:
@@ -227,6 +228,13 @@ OKLCH in `ui/src/styles.css`, which is the source of truth; each has a `.dark` t
 Fatal (deep crimson), Error (red), Warn (ochre), Info (blue), Success (green) and Muted
 (grey). Each level has a text colour and a pale `-bg` fill (in dark mode, a translucent
 fill). Level badges pair them with a border of the text colour at 30%.
+
+Below Info, log levels step down in grey rather than taking a hue: Debug uses Muted, and
+Trace (`level-trace`) is a paler grey (darker in dark mode), so the two stay apart in
+the volume chart. A Trace badge is outlined in `level-trace` with no fill where a Debug
+badge is filled. The Logs level toggles carry each level's chart colour as a square
+swatch, so they double as the chart's legend; a pressed toggle takes a Signal Blue tint
+and 1px inset ring, and "All" is pressed while no level is picked.
 
 ### Semantic: projects and percentiles
 - **Project hues** (`--project-1`…`--project-8`): eight evenly spaced hues at matched
