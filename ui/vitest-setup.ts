@@ -1,3 +1,6 @@
+const HALF_HOUR_OFFSET_ZONE_WITHOUT_DST = 'Asia/Kolkata';
+process.env['TZ'] = HALF_HOUR_OFFSET_ZONE_WITHOUT_DST;
+
 import '@testing-library/jest-dom/vitest';
 import { server } from './src/mocks/node';
 import { beforeAll, afterEach, afterAll } from 'vitest';
