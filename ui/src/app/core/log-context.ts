@@ -20,6 +20,10 @@ export function logContextParams(record: LogRecord, back?: string | null): Param
   };
 }
 
+export function traceLogsParams(traceId: string): Params {
+  return { trace_id: traceId, range: 'all' };
+}
+
 const CONTEXT_KEYS: ReadonlySet<string> = new Set(['context', 'at', 'pad', 'back']);
 
 export function encodeBack(params: Params): string {

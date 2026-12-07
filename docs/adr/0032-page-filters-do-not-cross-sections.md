@@ -15,6 +15,7 @@ The same collision existed one level down: the Performance leaderboard named a T
 ## Consequences
 
 - **A drill-down link has to say what it means.** "Open in Logs" names `trace_id`; the Performance detail's Traces links name `query`, the duration band and `release`. A link that relied on a param riding along now loses it, by design.
+- **A link to a Trace's log records drops the global filters.** "Logs in this trace" names only `trace_id` and `range=all` (`traceLogsParams` in `core/log-context.ts`), not `GlobalFilters.linkParams`. A Trace can span several Projects, Environments and hours, so carrying the header's filters would hide part of the Trace behind a link that promises all of it. The Trace detail link still carries them, because that page ignores them.
 - **Page-local keys may collide across sections** and need no prefix, because no link carries one section's keys into another.
 - **`group_project` falls back to `project`** when absent, so links to a Transaction Group shared before this change still open. A legacy link also still sets the global Project filter, as it always did.
 - **Within a section the URL still accumulates** — a Traces detail URL carries the list's `has_errors`. That is what makes "back" restore the list, and it ends at the next nav click.

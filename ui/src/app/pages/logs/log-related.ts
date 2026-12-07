@@ -4,7 +4,7 @@ import { Params, RouterLink } from '@angular/router';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
-import { CONTEXT_PADDINGS, logContextParams } from '../../core/log-context';
+import { CONTEXT_PADDINGS, logContextParams, traceLogsParams } from '../../core/log-context';
 import { LogRecord, TraceDetail } from '../../core/models';
 import { valueOr } from '../../core/value-or';
 
@@ -118,10 +118,7 @@ export class LogRelated {
       items.push({
         key: 'trace-logs',
         label: 'Logs in this trace',
-        link: {
-          commands: ['/logs'],
-          params: this.filters.linkParams({ trace_id: record.trace_id }),
-        },
+        link: { commands: ['/logs'], params: traceLogsParams(record.trace_id) },
       });
     }
     if (!this.isTarget()) {

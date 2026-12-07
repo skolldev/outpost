@@ -45,8 +45,15 @@ import {
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
+import { valueOr } from '../../core/value-or';
 import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters';
-import { CONTEXT_PADDINGS, ContextPadding, decodeBack, encodeBack } from '../../core/log-context';
+import {
+  CONTEXT_PADDINGS,
+  ContextPadding,
+  decodeBack,
+  encodeBack,
+  traceLogsParams,
+} from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { Preferences } from '../../core/preferences';
@@ -144,6 +151,11 @@ interface ContextTarget {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
+
+interface TraceCoverage {
+  shown: number;
+  total: number;
+}
 
 const ATTR: ParamCodec<FieldFilter[]> = {
   parse: (raw) => parseAttr(raw),
@@ -400,6 +412,19 @@ export class LogsPage {
     attr: formatAttr(this.attributeFilters()),
   }));
 
+  private readonly tracePage = httpResource<LogPage>(() => {
+    const traceId = this.traceId();
+    if (!traceId || this.live() || this.contextTarget()) return undefined;
+    return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>({ trace_id: traceId }) };
+  });
+
+  private readonly wholeTracePage = valueOr(this.tracePage, undefined);
+
+  private readonly traceTotal = computed(() => {
+    const page = this.wholeTracePage();
+    return page && !page.next_cursor ? page.logs.length : null;
+  });
+
   private readonly timelineFilters = computed<LogFilters>(() => ({
     ...this.baseFilters(),
     from: this.filters.from(),
@@ -435,12 +460,22 @@ export class LogsPage {
   });
 
   private readonly timeline = httpResource<LogTimeline>(() =>
-    this.live() || this.contextTarget()
+    this.live() || this.contextTarget() || this.traceId()
       ? undefined
       : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
 
   readonly timelineData = latestValue(this.timeline);
+
+  readonly traceCoverage = computed<TraceCoverage | null>(() => {
+    const total = this.traceTotal();
+    const listComplete = !this.loading() && !this.failed() && !this.nextCursor();
+    if (total === null || !listComplete) return null;
+    const shown = this.logs().length;
+    return shown < total ? { shown, total } : null;
+  });
+
+  readonly traceLogsParams = traceLogsParams;
 
   readonly logs = this.list.items;
   readonly loading = this.list.loading;
@@ -547,7 +582,11 @@ export class LogsPage {
 
   readonly showChart = computed(
     () =>
-      !this.live() && !this.contextTarget() && !this.noVolume() && this.chartDisplay() !== 'hidden',
+      !this.live() &&
+      !this.contextTarget() &&
+      !this.traceId() &&
+      !this.noVolume() &&
+      this.chartDisplay() !== 'hidden',
   );
 
   readonly showWindowInToolbar = computed(
