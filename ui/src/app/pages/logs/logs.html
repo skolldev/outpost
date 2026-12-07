@@ -200,34 +200,34 @@
           Add filter
         </button>
       }
-      @if (!live()) {
-        <p
-          id="logs-status"
-          role="status"
-          class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-        >
-          @if (count(); as text) {
-            {{ text }}
-          }
-        </p>
-      }
+      <p
+        id="logs-count"
+        role="status"
+        class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+      >
+        @if (!live()) {
+          {{ count() }}
+        }
+      </p>
     }
   </div>
   @if (!contextTarget()) {
     <div class="ml-auto flex h-8 shrink-0 items-center gap-3">
-      @if (live()) {
-        <p
-          id="logs-status"
-          role="status"
-          class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-        >
+      <p
+        id="logs-status"
+        role="status"
+        class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+      >
+        @if (live()) {
           <span
             class="size-1.5 shrink-0 rounded-full"
             aria-hidden="true"
             [style.background-color]="liveTone()"
           ></span>
           {{ liveStatus() }}
-        </p>
+        }
+      </p>
+      @if (live()) {
         <span
           id="logs-last-record"
           class="-ml-1.5 w-36 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
@@ -258,7 +258,7 @@
           [checked]="live()"
           (checkedChange)="toggleLive()"
           aria-label="Live tail"
-          [aria-describedby]="live() ? 'logs-status logs-last-record' : 'logs-status'"
+          [aria-describedby]="live() ? 'logs-status logs-last-record' : 'logs-count'"
         />
         <label for="logs-live-tail" class="cursor-pointer">Live tail</label>
         <kbd hlmKbd aria-hidden="true">{{ keyLabel(keys.liveTail.keys[0]) }}</kbd>
