@@ -559,11 +559,6 @@ export class LogsPage {
     }
   });
 
-  readonly timeZone = {
-    offset: formatDate(Date.now(), 'ZZZZ', this.locale),
-    name: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  };
-
   readonly paused = computed(
     () => this.scrolledDown() || this.logs().some((record) => this.expanded().has(record.id)),
   );

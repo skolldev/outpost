@@ -355,12 +355,7 @@
         class="sticky top-0 z-10 bg-muted text-left text-xs text-muted-foreground [&_th]:h-auto [&_th]:px-3 [&_th]:py-2"
       >
         <tr hlmTr>
-          <th hlmTh class="w-44">
-            Time
-            <span class="font-normal" [title]="'Times are in ' + timeZone.name">{{
-              timeZone.offset
-            }}</span>
-          </th>
+          <th hlmTh class="w-44">Time</th>
           <th hlmTh class="w-16">Level</th>
           @if (showProject()) {
             <th hlmTh class="w-28 lg:w-36">Project</th>

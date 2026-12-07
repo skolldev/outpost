@@ -350,18 +350,6 @@ describe('LogsPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('names the time zone the Time column is shown in', async () => {
-    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
-    await renderLogs();
-
-    const header = await screen.findByRole('columnheader', { name: /^Time/ });
-    expect(header).toHaveTextContent(/^Time GMT\+05:30$/);
-    expect(within(header).getByText('GMT+05:30')).toHaveAttribute(
-      'title',
-      `Times are in ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
-    );
-  });
-
   it('keeps the shown logs when the next page fails, and loads it on Try again', async () => {
     let failures = 1;
     server.use(
@@ -1349,13 +1337,7 @@ describe('LogsPage', () => {
       const user = userEvent.setup();
 
       await waitFor(() =>
-        expect(columnHeaders()).toEqual([
-          'Time GMT+05:30',
-          'Level',
-          'Project',
-          'Environment',
-          'Body',
-        ]),
+        expect(columnHeaders()).toEqual(['Time', 'Level', 'Project', 'Environment', 'Body']),
       );
       expect(
         within(screen.getByText('payment declined').closest('tr')!).getByText('Billing'),
@@ -1380,7 +1362,7 @@ describe('LogsPage', () => {
       const user = userEvent.setup();
       await screen.findByText('checkout failed for user');
 
-      expect(columnHeaders()).toEqual(['Time GMT+05:30', 'Level', 'Environment', 'Body']);
+      expect(columnHeaders()).toEqual(['Time', 'Level', 'Environment', 'Body']);
       await user.click(screen.getByText('checkout failed for user'));
       expect(document.getElementById('log-detail-log-1')!.querySelector('td')).toHaveAttribute(
         'colspan',
