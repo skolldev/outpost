@@ -27,12 +27,13 @@ import {
   lucideWaypoints,
   lucideX,
 } from '@ng-icons/lucide';
-import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmButton, buttonVariants } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSwitch } from '@spartan-ng/helm/switch';
+import { hlm } from '@spartan-ng/helm/utils';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import {
   HlmEmpty,
@@ -87,7 +88,7 @@ import {
   parseAttr,
   valueSuggestions,
 } from './attribute-filters';
-import { LogRelated } from './log-related';
+import { LogRelated, RELATED_KEYS, RelatedCommand } from './log-related';
 
 interface ChartLayout {
   slim: boolean;
@@ -248,12 +249,22 @@ export class LogsPage {
           ? RECORD_SHORTCUTS
           : [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS, LOG_KEYS.liveTail],
       },
-      ...(inContext ? [] : [LEVEL_SHORTCUTS]),
+      ...(inContext ? [this.contextShortcuts()] : [LEVEL_SHORTCUTS]),
       ...(this.showChart() ? [TIMELINE_SHORTCUTS] : []),
       { title: 'Help', shortcuts: [LOG_KEYS.help] },
     ];
   });
+  private readonly contextShortcuts = computed<ShortcutGroup>(() => ({
+    title: 'Context',
+    shortcuts: this.contextTarget()?.wider.length
+      ? [LOG_KEYS.widenContext, LOG_KEYS.leaveContext]
+      : [LOG_KEYS.leaveContext],
+  }));
   readonly keys = LOG_KEYS;
+  readonly attributeFilterClass = hlm(
+    buttonVariants({ variant: 'ghost', size: 'icon-xs' }),
+    'shrink-0 text-muted-foreground hover:text-foreground',
+  );
   readonly ariaKeys = ariaKeys;
   readonly keyLabel = keyLabel;
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
@@ -391,6 +402,7 @@ export class LogsPage {
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly copyOutcome = signal<CopyOutcome | null>(null);
   readonly announcement = signal('');
+  private readonly filterStops = signal<ReadonlyMap<string, string>>(new Map());
 
   readonly builderOpen = signal(false);
   readonly draftKey = signal('');
@@ -616,6 +628,10 @@ export class LogsPage {
 
   readonly emptyTitle = computed(
     () => `${['No log records', this.scopePhrase()].filter(Boolean).join(' ')}.`,
+  );
+
+  readonly pageAnnouncement = computed(
+    () => this.announcement() || (this.showEmpty() ? this.emptyTitle() : ''),
   );
 
   constructor() {
@@ -916,6 +932,33 @@ export class LogsPage {
     ];
   }
 
+  filterStop(record: LogRecord): string | null {
+    const keys = this.detailEntries(record)
+      .filter((entry) => entry.filterable)
+      .map((entry) => entry.key);
+    const remembered = this.filterStops().get(record.id);
+    return remembered !== undefined && keys.includes(remembered) ? remembered : (keys[0] ?? null);
+  }
+
+  rememberFilterStop(id: string, key: string): void {
+    if (this.filterStops().get(id) === key) return;
+    this.filterStops.update((stops) => new Map(stops).set(id, key));
+  }
+
+  moveFilterFocus(event: KeyboardEvent): void {
+    const button = event.currentTarget as HTMLButtonElement;
+    const buttons = [
+      ...(button
+        .closest('dl')
+        ?.querySelectorAll<HTMLButtonElement>('button[data-attribute-filter]') ?? []),
+    ];
+    const index = buttons.indexOf(button);
+    const next = filterListIndex(event.key, index, buttons.length);
+    if (next === null) return;
+    event.preventDefault();
+    buttons[next].focus();
+  }
+
   toggleFromRow(event: MouseEvent): void {
     if ((event.target as Element).closest('a, button')) return;
     if (window.getSelection()?.toString()) return;
@@ -995,9 +1038,44 @@ export class LogsPage {
         const toggle = this.rowToggles()[this.focusedRow()];
         return toggle ? () => toggle.click() : null;
       }
+      case 'openTrace':
+      case 'openContext':
+      case 'openIssue':
+        return this.follow(this.relatedLink(command));
+      case 'widenContext':
+        return this.follow(this.contextControl('a[data-widen-context]'));
+      case 'leaveContext':
+        return this.follow(this.contextControl('a[data-leave-context]'));
       default:
         return null;
     }
+  }
+
+  private follow(link: HTMLElement | null | undefined): (() => void) | null {
+    return link ? () => link.click() : null;
+  }
+
+  private contextControl(selector: string): HTMLElement | null {
+    return this.contextTarget() ? this.host.nativeElement.querySelector(selector) : null;
+  }
+
+  private relatedLink(command: RelatedCommand): HTMLElement | null | undefined {
+    return this.currentDetail()?.querySelector<HTMLElement>(
+      `a[data-related-shortcut="${command}"]`,
+    );
+  }
+
+  private currentDetail(): HTMLElement | null {
+    const active = document.activeElement;
+    const host = this.host.nativeElement;
+    if (active instanceof HTMLButtonElement && active.matches('button[data-log-toggle]')) {
+      const detailId = active.getAttribute('aria-controls');
+      return detailId ? host.querySelector(`[id="${detailId}"]`) : null;
+    }
+    const focusedDetail = active?.closest<HTMLElement>('tr[data-log-detail]');
+    if (focusedDetail && host.contains(focusedDetail)) return focusedDetail;
+    const details = host.querySelectorAll<HTMLElement>('tr[data-log-detail]');
+    return details.length === 1 ? details[0] : null;
   }
 
   private rowToggles(): HTMLButtonElement[] {
@@ -1032,6 +1110,21 @@ function sinceLabel(elapsedMs: number): string {
   return 'over an hour ago';
 }
 
+function filterListIndex(key: string, index: number, count: number): number | null {
+  switch (key) {
+    case 'ArrowDown':
+      return Math.min(index + 1, count - 1);
+    case 'ArrowUp':
+      return Math.max(index - 1, 0);
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    default:
+      return null;
+  }
+}
+
 function isLetterKey(key: string): boolean {
   return key.length === 1;
 }
@@ -1061,6 +1154,9 @@ const LOG_KEYS = {
   fromSearch: { keys: ['ArrowDown'], action: 'From search to the first log record' },
   allLevels: { keys: ['0'], action: 'All levels' },
   liveTail: { keys: ['l'], action: 'Turn live tail on or off' },
+  ...RELATED_KEYS,
+  widenContext: { keys: [']'], action: 'Widen the context' },
+  leaveContext: { keys: ['Escape'], action: 'Leave context' },
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 
@@ -1070,6 +1166,9 @@ const RECORD_SHORTCUTS: readonly Shortcut[] = [
   LOG_KEYS.nextRecord,
   LOG_KEYS.previousRecord,
   LOG_KEYS.toggle,
+  LOG_KEYS.openTrace,
+  LOG_KEYS.openContext,
+  LOG_KEYS.openIssue,
 ];
 
 const SEARCH_SHORTCUTS: readonly Shortcut[] = [LOG_KEYS.search, LOG_KEYS.fromSearch];
