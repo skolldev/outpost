@@ -869,6 +869,21 @@ describe('LogsPage', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('names an Issue by its number when its error carries no type or message', async () => {
+      answerTrace(
+        traceWith([
+          traceError({ issue_id: 42, span_id: null, exception_type: null, message: null }),
+        ]),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findByRole('link', { name: /^Issue / })).toHaveAccessibleName(
+        'Issue #42 →',
+      );
+    });
+
     it('offers no Release link for a record without one', async () => {
       server.use(
         http.get(`${BASE}/logs`, () => HttpResponse.json(page([{ ...LOG, release: null }]))),
@@ -1244,6 +1259,19 @@ describe('LogsPage', () => {
       const related = screen.getAllByRole('navigation', { name: 'Related' });
       expect(related).toHaveLength(1);
       expect(related[0].closest('td')).toHaveTextContent('older-1');
+    });
+
+    it('keeps the target open when the window leaves the context for the full list', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+
+      await TestBed.inject(Router).navigateByUrl(`/?window=${iso(-30_000)}..${iso(30_000)}`);
+
+      await waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Context' })).not.toBeInTheDocument(),
+      );
+      expect(await screen.findByRole('navigation', { name: 'Related' })).toBeInTheDocument();
     });
 
     it('reports newer records that failed to load, and loads them on Try again', async () => {
