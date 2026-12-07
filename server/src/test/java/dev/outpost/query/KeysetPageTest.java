@@ -65,6 +65,19 @@ class KeysetPageTest {
 	}
 
 	@Test
+	void anAscendingPageWalksForwardFromItsCursor() {
+		KeysetPage page = KeysetPage.of(KeyColumn.instant("start_ts"), KeyColumn.uuid("id"), 2).ascending();
+		UUID id = UUID.fromString("11111111-2222-3333-4444-555555555555");
+		String cursor = page.paginate(List.of(row("start_ts", Instant.parse("2026-07-20T10:00:00Z"), UUID.randomUUID()),
+				row("start_ts", Instant.parse("2026-07-20T10:00:01Z"), id),
+				row("start_ts", Instant.parse("2026-07-20T10:00:02Z"), UUID.randomUUID()))).nextCursor();
+
+		assertThat(page.build(null).sql()).isEqualTo(" ORDER BY start_ts ASC, id ASC LIMIT 3");
+		assertThat(page.build(cursor).sql())
+			.isEqualTo(" AND (start_ts, id) > (?, ?) ORDER BY start_ts ASC, id ASC LIMIT 3");
+	}
+
+	@Test
 	void malformedCursorMissingSeparatorThrows() {
 		KeysetPage page = KeysetPage.of(KeyColumn.longs("event_count"), KeyColumn.longs("id"), 2);
 		String noPipe = Base64.getUrlEncoder().withoutPadding().encodeToString("nopipe".getBytes());

@@ -40,15 +40,21 @@ public final class KeysetPage {
 	private final KeyColumn sort;
 	private final KeyColumn id;
 	private final int pageSize;
+	private final boolean ascending;
 
-	private KeysetPage(KeyColumn sort, KeyColumn id, int pageSize) {
+	private KeysetPage(KeyColumn sort, KeyColumn id, int pageSize, boolean ascending) {
 		this.sort = sort;
 		this.id = id;
 		this.pageSize = pageSize;
+		this.ascending = ascending;
 	}
 
 	public static KeysetPage of(KeyColumn sort, KeyColumn id, int pageSize) {
-		return new KeysetPage(sort, id, pageSize);
+		return new KeysetPage(sort, id, pageSize, false);
+	}
+
+	public KeysetPage ascending() {
+		return new KeysetPage(sort, id, pageSize, true);
 	}
 
 	public Tail build(String cursor) {
@@ -60,12 +66,13 @@ public final class KeysetPage {
 		List<Object> params = new ArrayList<>();
 		if (cursor != null && !cursor.isBlank()) {
 			String[] parts = decode(cursor);
-			sql.append(" AND (").append(sort.column()).append(", ").append(id.column()).append(") < (?, ?)");
+			sql.append(" AND (").append(sort.column()).append(", ").append(id.column()).append(ascending ? ") > (?, ?)" : ") < (?, ?)");
 			params.add(sort.bind().apply(parts[0]));
 			params.add(id.bind().apply(parts[1]));
 		}
-		sql.append(" ORDER BY ").append(sort.column()).append(" DESC, ").append(id.column()).append(" DESC LIMIT ")
-			.append(rows);
+		String direction = ascending ? " ASC" : " DESC";
+		sql.append(" ORDER BY ").append(sort.column()).append(direction).append(", ").append(id.column()).append(direction)
+			.append(" LIMIT ").append(rows);
 		return new Tail(sql.toString(), params);
 	}
 

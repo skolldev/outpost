@@ -123,6 +123,52 @@ class LogPaginationIntegrationTest {
 		assertThat(page2.get("next_cursor")).isNull();
 	}
 
+	@Test
+	void ascendingOrderWalksOldestFirstAndItsCursorKeepsGoingForward() {
+		List<UUID> ids = new ArrayList<>();
+		String cursor = null;
+		int pages = 0;
+		while (pages < 10) {
+			String url = "/api/internal/logs?order=asc&project=" + project + (cursor == null ? "" : "&cursor=" + cursor);
+			Map<String, Object> body = getJson(url);
+			for (Map<String, Object> row : this.<List<Map<String, Object>>>cast(body.get("logs"))) {
+				ids.add(UUID.fromString((String) row.get("id")));
+			}
+			pages++;
+			cursor = (String) body.get("next_cursor");
+			if (cursor == null) {
+				break;
+			}
+		}
+		assertThat(pages).isEqualTo(2);
+		assertThat(ids).containsExactlyElementsOf(idsByTimestampDesc.reversed());
+	}
+
+	@Test
+	void ascendingOrderStartsAtTheWindowsLowerBound() {
+		Map<String, Object> body = getJson("/api/internal/logs?order=asc&project=" + project
+				+ "&from=2026-07-01T00:00:40Z&to=2026-07-01T00:00:43Z");
+		List<Map<String, Object>> rows = cast(body.get("logs"));
+		assertThat(rows).extracting(row -> row.get("body")).containsExactly("line 40", "line 41", "line 42");
+	}
+
+	@Test
+	void descendingIsTheDefaultAndCanBeNamed() {
+		Map<String, Object> body = getJson("/api/internal/logs?order=desc&project=" + project);
+		List<Map<String, Object>> rows = cast(body.get("logs"));
+		assertThat(rows.getFirst().get("id")).isEqualTo(idsByTimestampDesc.getFirst().toString());
+	}
+
+	@Test
+	void anUnknownOrderIsABadRequestThatNamesTheField() {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set(HttpHeaders.COOKIE, sessionCookie);
+		ResponseEntity<Map> response = rest.exchange(url("/api/internal/logs?order=sideways&project=" + project),
+				HttpMethod.GET, new HttpEntity<>(headers), Map.class);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(response.getBody()).containsEntry("detail", "Order must be asc or desc.").containsEntry("field", "order");
+	}
+
 	private String login() {
 		return TestSessions.login(rest, port, "admin@test.local", "test-password");
 	}

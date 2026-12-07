@@ -1,82 +1,127 @@
-<div class="mb-4 flex flex-wrap items-center gap-3">
-  <div hlmButtonGroup>
-    @for (level of allLevels; track level) {
-      <button
-        hlmBtn
-        size="sm"
-        [variant]="selectedLevels().includes(level) ? 'secondary' : 'ghost'"
-        (click)="toggleLevel(level)"
+@if (contextTarget(); as target) {
+  <section
+    aria-label="Context"
+    class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"
+  >
+    <span
+      aria-hidden="true"
+      class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+      >Context</span
+    >
+    <span class="text-foreground">{{ contextLabel() }}</span>
+    <span class="text-xs text-muted-foreground">All levels · no filters</span>
+    <span class="ml-auto flex flex-wrap items-center gap-2">
+      @for (wider of target.wider; track wider.seconds) {
+        <a
+          hlmBtn
+          variant="outline"
+          size="sm"
+          routerLink="/logs"
+          [queryParams]="contextLink(wider.seconds)"
+          >Widen to {{ wider.label }}</a
+        >
+      }
+      <a hlmBtn variant="ghost" size="sm" routerLink="/logs" [queryParams]="fullListLink()"
+        >Open in full list</a
       >
-        {{ level }}
+      <a
+        hlmBtn
+        variant="ghost"
+        size="icon-sm"
+        routerLink="/logs"
+        [queryParams]="filters.linkParams()"
+        aria-label="Leave context"
+        title="Leave context"
+        ><ng-icon name="lucideX" aria-hidden="true"
+      /></a>
+    </span>
+  </section>
+  @if (targetMissing()) {
+    <p class="-mt-2 mb-4 text-sm text-muted-foreground">
+      The target record isn’t in this window any more.
+    </p>
+  }
+} @else {
+  <div class="mb-4 flex flex-wrap items-center gap-3">
+    <div hlmButtonGroup>
+      @for (level of allLevels; track level) {
+        <button
+          hlmBtn
+          size="sm"
+          [variant]="selectedLevels().includes(level) ? 'secondary' : 'ghost'"
+          (click)="toggleLevel(level)"
+        >
+          {{ level }}
+        </button>
+      }
+    </div>
+    <input
+      hlmInput
+      type="search"
+      placeholder="Search log body…"
+      class="h-8 w-72"
+      [ngModel]="search.text()"
+      (ngModelChange)="search.type($event)"
+    />
+    <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
+    @if (builderOpen()) {
+      <form
+        class="flex items-center gap-2"
+        (ngSubmit)="submitDraft()"
+        (keydown.escape)="closeBuilder()"
+      >
+        <input
+          #keyInput
+          hlmInput
+          name="filterKey"
+          class="h-8 w-44 font-mono"
+          list="log-filter-keys"
+          autocomplete="off"
+          placeholder="key"
+          aria-label="Filter key"
+          [ngModel]="draftKey()"
+          (ngModelChange)="draftKey.set($event)"
+        />
+        <span class="text-sm text-muted-foreground" aria-hidden="true">=</span>
+        <input
+          hlmInput
+          name="filterValue"
+          class="h-8 w-44 font-mono"
+          list="log-filter-values"
+          autocomplete="off"
+          placeholder="value"
+          aria-label="Filter value"
+          [ngModel]="draftValue()"
+          (ngModelChange)="draftValue.set($event)"
+        />
+        <button hlmBtn size="sm" type="submit" [disabled]="!canSubmitDraft()">Add</button>
+        <button hlmBtn size="sm" variant="ghost" type="button" (click)="closeBuilder()">
+          Cancel
+        </button>
+        <datalist id="log-filter-keys">
+          @for (key of keySuggestions(); track key) {
+            <option [value]="key"></option>
+          }
+        </datalist>
+        <datalist id="log-filter-values">
+          @for (value of valueSuggestions(); track value) {
+            <option [value]="value"></option>
+          }
+        </datalist>
+      </form>
+    } @else {
+      <button hlmBtn size="sm" variant="ghost" type="button" (click)="openBuilder()">
+        <span aria-hidden="true">+</span> Add filter
       </button>
     }
+    <span class="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
+      <hlm-switch [checked]="live()" (checkedChange)="toggleLive()" aria-label="Live tail" />
+      Live tail
+    </span>
   </div>
-  <input
-    hlmInput
-    type="search"
-    placeholder="Search log body…"
-    class="h-8 w-72"
-    [ngModel]="search.text()"
-    (ngModelChange)="search.type($event)"
-  />
-  <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
-  @if (builderOpen()) {
-    <form
-      class="flex items-center gap-2"
-      (ngSubmit)="submitDraft()"
-      (keydown.escape)="closeBuilder()"
-    >
-      <input
-        #keyInput
-        hlmInput
-        name="filterKey"
-        class="h-8 w-44 font-mono"
-        list="log-filter-keys"
-        autocomplete="off"
-        placeholder="key"
-        aria-label="Filter key"
-        [ngModel]="draftKey()"
-        (ngModelChange)="draftKey.set($event)"
-      />
-      <span class="text-sm text-muted-foreground" aria-hidden="true">=</span>
-      <input
-        hlmInput
-        name="filterValue"
-        class="h-8 w-44 font-mono"
-        list="log-filter-values"
-        autocomplete="off"
-        placeholder="value"
-        aria-label="Filter value"
-        [ngModel]="draftValue()"
-        (ngModelChange)="draftValue.set($event)"
-      />
-      <button hlmBtn size="sm" type="submit" [disabled]="!canSubmitDraft()">Add</button>
-      <button hlmBtn size="sm" variant="ghost" type="button" (click)="closeBuilder()">
-        Cancel
-      </button>
-      <datalist id="log-filter-keys">
-        @for (key of keySuggestions(); track key) {
-          <option [value]="key"></option>
-        }
-      </datalist>
-      <datalist id="log-filter-values">
-        @for (value of valueSuggestions(); track value) {
-          <option [value]="value"></option>
-        }
-      </datalist>
-    </form>
-  } @else {
-    <button hlmBtn size="sm" variant="ghost" type="button" (click)="openBuilder()">
-      <span aria-hidden="true">+</span> Add filter
-    </button>
-  }
-  <span class="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
-    <hlm-switch [checked]="live()" (checkedChange)="toggleLive()" aria-label="Live tail" />
-    Live tail
-  </span>
-</div>
+}
 
-@if (!live() && !noVolume()) {
+@if (!live() && !contextTarget() && !noVolume()) {
   <div class="mb-4 rounded-lg border border-border bg-card p-3">
     <div class="mb-1 flex items-center justify-between text-xs text-muted-foreground">
       <span>Log volume by level</span>
@@ -90,8 +135,7 @@
           title="Clear the selected time window"
           aria-label="Clear the selected time window"
         >
-          {{ window()!.from | date: 'MMM d, HH:mm' }} –
-          {{ window()!.to | date: 'MMM d, HH:mm' }}
+          {{ windowLabel() }}
           <span aria-hidden="true">✕</span>
         </button>
       }
@@ -186,14 +230,63 @@
         </tr>
       </thead>
       <tbody hlmTBody class="font-mono text-xs">
-        @for (record of logs(); track record.id) {
+        @if (contextTarget() && newerFailed()) {
+          <tr hlmTr>
+            <td hlmTd colspan="4" class="p-2">
+              <div
+                class="flex items-center justify-center gap-3 font-sans text-sm text-muted-foreground"
+              >
+                <p>Couldn’t load newer records.</p>
+                <button
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  [disabled]="newerLoading()"
+                  (click)="retryNewer()"
+                >
+                  Try again
+                </button>
+              </div>
+            </td>
+          </tr>
+        } @else if (contextTarget() && newerCursor()) {
+          <tr hlmTr>
+            <td hlmTd colspan="4" class="p-2 text-center">
+              <button
+                hlmBtn
+                variant="outline"
+                size="sm"
+                class="font-sans"
+                [disabled]="newerLoading()"
+                (click)="loadNewer()"
+              >
+                Load newer
+              </button>
+            </td>
+          </tr>
+        }
+        @for (record of rows(); track record.id) {
+          @let isTarget = record.id === contextTarget()?.id;
           <tr
             hlmTr
-            class="cursor-pointer [&_td]:px-3 [&_td]:py-1.5"
+            class="cursor-pointer data-[target=true]:bg-primary/10 [&_td]:px-3 [&_td]:py-1.5"
+            [attr.data-target]="isTarget"
+            [attr.aria-current]="isTarget ? 'true' : null"
             (click)="toggleExpanded(record.id)"
           >
             <td hlmTd class="text-muted-foreground">
-              {{ record.timestamp | date: 'MMM d, HH:mm:ss.SSS' }}
+              <span class="inline-flex items-center gap-1.5">
+                {{ record.timestamp | date: 'MMM d, HH:mm:ss.SSS' }}
+                @if (sameTraceAsTarget(record)) {
+                  <ng-icon
+                    name="lucideWaypoints"
+                    size="12"
+                    aria-hidden="true"
+                    title="Same trace as the target"
+                  />
+                  <span class="sr-only">Same trace as the target</span>
+                }
+              </span>
             </td>
             <td hlmTd>
               <app-level-badge [level]="record.level" />
@@ -206,65 +299,38 @@
             </td>
           </tr>
           @if (expanded().has(record.id)) {
-            <tr hlmTr class="bg-muted/40">
+            <tr
+              hlmTr
+              class="bg-muted/40 data-[target=true]:bg-primary/10"
+              [attr.data-target]="isTarget"
+            >
               <td hlmTd colspan="4" class="whitespace-normal px-6 py-3">
                 <p class="mb-2 whitespace-pre-wrap break-all text-foreground">
                   {{ record.body }}
                 </p>
-                <div class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
-                  @if (record.trace_id) {
-                    <span class="text-muted-foreground">trace_id</span>
-                    <span>
-                      <button
-                        type="button"
-                        (click)="addFilter('trace_id', record.trace_id); $event.stopPropagation()"
-                        class="underline decoration-dotted underline-offset-2"
-                        [style.color]="'var(--level-info)'"
-                        title="Filter logs by this trace"
-                      >
-                        {{ record.trace_id }}
-                      </button>
-                    </span>
-                  }
-                  @if (record.span_id) {
-                    <span class="text-muted-foreground">span_id</span>
-                    <span class="text-foreground">{{ record.span_id }}</span>
-                  }
-                  @if (record.release) {
-                    <span class="text-muted-foreground">release</span>
-                    <span>
-                      <button
-                        type="button"
-                        class="text-foreground underline decoration-dotted underline-offset-2"
-                        title="Filter logs by release"
-                        (click)="addFilter('release', record.release); $event.stopPropagation()"
-                      >
-                        {{ record.release }}
-                      </button>
-                    </span>
-                  }
-                  @if (record.severity_number !== null) {
-                    <span class="text-muted-foreground">severity</span>
-                    <span class="text-foreground">{{ record.severity_number }}</span>
-                  }
-                  @for (attr of attrEntries(record); track attr.key) {
-                    <span class="text-muted-foreground">{{ attr.key }}</span>
-                    @if (attr.filterable) {
-                      <span>
+                <app-log-related [record]="record" [isTarget]="isTarget" />
+                <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
+                  @for (entry of detailEntries(record); track entry.key) {
+                    <dt class="text-muted-foreground">{{ entry.key }}</dt>
+                    <dd class="flex min-h-6 items-baseline gap-1">
+                      <span class="break-all text-foreground">{{ entry.text }}</span>
+                      @if (entry.filterable && !contextTarget()) {
                         <button
+                          hlmBtn
                           type="button"
-                          class="break-all text-left text-foreground underline decoration-dotted underline-offset-2"
-                          [title]="'Filter logs by ' + attr.key"
-                          (click)="addFilter(attr.key, attr.text); $event.stopPropagation()"
+                          variant="ghost"
+                          size="icon-xs"
+                          class="shrink-0 self-center text-muted-foreground hover:text-foreground"
+                          [attr.aria-label]="'Filter logs by ' + entry.key + ' = ' + entry.text"
+                          [title]="'Filter logs by ' + entry.key + ' = ' + entry.text"
+                          (click)="addFilter(entry.key, entry.text); $event.stopPropagation()"
                         >
-                          {{ attr.text }}
+                          <ng-icon name="lucideListFilter" aria-hidden="true" />
                         </button>
-                      </span>
-                    } @else {
-                      <span class="break-all text-foreground">{{ attr.text }}</span>
-                    }
+                      }
+                    </dd>
                   }
-                </div>
+                </dl>
                 <button
                   hlmBtn
                   variant="outline"
@@ -287,7 +353,7 @@
     } @else if (nextCursor()) {
       <div class="p-4 text-center">
         <button hlmBtn variant="outline" size="sm" [disabled]="loading()" (click)="loadMore()">
-          Load more
+          {{ contextTarget() ? 'Load older' : 'Load more' }}
         </button>
       </div>
     } @else if (failed()) {

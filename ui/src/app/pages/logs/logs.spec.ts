@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
-import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { TestBed } from '@angular/core/testing';
+import { Params, provideRouter, Router } from '@angular/router';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -11,7 +12,8 @@ import {
 } from '../../../mocks/global-filters';
 import { deferred, held } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
-import { LogPage, LogRecord, LogTimeline } from '../../core/models';
+import { startAt } from '../../../mocks/initial-route';
+import { LogPage, LogRecord, LogTimeline, TraceDetail, TraceError } from '../../core/models';
 import { Session } from '../../core/session';
 import { LogsPage } from './logs';
 
@@ -90,7 +92,7 @@ function captureLogWindows(): { from: string | null; to: string | null }[] {
 }
 
 async function renderLogs(
-  options: { filters?: FakeGlobalFilters; role?: 'admin' | 'member' } = {},
+  options: { filters?: FakeGlobalFilters; role?: 'admin' | 'member'; queryParams?: Params } = {},
 ) {
   return render(LogsPage, {
     providers: [
@@ -99,7 +101,40 @@ async function renderLogs(
       provideGlobalFilters(options.filters),
       { provide: Session, useValue: { isAdmin: () => options.role === 'admin' } },
     ],
+    ...(options.queryParams ? startAt(options.queryParams, [{ path: '', children: [] }]) : {}),
   });
+}
+
+function traceError(overrides: Partial<TraceError>): TraceError {
+  return {
+    id: 'evt-1',
+    project_id: 1,
+    issue_id: 7,
+    environment: 'prod',
+    timestamp: '2026-07-01T00:00:00Z',
+    span_id: 'span-1',
+    level: 'error',
+    message: 'order 4711 has no customer',
+    exception_type: 'IllegalStateException',
+    ...overrides,
+  };
+}
+
+function traceWith(errors: TraceError[]): TraceDetail {
+  return { trace_id: 'trace-abc', transactions: [], spans: [], errors, logs: [] };
+}
+
+function answerTrace(trace: TraceDetail | 404): void {
+  server.use(
+    http.get(`${BASE}/traces/:id`, () =>
+      trace === 404 ? new HttpResponse(null, { status: 404 }) : HttpResponse.json(trace),
+    ),
+  );
+}
+
+async function expandAndFindRelated(body = 'checkout failed for user'): Promise<HTMLElement> {
+  await userEvent.setup().click(await screen.findByText(body));
+  return screen.findByRole('navigation', { name: 'Related' });
 }
 
 describe('LogsPage', () => {
@@ -109,6 +144,7 @@ describe('LogsPage', () => {
     FakeEventSource.instances = [];
     globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
     server.use(http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())));
+    answerTrace(traceWith([]));
   });
 
   afterEach(() => {
@@ -225,7 +261,88 @@ describe('LogsPage', () => {
     await user.click(await screen.findByText('checkout failed for user'));
 
     expect(await screen.findByText('cart.size')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'trace-abc' })).toBeInTheDocument();
+    expect(screen.getByText('trace-abc')).toBeInTheDocument();
+    expect(screen.getByText('span-1')).toBeInTheDocument();
+  });
+
+  it('lists the record’s fields, leaving out the ones it lacks', async () => {
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        HttpResponse.json(
+          page([
+            LOG,
+            {
+              ...LOG,
+              id: 'bare',
+              body: 'bare record',
+              trace_id: null,
+              span_id: null,
+              release: null,
+              severity_number: null,
+              attributes: {},
+            },
+          ]),
+        ),
+      ),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByText('checkout failed for user'));
+    expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toEqual([
+      'trace_id',
+      'span_id',
+      'release',
+      'severity',
+      'cart.size',
+    ]);
+    expect(screen.getAllByRole('definition')[3]).toHaveTextContent('17');
+    await user.click(screen.getAllByText('checkout failed for user')[0]);
+
+    await user.click(screen.getByText('bare record'));
+    expect(screen.queryAllByRole('term')).toEqual([]);
+    expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
+  });
+
+  it('shows values as plain text and filters only from each value’s own control', async () => {
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    await renderLogs();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByText('checkout failed for user'));
+
+    for (const value of ['trace-abc', 'span-1', 'shop@1.0.0', '3']) {
+      expect(screen.queryByRole('button', { name: value })).not.toBeInTheDocument();
+    }
+    expect(
+      screen
+        .getAllByRole('button', { name: /^Filter logs by / })
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual([
+      'Filter logs by trace_id = trace-abc',
+      'Filter logs by release = shop@1.0.0',
+      'Filter logs by cart.size = 3',
+    ]);
+  });
+
+  it('asks the list for nothing while live tail streams, even when a filter changes', async () => {
+    let listRequests = 0;
+    server.use(
+      http.get(`${BASE}/logs`, () => {
+        listRequests++;
+        return HttpResponse.json(page([LOG]));
+      }),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+    await screen.findByText('checkout failed for user');
+    await user.click(screen.getByRole('switch', { name: 'Live tail' }));
+    const before = listRequests;
+
+    await user.click(screen.getByRole('button', { name: 'error' }));
+
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+    expect(listRequests).toBe(before);
   });
 
   it('keeps already-fetched rows when entering live and prepends streamed records', async () => {
@@ -427,7 +544,7 @@ describe('LogsPage', () => {
       const user = userEvent.setup();
       await user.click(await screen.findByText('checkout failed for user'));
 
-      await user.click(await screen.findByTitle('Filter logs by cart.size'));
+      await user.click(await screen.findByRole('button', { name: 'Filter logs by cart.size = 3' }));
 
       await waitFor(() => expect(seen.at(-1)?.attr).toEqual(['cart.size=3']));
       expect(screen.getByRole('button', { name: 'Remove cart.size filter' })).toBeInTheDocument();
@@ -439,8 +556,12 @@ describe('LogsPage', () => {
       const user = userEvent.setup();
       await user.click(await screen.findByText('checkout failed for user'));
 
-      await user.click(await screen.findByTitle('Filter logs by release'));
-      await addFilter('trace_id', 'trace-abc');
+      await user.click(
+        await screen.findByRole('button', { name: 'Filter logs by release = shop@1.0.0' }),
+      );
+      await user.click(
+        await screen.findByRole('button', { name: 'Filter logs by trace_id = trace-abc' }),
+      );
 
       await waitFor(() =>
         expect(seen.at(-1)).toEqual({ attr: [], traceId: 'trace-abc', release: 'shop@1.0.0' }),
@@ -606,7 +727,7 @@ describe('LogsPage', () => {
       const user = userEvent.setup();
       await user.click(await screen.findByText('checkout failed for user'));
 
-      await user.click(await screen.findByTitle('Filter logs by note'));
+      await user.click(await screen.findByRole('button', { name: /^Filter logs by note =/ }));
 
       await waitFor(() => expect(attrs.at(-1)).toEqual(['note= padded ']));
     });
@@ -620,6 +741,677 @@ describe('LogsPage', () => {
 
       expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
       expect(seen.every((request) => request.attr.length === 0)).toBe(true);
+    });
+  });
+
+  describe('the Related line of an expanded record', () => {
+    beforeEach(() => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    });
+
+    it('opens the trace with the record’s span selected', async () => {
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findByRole('link', { name: 'Trace →' })).toHaveAttribute(
+        'href',
+        '/traces/trace-abc?span=span-1',
+      );
+    });
+
+    it('opens the trace without a span when the record names none', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([{ ...LOG, span_id: null }]))),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findByRole('link', { name: 'Trace →' })).toHaveAttribute(
+        'href',
+        '/traces/trace-abc',
+      );
+    });
+
+    it('says only log records arrived instead of linking a trace Outpost does not have', async () => {
+      answerTrace(404);
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(
+        await within(related).findByText('Only log records arrived for this trace.'),
+      ).toBeInTheDocument();
+      expect(within(related).queryByRole('link', { name: 'Trace →' })).not.toBeInTheDocument();
+    });
+
+    it('links the trace only once Outpost says it has it', async () => {
+      const lookup = held();
+      server.use(
+        http.get(`${BASE}/traces/:id`, () => lookup.answer(() => HttpResponse.json(traceWith([])))),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+      await lookup.requested;
+      expect(within(related).queryByRole('link', { name: 'Trace →' })).not.toBeInTheDocument();
+      lookup.release();
+
+      expect(await within(related).findByRole('link', { name: 'Trace →' })).toBeInTheDocument();
+    });
+
+    it('still links the trace when looking it up fails', async () => {
+      server.use(http.get(`${BASE}/traces/:id`, () => new HttpResponse(null, { status: 500 })));
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findByRole('link', { name: 'Trace →' })).toBeInTheDocument();
+      expect(within(related).queryByText(/Only log records arrived/)).not.toBeInTheDocument();
+    });
+
+    it('lists all the trace’s logs, dropping the level and search filters', async () => {
+      await renderLogs({ queryParams: { level: 'error', q: 'checkout' } });
+
+      const related = await expandAndFindRelated();
+
+      expect(within(related).getByRole('link', { name: 'Logs in this trace →' })).toHaveAttribute(
+        'href',
+        '/logs?trace_id=trace-abc',
+      );
+    });
+
+    it('opens the record’s context in its Project and Environment Name', async () => {
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(within(related).getByRole('link', { name: 'Context ±30 s →' })).toHaveAttribute(
+        'href',
+        '/logs?project=1&environment=prod&context=log-1&at=2026-07-01T00:00:00Z',
+      );
+    });
+
+    it('opens the Release in its Project', async () => {
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(within(related).getByRole('link', { name: 'Release shop@1.0.0 →' })).toHaveAttribute(
+        'href',
+        '/releases?project=1&release=shop@1.0.0',
+      );
+    });
+
+    it('links each Issue with an error in the same trace once, marking the record’s own span', async () => {
+      answerTrace(
+        traceWith([
+          traceError({ id: 'e1', issue_id: 7, span_id: 'span-9' }),
+          traceError({
+            id: 'e2',
+            issue_id: 9,
+            span_id: 'span-2',
+            exception_type: null,
+            message: 'timed out',
+          }),
+          traceError({ id: 'e3', issue_id: 7, span_id: 'span-1' }),
+        ]),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      const issues = await within(related).findAllByRole('link', { name: /^Issue / });
+      expect(issues.map((link) => link.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        'Issue IllegalStateException (same span) →',
+        'Issue timed out →',
+      ]);
+      expect(issues.map((link) => link.getAttribute('href'))).toEqual(['/issues/7', '/issues/9']);
+    });
+
+    it.each([
+      ['the first', ['span-1', 'span-9']],
+      ['a later', ['span-9', 'span-1']],
+    ])('marks an Issue as the same span when %s of its errors is on it', async (_, spans) => {
+      answerTrace(
+        traceWith(
+          spans.map((spanId, n) => traceError({ id: `e${n}`, issue_id: 7, span_id: spanId })),
+        ),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findByRole('link', { name: /^Issue / })).toHaveAccessibleName(
+        'Issue IllegalStateException (same span) →',
+      );
+    });
+
+    it('marks no Issue as the same span when the record names no span', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([{ ...LOG, span_id: null }]))),
+      );
+      answerTrace(traceWith([traceError({ span_id: null })]));
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findByRole('link', { name: /^Issue / })).toHaveAccessibleName(
+        'Issue IllegalStateException →',
+      );
+    });
+
+    it.each([2, 3])('leaves nothing to the trace with %i Issues', async (count) => {
+      answerTrace(
+        traceWith(
+          Array.from({ length: count }, (_, n) =>
+            traceError({ id: `e${n}`, issue_id: n, span_id: null, exception_type: `Error${n}` }),
+          ),
+        ),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findAllByRole('link', { name: /^Issue / })).toHaveLength(count);
+      expect(
+        within(related).queryByRole('link', { name: /more in the trace/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('names an Issue by its number when its error carries no type or message', async () => {
+      answerTrace(
+        traceWith([
+          traceError({ issue_id: 42, span_id: null, exception_type: null, message: null }),
+        ]),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findByRole('link', { name: /^Issue / })).toHaveAccessibleName(
+        'Issue #42 →',
+      );
+    });
+
+    it('offers no Release link for a record without one', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([{ ...LOG, release: null }]))),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findByRole('link', { name: 'Trace →' })).toBeInTheDocument();
+      expect(within(related).queryByRole('link', { name: /^Release/ })).not.toBeInTheDocument();
+    });
+
+    it('links three Issues and leaves the rest to the trace', async () => {
+      answerTrace(
+        traceWith(
+          [1, 2, 3, 4, 5].map((n) =>
+            traceError({ id: `e${n}`, issue_id: n, span_id: null, exception_type: `Error${n}` }),
+          ),
+        ),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(await within(related).findAllByRole('link', { name: /^Issue / })).toHaveLength(3);
+      expect(within(related).getByRole('link', { name: '+2 more in the trace →' })).toHaveAttribute(
+        'href',
+        '/traces/trace-abc?span=span-1',
+      );
+    });
+
+    it('offers only the context and the Release for a record outside any trace', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () =>
+          HttpResponse.json(page([{ ...LOG, trace_id: null, span_id: null }])),
+        ),
+      );
+      await renderLogs();
+
+      const related = await expandAndFindRelated();
+
+      expect(
+        within(related)
+          .getAllByRole('link')
+          .map((link) => link.textContent?.replace(/\s+/g, ' ').trim()),
+      ).toEqual(['Context ±30 s →', 'Release shop@1.0.0 →']);
+    });
+  });
+
+  describe('the selected window’s badge', () => {
+    function local(day: number, h: number, m: number, sec: number, ms = 0): string {
+      return new Date(2026, 6, day, h, m, sec, ms).toISOString();
+    }
+
+    async function badgeFor(from: string, to: string): Promise<string> {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs({ queryParams: { window: `${from}..${to}` } });
+      const badge = await screen.findByRole('button', { name: 'Clear the selected time window' });
+      return badge.textContent!.replace(/\s+/g, ' ').replace('✕', '').trim();
+    }
+
+    it('shows seconds, and the date once', async () => {
+      expect(await badgeFor(local(1, 13, 24, 7), local(1, 13, 25, 7))).toBe(
+        'Jul 1, 13:24:07 – 13:25:07',
+      );
+    });
+
+    it('shows milliseconds when the window is under a minute', async () => {
+      expect(await badgeFor(local(1, 13, 24, 7, 412), local(1, 13, 24, 7, 413))).toBe(
+        'Jul 1, 13:24:07.412 – 13:24:07.413',
+      );
+    });
+
+    it('names both dates when the window crosses midnight', async () => {
+      expect(await badgeFor(local(1, 23, 59, 0), local(2, 0, 10, 0))).toBe(
+        'Jul 1, 23:59:00 – Jul 2, 00:10:00',
+      );
+    });
+  });
+
+  describe('context around a target record', () => {
+    const AT = new Date(2026, 6, 1, 13, 24, 7, 412);
+    const iso = (offsetMs: number) => new Date(AT.getTime() + offsetMs).toISOString();
+    const TARGET: LogRecord = {
+      ...LOG,
+      id: 'target',
+      timestamp: AT.toISOString(),
+      body: 'the target',
+    };
+    const record = (id: string, offsetMs: number, extra: Partial<LogRecord> = {}): LogRecord => ({
+      ...LOG,
+      id,
+      timestamp: iso(offsetMs),
+      body: id,
+      trace_id: `trace-of-${id}`,
+      ...extra,
+    });
+
+    interface Seen {
+      scope?: string;
+      order: string | null;
+      from: string | null;
+      to: string | null;
+      cursor: string | null;
+      filters: string[];
+    }
+
+    function answerContext(
+      newer: LogPage,
+      older: LogPage,
+      more: { newer?: LogPage; older?: LogPage } = {},
+    ): Seen[] {
+      const seen: Seen[] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          seen.push({
+            scope: `${params.getAll('project').join()}/${params.getAll('environment').join()}`,
+            order: params.get('order'),
+            from: params.get('from'),
+            to: params.get('to'),
+            cursor: params.get('cursor'),
+            filters: ['level', 'query', 'attr', 'trace_id', 'release'].filter((key) =>
+              params.has(key),
+            ),
+          });
+          const asc = params.get('order') === 'asc';
+          if (params.has('cursor'))
+            return HttpResponse.json((asc ? more.newer : more.older) ?? page([]));
+          return HttpResponse.json(asc ? newer : older);
+        }),
+      );
+      return seen;
+    }
+
+    async function renderContext(extra: Params = {}) {
+      return renderLogs({
+        queryParams: { context: 'target', at: AT.toISOString(), ...extra },
+        filters: fakeGlobalFilters({ project: [1], environments: ['prod'] }),
+      });
+    }
+
+    function bodies(): string[] {
+      return within(screen.getByRole('table'))
+        .getAllByRole('row')
+        .map((row) => row.querySelectorAll('td'))
+        .filter((cells) => cells.length === 4)
+        .map((cells) => cells[3].textContent?.trim() ?? '');
+    }
+
+    it('loads both sides of the target with the page filters off', async () => {
+      const seen = answerContext(page([]), page([TARGET]));
+      await renderContext({ level: 'error', q: 'boom', attr: 'user.id=1', trace_id: 'other' });
+
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(seen).toContainEqual({
+        scope: '1/prod',
+        order: null,
+        from: iso(-30_000),
+        to: iso(1),
+        cursor: null,
+        filters: [],
+      });
+      expect(seen).toContainEqual({
+        scope: '1/prod',
+        order: 'asc',
+        from: iso(1),
+        to: iso(30_000),
+        cursor: null,
+        filters: [],
+      });
+    });
+
+    it('widens to the padding the URL names', async () => {
+      const seen = answerContext(page([]), page([TARGET]));
+      await renderContext({ pad: '120' });
+
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(seen.map(({ from, to }) => [from, to])).toEqual(
+        expect.arrayContaining([
+          [iso(-120_000), iso(1)],
+          [iso(1), iso(120_000)],
+        ]),
+      );
+    });
+
+    it('shows newer records above the target and older below, the target current and expanded', async () => {
+      answerContext(
+        page([record('newer-1', 1000), record('newer-2', 2000)]),
+        page([TARGET, record('older-1', -1000)]),
+      );
+      await renderContext();
+
+      await screen.findByText('newer-2');
+      expect(bodies()).toEqual(['newer-2', 'newer-1', 'the target', 'older-1']);
+      const current = screen
+        .getAllByRole('row')
+        .filter((row) => row.getAttribute('aria-current') === 'true');
+      expect(current).toHaveLength(1);
+      expect(current[0]).toHaveTextContent('the target');
+      const related = await screen.findByRole('navigation', { name: 'Related' });
+      expect(within(related).queryByRole('link', { name: /^Context/ })).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('The target record isn’t in this window any more.'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('says it is a context view and offers to widen it, open the window in the full list or leave', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+
+      const bar = await screen.findByRole('region', { name: 'Context' });
+      expect(bar).toHaveTextContent('±30 s around Jul 1, 13:24:07.412');
+      const at = AT.toISOString();
+      expect(within(bar).getByRole('link', { name: 'Widen to ±2 min' })).toHaveAttribute(
+        'href',
+        `/logs?project=1&environment=prod&context=target&at=${at}&pad=120`,
+      );
+      expect(within(bar).getByRole('link', { name: 'Widen to ±10 min' })).toHaveAttribute(
+        'href',
+        `/logs?project=1&environment=prod&context=target&at=${at}&pad=600`,
+      );
+      expect(within(bar).getByRole('link', { name: 'Open in full list' })).toHaveAttribute(
+        'href',
+        `/logs?project=1&environment=prod&window=${iso(-30_000)}..${iso(30_000)}`,
+      );
+      expect(within(bar).getByRole('link', { name: 'Leave context' })).toHaveAttribute(
+        'href',
+        '/logs?project=1&environment=prod',
+      );
+    });
+
+    it('offers no wider context at ±10 min', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext({ pad: '600' });
+
+      const bar = await screen.findByRole('region', { name: 'Context' });
+      expect(bar).toHaveTextContent('±10 min around');
+      expect(within(bar).queryByRole('link', { name: /^Widen/ })).not.toBeInTheDocument();
+    });
+
+    it('replaces the filter toolbar, the chart and live tail', async () => {
+      let timelines = 0;
+      server.use(
+        http.get(`${BASE}/logs/timeline`, () => {
+          timelines++;
+          return HttpResponse.json(timeline());
+        }),
+      );
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(screen.queryByRole('switch', { name: 'Live tail' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add filter' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'error' })).not.toBeInTheDocument();
+      expect(screen.queryByPlaceholderText('Search log body…')).not.toBeInTheDocument();
+      expect(timelines).toBe(0);
+    });
+
+    it('loads newer records from the top and older ones from the bottom', async () => {
+      const seen = answerContext(
+        page([record('newer-1', 1000)], 'newer-cursor'),
+        page([TARGET], 'older-cursor'),
+        {
+          newer: page([record('newer-2', 2000)]),
+          older: page([record('older-1', -1000)]),
+        },
+      );
+      await renderContext();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Load newer' }));
+      await screen.findByText('newer-2');
+      await user.click(screen.getByRole('button', { name: 'Load older' }));
+      await screen.findByText('older-1');
+
+      expect(
+        seen.filter((request) => request.cursor).map(({ order, cursor }) => [order, cursor]),
+      ).toEqual([
+        ['asc', 'newer-cursor'],
+        [null, 'older-cursor'],
+      ]);
+      expect(bodies()).toEqual(['newer-2', 'newer-1', 'the target', 'older-1']);
+      expect(
+        screen.queryByRole('button', { name: /^Load (newer|older)$/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('marks the other records of the target’s trace', async () => {
+      answerContext(
+        page([record('same-trace', 1000, { trace_id: TARGET.trace_id })]),
+        page([TARGET, record('other-trace', -1000)]),
+      );
+      await renderContext();
+
+      await screen.findByText('same-trace');
+      const marked = screen
+        .getAllByText('Same trace as the target')
+        .map((mark) => mark.closest('tr'));
+      expect(marked).toHaveLength(1);
+      expect(marked[0]).toHaveTextContent('same-trace');
+    });
+
+    it('says when the target is not among the records received in the window, once they are in', async () => {
+      const older = held();
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) =>
+          new URL(request.url).searchParams.get('order') === 'asc'
+            ? HttpResponse.json(page([]))
+            : older.answer(() => HttpResponse.json(page([record('older-1', -1000)]))),
+        ),
+      );
+      await renderContext();
+
+      await older.requested;
+      await screen.findByRole('region', { name: 'Context' });
+      expect(
+        screen.queryByText('The target record isn’t in this window any more.'),
+      ).not.toBeInTheDocument();
+      older.release();
+      await older.answered;
+
+      expect(
+        await screen.findByText('The target record isn’t in this window any more.'),
+      ).toBeInTheDocument();
+    });
+
+    function contextUrl(extra: Record<string, string> = {}): string {
+      const params = new URLSearchParams({ context: 'target', at: AT.toISOString(), ...extra });
+      return `/?${params.toString()}`;
+    }
+
+    it('switches live tail off when a context opens', async () => {
+      const seen = answerContext(page([]), page([TARGET]));
+      await renderLogs({ filters: fakeGlobalFilters({ project: [1], environments: ['prod'] }) });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('switch', { name: 'Live tail' }));
+
+      await TestBed.inject(Router).navigateByUrl(contextUrl());
+
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(FakeEventSource.instances.every((source) => source.closed)).toBe(true);
+      expect(seen).toContainEqual(expect.objectContaining({ order: null, to: iso(1) }));
+      expect(
+        screen.queryByText('The target record isn’t in this window any more.'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers no filter controls, since the context view takes none', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(screen.getByText('trace-abc')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
+    });
+
+    it('keeps the rows the reader opened or closed when the context widens', async () => {
+      answerContext(page([]), page([TARGET, record('older-1', -1000)]));
+      await renderContext();
+      const user = userEvent.setup();
+      await screen.findByRole('navigation', { name: 'Related' });
+
+      await user.click(screen.getAllByText('the target')[0]);
+      await user.click(screen.getByText('older-1'));
+      await TestBed.inject(Router).navigateByUrl(contextUrl({ pad: '120' }));
+
+      await screen.findByRole('region', { name: 'Context' });
+      await waitFor(() =>
+        expect(screen.getByRole('region', { name: 'Context' })).toHaveTextContent('±2 min'),
+      );
+      const related = screen.getAllByRole('navigation', { name: 'Related' });
+      expect(related).toHaveLength(1);
+      expect(related[0].closest('td')).toHaveTextContent('older-1');
+    });
+
+    it('keeps the target open when the window leaves the context for the full list', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+
+      await TestBed.inject(Router).navigateByUrl(`/?window=${iso(-30_000)}..${iso(30_000)}`);
+
+      await waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Context' })).not.toBeInTheDocument(),
+      );
+      expect(await screen.findByRole('navigation', { name: 'Related' })).toBeInTheDocument();
+    });
+
+    it('reports newer records that failed to load, and loads them on Try again', async () => {
+      let newerCalls = 0;
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          if (new URL(request.url).searchParams.get('order') !== 'asc') {
+            return HttpResponse.json(page([TARGET]));
+          }
+          return newerCalls++ === 0
+            ? new HttpResponse(null, { status: 500 })
+            : HttpResponse.json(page([record('newer-1', 1000)]));
+        }),
+      );
+      await renderContext();
+      const user = userEvent.setup();
+
+      expect(await screen.findByText('Couldn’t load newer records.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByText('newer-1')).toBeInTheDocument();
+      expect(screen.queryByText('Couldn’t load newer records.')).not.toBeInTheDocument();
+    });
+
+    describe('scrolling to the target', () => {
+      const realScroll = Element.prototype.scrollIntoView;
+      let scrolled: Element[];
+
+      beforeEach(() => {
+        scrolled = [];
+        Element.prototype.scrollIntoView = function (this: Element) {
+          scrolled.push(this);
+        };
+      });
+
+      afterEach(() => {
+        Element.prototype.scrollIntoView = realScroll;
+      });
+
+      it('waits for the newer records, which land above the target', async () => {
+        const newer = held();
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) =>
+            new URL(request.url).searchParams.get('order') === 'asc'
+              ? newer.answer(() => HttpResponse.json(page([record('newer-1', 1000)])))
+              : HttpResponse.json(page([TARGET])),
+          ),
+        );
+        await renderContext();
+
+        await screen.findByRole('navigation', { name: 'Related' });
+        await newer.requested;
+        expect(scrolled).toEqual([]);
+        newer.release();
+        await newer.answered;
+
+        await waitFor(() => expect(scrolled).toHaveLength(1));
+        expect(scrolled[0]).toHaveAttribute('aria-current', 'true');
+      });
+
+      it('scrolls again when the context widens', async () => {
+        answerContext(page([]), page([TARGET]));
+        await renderContext();
+        await waitFor(() => expect(scrolled).toHaveLength(1));
+
+        await TestBed.inject(Router).navigateByUrl(contextUrl({ pad: '120' }));
+
+        await waitFor(() => expect(scrolled).toHaveLength(2));
+      });
+    });
+
+    it('says the target is gone, not that nothing matches, when the window holds no records', async () => {
+      answerContext(page([]), page([]));
+      await renderContext();
+
+      expect(
+        await screen.findByText('The target record isn’t in this window any more.'),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /^No log records/ })).not.toBeInTheDocument();
+    });
+
+    it('shows the full list when the target time cannot be read', async () => {
+      const seen = answerContext(page([]), page([TARGET]));
+      await renderContext({ at: 'yesterday' });
+
+      await screen.findByText('the target');
+      expect(screen.queryByRole('region', { name: 'Context' })).not.toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'Live tail' })).toBeInTheDocument();
+      expect(seen.every((request) => request.order === null && request.to === null)).toBe(true);
     });
   });
   describe('empty state', () => {

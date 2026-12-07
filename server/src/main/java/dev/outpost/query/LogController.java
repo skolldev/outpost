@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +27,10 @@ public class LogController {
 	private static final KeysetPage PAGE = KeysetPage.of(KeysetPage.KeyColumn.instant("\"timestamp\"", "timestamp"),
 			KeysetPage.KeyColumn.uuid("id"), PAGE_SIZE);
 
+	private static final KeysetPage OLDEST_FIRST = PAGE.ascending();
+
+	private static final Map<String, KeysetPage> PAGES_BY_ORDER = Map.of("desc", PAGE, "asc", OLDEST_FIRST);
+
 	private final JdbcTemplate jdbc;
 	private final LogTail tail;
 	private final ObjectMapper mapper;
@@ -39,7 +44,7 @@ public class LogController {
 	}
 
 	@GetMapping("/logs")
-	public Map<String, Object> logs(@RequestParam(required = false) List<Long> project,
+	public ResponseEntity<Map<String, Object>> logs(@RequestParam(required = false) List<Long> project,
 			@RequestParam(required = false) List<String> environment,
 			@RequestParam(required = false) List<String> level,
 			@RequestParam(name = "trace_id", required = false) String traceId,
@@ -48,10 +53,15 @@ public class LogController {
 			@RequestParam(required = false) List<String> attr,
 			@RequestParam(required = false) Instant from,
 			@RequestParam(required = false) Instant to,
-			@RequestParam(required = false) String cursor) {
+			@RequestParam(required = false) String cursor,
+			@RequestParam(defaultValue = "desc") String order) {
 
+		KeysetPage keyset = PAGES_BY_ORDER.get(order);
+		if (keyset == null) {
+			return ResponseEntity.badRequest().body(Map.of("detail", "Order must be asc or desc.", "field", "order"));
+		}
 		SearchQuery search = buildLogQuery(LogRecordFilter.of(project, environment, level, traceId, release, query,
-				attr, TimeWindow.between(from, to)), cursor);
+				attr, TimeWindow.between(from, to)), cursor, keyset);
 
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, i) -> {
 			Map<String, Object> row = new LinkedHashMap<>();
@@ -69,18 +79,26 @@ public class LogController {
 			return row;
 		}, search.params().toArray());
 
-		KeysetPage.Page page = PAGE.paginate(rows);
+		KeysetPage.Page page = keyset.paginate(rows);
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("logs", page.rows());
 		body.put("next_cursor", page.nextCursor());
-		return body;
+		return ResponseEntity.ok(body);
 	}
 
 	static KeysetPage logPage() {
 		return PAGE;
 	}
 
+	static KeysetPage oldestFirstLogPage() {
+		return OLDEST_FIRST;
+	}
+
 	static SearchQuery buildLogQuery(LogRecordFilter filter, String cursor) {
+		return buildLogQuery(filter, cursor, PAGE);
+	}
+
+	static SearchQuery buildLogQuery(LogRecordFilter filter, String cursor, KeysetPage keyset) {
 
 		StringBuilder sql = new StringBuilder("""
 				SELECT id, project_id, environment, "timestamp", trace_id, span_id, level, severity_number,
@@ -91,7 +109,7 @@ public class LogController {
 
 		filter.appendTo(sql, params);
 
-		KeysetPage.Tail tail = PAGE.build(cursor);
+		KeysetPage.Tail tail = keyset.build(cursor);
 		sql.append(tail.sql());
 		params.addAll(tail.params());
 		return new SearchQuery(sql.toString(), params);

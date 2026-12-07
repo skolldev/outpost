@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
-import { Params, provideRouter } from '@angular/router';
-import { render, screen, within } from '@testing-library/angular';
+import { TestBed } from '@angular/core/testing';
+import { Params, provideRouter, Router } from '@angular/router';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -125,6 +126,22 @@ const TRACE: TraceDetail = {
     },
   ],
 };
+
+const RESOURCE_SPAN = {
+  ...TRACE.spans[0],
+  id: 'span-res',
+  span_id: 'fe-res',
+  parent_span_id: 'fe-root',
+  op: 'resource.script',
+  description: '/assets/main.js',
+  start_ts: '2026-07-01T00:00:00.010Z',
+  end_ts: '2026-07-01T00:00:00.040Z',
+  duration_ms: 30,
+};
+
+function selectedRows(): HTMLElement[] {
+  return screen.getAllByRole('button', { pressed: true });
+}
 
 async function renderTrace(trace: TraceDetail | 'notfound' = TRACE, queryParams: Params = {}) {
   server.use(
@@ -254,5 +271,74 @@ describe('TraceDetailPage', () => {
     expect(markers).toHaveLength(2);
     expect(markers[0].leftPct).toBeCloseTo(0, 1);
     expect(markers[1].leftPct).toBeCloseTo(100, 1);
+  });
+
+  describe('the span in the URL', () => {
+    it('selects that row and opens its detail', async () => {
+      await renderTrace(TRACE, { span: 'be-db' });
+
+      const aside = await screen.findByRole('complementary');
+      expect(
+        within(aside).getByRole('heading', { name: 'SELECT * FROM orders' }),
+      ).toBeInTheDocument();
+      expect(selectedRows()).toHaveLength(1);
+      expect(within(selectedRows()[0]).getByText('SELECT * FROM orders')).toBeInTheDocument();
+      expect(screen.queryByText(/isn’t among the spans received/)).not.toBeInTheDocument();
+    });
+
+    it('selects a transaction the URL names by its span', async () => {
+      await renderTrace(TRACE, { span: 'fe-root' });
+
+      const aside = await screen.findByRole('complementary');
+      expect(within(aside).getByRole('heading', { name: '/checkout' })).toBeInTheDocument();
+      expect(screen.queryByText(/isn’t among the spans received/)).not.toBeInTheDocument();
+    });
+
+    it('reveals a resource span the toggle would hide', async () => {
+      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN] }, { span: 'fe-res' });
+
+      const aside = await screen.findByRole('complementary');
+      expect(within(aside).getByRole('heading', { name: '/assets/main.js' })).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: /resource/i })).not.toBeChecked();
+    });
+
+    it('says so when that span was not received, and selects nothing', async () => {
+      await renderTrace(TRACE, { span: 'never-arrived' });
+
+      expect(
+        await screen.findByText(/isn’t among the spans received for this trace/),
+      ).toHaveTextContent('Span never-arrived isn’t among the spans received for this trace.');
+      expect(screen.queryByRole('button', { pressed: true })).not.toBeInTheDocument();
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    });
+
+    it('is written when a row is selected and cleared when it is closed', async () => {
+      await renderTrace(TRACE, { project: '2' });
+      const user = userEvent.setup();
+      const router = TestBed.inject(Router);
+
+      await user.click(
+        (await screen.findByText('SELECT * FROM orders')).closest<HTMLElement>('[role="button"]')!,
+      );
+      await waitFor(() => expect(router.url).toBe('/?project=2&span=be-db'));
+
+      await user.click(
+        within(screen.getByRole('complementary')).getByRole('button', { name: 'Close' }),
+      );
+      await waitFor(() => expect(router.url).toBe('/?project=2'));
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    });
+
+    it('is cleared when hiding resource spans hides the selected one', async () => {
+      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN] }, { span: 'fe-res' });
+      const user = userEvent.setup();
+      const router = TestBed.inject(Router);
+
+      await screen.findByRole('complementary');
+      await user.click(screen.getByRole('switch', { name: /resource/i }));
+
+      await waitFor(() => expect(router.url).toBe('/'));
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    });
   });
 });
