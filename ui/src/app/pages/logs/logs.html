@@ -480,9 +480,9 @@
                 [attr.colspan]="columnCount()"
                 class="whitespace-normal px-6 py-3"
                 [appClippedText]="rowBody"
-                #body="clippedText"
+                #rowClip="clippedText"
               >
-                @if (hasLineBreak(record.body) || body.clipped()) {
+                @if (hasLineBreak(record.body) || rowClip.clipped()) {
                   <p
                     class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground"
                     [textContent]="record.body"

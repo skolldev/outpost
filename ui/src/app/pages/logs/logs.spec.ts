@@ -415,11 +415,15 @@ describe('LogsPage', () => {
   });
 
   it('shows a one-line body in the open detail row once a resize cuts it off', async () => {
-    const watchers: { callback: ResizeObserverCallback; elements: Element[] }[] = [];
+    interface Watcher {
+      callback: ResizeObserverCallback;
+      elements: Element[];
+    }
+    const watchers: Watcher[] = [];
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        private readonly watcher: { callback: ResizeObserverCallback; elements: Element[] };
+        private readonly watcher: Watcher;
         constructor(callback: ResizeObserverCallback) {
           this.watcher = { callback, elements: [] };
           watchers.push(this.watcher);

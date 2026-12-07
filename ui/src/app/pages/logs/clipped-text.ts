@@ -12,14 +12,9 @@ export class ClippedText {
       const element = this.element();
       const measure = () => this.clipped.set(element.scrollWidth > element.clientWidth);
       measure();
-      if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(measure);
       observer.observe(element);
       destroyRef.onDestroy(() => observer.disconnect());
     });
   }
-}
-
-export function hasLineBreak(text: string): boolean {
-  return text.trim().includes('\n');
 }
