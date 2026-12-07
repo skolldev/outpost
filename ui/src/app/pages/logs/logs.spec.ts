@@ -652,7 +652,7 @@ describe('LogsPage', () => {
     refetch.resolve();
   });
 
-  it('sets the selection aside while live, says so, and applies it again when live stops', async () => {
+  it('sets the selection aside while live and applies it again when live stops', async () => {
     const windows = captureLogWindows();
     const { container } = await renderLogs();
     const user = userEvent.setup();
@@ -665,15 +665,11 @@ describe('LogsPage', () => {
     expect(latestSource().url).not.toContain('to=');
     expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
     expect(container.querySelector('app-log-timeline svg')).toBeNull();
-    expect(
-      screen.getByText(/the time window Jul 1, \d\d:\d\d:\d\d – \d\d:\d\d:\d\d is set aside/),
-    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('switch', { name: 'Live tail' }));
 
     expect(await screen.findByTitle('Clear the selected time window')).toBeVisible();
     await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
-    expect(screen.queryByText(/is set aside/)).not.toBeInTheDocument();
   });
 
   it('offers no chip in the chart header while no window is selected', async () => {
@@ -1867,7 +1863,7 @@ describe('LogsPage', () => {
         queryParamsHandling: 'merge',
       });
 
-      expect(await screen.findByText(/the time window .* is set aside/)).toBeInTheDocument();
+      await waitFor(() => expect(TestBed.inject(Router).url).toContain('window='));
       expect(FakeEventSource.instances).toHaveLength(1);
       expect(source.closed).toBe(false);
       expect(screen.getByText('streamed before the window changed')).toBeInTheDocument();

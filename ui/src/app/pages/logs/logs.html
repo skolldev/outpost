@@ -238,14 +238,7 @@
   </p>
 }
 
-@if (live()) {
-  @if (window()) {
-    <p class="mb-4 text-xs text-muted-foreground">
-      Live tail streams new records, so the time window {{ windowLabel() }} is set aside. It applies
-      again when live tail stops.
-    </p>
-  }
-} @else if (showChart()) {
+@if (!live() && showChart()) {
   @let layout = chartLayout();
   <div
     data-log-chart
