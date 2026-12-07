@@ -1211,6 +1211,21 @@ describe('IssueDetailPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows the shortcut key on each status button', async () => {
+    seedHandlers();
+    patchStatus();
+    await renderDetail();
+    const user = userEvent.setup();
+
+    const keyOf = (button: HTMLElement) => button.querySelector('kbd')?.textContent;
+    expect(keyOf(await screen.findByRole('button', { name: 'Resolve' }))).toBe('r');
+    expect(keyOf(screen.getByRole('button', { name: 'Mute' }))).toBe('m');
+
+    await user.click(screen.getByRole('button', { name: 'Mute' }));
+
+    expect(keyOf(await screen.findByRole('button', { name: 'Unmute' }))).toBe('m');
+  });
+
   it('mutes the issue and says its new events are still stored', async () => {
     seedHandlers();
     const patched = patchStatus();

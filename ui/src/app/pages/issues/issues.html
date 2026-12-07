@@ -177,7 +177,7 @@
         @for (issue of issues(); track issue.id) {
           <tr
             hlmTr
-            class="cursor-pointer has-[a:focus]:bg-accent data-[selected]:bg-primary/5 data-[selected]:has-[a:focus]:bg-primary/10 [&_td]:px-3 [&_td]:py-2.5"
+            class="cursor-pointer outline-ring -outline-offset-2 has-[a:focus]:bg-accent has-[a:focus-visible]:outline-2 data-[selected]:bg-primary/10 [&_td]:px-3 [&_td]:py-2.5"
             [attr.data-selected]="selected().has(issue.id) ? '' : null"
             (click)="openFromRow($event)"
           >
@@ -195,7 +195,7 @@
                 <a
                   data-issue-link
                   [attr.data-issue-id]="issue.id"
-                  class="scroll-mt-10 truncate rounded-sm font-medium text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                  class="scroll-mt-10 truncate font-medium text-foreground outline-none"
                   [routerLink]="['/issues', issue.id]"
                   queryParamsHandling="merge"
                   [title]="issue.title"
