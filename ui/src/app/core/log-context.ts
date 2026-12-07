@@ -20,11 +20,14 @@ export function logContextParams(record: LogRecord, back?: string | null): Param
   };
 }
 
+const CONTEXT_KEYS: ReadonlySet<string> = new Set(['context', 'at', 'pad', 'back']);
+
 export function encodeBack(params: Params): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
-    for (const one of Array.isArray(value) ? value : [value]) {
-      if (one !== null && one !== undefined && one !== '') search.append(key, String(one));
+    if (CONTEXT_KEYS.has(key)) continue;
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== null && item !== undefined && item !== '') search.append(key, String(item));
     }
   }
   return search.toString();
@@ -33,8 +36,9 @@ export function encodeBack(params: Params): string {
 export function decodeBack(back: string): Params {
   const params: Record<string, string | string[]> = {};
   for (const [key, value] of new URLSearchParams(back)) {
-    const known = params[key];
-    params[key] = known === undefined ? value : [...[known].flat(), value];
+    if (CONTEXT_KEYS.has(key)) continue;
+    const earlier = params[key];
+    params[key] = earlier === undefined ? value : [...[earlier].flat(), value];
   }
   return params;
 }

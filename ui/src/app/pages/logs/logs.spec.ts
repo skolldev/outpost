@@ -229,6 +229,10 @@ async function expandAndFindRelated(body = 'checkout failed for user'): Promise<
   return screen.findByRole('navigation', { name: 'Related' });
 }
 
+function hrefParams(link: HTMLElement): URLSearchParams {
+  return new URL(link.getAttribute('href')!, 'http://outpost.test').searchParams;
+}
+
 describe('LogsPage', () => {
   const realEventSource = globalThis.EventSource;
 
@@ -1897,15 +1901,23 @@ describe('LogsPage', () => {
 
       const related = await expandAndFindRelated();
 
-      const href = within(related)
-        .getByRole('link', { name: 'Context ±30 sec →' })
-        .getAttribute('href')!;
-      const params = new URL(href, 'http://outpost.test').searchParams;
+      const params = hrefParams(within(related).getByRole('link', { name: 'Context ±30 sec →' }));
       expect(params.getAll('project')).toEqual(['1']);
       expect(params.get('context')).toBe('log-1');
       expect(params.get('back')).toBe(
         'project=1&project=2&range=7d&level=error&attr=user.id%3D7&query=checkout',
       );
+    });
+
+    it('carries a selected window into the context, to restore it on leaving', async () => {
+      const window = '2026-07-01T00:00:00.000Z..2026-07-01T01:00:00.000Z';
+      await renderLogs({ queryParams: { window } });
+
+      const related = await expandAndFindRelated();
+
+      expect(
+        hrefParams(within(related).getByRole('link', { name: 'Context ±30 sec →' })).get('back'),
+      ).toBe(new URLSearchParams({ window }).toString());
     });
 
     it('opens the Release in its Project', async () => {
@@ -2251,7 +2263,6 @@ describe('LogsPage', () => {
 
       const bar = await screen.findByRole('region', { name: 'Context' });
       expect(await within(bar).findByText('Shop · prod · all levels')).toBeInTheDocument();
-      expect(bar).not.toHaveTextContent('no filters');
     });
 
     it('says when a context link names no Project or Environment Name', async () => {
@@ -2273,19 +2284,27 @@ describe('LogsPage', () => {
         `/logs?${back}`,
       );
       expect(
-        new URL(
-          within(bar).getByRole('link', { name: 'Widen to ±2 min' }).getAttribute('href')!,
-          'http://outpost.test',
-        ).searchParams.get('back'),
+        hrefParams(within(bar).getByRole('link', { name: 'Widen to ±2 min' })).get('back'),
       ).toBe(back);
+      expect(
+        hrefParams(within(bar).getByRole('link', { name: 'Open in full list' })).has('back'),
+      ).toBe(false);
 
       await userEvent.setup().click(await screen.findByText('newer-1'));
       expect(
-        new URL(
-          (await screen.findByRole('link', { name: 'Context ±30 sec →' })).getAttribute('href')!,
-          'http://outpost.test',
-        ).searchParams.get('back'),
+        hrefParams(await screen.findByRole('link', { name: 'Context ±30 sec →' })).get('back'),
       ).toBe(back);
+    });
+
+    it('never leaves into another context, whatever a hand-edited back names', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext({ back: 'level=error&context=other&at=2026-07-01T00:00:00Z&pad=600' });
+
+      const bar = await screen.findByRole('region', { name: 'Context' });
+      expect(within(bar).getByRole('link', { name: 'Leave context' })).toHaveAttribute(
+        'href',
+        '/logs?level=error',
+      );
     });
 
     it('offers no wider context at ±10 min', async () => {

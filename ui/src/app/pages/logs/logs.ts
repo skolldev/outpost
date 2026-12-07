@@ -284,17 +284,13 @@ export class LogsPage {
     ].join(' · ');
   });
 
-  readonly contextReturn = computed(() => {
+  readonly backForContextLinks = computed(() => {
     if (this.contextTarget()) return this.contextBack() || null;
     return (
       encodeBack({
         ...this.filters.linkParams(),
         ...this.url.params(),
         query: this.search.query(),
-        context: null,
-        at: null,
-        pad: null,
-        back: null,
       }) || null
     );
   });
