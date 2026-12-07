@@ -86,6 +86,12 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/account/account').then((m) => m.AccountPage),
       },
       {
+        path: 'preferences',
+        title: 'Preferences',
+        loadComponent: () =>
+          import('./pages/preferences/preferences').then((m) => m.PreferencesPage),
+      },
+      {
         path: 'settings',
         loadChildren: () =>
           import('./pages/settings/settings.routes').then((m) => m.SETTINGS_ROUTES),

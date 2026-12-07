@@ -18,7 +18,15 @@ import { DatePipe, formatDate, LowerCasePipe } from '@angular/common';
 import { Params, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
-import { lucideChevronRight, lucideListFilter, lucideWaypoints, lucideX } from '@ng-icons/lucide';
+import {
+  lucideChevronRight,
+  lucideChevronsDownUp,
+  lucideChevronsUpDown,
+  lucideListFilter,
+  lucidePlus,
+  lucideWaypoints,
+  lucideX,
+} from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -48,6 +56,7 @@ import {
 } from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
+import { Preferences } from '../../core/preferences';
 import { ProjectsStore } from '../../core/projects';
 import { RangeHold } from '../../core/range-hold';
 import { toQueryParams } from '../../core/query-params';
@@ -79,6 +88,34 @@ import {
   valueSuggestions,
 } from './attribute-filters';
 import { LogRelated } from './log-related';
+
+interface ChartLayout {
+  slim: boolean;
+  card: string;
+  header: string;
+  title: string;
+  toggleLabel: string;
+  toggleIcon: string;
+}
+
+const CHART_LAYOUTS: Record<'full' | 'slim', ChartLayout> = {
+  full: {
+    slim: false,
+    card: 'px-3 pt-1.5 pb-2',
+    header: 'mb-1 flex items-center gap-2',
+    title: '',
+    toggleLabel: 'Collapse the volume chart to a strip',
+    toggleIcon: 'lucideChevronsDownUp',
+  },
+  slim: {
+    slim: true,
+    card: 'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5',
+    header: 'contents',
+    title: 'shrink-0 max-sm:sr-only',
+    toggleLabel: 'Expand the volume chart',
+    toggleIcon: 'lucideChevronsUpDown',
+  },
+};
 
 interface DetailEntry {
   key: string;
@@ -163,7 +200,17 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyDescription,
     HlmEmptyContent,
   ],
-  providers: [provideIcons({ lucideChevronRight, lucideListFilter, lucideWaypoints, lucideX })],
+  providers: [
+    provideIcons({
+      lucideChevronRight,
+      lucideChevronsDownUp,
+      lucideChevronsUpDown,
+      lucideListFilter,
+      lucidePlus,
+      lucideWaypoints,
+      lucideX,
+    }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
   templateUrl: './logs.html',
@@ -175,6 +222,7 @@ export class LogsPage {
   readonly filters = inject(GlobalFilters);
   readonly session = inject(Session);
   private readonly projects = inject(ProjectsStore);
+  private readonly preferences = inject(Preferences);
   private readonly rangeHold = inject(RangeHold);
 
   readonly levelKeys = LEVELS.map((level) => ({ level, shortcut: LEVEL_KEYS[level] }));
@@ -521,9 +569,28 @@ export class LogsPage {
     );
   });
 
-  readonly showChart = computed(
-    () => !this.live() && !this.contextTarget() && !this.traceId() && !this.noVolume(),
+  readonly chartDisplay = this.preferences.logChart;
+
+  readonly chartLayout = computed(
+    () => CHART_LAYOUTS[this.chartDisplay() === 'slim' ? 'slim' : 'full'],
   );
+
+  readonly showChart = computed(
+    () =>
+      !this.live() &&
+      !this.contextTarget() &&
+      !this.traceId() &&
+      !this.noVolume() &&
+      this.chartDisplay() !== 'hidden',
+  );
+
+  readonly showWindowInToolbar = computed(
+    () => !this.showChart() && !this.live() && !!this.window(),
+  );
+
+  toggleChartSize(): void {
+    this.preferences.setLogChart(this.chartDisplay() === 'slim' ? 'full' : 'slim');
+  }
 
   private readonly scopePhrase = computed(() => {
     const matched = [
