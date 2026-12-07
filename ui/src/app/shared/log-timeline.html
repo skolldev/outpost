@@ -1,26 +1,38 @@
 @if (bars().length) {
-  <svg
-    [attr.viewBox]="'0 0 ' + bucketCount() + ' ' + height"
-    preserveAspectRatio="none"
-    role="img"
+  <div
+    tabindex="0"
+    role="slider"
     aria-label="Log volume by level"
-    class="block h-full w-full cursor-crosshair touch-none select-none"
-    (pointerdown)="onPointerDown($event)"
-    (pointermove)="onPointerMove($event)"
-    (pointerup)="onPointerUp()"
-    (pointercancel)="onPointerUp()"
+    aria-orientation="horizontal"
+    [attr.aria-describedby]="helpId"
+    aria-valuemin="0"
+    [attr.aria-valuemax]="bucketCount() - 1"
+    [attr.aria-valuenow]="activeIndex()"
+    [attr.aria-valuetext]="valueText()"
+    class="group relative h-16 rounded-sm"
+    (keydown)="onKeydown($event)"
+    (blur)="cancel()"
   >
-    @for (bar of bars(); track bar.start) {
-      <g [attr.opacity]="bar.selected ? 1 : 0.25">
-        <title>{{ bar.label }}</title>
-        <rect
-          [attr.x]="bar.index"
-          y="0"
-          [attr.width]="1"
-          [attr.height]="height"
-          fill="transparent"
-        />
-        @if (bar.total) {
+    <svg
+      [attr.viewBox]="'0 0 ' + bucketCount() + ' ' + height"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      class="block h-full w-full cursor-crosshair touch-none select-none"
+      (pointerdown)="onPointerDown($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp()"
+      (pointercancel)="onPointerUp()"
+    >
+      @for (bar of bars(); track bar.start) {
+        <g [attr.opacity]="bar.selected ? 1 : 0.25" [attr.data-bucket]="bar.index">
+          <title>{{ bar.label }}</title>
+          <rect
+            [attr.x]="bar.index"
+            y="0"
+            [attr.width]="1"
+            [attr.height]="height"
+            fill="transparent"
+          />
           @for (segment of bar.segments; track segment.level) {
             <rect
               [attr.x]="bar.index"
@@ -30,16 +42,87 @@
               [attr.fill]="segment.fill"
             />
           }
-        } @else {
-          <rect
-            [attr.x]="bar.index"
-            [attr.y]="height - 1"
-            [attr.width]="barWidth"
-            height="1"
-            class="fill-border"
-          />
+        </g>
+      }
+    </svg>
+
+    @for (run of emptyRuns(); track run.left) {
+      <div
+        aria-hidden="true"
+        data-empty-run
+        class="pointer-events-none absolute bottom-0 h-full border-b-2 border-dotted border-muted-foreground/60"
+        [class.opacity-25]="!run.selected"
+        [style.left.%]="run.left"
+        [style.width.%]="run.width"
+      >
+        @if (run.labelled) {
+          <span
+            class="absolute inset-x-0 bottom-1.5 text-center text-xs whitespace-nowrap text-muted-foreground"
+            >No records</span
+          >
         }
-      </g>
+      </div>
     }
-  </svg>
+
+    <div
+      aria-hidden="true"
+      data-now-marker
+      class="pointer-events-none absolute inset-y-0 w-px -translate-x-full bg-muted-foreground"
+      [style.left.%]="nowLeft()"
+    ></div>
+
+    <div
+      aria-hidden="true"
+      data-cursor
+      class="pointer-events-none absolute inset-y-0 hidden rounded-[2px] ring-1 ring-primary group-focus-visible:block"
+      [style.left.%]="cursorLeft()"
+      [style.width.%]="cursorWidth()"
+    ></div>
+  </div>
+
+  <div aria-hidden="true" class="relative mt-1.5 h-4 text-xs text-muted-foreground tabular-nums">
+    @for (tick of ticks(); track tick.left) {
+      <span
+        data-tick
+        class="absolute top-0 border-l border-border pl-1 leading-4 whitespace-nowrap"
+        [style.left.%]="tick.left"
+        >{{ tick.text }}</span
+      >
+    }
+    <span
+      data-tick
+      class="absolute top-0 -translate-x-full border-r border-muted-foreground pr-1 leading-4"
+      [style.left.%]="nowLeft()"
+      >now</span
+    >
+  </div>
+
+  <p [id]="helpId" class="sr-only">
+    Left and right arrows move between buckets. Shift with an arrow extends the selection. Enter
+    shows the logs in the selection. Escape clears it.
+  </p>
+
+  <table class="sr-only">
+    <caption>
+      {{
+        summary()
+      }}
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col">Time</th>
+        <th scope="col">Records</th>
+        <th scope="col">By level</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track row.start) {
+        <tr>
+          <th scope="row">{{ row.span }}</th>
+          <td>{{ row.total }}</td>
+          <td>{{ row.levels }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
 }
