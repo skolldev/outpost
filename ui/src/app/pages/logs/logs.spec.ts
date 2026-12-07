@@ -1941,7 +1941,7 @@ describe('LogsPage', () => {
         http.get(`${BASE}/logs/timeline`, () => HttpResponse.json({ ...timeline(), buckets: [] })),
       );
       await renderLogs({ queryParams: { query: 'nothing like this' } });
-      await screen.findByText(/No log records/);
+      await screen.findByRole('heading', { name: /No log records/ });
 
       expect(liveStatus()).toHaveTextContent(/^0 log records$/);
     });
