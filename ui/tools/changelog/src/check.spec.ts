@@ -52,37 +52,72 @@ describe('check', () => {
     expect(check(root, 'main')).toEqual([]);
   });
 
-  describe('on a release branch', () => {
-    const branchFromMainWithPendingEntry = () => {
+  describe('when pending entries are deleted', () => {
+    const branchFromMainWithPendingEntries = () => {
       git('switch', '-q', 'main');
       mkdirSync(join(root, 'ui/public'), { recursive: true });
+      mkdirSync(join(root, 'server'), { recursive: true });
       commit('ui/public/CHANGELOG.md', '# Changelog\n', '2026-10-02T10:00:00Z');
+      commit('server/build.gradle', "group = 'dev'\nversion = '0.1.0'\n", '2026-10-02T10:00:00Z');
       commit('.changelog/quiet-owls-nap.md', '---\n---\n', '2026-10-02T11:00:00Z');
+      commit('.changelog/loud-cats-run.md', '---\n---\n', '2026-10-02T11:00:00Z');
       git('switch', '-q', '-c', 'release');
     };
-
-    it('passes when pending entries are consumed into the changelog', () => {
-      branchFromMainWithPendingEntry();
+    const consumeEntries = () => {
       rmSync(join(root, '.changelog/quiet-owls-nap.md'));
-      commit('ui/public/CHANGELOG.md', '# Changelog\n\n## 2026-10-03\n', '2026-10-03T10:00:00Z');
+      rmSync(join(root, '.changelog/loud-cats-run.md'));
+      commit('ui/public/CHANGELOG.md', '# Changelog\n\n## 0.2.0\n', '2026-10-03T10:00:00Z');
+    };
+
+    it('passes a release, which changes the version line', () => {
+      branchFromMainWithPendingEntries();
+      consumeEntries();
+      commit('server/build.gradle', "group = 'dev'\nversion = '0.2.0'\n", '2026-10-03T11:00:00Z');
 
       expect(check(root, 'main')).toEqual([]);
     });
 
-    it('passes when pending entries are deleted without updating the changelog', () => {
-      branchFromMainWithPendingEntry();
-      rmSync(join(root, '.changelog/quiet-owls-nap.md'));
-      commit('code.ts', 'export {};\n', '2026-10-03T10:00:00Z');
+    it('fails when entries are consumed into the changelog without a version change', () => {
+      branchFromMainWithPendingEntries();
+      consumeEntries();
+
+      expect(check(root, 'main')).toEqual([
+        expect.stringMatching(/^2 changelog entries deleted since main, .* not a release/),
+      ]);
+    });
+
+    it('fails when build.gradle changes but its version line does not', () => {
+      branchFromMainWithPendingEntries();
+      consumeEntries();
+      commit(
+        'server/build.gradle',
+        "group = 'dev.outpost'\nversion = '0.1.0'\n",
+        '2026-10-03T11:00:00Z',
+      );
+
+      expect(check(root, 'main')).toEqual([expect.stringMatching(/deleted since main/)]);
+    });
+
+    it('passes when entries are merged into others that it edits', () => {
+      branchFromMainWithPendingEntries();
+      rmSync(join(root, '.changelog/loud-cats-run.md'));
+      commit(
+        '.changelog/quiet-owls-nap.md',
+        '---\ntype: fixed\n---\n\nBoth.\n',
+        '2026-10-03T10:00:00Z',
+      );
 
       expect(check(root, 'main')).toEqual([]);
     });
+  });
 
-    it('passes when the changelog is edited without consuming entries', () => {
-      branchFromMainWithPendingEntry();
-      commit('ui/public/CHANGELOG.md', '# Changelog\n\nEdited.\n', '2026-10-03T10:00:00Z');
+  it('fails when only the published changelog is edited', () => {
+    mkdirSync(join(root, 'ui/public'), { recursive: true });
+    commit('ui/public/CHANGELOG.md', '# Changelog\n\nEdited.\n', '2026-10-02T10:00:00Z');
 
-      expect(check(root, 'main')).toEqual([]);
-    });
+    expect(check(root, 'main')).toEqual([
+      expect.stringMatching(/No changelog entry added since main/),
+    ]);
   });
 
   it('reports invalid entries', () => {

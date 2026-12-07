@@ -69,3 +69,8 @@ export function isPublished(root: string, version: string): boolean {
     );
   }
 }
+
+export function changesVersionLine(root: string, base: string, buildFile: string): boolean {
+  const output = git(root, ['diff', '-U0', `${base}...HEAD`, '--', buildFile]);
+  return /^\+version = '/m.test(output);
+}
