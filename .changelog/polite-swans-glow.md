@@ -1,5 +1,5 @@
 ---
-type: changed
+type: added
 ---
 
-When no issues match, Issues now names the search, status, environment or time range that emptied the list.
+When a search in Issues finds nothing, it now names what it searched, such as “in the last 14 days”, and offers Clear search or Search all statuses.

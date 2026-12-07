@@ -2,4 +2,4 @@
 type: changed
 ---
 
-The Issues list columns now say what each figure covers, such as Total events and Last 14 days.
+The Issues list now shows Users as not reported, instead of 0, when an issue's events carried no user.
