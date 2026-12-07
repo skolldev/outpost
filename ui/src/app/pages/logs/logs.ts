@@ -227,7 +227,6 @@ export class LogsPage {
       ? [
           {
             key: 'window',
-            label: 'window',
             value: label,
             removeLabel: 'Clear the selected time window',
           },
@@ -805,8 +804,10 @@ export class LogsPage {
   private actionFor(command: LogCommand | Level, key: string): (() => void) | null {
     if (isLevel(command)) return this.contextTarget() ? null : () => this.toggleLevel(command);
     switch (command) {
-      case 'search':
-        return () => this.searchBox()?.nativeElement.focus();
+      case 'search': {
+        const box = this.searchBox()?.nativeElement;
+        return box ? () => box.focus() : null;
+      }
       case 'help':
         return () => this.shortcutsOpen.set(true);
       case 'nextRecord':

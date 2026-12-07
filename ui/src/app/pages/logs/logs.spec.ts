@@ -2052,11 +2052,7 @@ describe('LogsPage', () => {
       const badge = await within(chartHeader()).findByRole('button', {
         name: 'Clear the selected time window',
       });
-      return badge
-        .textContent!.replace(/\s+/g, ' ')
-        .replace('✕', '')
-        .replace('window = ', '')
-        .trim();
+      return badge.textContent!.replace(/\s+/g, ' ').replace('✕', '').trim();
     }
 
     it('shows seconds, and the date once', async () => {
@@ -2368,6 +2364,14 @@ describe('LogsPage', () => {
       expect(shortcutGroups(dialog)).toEqual(['Logs', 'Help']);
       expect(within(dialog).getByText('Next log record')).toBeInTheDocument();
       expect(within(dialog).queryByText('Search')).not.toBeInTheDocument();
+    });
+
+    it('leaves / to the browser, since the context view has no search box', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+
+      expect(fireEvent.keyDown(document, { key: '/' })).toBe(true);
     });
 
     it('ignores the level keys, since the context view takes no level filter', async () => {
