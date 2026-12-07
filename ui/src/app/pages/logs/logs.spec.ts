@@ -119,8 +119,16 @@ function shortcutGroups(dialog: HTMLElement): string[] {
 }
 
 function announcer(): HTMLElement {
-  const region = screen.getAllByRole('status').find((status) => status.id !== 'logs-status');
+  const region = screen
+    .getAllByRole('status')
+    .find((status) => !['logs-status', 'logs-result-announcement'].includes(status.id));
   if (!region) throw new Error('no copy announcer');
+  return region;
+}
+
+function resultAnnouncer(): HTMLElement {
+  const region = document.getElementById('logs-result-announcement');
+  if (!region) throw new Error('no result announcer');
   return region;
 }
 
@@ -3661,14 +3669,35 @@ describe('LogsPage', () => {
       await renderLogs();
       const user = userEvent.setup();
       await waitFor(() =>
-        expect(announcer()).toHaveTextContent('No log records in the last 14 days.'),
+        expect(resultAnnouncer()).toHaveTextContent('No log records in the last 14 days.'),
       );
 
       await user.type(screen.getByPlaceholderText('Search log body…'), 'chekout');
 
       await waitFor(() =>
-        expect(announcer()).toHaveTextContent(
+        expect(resultAnnouncer()).toHaveTextContent(
           'No log records match “chekout” in the last 14 days.',
+        ),
+      );
+    });
+
+    it('announces a search that matched nothing even while a copy is being reported', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) =>
+          HttpResponse.json(page(new URL(request.url).searchParams.has('query') ? [] : [LOG])),
+        ),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+      await user.click(screen.getByRole('button', { name: 'Copy JSON' }));
+      await waitFor(() => expect(announcer()).toHaveTextContent('Copied the log record as JSON.'));
+
+      await user.type(screen.getByPlaceholderText('Search log body…'), 'zz');
+
+      await waitFor(() =>
+        expect(resultAnnouncer()).toHaveTextContent(
+          'No log records match “zz” in the last 14 days.',
         ),
       );
     });

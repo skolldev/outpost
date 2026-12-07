@@ -1,5 +1,6 @@
 <h1 class="sr-only">Logs</h1>
-<p role="status" class="sr-only">{{ pageAnnouncement() }}</p>
+<p role="status" class="sr-only">{{ announcement() }}</p>
+<p id="logs-result-announcement" role="status" class="sr-only">{{ resultAnnouncement() }}</p>
 @if (contextTarget(); as target) {
   <section
     aria-label="Context"

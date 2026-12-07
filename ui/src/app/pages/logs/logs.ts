@@ -678,9 +678,7 @@ export class LogsPage {
     () => `${['No log records', this.scopePhrase()].filter(Boolean).join(' ')}.`,
   );
 
-  readonly pageAnnouncement = computed(
-    () => this.announcement() || (this.showEmpty() ? this.emptyTitle() : ''),
-  );
+  readonly resultAnnouncement = computed(() => (this.showEmpty() ? this.emptyTitle() : ''));
 
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
