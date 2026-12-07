@@ -307,6 +307,17 @@ describe('LogsPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('names an HTTP 400 answer as the status the server sent', async () => {
+    server.use(http.get(`${BASE}/logs`, () => new HttpResponse(null, { status: 400 })));
+    await renderLogs();
+
+    expect(
+      await screen.findByText(
+        'The Outpost server answered the log search with HTTP 400. Try again in a moment.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('says the server sent no response when the log search gets none', async () => {
     server.use(http.get(`${BASE}/logs`, () => HttpResponse.error()));
     await renderLogs();
@@ -1578,6 +1589,7 @@ describe('LogsPage', () => {
           HttpResponse.json({
             ...timeline(),
             buckets: [
+              { start: '2026-07-01T00:09:00.000Z', counts: { info: 50 } },
               { start: '2026-07-01T00:10:00.000Z', counts: { error: 2, info: 5 } },
               { start: '2026-07-01T00:11:00.000Z', counts: { info: 4 } },
               { start: '2026-07-01T00:12:00.000Z', counts: { info: 100 } },
@@ -1590,6 +1602,16 @@ describe('LogsPage', () => {
       });
 
       await waitFor(() => expect(liveStatus()).toHaveTextContent(/^11 log records$/));
+    });
+
+    it('falls back to counting the loaded records when the chart fails to load', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))),
+        http.get(`${BASE}/logs/timeline`, () => new HttpResponse(null, { status: 500 })),
+      );
+      await renderLogs();
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^1 log record$/));
     });
 
     it('counts a window that starts exactly where the chart starts', async () => {
