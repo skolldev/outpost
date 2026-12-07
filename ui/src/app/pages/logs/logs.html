@@ -353,7 +353,7 @@
             [attr.aria-current]="isTarget ? 'true' : null"
             (click)="toggleFromRow($event)"
           >
-            <td hlmTd class="text-muted-foreground">
+            <td hlmTd class="font-sans text-muted-foreground tabular-nums">
               <button
                 type="button"
                 data-log-toggle
@@ -394,7 +394,9 @@
               <span hlmBadge variant="outline" class="font-sans">{{ record.environment }}</span>
             </td>
             <td hlmTd class="max-w-0">
-              <span class="block truncate text-foreground">{{ record.body }}</span>
+              <span class="block truncate text-[13px] leading-5 text-foreground">{{
+                record.body
+              }}</span>
             </td>
           </tr>
           @if (open) {
@@ -405,7 +407,9 @@
               [id]="'log-detail-' + record.id"
             >
               <td hlmTd [attr.colspan]="columns()" class="whitespace-normal px-6 py-3">
-                <p class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground">
+                <p
+                  class="mb-2 whitespace-pre-wrap wrap-anywhere text-[13px] leading-5 text-foreground"
+                >
                   {{ record.body }}
                 </p>
                 <app-log-related [record]="record" [isTarget]="isTarget" />
