@@ -106,12 +106,6 @@ function recordRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('button[data-log-toggle]')];
 }
 
-function endTick(container: Element): string | undefined {
-  return [...container.querySelectorAll('app-log-timeline [data-tick]')]
-    .at(-1)
-    ?.textContent?.trim();
-}
-
 function chartHeader(): HTMLElement {
   return screen.getByText('Log volume by level').parentElement!;
 }
@@ -1993,172 +1987,52 @@ describe('LogsPage', () => {
   });
 
   describe('a trace’s log records', () => {
-    const EARLY: LogRecord = { ...LOG, id: 'early', timestamp: '2026-07-01T00:00:01.000Z' };
-    const MIDDLE: LogRecord = { ...LOG, id: 'middle', timestamp: '2026-07-01T00:00:02.000Z' };
-    const LATE: LogRecord = { ...LOG, id: 'late', timestamp: '2026-07-01T00:00:03.500Z' };
+    const EARLY: LogRecord = { ...LOG, id: 'early', body: 'early record' };
+    const MIDDLE: LogRecord = { ...LOG, id: 'middle', body: 'middle record' };
+    const LATE: LogRecord = { ...LOG, id: 'late', body: 'late record' };
 
-    function answerTraceLogs(
-      oldestFirst: LogPage,
-      newestFirst: LogPage = page([...oldestFirst.logs].reverse()),
-    ): URLSearchParams[] {
+    function answerTrace(whole: LogPage, filtered: LogPage | 500): URLSearchParams[] {
       const requests: URLSearchParams[] = [];
       server.use(
         http.get(`${BASE}/logs`, ({ request }) => {
           const params = new URL(request.url).searchParams;
           requests.push(params);
-          return HttpResponse.json(params.get('order') === 'asc' ? oldestFirst : newestFirst);
+          if ([...params.keys()].join() === 'trace_id') return HttpResponse.json(whole);
+          return filtered === 500
+            ? new HttpResponse(null, { status: 500 })
+            : HttpResponse.json(filtered);
         }),
       );
       return requests;
     }
 
-    function captureTimelines(counts: Record<string, number> = { error: 3 }): URLSearchParams[] {
-      const requests: URLSearchParams[] = [];
-      server.use(
-        http.get(`${BASE}/logs/timeline`, ({ request }) => {
-          const params = new URL(request.url).searchParams;
-          requests.push(params);
-          return HttpResponse.json({
-            from: params.get('from') ?? TIMELINE_FROM,
-            to: params.get('to') ?? '2026-07-01T01:00:00.000Z',
-            bucket_seconds: 60,
-            buckets: [{ start: '2026-07-01T00:00:00.000Z', counts }],
-          } satisfies LogTimeline);
-        }),
-      );
-      return requests;
+    function coverageNote(): HTMLElement | null {
+      return document.querySelector<HTMLElement>('[data-trace-coverage]');
     }
 
-    it('frames the chart on the trace’s first and last record, whatever the filters', async () => {
-      const lookups = answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      const timelines = captureTimelines();
-      const { container } = await renderLogs({
-        filters: fakeGlobalFilters({ project: [1], environments: ['prod'], range: 'all' }),
-        queryParams: { trace_id: 'trace-abc', level: 'error' },
-      });
-
-      await timelineSvg(container);
-      await waitFor(() => expect(timelines.at(-1)?.get('to')).toBe('2026-07-01T00:00:03.501Z'));
-      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:00:01.000Z');
-      expect(timelines.every((params) => params.has('to'))).toBe(true);
-      const lookup = lookups.find((params) => params.get('order') === 'asc')!;
-      expect([...lookup.keys()].sort()).toEqual(['order', 'trace_id']);
-      expect(lookup.get('trace_id')).toBe('trace-abc');
-      expect(within(container.querySelector('app-log-timeline')!).queryByText('now')).toBeNull();
-    });
-
-    it('finds the trace’s last record on the newest page when it spans several pages', async () => {
-      const lookups = answerTraceLogs(page([EARLY, MIDDLE], 'more'), page([LATE]));
-      const timelines = captureTimelines();
-      await renderLogs({
-        filters: fakeGlobalFilters({ range: 'all' }),
-        queryParams: { trace_id: 'trace-abc' },
-      });
-
-      await waitFor(() => expect(timelines.at(-1)?.get('to')).toBe('2026-07-01T00:00:03.501Z'));
-      expect(lookups.length).toBeGreaterThan(2);
-      expect(lookups.every((params) => params.get('trace_id') === 'trace-abc')).toBe(true);
-      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
-    });
-
-    it('starts the frame at the range start when the trace began before it', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      const timelines = captureTimelines();
-      await renderLogs({
-        filters: fakeGlobalFilters({ range: '1h', from: '2026-07-01T00:00:02.000Z' }),
-        queryParams: { trace_id: 'trace-abc' },
-      });
-
-      await waitFor(() => expect(timelines.at(-1)?.get('to')).toBe('2026-07-01T00:00:03.501Z'));
-      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:00:02.000Z');
-    });
-
-    it('starts the frame at the trace’s first record when the range began before it', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      const timelines = captureTimelines();
-      await renderLogs({
-        filters: fakeGlobalFilters({ range: '24h', from: '2026-06-30T12:00:00.000Z' }),
-        queryParams: { trace_id: 'trace-abc' },
-      });
-
-      await waitFor(() => expect(timelines.at(-1)?.get('to')).toBe('2026-07-01T00:00:03.501Z'));
-      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:00:01.000Z');
-    });
-
-    it('keeps the range when it starts just after the trace’s last record', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      const timelines = captureTimelines();
-      const network = watchNetwork();
-      await renderLogs({
-        filters: fakeGlobalFilters({ range: '1h', from: '2026-07-01T00:00:03.501Z' }),
-        queryParams: { trace_id: 'trace-abc' },
-      });
-
-      await network.idle();
-      await waitFor(() => expect(timelines.length).toBeGreaterThan(0));
-      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:00:03.501Z');
-      expect(timelines.at(-1)?.has('to')).toBe(false);
-    });
-
-    it('lists the trace’s records and says nothing about coverage when the chart fails', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      server.use(http.get(`${BASE}/logs/timeline`, () => new HttpResponse(null, { status: 500 })));
+    it('hides the chart and asks for no volume while a trace is filtered', async () => {
+      answerTrace(page([EARLY, MIDDLE, LATE]), page([EARLY, MIDDLE, LATE]));
       const network = watchNetwork();
       await renderLogs({
         filters: fakeGlobalFilters({ range: 'all' }),
         queryParams: { trace_id: 'trace-abc' },
       });
 
+      expect(await screen.findByText('late record')).toBeInTheDocument();
       await network.idle();
-      expect(recordRows()).toHaveLength(3);
-      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
-    });
-
-    it('keeps the range when the whole trace lies before it', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      const timelines = captureTimelines({ error: 1 });
-      const network = watchNetwork();
-      const { container } = await renderLogs({
-        filters: fakeGlobalFilters({ range: '1h', from: '2026-07-01T00:30:00.000Z' }),
-        queryParams: { trace_id: 'trace-abc' },
-      });
-
-      await network.idle();
-      await waitFor(() => expect(timelines.length).toBeGreaterThan(0));
-      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:30:00.000Z');
-      expect(timelines.at(-1)?.has('to')).toBe(false);
-      await timelineSvg(container);
-      expect(endTick(container)).toBe('now');
-      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
-    });
-
-    it('keeps the range framing when no trace is filtered', async () => {
-      const lookups = answerTraceLogs(page([LOG]));
-      const timelines = captureTimelines();
-      const network = watchNetwork();
-      const { container } = await renderLogs({
-        filters: fakeGlobalFilters({ from: TIMELINE_FROM }),
-      });
-
-      await network.idle();
-      await waitFor(() => expect(timelines.length).toBeGreaterThan(0));
-      expect(timelines.at(-1)?.get('from')).toBe(TIMELINE_FROM);
-      expect(timelines.at(-1)?.has('to')).toBe(false);
-      await timelineSvg(container);
-      expect(endTick(container)).toBe('now');
-      expect(lookups.some((params) => params.get('order') === 'asc')).toBe(false);
+      expect(network.paths).not.toContain('/logs/timeline');
+      expect(screen.queryByText('Log volume by level')).not.toBeInTheDocument();
     });
 
     it('says how many of the trace’s records the filters leave out, and links all of them', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      captureTimelines({ error: 2 });
+      const requests = answerTrace(page([EARLY, MIDDLE, LATE]), page([EARLY, LATE]));
       await renderLogs({
-        filters: fakeGlobalFilters({ project: [1], range: 'all' }),
+        filters: fakeGlobalFilters({ project: [1], range: '24h' }),
         queryParams: { trace_id: 'trace-abc', level: 'error' },
       });
 
       const note = await waitFor(() => {
-        const found = document.querySelector<HTMLElement>('[data-trace-coverage]');
+        const found = coverageNote();
         if (!found) throw new Error('no coverage note');
         return found;
       });
@@ -2169,48 +2043,59 @@ describe('LogsPage', () => {
         'href',
         '/logs?trace_id=trace-abc&range=all',
       );
-    });
-
-    it('says nothing about left-out records when the range starts inside the trace', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      const timelines = captureTimelines({ error: 2 });
-      const { container } = await renderLogs({
-        filters: fakeGlobalFilters({ range: '1h', from: '2026-07-01T00:00:02.000Z' }),
-        queryParams: { trace_id: 'trace-abc' },
-      });
-
-      await timelineSvg(container);
-      await waitFor(() => expect(timelines.at(-1)?.has('to')).toBe(true));
-      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
-    });
-
-    it('says nothing about left-out records while a time window is selected', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      const timelines = captureTimelines({ error: 2 });
-      const { container } = await renderLogs({
-        filters: fakeGlobalFilters({ range: 'all' }),
-        queryParams: {
-          trace_id: 'trace-abc',
-          window: '2026-07-01T00:00:00.000Z..2026-07-01T00:01:00.000Z',
-        },
-      });
-
-      await timelineSvg(container);
-      await waitFor(() => expect(timelines.at(-1)?.has('to')).toBe(true));
-      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
+      expect(requests.some((params) => [...params.keys()].join() === 'trace_id')).toBe(true);
     });
 
     it('says nothing about left-out records when the filters keep the whole trace', async () => {
-      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
-      const timelines = captureTimelines({ error: 3 });
-      const { container } = await renderLogs({
-        filters: fakeGlobalFilters({ range: 'all' }),
-        queryParams: { trace_id: 'trace-abc' },
-      });
+      const network = watchNetwork();
+      answerTrace(page([EARLY, MIDDLE, LATE]), page([EARLY, MIDDLE, LATE]));
+      await renderLogs({ queryParams: { trace_id: 'trace-abc' } });
 
-      await timelineSvg(container);
-      await waitFor(() => expect(timelines.at(-1)?.has('to')).toBe(true));
-      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
+      expect(await screen.findByText('late record')).toBeInTheDocument();
+      await network.idle();
+      expect(coverageNote()).toBeNull();
+    });
+
+    it('says nothing about left-out records while more filtered records are still to load', async () => {
+      const network = watchNetwork();
+      answerTrace(page([EARLY, MIDDLE, LATE]), page([EARLY], 'more'));
+      await renderLogs({ queryParams: { trace_id: 'trace-abc', level: 'error' } });
+
+      expect(await screen.findByText('early record')).toBeInTheDocument();
+      await network.idle();
+      expect(coverageNote()).toBeNull();
+    });
+
+    it('says nothing about left-out records when the trace has more than one page', async () => {
+      const network = watchNetwork();
+      answerTrace(page([EARLY, MIDDLE, LATE], 'more'), page([EARLY]));
+      await renderLogs({ queryParams: { trace_id: 'trace-abc', level: 'error' } });
+
+      expect(await screen.findByText('early record')).toBeInTheDocument();
+      await network.idle();
+      expect(coverageNote()).toBeNull();
+    });
+
+    it('says nothing about left-out records when the list fails', async () => {
+      const network = watchNetwork();
+      answerTrace(page([EARLY, MIDDLE, LATE]), 500);
+      await renderLogs({ queryParams: { trace_id: 'trace-abc', level: 'error' } });
+
+      expect(
+        await screen.findByRole('heading', { name: 'Couldn’t load log records.' }),
+      ).toBeInTheDocument();
+      await network.idle();
+      expect(coverageNote()).toBeNull();
+    });
+
+    it('asks for the whole trace only while a trace is filtered', async () => {
+      const network = watchNetwork();
+      const requests = answerTrace(page([LOG]), page([LOG]));
+      await renderLogs();
+
+      expect(await screen.findByText('checkout failed for user')).toBeInTheDocument();
+      await network.idle();
+      expect(requests.some((params) => params.has('trace_id'))).toBe(false);
     });
   });
 

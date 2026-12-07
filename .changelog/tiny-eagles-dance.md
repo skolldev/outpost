@@ -2,4 +2,4 @@
 type: changed
 ---
 
-On the Logs page, the log volume chart for a Trace spans that Trace's first to last log record, instead of the whole time range.
+The Logs page hides the log volume chart while you filter by a Trace, where it could only draw one bar.

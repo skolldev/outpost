@@ -115,18 +115,6 @@ interface ContextTarget {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-interface TraceExtent {
-  from: string;
-  to: string;
-  total: number | null;
-}
-
-interface TimelineFrame {
-  from: string | undefined;
-  to?: string;
-  traced: boolean;
-}
-
 interface TraceCoverage {
   shown: number;
   total: number;
@@ -371,59 +359,22 @@ export class LogsPage {
     attr: formatAttr(this.attributeFilters()),
   }));
 
-  private readonly traceFirstPage = httpResource<LogPage>(() => {
+  private readonly tracePage = httpResource<LogPage>(() => {
     const traceId = this.traceId();
     if (!traceId || this.live() || this.contextTarget()) return undefined;
-    return {
-      url: `${BASE}/logs`,
-      params: toQueryParams<LogFilters>({ trace_id: traceId, order: 'asc' }),
-    };
+    return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>({ trace_id: traceId }) };
   });
 
-  private readonly traceFirst = valueOr(this.traceFirstPage, undefined);
+  private readonly wholeTracePage = valueOr(this.tracePage, undefined);
 
-  private readonly traceLastPage = httpResource<LogPage>(() =>
-    this.traceFirst()?.next_cursor
-      ? { url: `${BASE}/logs`, params: toQueryParams<LogFilters>({ trace_id: this.traceId() }) }
-      : undefined,
-  );
-
-  private readonly traceLast = valueOr(this.traceLastPage, undefined);
-
-  private readonly traceExtentPending = computed(
-    () => this.traceFirstPage.isLoading() || this.traceLastPage.isLoading(),
-  );
-
-  readonly traceExtent = computed<TraceExtent | null>(() => {
-    const page = this.traceFirst();
-    const earliest = page?.logs[0];
-    if (!page || !earliest) return null;
-    const latest = page.next_cursor ? this.traceLast()?.logs[0] : page.logs.at(-1);
-    if (!latest) return null;
-    return {
-      from: earliest.timestamp,
-      to: iso(Date.parse(latest.timestamp) + 1),
-      total: page.next_cursor ? null : page.logs.length,
-    };
+  private readonly traceTotal = computed(() => {
+    const page = this.wholeTracePage();
+    return page && !page.next_cursor ? page.logs.length : null;
   });
-
-  private readonly timelineFrame = computed<TimelineFrame>(() => {
-    const rangeFrom = this.filters.from();
-    const extent = this.traceExtent();
-    if (!extent) return { from: rangeFrom, traced: false };
-    const from =
-      rangeFrom && Date.parse(rangeFrom) > Date.parse(extent.from) ? rangeFrom : extent.from;
-    return Date.parse(from) < Date.parse(extent.to)
-      ? { from, to: extent.to, traced: true }
-      : { from: rangeFrom, traced: false };
-  });
-
-  readonly timelineEndsNow = computed(() => !this.timelineFrame().traced);
 
   private readonly timelineFilters = computed<LogFilters>(() => ({
     ...this.baseFilters(),
-    from: this.timelineFrame().from,
-    to: this.timelineFrame().to,
+    from: this.filters.from(),
   }));
 
   private readonly liveTailReconnectKey = computed(() => JSON.stringify(this.baseFilters()));
@@ -456,7 +407,7 @@ export class LogsPage {
   });
 
   private readonly timeline = httpResource<LogTimeline>(() =>
-    this.live() || this.contextTarget() || this.traceExtentPending()
+    this.live() || this.contextTarget() || this.traceId()
       ? undefined
       : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
@@ -464,17 +415,10 @@ export class LogsPage {
   readonly timelineData = latestValue(this.timeline);
 
   readonly traceCoverage = computed<TraceCoverage | null>(() => {
-    const extent = this.traceExtent();
-    const total = extent?.total;
-    const data = this.timelineData();
-    const wholeTraceCounted = this.timelineFrame().from === extent?.from && !this.window();
-    if (total == null || !data || !wholeTraceCounted || this.timeline.isLoading()) {
-      return null;
-    }
-    const shown = data.buckets.reduce(
-      (sum, bucket) => sum + Object.values(bucket.counts).reduce((a, b) => a + b, 0),
-      0,
-    );
+    const total = this.traceTotal();
+    const listComplete = !this.loading() && !this.failed() && !this.nextCursor();
+    if (total === null || !listComplete) return null;
+    const shown = this.logs().length;
     return shown < total ? { shown, total } : null;
   });
 
@@ -577,7 +521,9 @@ export class LogsPage {
     );
   });
 
-  readonly showChart = computed(() => !this.live() && !this.contextTarget() && !this.noVolume());
+  readonly showChart = computed(
+    () => !this.live() && !this.contextTarget() && !this.traceId() && !this.noVolume(),
+  );
 
   private readonly scopePhrase = computed(() => {
     const matched = [

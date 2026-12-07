@@ -45,14 +45,10 @@ function timeline(overrides: Partial<LogTimeline> = {}): LogTimeline {
   };
 }
 
-async function renderChart(
-  data: LogTimeline = timeline(),
-  window: TimelineWindow | null = null,
-  endsNow = true,
-) {
+async function renderChart(data: LogTimeline = timeline(), window: TimelineWindow | null = null) {
   const windowChange = vi.fn<(value: TimelineWindow | null) => void>();
   const view = await render(LogTimelineChart, {
-    inputs: { data, window, endsNow },
+    inputs: { data, window },
     on: { windowChange },
   });
   return { ...view, windowChange };
@@ -89,25 +85,6 @@ describe('LogTimelineChart', () => {
         ...[0, 15, 30, 45].map((minute) => CLOCK.format(Date.parse(at(minute)))),
         'now',
       ]);
-    });
-
-    it('ends at the time the window ends when it does not end now', async () => {
-      const end = '2026-07-01T00:48:07.250Z';
-      const { container } = await renderChart(timeline({ to: end }), null, false);
-
-      expect(tickTexts(container).at(-1)).toBe(
-        new Intl.DateTimeFormat(undefined, {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hourCycle: 'h23',
-        }).format(Date.parse(end)),
-      );
-      expect(screen.getByRole('table')).toHaveAccessibleName(
-        expect.stringContaining(
-          `from ${SPAN.format(Date.parse(FROM))} to ${SPAN.format(Date.parse(end))}: `,
-        ),
-      );
     });
 
     it('drops a boundary that would crowd the now label', async () => {
