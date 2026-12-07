@@ -12,7 +12,7 @@ export type ContextPadding = (typeof CONTEXT_PADDINGS)[number];
 
 export function logContextParams(record: LogRecord, back?: string | null): Params {
   return {
-    project: [record.project_id],
+    project: [],
     environment: [record.environment],
     context: record.id,
     at: record.timestamp,
