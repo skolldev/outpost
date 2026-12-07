@@ -87,6 +87,17 @@ public final class QueryPlans {
 				cursor));
 	}
 
+	public static Built logsOldestFirst(List<Long> project, List<String> environment, Instant from, Instant to,
+			String cursor) {
+		return Built.of(LogController.buildLogQuery(
+				LogRecordFilter.of(project, environment, null, null, null, null, null, TimeWindow.between(from, to)), cursor,
+				LogController.oldestFirstLogPage()));
+	}
+
+	public static String oldestFirstLogCursorAtPage(JdbcClient jdbc, int pages, Function<String, Built> build) {
+		return walk(jdbc, LogController.oldestFirstLogPage(), build, pages);
+	}
+
 	public static Built logTimeline(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to) {
 		return Built.of(LogController.buildTimelineQuery(

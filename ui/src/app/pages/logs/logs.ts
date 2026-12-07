@@ -3,15 +3,20 @@ import {
   Component,
   computed,
   effect,
+  afterRenderEffect,
   ElementRef,
   inject,
+  LOCALE_ID,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { httpResource } from '@angular/common/http';
-import { DatePipe } from '@angular/common';
+import { DatePipe, formatDate } from '@angular/common';
+import { Params, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
+import { NgIconComponent, provideIcons } from '@ng-icons/core';
+import { lucideListFilter, lucideWaypoints, lucideX } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -29,6 +34,7 @@ import {
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
+import { CONTEXT_PADDING_SECONDS } from '../../core/log-context';
 import { GlobalFilters } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
@@ -47,9 +53,37 @@ import {
   parseAttr,
   valueSuggestions,
 } from './attribute-filters';
+import { LogRelated } from './log-related';
+
+interface DetailEntry {
+  key: string;
+  text: string;
+  filterable: boolean;
+}
 
 const BASE = API_BASE;
 const LIVE_BUFFER = 500;
+const MINUTE_MS = 60_000;
+const SECOND_MS = 1000;
+
+const CONTEXT_PADDINGS = [
+  { seconds: CONTEXT_PADDING_SECONDS, label: `±${CONTEXT_PADDING_SECONDS} s` },
+  { seconds: 120, label: '±2 min' },
+  { seconds: 600, label: '±10 min' },
+];
+
+interface ContextTarget {
+  id: string;
+  at: string;
+  atMs: number;
+  padding: (typeof CONTEXT_PADDINGS)[number];
+  wider: (typeof CONTEXT_PADDINGS)[number][];
+  from: string;
+  split: string;
+  to: string;
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
 
 const ATTR: ParamCodec<FieldFilter[]> = {
   parse: (raw) => parseAttr(raw),
@@ -75,6 +109,9 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     FilterChips,
     LevelBadge,
     LogTimelineChart,
+    LogRelated,
+    NgIconComponent,
+    RouterLink,
     HlmButton,
     HlmButtonGroup,
     HlmInput,
@@ -87,6 +124,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyDescription,
     HlmEmptyContent,
   ],
+  providers: [provideIcons({ lucideListFilter, lucideWaypoints, lucideX })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col' },
   templateUrl: './logs.html',
@@ -104,6 +142,9 @@ export class LogsPage {
     release: param.string(),
     attr: ATTR,
     window: WINDOW,
+    context: param.string(),
+    at: param.string(),
+    pad: param.number(),
   });
 
   readonly selectedLevels = this.url.select('level');
@@ -111,7 +152,59 @@ export class LogsPage {
   readonly release = this.url.select('release');
   readonly attributeFilters = this.url.select('attr');
   readonly window = this.url.select('window');
+  private readonly locale = inject(LOCALE_ID);
+
+  readonly windowLabel = computed(() => {
+    const selection = this.window();
+    if (!selection) return null;
+    const from = Date.parse(selection.from);
+    const to = Date.parse(selection.to);
+    const time = to - from < MINUTE_MS ? 'HH:mm:ss.SSS' : 'HH:mm:ss';
+    const sameDay = formatDate(from, 'yMMdd', this.locale) === formatDate(to, 'yMMdd', this.locale);
+    return `${formatDate(from, `MMM d, ${time}`, this.locale)} – ${formatDate(
+      to,
+      sameDay ? time : `MMM d, ${time}`,
+      this.locale,
+    )}`;
+  });
   readonly search = urlSearch();
+
+  private readonly contextId = this.url.select('context');
+  private readonly contextAt = this.url.select('at');
+  private readonly contextPad = this.url.select('pad');
+
+  readonly contextTarget = computed<ContextTarget | null>(
+    () => {
+      const id = this.contextId();
+      const at = this.contextAt();
+      const atMs = Date.parse(at);
+      if (!id || Number.isNaN(atMs)) return null;
+      const index = Math.max(
+        0,
+        CONTEXT_PADDINGS.findIndex((padding) => padding.seconds === this.contextPad()),
+      );
+      const padding = CONTEXT_PADDINGS[index];
+      const padMs = padding.seconds * SECOND_MS;
+      return {
+        id,
+        at,
+        atMs,
+        padding,
+        wider: CONTEXT_PADDINGS.slice(index + 1),
+        from: iso(atMs - padMs),
+        split: iso(atMs + 1),
+        to: iso(atMs + padMs),
+      };
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+
+  readonly contextLabel = computed(() => {
+    const target = this.contextTarget();
+    return target
+      ? `${target.padding.label} around ${formatDate(target.atMs, 'MMM d, HH:mm:ss.SSS', this.locale)}`
+      : null;
+  });
 
   readonly filterChips = computed<FilterChip[]>(() =>
     [
@@ -157,15 +250,34 @@ export class LogsPage {
   );
 
   private readonly list = keysetList<LogPage, LogRecord>({
-    request: () =>
-      this.live()
-        ? undefined
-        : { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(this.currentFilters()) },
+    request: () => {
+      if (this.live()) return undefined;
+      const target = this.contextTarget();
+      const filters = target
+        ? { ...this.contextScope(), from: target.from, to: target.split }
+        : this.currentFilters();
+      return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(filters) };
+    },
+    items: (page) => page.logs,
+  });
+
+  private readonly newer = keysetList<LogPage, LogRecord>({
+    request: () => {
+      const target = this.contextTarget();
+      if (!target) return undefined;
+      const filters: LogFilters = {
+        ...this.contextScope(),
+        from: target.split,
+        to: target.to,
+        order: 'asc',
+      };
+      return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(filters) };
+    },
     items: (page) => page.logs,
   });
 
   private readonly timeline = httpResource<LogTimeline>(() =>
-    this.live()
+    this.live() || this.contextTarget()
       ? undefined
       : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
@@ -176,15 +288,48 @@ export class LogsPage {
   readonly loading = this.list.loading;
   readonly nextCursor = this.list.nextCursor;
   readonly failed = this.list.failed;
+  readonly newerCursor = this.newer.nextCursor;
+  readonly newerLoading = this.newer.loading;
 
-  readonly showFailed = computed(() => this.failed() && this.logs().length === 0);
+  readonly rows = computed(() =>
+    this.contextTarget() ? [...this.newer.items()].reverse().concat(this.logs()) : this.logs(),
+  );
+
+  readonly targetMissing = computed(() => {
+    const target = this.contextTarget();
+    return (
+      !!target &&
+      !this.loading() &&
+      !this.failed() &&
+      !this.logs().some((record) => record.id === target.id)
+    );
+  });
+
+  readonly showFailed = computed(() => this.failed() && this.rows().length === 0);
 
   readonly showEmpty = computed(
-    () => this.logs().length === 0 && !this.loading() && !this.live() && !this.failed(),
+    () => this.rows().length === 0 && !this.loading() && !this.live() && !this.failed(),
   );
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private scrolledTo: string | null = null;
 
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
+
+    effect(() => {
+      const id = this.contextTarget()?.id;
+      if (id) untracked(() => this.expanded.set(new Set([id])));
+    });
+
+    afterRenderEffect(() => {
+      const id = this.contextTarget()?.id;
+      if (!id || this.scrolledTo === id || !this.rows().some((record) => record.id === id)) return;
+      this.scrolledTo = id;
+      this.host.nativeElement
+        .querySelector('tr[aria-current="true"]')
+        ?.scrollIntoView?.({ block: 'center' });
+    });
 
     effect((onCleanup) => {
       if (!this.live()) return;
@@ -217,6 +362,30 @@ export class LogsPage {
         untracked(() => this.url.set({ window: null }));
       }
     });
+  }
+
+  private contextScope(): LogFilters {
+    return { project: this.filters.project(), environment: this.filters.environments() };
+  }
+
+  contextLink(seconds: number): Params {
+    const target = this.contextTarget()!;
+    return this.filters.linkParams({ context: target.id, at: target.at, pad: seconds });
+  }
+
+  fullListLink(): Params {
+    const target = this.contextTarget()!;
+    return this.filters.linkParams({ window: `${target.from}..${target.to}` });
+  }
+
+  sameTraceAsTarget(record: LogRecord): boolean {
+    const target = this.contextTarget();
+    if (!target || record.id === target.id || !record.trace_id) return false;
+    return this.logs().some((r) => r.id === target.id && r.trace_id === record.trace_id);
+  }
+
+  loadNewer(): void {
+    this.newer.loadMore();
   }
 
   private currentFilters(): LogFilters {
@@ -299,12 +468,23 @@ export class LogsPage {
     this.expanded.set(expanded);
   }
 
-  attrEntries(record: LogRecord): { key: string; text: string; filterable: boolean }[] {
-    return Object.entries(record.attributes).map(([key, value]) => ({
+  detailEntries(record: LogRecord): DetailEntry[] {
+    const fields: DetailEntry[] = [
+      { key: 'trace_id', text: record.trace_id, filterable: true },
+      { key: 'span_id', text: record.span_id, filterable: false },
+      { key: 'release', text: record.release, filterable: true },
+      {
+        key: 'severity',
+        text: record.severity_number === null ? null : String(record.severity_number),
+        filterable: false,
+      },
+    ].filter((entry): entry is DetailEntry => entry.text !== null);
+    const attributes = Object.entries(record.attributes).map(([key, value]) => ({
       key,
       text: typeof value === 'object' ? JSON.stringify(value) : String(value),
       filterable: isFilterable(value) && isFilterableKey(key),
     }));
+    return [...fields, ...attributes];
   }
 
   copyJson(record: LogRecord): void {

@@ -1,8 +1,10 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   input,
   signal,
@@ -19,6 +21,7 @@ import { Api } from '../../core/api';
 import { GlobalFilters } from '../../core/filters';
 import { TraceDetail, TraceError, TraceSpan, TraceTransaction } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
+import { param, urlState } from '../../core/url-state';
 import { ProjectLegend } from '../../shared/project-legend';
 import { formatDuration, projectColor } from '../../shared/ui';
 
@@ -79,7 +82,9 @@ export class TraceDetailPage {
   readonly trace = signal<TraceDetail | null>(null);
   readonly loading = signal(true);
   readonly notFound = signal(false);
-  readonly selected = signal<WaterfallRow | null>(null);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly url = urlState({ span: param.string() });
+  readonly spanId = this.url.select('span');
   readonly showLogs = signal(true);
   readonly showResources = signal(false);
 
@@ -92,14 +97,26 @@ export class TraceDetailPage {
       const id = this.traceId();
       void this.load(id);
     });
+
+    afterRenderEffect(() => {
+      const key = this.selected()?.key;
+      if (!key) return;
+      this.host.nativeElement
+        .querySelector(`[data-span-id="${CSS.escape(key)}"]`)
+        ?.scrollIntoView?.({ block: 'nearest' });
+    });
   }
 
   private async load(id: string): Promise<void> {
     this.loading.set(true);
     this.notFound.set(false);
-    this.selected.set(null);
     try {
-      this.trace.set(await firstValueFrom(this.api.trace(id)));
+      const trace = await firstValueFrom(this.api.trace(id));
+      const span = this.spanId();
+      if (trace.spans.some((s) => s.span_id === span && isResourceOp(s.op))) {
+        this.showResources.set(true);
+      }
+      this.trace.set(trace);
     } catch {
       this.trace.set(null);
       this.notFound.set(true);
@@ -275,8 +292,23 @@ export class TraceDetailPage {
   readonly errorCount = computed(() => this.trace()?.errors.length ?? 0);
   readonly logCount = computed(() => this.trace()?.logs.length ?? 0);
 
+  readonly selected = computed<WaterfallRow | null>(() => {
+    const key = this.spanId();
+    return key ? (this.rows().find((row) => row.key === key) ?? null) : null;
+  });
+
+  readonly missingSpan = computed<string | null>(() => {
+    const key = this.spanId();
+    const t = this.trace();
+    if (!key || !t) return null;
+    const received =
+      t.transactions.some((txn) => txn.span_id === key) ||
+      t.spans.some((span) => span.span_id === key);
+    return received ? null : key;
+  });
+
   select(row: WaterfallRow): void {
-    this.selected.set(this.selected()?.key === row.key ? null : row);
+    this.url.set({ span: this.selected()?.key === row.key ? '' : row.key });
   }
 
   toggleLogs(): void {
@@ -284,10 +316,10 @@ export class TraceDetailPage {
   }
 
   toggleResources(): void {
-    this.showResources.set(!this.showResources());
     const selected = this.selected();
+    this.showResources.set(!this.showResources());
     if (!this.showResources() && selected && isResourceOp(selected.op)) {
-      this.selected.set(null);
+      this.url.set({ span: '' });
     }
   }
 

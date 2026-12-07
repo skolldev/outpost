@@ -188,6 +188,7 @@ export interface LogFilters {
   from?: string;
   to?: string;
   cursor?: string;
+  order?: 'asc' | 'desc';
 }
 
 export interface Release {

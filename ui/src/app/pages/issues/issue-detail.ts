@@ -45,6 +45,7 @@ import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
+import { logContextParams } from '../../core/log-context';
 import {
   DROPPING,
   IssueStatusChanges,
@@ -588,14 +589,7 @@ export class IssueDetailPage {
   }
 
   logRecordLink(record: LogRecord): Params {
-    const at = Date.parse(record.timestamp);
-    const window = `${new Date(at).toISOString()}..${new Date(at + 1).toISOString()}`;
-    return this.filters.linkParams({
-      project: [record.project_id],
-      environment: [record.environment],
-      trace_id: record.trace_id ?? undefined,
-      window,
-    });
+    return this.filters.linkParams(logContextParams(record));
   }
 
   tagLink(key: string, value: string): { path: string; params: Params } | null {

@@ -58,6 +58,10 @@ class LogQueryPerformanceTest {
 		QueryPlans.Built at(String cursor) {
 			return QueryPlans.logs(project, environment, null, null, null, null, null, from, null, cursor);
 		}
+
+		QueryPlans.Built oldestFirstAt(String cursor) {
+			return QueryPlans.logsOldestFirst(project, environment, from, null, cursor);
+		}
 	}
 
 	private List<Shape> uiShapes(Instant since) {
@@ -107,6 +111,24 @@ class LogQueryPerformanceTest {
 			QueryGuard.assertWalksIndex(jdbc, facts, "log_record", shape.indexes(),
 					"log list at page " + DEEP_PAGE + " — " + shape.name());
 		}
+	}
+
+	@Test
+	void everyLogListShapeWalksItsOwnIndexOldestFirstAtAnyDepth() {
+		Instant since = windowStart();
+		for (Shape shape : uiShapes(since)) {
+			String cursor = QueryPlans.oldestFirstLogCursorAtPage(jdbc, DEEP_PAGE, shape::oldestFirstAt);
+			for (String at : java.util.Arrays.asList(null, cursor)) {
+				String what = "oldest-first log list " + (at == null ? "page 1" : "page " + DEEP_PAGE) + " — "
+						+ shape.name();
+				PlanFacts facts = shape.oldestFirstAt(at).explain(jdbc);
+
+				QueryGuard.assertWalksIndex(jdbc, facts, "log_record", shape.indexes(), what);
+				QueryGuard.assertUnderCeiling(facts, MAX_PAGE_ONE_BLOCKS, what);
+				QueryGuard.assertNoTempFiles(facts, what);
+			}
+		}
+		QueryGuard.assertCeilingCanFail(jdbc, MAX_PAGE_ONE_BLOCKS, "log_record");
 	}
 
 	@Test
