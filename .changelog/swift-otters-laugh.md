@@ -2,4 +2,4 @@
 type: changed
 ---
 
-The Issues list now shows how many issues are listed, labels its columns with what they count, such as Last 14 days, groups thousands, such as 3,900, and shows Users as not reported instead of 0.
+The Issues list now shows Users as not reported, instead of 0, when an issue's events carried no user.

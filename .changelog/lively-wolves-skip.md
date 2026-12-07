@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Issues, Logs and Traces now say when a list couldn’t load and offer Try again, instead of saying nothing matches.
+Issues, Logs and Traces now say when something fails to load and offer Try again, instead of showing nothing or loading forever.

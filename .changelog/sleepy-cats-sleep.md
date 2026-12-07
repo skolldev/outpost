@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Issues now works from the keyboard and with screen readers: rows open as links, panels scroll, and status tabs, Environment filters, expanded stack frames and empty or failed lists are announced.
+Issues now works with a keyboard and screen reader, such as opening an issue with Enter, and keyboard focus shows an outline that stays visible in both themes.
