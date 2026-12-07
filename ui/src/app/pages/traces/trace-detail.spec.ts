@@ -8,6 +8,7 @@ import { http, HttpResponse } from 'msw';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { Project, TraceDetail } from '../../core/models';
+import { LEVEL_COLOR } from '../../shared/level-badge';
 import { TraceDetailPage } from './trace-detail';
 
 const BASE = '*/api/internal';
@@ -271,6 +272,27 @@ describe('TraceDetailPage', () => {
     expect(markers).toHaveLength(2);
     expect(markers[0].leftPct).toBeCloseTo(0, 1);
     expect(markers[1].leftPct).toBeCloseTo(100, 1);
+  });
+
+  it('colours each log marker by its level, keeping trace apart from debug', async () => {
+    const trace: TraceDetail = {
+      ...TRACE,
+      logs: ['trace', 'debug', 'fatal'].map((level, i) => ({
+        ...TRACE.logs[0],
+        id: `log-${level}`,
+        level,
+        body: `${level} log`,
+        timestamp: `2026-07-01T00:00:00.${200 + i * 100}Z`,
+      })),
+    };
+    await renderTrace(trace);
+
+    const fill = async (level: string) =>
+      (await screen.findByRole('button', { name: `Log: ${level} log` })).getAttribute('style');
+
+    expect(await fill('trace')).toContain(LEVEL_COLOR.trace);
+    expect(await fill('debug')).toContain(LEVEL_COLOR.debug);
+    expect(await fill('fatal')).toContain(LEVEL_COLOR.fatal);
   });
 
   describe('the span in the URL', () => {

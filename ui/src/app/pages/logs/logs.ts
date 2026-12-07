@@ -63,7 +63,7 @@ import { toQueryParams } from '../../core/query-params';
 import { Session } from '../../core/session';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
-import { LevelBadge } from '../../shared/level-badge';
+import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
 import {
   Shortcut,
@@ -225,7 +225,12 @@ export class LogsPage {
   private readonly preferences = inject(Preferences);
   private readonly rangeHold = inject(RangeHold);
 
-  readonly levelKeys = LEVELS.map((level) => ({ level, shortcut: LEVEL_KEYS[level] }));
+  readonly levelKeys = LEVELS.map((level) => ({
+    level,
+    shortcut: LEVEL_KEYS[level],
+    color: LEVEL_COLOR[resolveLevel(level)],
+  }));
+  readonly allLevelsKey = LOG_KEYS.allLevels;
 
   readonly showProject = computed(
     () => this.projects.severalProjects() && this.filters.project().length !== 1,
@@ -825,6 +830,10 @@ export class LogsPage {
     this.url.set({ level: levels });
   }
 
+  showAllLevels(): void {
+    this.url.set({ level: [] });
+  }
+
   openBuilder(): void {
     this.builderOpen.set(true);
   }
@@ -979,7 +988,7 @@ export class LogsPage {
           ? () => this.focusRow(command === 'nextRecord' ? 1 : -1)
           : null;
       case 'allLevels':
-        return this.contextTarget() ? null : () => this.url.set({ level: [] });
+        return this.contextTarget() ? null : () => this.showAllLevels();
       case 'liveTail':
         return this.contextTarget() ? null : () => this.toggleLive();
       case 'toggle': {

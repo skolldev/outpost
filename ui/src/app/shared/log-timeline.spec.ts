@@ -327,6 +327,17 @@ describe('LogTimelineChart', () => {
     ]);
   });
 
+  it('stacks debug above trace in fills of their own', async () => {
+    const { container } = await renderChart();
+
+    const segments = [...container.querySelectorAll('g[data-bucket="11"] rect')].slice(1);
+    expect(segments.map((rect) => rect.getAttribute('fill'))).toEqual([
+      LEVEL_COLOR.debug,
+      LEVEL_COLOR.trace,
+    ]);
+    expect(LEVEL_COLOR.debug).not.toBe(LEVEL_COLOR.trace);
+  });
+
   it('keeps a bucket with a few records visible beside a much larger one', async () => {
     const { container } = await renderChart(
       timeline({
@@ -344,6 +355,36 @@ describe('LogTimelineChart', () => {
   });
 
   describe('text alternative', () => {
+    it.each([
+      [{ fatal: 2, error: 1 }, '3', '2 fatal, 1 error', LEVEL_COLOR.fatal, LEVEL_COLOR.error],
+      [{ info: 1, verbose: 2 }, '3', '1 info, 2 verbose', LEVEL_COLOR.info, LEVEL_COLOR.muted],
+      [
+        { error: 1, information: 2 },
+        '3',
+        '1 error, 2 information',
+        LEVEL_COLOR.error,
+        LEVEL_COLOR.info,
+      ],
+    ])(
+      'counts and stacks %o worst first, unknown levels last',
+      async (counts, total, levels, top, bottom) => {
+        const { container } = await renderChart(timeline({ buckets: [{ start: at(3), counts }] }));
+
+        const row = within(screen.getByRole('table')).getByRole('rowheader', {
+          name: span(3, 4),
+        }).parentElement!;
+        expect(
+          within(row)
+            .getAllByRole('cell')
+            .map((cell) => cell.textContent!.trim()),
+        ).toEqual([total, levels]);
+        const fills = [...container.querySelectorAll('g[data-bucket="3"] rect')]
+          .slice(1)
+          .map((rect) => rect.getAttribute('fill'));
+        expect(fills).toEqual([top, bottom]);
+      },
+    );
+
     it('hides the drawing and summarises the window in a table caption', async () => {
       const { container } = await renderChart(
         timeline({ buckets: [{ start: at(3), counts: { info: 1200, error: 34 } }] }),
