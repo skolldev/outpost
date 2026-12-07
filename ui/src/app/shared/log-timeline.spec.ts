@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { LogTimeline, LogTimelineBucket } from '../core/models';
+import { LEVEL_COLOR } from './level-badge';
 import { LogTimelineChart, TimelineWindow } from './log-timeline';
 
 const FROM = '2026-07-01T00:00:00.000Z';
@@ -125,6 +126,40 @@ describe('LogTimelineChart', () => {
       expect(labels.every((label) => hours.has(label))).toBe(true);
     });
 
+    it('dates boundaries when the step is exactly a day', async () => {
+      const { container } = await renderChart(
+        timeline({ to: at(4 * 24 * 60), bucket_seconds: 3600, buckets: [] }),
+      );
+      const days = new Set(
+        Array.from({ length: 5 }, (_, day) => DATE.format(Date.parse(at(day * 24 * 60)))),
+      );
+
+      const labels = tickTexts(container).slice(0, -1);
+      expect(labels.length).toBeGreaterThanOrEqual(3);
+      expect(labels.every((label) => days.has(label))).toBe(true);
+    });
+
+    it('labels every bucket when there are few enough', async () => {
+      const { container } = await renderChart(timeline({ to: at(5), buckets: [] }));
+
+      expect(tickTexts(container)).toEqual([
+        ...[0, 1, 2, 3, 4].map((minute) => CLOCK.format(Date.parse(at(minute)))),
+        'now',
+      ]);
+    });
+
+    it('steps by whole weeks across a window longer than five weeks', async () => {
+      const { container } = await renderChart(
+        timeline({ to: at(50 * 24 * 60), bucket_seconds: 86_400, buckets: [] }),
+      );
+
+      const lefts = [...container.querySelectorAll<HTMLElement>('[data-tick]')]
+        .slice(0, -1)
+        .map((tick) => parseFloat(tick.style.left));
+      expect(lefts.length).toBeGreaterThanOrEqual(3);
+      lefts.slice(1).forEach((left, i) => expect(left - lefts[i]).toBeCloseTo(28, 1));
+    });
+
     it('marks now inside the partial last bucket', async () => {
       const { container } = await renderChart(timeline({ to: at(59.5) }));
 
@@ -163,6 +198,21 @@ describe('LogTimelineChart', () => {
       expect(within(short[0]).queryByText('No records')).toBeNull();
     });
 
+    it('labels a run exactly as wide as the threshold', async () => {
+      const { container } = await renderChart(
+        timeline({
+          to: at(50),
+          buckets: Array.from({ length: 50 }, (_, minute) => minute)
+            .filter((minute) => minute < 10 || minute > 15)
+            .map<LogTimelineBucket>((minute) => ({ start: at(minute), counts: { info: 1 } })),
+        }),
+      );
+
+      const runs = emptyRuns(container);
+      expect(runs).toHaveLength(1);
+      expect(within(runs[0]).getByText('No records')).toBeInTheDocument();
+    });
+
     it('splits a run at the edges of the selection and dims the unselected part', async () => {
       const { container } = await renderChart(timeline(), { from: at(5), to: at(15) });
 
@@ -184,6 +234,16 @@ describe('LogTimelineChart', () => {
       expect(empty.querySelectorAll('rect')).toHaveLength(1);
       expect(empty.querySelector('title')!.textContent).toBe(`${span(0, 1)} — no records`);
     });
+  });
+
+  it('stacks a bar from its level segments', async () => {
+    const { container } = await renderChart();
+
+    const segments = [...container.querySelectorAll('g[data-bucket="10"] rect')].slice(1);
+    expect(segments.map((rect) => rect.getAttribute('fill'))).toEqual([
+      LEVEL_COLOR.error,
+      LEVEL_COLOR.info,
+    ]);
   });
 
   describe('text alternative', () => {
@@ -266,7 +326,11 @@ describe('LogTimelineChart', () => {
       await user.keyboard('{Home}{ArrowRight}');
 
       expect(slider).toHaveAttribute('aria-valuenow', '1');
+      expect(slider).toHaveAttribute('aria-valuetext', `${span(1, 2)} — no records`);
       expect(selectedBuckets(container)).toEqual([1]);
+      const cursor = container.querySelector<HTMLElement>('[data-cursor]')!;
+      expect(parseFloat(cursor.style.left)).toBeCloseTo(100 / 60, 5);
+      expect(parseFloat(cursor.style.width)).toBeCloseTo(100 / 60, 5);
       await user.keyboard('{Enter}');
       expect(windowChange).toHaveBeenCalledExactlyOnceWith({ from: at(1), to: at(2) });
       expect(selectedBuckets(container)).toHaveLength(60);
@@ -325,6 +389,25 @@ describe('LogTimelineChart', () => {
       expect(windowChange).toHaveBeenCalledExactlyOnceWith({ from: at(10), to: at(11) });
     });
 
+    it('applies the latest bucket on Enter before any move', async () => {
+      const { windowChange } = await renderChart();
+      const { user } = await focusSlider();
+
+      await user.keyboard('{Enter}');
+
+      expect(windowChange).toHaveBeenCalledExactlyOnceWith({ from: at(59), to: at(60) });
+    });
+
+    it('keeps the cursor on the chart when the applied window lies before it', async () => {
+      const { windowChange } = await renderChart(timeline(), { from: at(-120), to: at(-60) });
+      const { user, slider } = await focusSlider();
+
+      expect(slider).toHaveAttribute('aria-valuenow', '0');
+      expect(slider).toHaveAttribute('aria-valuetext', `${span(0, 1)} — no records`);
+      await user.keyboard('{Shift>}{ArrowRight}{/Shift}{Enter}');
+      expect(windowChange).toHaveBeenCalledExactlyOnceWith({ from: at(0), to: at(2) });
+    });
+
     it('keeps the applied window when Enter has nothing new to apply', async () => {
       const { windowChange } = await renderChart(timeline(), { from: at(10), to: at(12) });
       const { user } = await focusSlider();
@@ -354,6 +437,8 @@ describe('LogTimelineChart', () => {
       expect(selectedBuckets(container)).toHaveLength(60);
       expect(slider).toHaveAttribute('aria-valuenow', '59');
       expect(windowChange).not.toHaveBeenCalled();
+      await user.keyboard('{Shift>}{ArrowLeft}{/Shift}');
+      expect(selectedBuckets(container)).toEqual([58, 59]);
     });
 
     it('lets Escape through when there is nothing to clear', async () => {

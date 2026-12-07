@@ -225,8 +225,8 @@ export class LogTimelineChart {
     return ticks;
   });
 
-  readonly activeIndex = computed(
-    () => this.dragTo() ?? this.appliedRange()?.[1] ?? this.bucketCount() - 1,
+  readonly activeIndex = computed(() =>
+    this.clamp(this.dragTo() ?? this.appliedRange()?.[1] ?? this.bucketCount() - 1),
   );
 
   readonly cursorLeft = computed(() => (this.activeIndex() / this.bucketCount()) * 100);
@@ -236,7 +236,7 @@ export class LogTimelineChart {
   readonly valueText = computed(() => {
     const range = this.dragRange();
     const bars = this.bars();
-    if (!range || range[0] === range[1]) return bars[this.activeIndex()]?.label ?? '';
+    if (!range || range[0] === range[1]) return bars[this.activeIndex()].label;
     const data = this.data()!;
     const bucketMs = data.bucket_seconds * 1000;
     const picked = bars.slice(range[0], range[1] + 1);
@@ -316,7 +316,7 @@ export class LogTimelineChart {
     const target = targets[event.key];
 
     if (target !== undefined) {
-      this.move(Math.min(count - 1, Math.max(0, target)), event.shiftKey);
+      this.move(this.clamp(target), event.shiftKey);
     } else if (event.key === 'Enter') {
       this.commit(this.dragRange() ?? (this.window() ? null : [active, active]));
     } else if (event.key === 'Escape' && (this.dragRange() || this.window())) {
@@ -337,9 +337,13 @@ export class LogTimelineChart {
     if (!extend) {
       this.dragFrom.set(index);
     } else if (this.dragFrom() === null) {
-      this.dragFrom.set(this.appliedRange()?.[0] ?? this.activeIndex());
+      this.dragFrom.set(this.clamp(this.appliedRange()?.[0] ?? this.activeIndex()));
     }
     this.dragTo.set(index);
+  }
+
+  private clamp(index: number): number {
+    return Math.min(this.bucketCount() - 1, Math.max(0, index));
   }
 
   private commit(range: [number, number] | null): void {
