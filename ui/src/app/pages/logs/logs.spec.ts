@@ -105,6 +105,12 @@ function recordRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('button[data-log-toggle]')];
 }
 
+function endTick(container: Element): string | undefined {
+  return [...container.querySelectorAll('app-log-timeline [data-tick]')]
+    .at(-1)
+    ?.textContent?.trim();
+}
+
 function chartHeader(): HTMLElement {
   return screen.getByText('Log volume by level').parentElement!;
 }
@@ -1800,6 +1806,199 @@ describe('LogsPage', () => {
     });
   });
 
+  describe('a trace’s log records', () => {
+    const EARLY: LogRecord = { ...LOG, id: 'early', timestamp: '2026-07-01T00:00:01.000Z' };
+    const MIDDLE: LogRecord = { ...LOG, id: 'middle', timestamp: '2026-07-01T00:00:02.000Z' };
+    const LATE: LogRecord = { ...LOG, id: 'late', timestamp: '2026-07-01T00:00:03.500Z' };
+
+    function answerTraceLogs(
+      oldestFirst: LogPage,
+      newestFirst: LogPage = page([...oldestFirst.logs].reverse()),
+    ): URLSearchParams[] {
+      const requests: URLSearchParams[] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          requests.push(params);
+          return HttpResponse.json(params.get('order') === 'asc' ? oldestFirst : newestFirst);
+        }),
+      );
+      return requests;
+    }
+
+    function captureTimelines(counts: Record<string, number> = { error: 3 }): URLSearchParams[] {
+      const requests: URLSearchParams[] = [];
+      server.use(
+        http.get(`${BASE}/logs/timeline`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          requests.push(params);
+          return HttpResponse.json({
+            from: params.get('from') ?? TIMELINE_FROM,
+            to: params.get('to') ?? '2026-07-01T01:00:00.000Z',
+            bucket_seconds: 60,
+            buckets: [{ start: '2026-07-01T00:00:00.000Z', counts }],
+          } satisfies LogTimeline);
+        }),
+      );
+      return requests;
+    }
+
+    it('frames the chart on the trace’s first and last record, whatever the filters', async () => {
+      const lookups = answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      const timelines = captureTimelines();
+      const { container } = await renderLogs({
+        filters: fakeGlobalFilters({ project: [1], environments: ['prod'], range: 'all' }),
+        queryParams: { trace_id: 'trace-abc', level: 'error' },
+      });
+
+      await timelineSvg(container);
+      await waitFor(() => expect(timelines.at(-1)?.get('to')).toBe('2026-07-01T00:00:03.501Z'));
+      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:00:01.000Z');
+      expect(timelines.every((params) => params.has('to'))).toBe(true);
+      const lookup = lookups.find((params) => params.get('order') === 'asc')!;
+      expect([...lookup.keys()].sort()).toEqual(['order', 'trace_id']);
+      expect(lookup.get('trace_id')).toBe('trace-abc');
+      expect(within(container.querySelector('app-log-timeline')!).queryByText('now')).toBeNull();
+    });
+
+    it('finds the trace’s last record on the newest page when it spans several pages', async () => {
+      const lookups = answerTraceLogs(page([EARLY, MIDDLE], 'more'), page([LATE]));
+      const timelines = captureTimelines();
+      await renderLogs({
+        filters: fakeGlobalFilters({ range: 'all' }),
+        queryParams: { trace_id: 'trace-abc' },
+      });
+
+      await waitFor(() => expect(timelines.at(-1)?.get('to')).toBe('2026-07-01T00:00:03.501Z'));
+      expect(lookups.length).toBeGreaterThan(2);
+      expect(lookups.every((params) => params.get('trace_id') === 'trace-abc')).toBe(true);
+      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
+    });
+
+    it('starts the frame at the range start when the trace began before it', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      const timelines = captureTimelines();
+      await renderLogs({
+        filters: fakeGlobalFilters({ range: '1h', from: '2026-07-01T00:00:02.000Z' }),
+        queryParams: { trace_id: 'trace-abc' },
+      });
+
+      await waitFor(() => expect(timelines.at(-1)?.get('to')).toBe('2026-07-01T00:00:03.501Z'));
+      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:00:02.000Z');
+    });
+
+    it('starts the frame at the trace’s first record when the range began before it', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      const timelines = captureTimelines();
+      await renderLogs({
+        filters: fakeGlobalFilters({ range: '24h', from: '2026-06-30T12:00:00.000Z' }),
+        queryParams: { trace_id: 'trace-abc' },
+      });
+
+      await waitFor(() => expect(timelines.at(-1)?.get('to')).toBe('2026-07-01T00:00:03.501Z'));
+      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:00:01.000Z');
+    });
+
+    it('keeps the range when it starts just after the trace’s last record', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      const timelines = captureTimelines();
+      const network = watchNetwork();
+      await renderLogs({
+        filters: fakeGlobalFilters({ range: '1h', from: '2026-07-01T00:00:03.501Z' }),
+        queryParams: { trace_id: 'trace-abc' },
+      });
+
+      await network.idle();
+      await waitFor(() => expect(timelines.length).toBeGreaterThan(0));
+      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:00:03.501Z');
+      expect(timelines.at(-1)?.has('to')).toBe(false);
+    });
+
+    it('lists the trace’s records and says nothing about coverage when the chart fails', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      server.use(http.get(`${BASE}/logs/timeline`, () => new HttpResponse(null, { status: 500 })));
+      const network = watchNetwork();
+      await renderLogs({
+        filters: fakeGlobalFilters({ range: 'all' }),
+        queryParams: { trace_id: 'trace-abc' },
+      });
+
+      await network.idle();
+      expect(recordRows()).toHaveLength(3);
+      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
+    });
+
+    it('keeps the range when the whole trace lies before it', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      const timelines = captureTimelines({ error: 1 });
+      const network = watchNetwork();
+      const { container } = await renderLogs({
+        filters: fakeGlobalFilters({ range: '1h', from: '2026-07-01T00:30:00.000Z' }),
+        queryParams: { trace_id: 'trace-abc' },
+      });
+
+      await network.idle();
+      await waitFor(() => expect(timelines.length).toBeGreaterThan(0));
+      expect(timelines.at(-1)?.get('from')).toBe('2026-07-01T00:30:00.000Z');
+      expect(timelines.at(-1)?.has('to')).toBe(false);
+      await timelineSvg(container);
+      expect(endTick(container)).toBe('now');
+      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
+    });
+
+    it('keeps the range framing when no trace is filtered', async () => {
+      const lookups = answerTraceLogs(page([LOG]));
+      const timelines = captureTimelines();
+      const network = watchNetwork();
+      const { container } = await renderLogs({
+        filters: fakeGlobalFilters({ from: TIMELINE_FROM }),
+      });
+
+      await network.idle();
+      await waitFor(() => expect(timelines.length).toBeGreaterThan(0));
+      expect(timelines.at(-1)?.get('from')).toBe(TIMELINE_FROM);
+      expect(timelines.at(-1)?.has('to')).toBe(false);
+      await timelineSvg(container);
+      expect(endTick(container)).toBe('now');
+      expect(lookups.some((params) => params.get('order') === 'asc')).toBe(false);
+    });
+
+    it('says how many of the trace’s records the filters leave out, and links all of them', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      captureTimelines({ error: 2 });
+      await renderLogs({
+        filters: fakeGlobalFilters({ project: [1], range: 'all' }),
+        queryParams: { trace_id: 'trace-abc', level: 'error' },
+      });
+
+      const note = await waitFor(() => {
+        const found = document.querySelector<HTMLElement>('[data-trace-coverage]');
+        if (!found) throw new Error('no coverage note');
+        return found;
+      });
+      expect(note.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        '2 of this trace’s 3 log records match your filters. Show all 3',
+      );
+      expect(within(note).getByRole('link', { name: 'Show all 3' })).toHaveAttribute(
+        'href',
+        '/logs?trace_id=trace-abc&range=all',
+      );
+    });
+
+    it('says nothing about left-out records when the filters keep the whole trace', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      const timelines = captureTimelines({ error: 3 });
+      const { container } = await renderLogs({
+        filters: fakeGlobalFilters({ range: 'all' }),
+        queryParams: { trace_id: 'trace-abc' },
+      });
+
+      await timelineSvg(container);
+      await waitFor(() => expect(timelines.at(-1)?.has('to')).toBe(true));
+      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
+    });
+  });
+
   describe('the Related line of an expanded record', () => {
     beforeEach(() => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
@@ -1874,7 +2073,24 @@ describe('LogsPage', () => {
 
       expect(within(related).getByRole('link', { name: 'Logs in this trace →' })).toHaveAttribute(
         'href',
-        '/logs?trace_id=trace-abc',
+        '/logs?trace_id=trace-abc&range=all',
+      );
+    });
+
+    it('lists the trace’s logs from every Project, Environment and time', async () => {
+      await renderLogs({
+        filters: fakeGlobalFilters({ project: [1], environments: ['prod'], range: '24h' }),
+      });
+
+      const related = await expandAndFindRelated();
+
+      expect(within(related).getByRole('link', { name: 'Logs in this trace →' })).toHaveAttribute(
+        'href',
+        '/logs?trace_id=trace-abc&range=all',
+      );
+      expect(await within(related).findByRole('link', { name: 'Trace →' })).toHaveAttribute(
+        'href',
+        '/traces/trace-abc?project=1&environment=prod&range=24h&span=span-1',
       );
     });
 

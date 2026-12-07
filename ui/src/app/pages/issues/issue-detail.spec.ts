@@ -1053,11 +1053,14 @@ describe('IssueDetailPage', () => {
 
   it('links to the logs of the event’s trace', async () => {
     seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
-    await renderDetail({ event: 'evt-1' }, fakeGlobalFilters({ range: '7d' }));
+    await renderDetail(
+      { event: 'evt-1' },
+      fakeGlobalFilters({ project: [1], environments: ['prod'], range: '7d' }),
+    );
 
     expect(await screen.findByRole('link', { name: 'Logs in this trace →' })).toHaveAttribute(
       'href',
-      '/logs?range=7d&trace_id=trace-abc',
+      '/logs?trace_id=trace-abc&range=all',
     );
   });
 

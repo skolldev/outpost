@@ -37,8 +37,9 @@ import {
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
+import { valueOr } from '../../core/value-or';
 import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters';
-import { CONTEXT_PADDINGS, ContextPadding } from '../../core/log-context';
+import { CONTEXT_PADDINGS, ContextPadding, traceLogsParams } from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
@@ -104,6 +105,23 @@ interface ContextTarget {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
+
+interface TraceExtent {
+  from: string;
+  to: string;
+  total: number | null;
+}
+
+interface TimelineFrame {
+  from: string | undefined;
+  to?: string;
+  traced: boolean;
+}
+
+interface TraceCoverage {
+  shown: number;
+  total: number;
+}
 
 const ATTR: ParamCodec<FieldFilter[]> = {
   parse: (raw) => parseAttr(raw),
@@ -311,9 +329,59 @@ export class LogsPage {
     attr: formatAttr(this.attributeFilters()),
   }));
 
+  private readonly traceFirstPage = httpResource<LogPage>(() => {
+    const traceId = this.traceId();
+    if (!traceId || this.live() || this.contextTarget()) return undefined;
+    return {
+      url: `${BASE}/logs`,
+      params: toQueryParams<LogFilters>({ trace_id: traceId, order: 'asc' }),
+    };
+  });
+
+  private readonly traceFirst = valueOr(this.traceFirstPage, undefined);
+
+  private readonly traceLastPage = httpResource<LogPage>(() =>
+    this.traceFirst()?.next_cursor
+      ? { url: `${BASE}/logs`, params: toQueryParams<LogFilters>({ trace_id: this.traceId() }) }
+      : undefined,
+  );
+
+  private readonly traceLast = valueOr(this.traceLastPage, undefined);
+
+  private readonly traceExtentPending = computed(
+    () => this.traceFirstPage.isLoading() || this.traceLastPage.isLoading(),
+  );
+
+  readonly traceExtent = computed<TraceExtent | null>(() => {
+    const page = this.traceFirst();
+    const earliest = page?.logs[0];
+    if (!page || !earliest) return null;
+    const latest = page.next_cursor ? this.traceLast()?.logs[0] : page.logs.at(-1);
+    if (!latest) return null;
+    return {
+      from: earliest.timestamp,
+      to: iso(Date.parse(latest.timestamp) + 1),
+      total: page.next_cursor ? null : page.logs.length,
+    };
+  });
+
+  private readonly timelineFrame = computed<TimelineFrame>(() => {
+    const rangeFrom = this.filters.from();
+    const extent = this.traceExtent();
+    if (!extent) return { from: rangeFrom, traced: false };
+    const from =
+      rangeFrom && Date.parse(rangeFrom) > Date.parse(extent.from) ? rangeFrom : extent.from;
+    return Date.parse(from) < Date.parse(extent.to)
+      ? { from, to: extent.to, traced: true }
+      : { from: rangeFrom, traced: false };
+  });
+
+  readonly timelineEndsNow = computed(() => !this.timelineFrame().traced);
+
   private readonly timelineFilters = computed<LogFilters>(() => ({
     ...this.baseFilters(),
-    from: this.filters.from(),
+    from: this.timelineFrame().from,
+    to: this.timelineFrame().to,
   }));
 
   private readonly liveTailReconnectKey = computed(() => JSON.stringify(this.baseFilters()));
@@ -346,12 +414,27 @@ export class LogsPage {
   });
 
   private readonly timeline = httpResource<LogTimeline>(() =>
-    this.live() || this.contextTarget()
+    this.live() || this.contextTarget() || this.traceExtentPending()
       ? undefined
       : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
 
   readonly timelineData = latestValue(this.timeline);
+
+  readonly traceCoverage = computed<TraceCoverage | null>(() => {
+    const total = this.traceExtent()?.total;
+    const data = this.timelineData();
+    if (total == null || !data || !this.timelineFrame().traced || this.timeline.isLoading()) {
+      return null;
+    }
+    const shown = data.buckets.reduce(
+      (sum, bucket) => sum + Object.values(bucket.counts).reduce((a, b) => a + b, 0),
+      0,
+    );
+    return shown < total ? { shown, total } : null;
+  });
+
+  readonly traceLogsParams = traceLogsParams;
 
   readonly logs = this.list.items;
   readonly loading = this.list.loading;

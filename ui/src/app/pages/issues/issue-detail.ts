@@ -45,7 +45,7 @@ import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
 import { GlobalFilters, environmentPhrase } from '../../core/filters';
-import { logContextParams } from '../../core/log-context';
+import { logContextParams, traceLogsParams } from '../../core/log-context';
 import {
   DROPPING,
   IssueStatusChanges,
@@ -613,7 +613,7 @@ export class IssueDetailPage {
     if (event.trace_id) {
       return {
         query: { trace_id: event.trace_id },
-        link: this.filters.linkParams({ trace_id: event.trace_id }),
+        link: traceLogsParams(event.trace_id),
         linkLabel: 'Logs in this trace',
         panelNote: 'same trace',
         noneFound: 'for this trace',

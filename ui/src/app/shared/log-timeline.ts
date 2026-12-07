@@ -49,6 +49,13 @@ const CLOCK_FORMAT = new Intl.DateTimeFormat(undefined, {
   hourCycle: 'h23',
 });
 
+const SECONDS_FORMAT = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
 const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
 interface Segment {
@@ -98,6 +105,7 @@ let nextId = 0;
 export class LogTimelineChart {
   readonly data = input<TimelineData | undefined>();
   readonly window = input<TimelineWindow | null>(null);
+  readonly endsNow = input(true);
   readonly windowChange = output<TimelineWindow | null>();
 
   readonly height = HEIGHT;
@@ -204,6 +212,11 @@ export class LogTimelineChart {
     return runs;
   });
 
+  readonly endLabel = computed(() => {
+    const data = this.data();
+    return this.endsNow() || !data ? 'now' : SECONDS_FORMAT.format(Date.parse(data.to));
+  });
+
   readonly nowLeft = computed(() => {
     const data = this.data();
     const count = this.bucketCount();
@@ -287,7 +300,7 @@ export class LogTimelineChart {
     const empty = bars.filter((bar) => !bar.total).length;
     return (
       `Log records per ${bucketName(data.bucket_seconds)} from ` +
-      `${TIME_FORMAT.format(Date.parse(data.from))} to now: ${records(total)}; ` +
+      `${TIME_FORMAT.format(Date.parse(data.from))} to ${this.endsNow() ? 'now' : TIME_FORMAT.format(Date.parse(data.to))}: ${records(total)}; ` +
       `${empty} of ${bars.length} buckets have no records.`
     );
   });

@@ -186,6 +186,19 @@
   </div>
 }
 
+@if (!live() && traceCoverage(); as coverage) {
+  <p class="mb-2 text-sm text-muted-foreground" data-trace-coverage>
+    {{ coverage.shown.toLocaleString() }} of this trace’s {{ coverage.total.toLocaleString() }} log
+    {{ coverage.total === 1 ? 'record matches' : 'records match' }} your filters.
+    <a
+      [routerLink]="['/logs']"
+      [queryParams]="traceLogsParams(traceId())"
+      class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+      >Show all {{ coverage.total.toLocaleString() }}</a
+    >
+  </p>
+}
+
 @if (live()) {
   @if (window()) {
     <p class="mb-4 text-xs text-muted-foreground">
@@ -202,6 +215,7 @@
     <app-log-timeline
       [data]="timelineData()"
       [window]="window()"
+      [endsNow]="timelineEndsNow()"
       (windowChange)="selectWindow($event)"
     />
   </div>

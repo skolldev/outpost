@@ -18,3 +18,7 @@ export function logContextParams(record: LogRecord): Params {
     at: record.timestamp,
   };
 }
+
+export function traceLogsParams(traceId: string): Params {
+  return { trace_id: traceId, range: 'all' };
+}
