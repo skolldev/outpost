@@ -423,6 +423,30 @@ describe('LogsPage', () => {
     expect(terms()).toEqual(['release', 'sentry.release']);
   });
 
+  it('keeps an attribute that only shares its value with the release, and shows objects as JSON without a filter', async () => {
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        HttpResponse.json(
+          page([
+            { ...LOG, attributes: { 'service.version': 'shop@1.0.0', ctx: { nested: true } } },
+          ]),
+        ),
+      ),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByText('checkout failed for user'));
+
+    expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toContain(
+      'service.version',
+    );
+    expect(screen.getByText('{"nested":true}')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^Filter logs by ctx = / }),
+    ).not.toBeInTheDocument();
+  });
+
   it('shows values as plain text and filters only from each value’s own control', async () => {
     server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
     await renderLogs();
@@ -610,6 +634,15 @@ describe('LogsPage', () => {
     expect(await screen.findByTitle('Clear the selected time window')).toBeVisible();
     await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
     expect(screen.queryByText(/is set aside/)).not.toBeInTheDocument();
+  });
+
+  it('offers no chip in the chart header while no window is selected', async () => {
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    const { container } = await renderLogs();
+    await timelineSvg(container);
+
+    const header = screen.getByText('Log volume by level').parentElement!;
+    expect(within(header).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('restores the unbrushed window when the selection is cleared', async () => {
@@ -866,6 +899,10 @@ describe('LogsPage', () => {
       await renderLogs();
       const user = userEvent.setup();
       await screen.findByText('checkout failed for user');
+
+      await addFilter('   ', '42');
+      expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
       await addFilter('user.id', '   ');
       expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
@@ -1173,6 +1210,14 @@ describe('LogsPage', () => {
 
       await waitFor(() => expect(liveStatus()).toHaveTextContent(/^3 log records$/));
       expect(screen.getByText('No older log records in the last 14 days.')).toBeInTheDocument();
+    });
+
+    it('ends the list without a range phrase when the range is all time', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs({ filters: fakeGlobalFilters({ range: 'all' }) });
+      await screen.findByText('checkout failed for user');
+
+      expect(screen.getByText('No older log records.').textContent).toBe('No older log records.');
     });
 
     it('marks the end of the list only once no older page remains', async () => {
