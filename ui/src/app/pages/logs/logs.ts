@@ -510,9 +510,13 @@ export class LogsPage {
       !this.contextTarget(),
   );
 
+  private readonly chartExpected = computed(
+    () => !this.live() && !this.contextTarget() && !this.traceId(),
+  );
+
   private readonly chartTotal = computed(() => {
     const data = this.timelineData();
-    if (!data || this.live() || this.contextTarget() || this.traceId()) return null;
+    if (!data || !this.chartExpected()) return null;
     const bucketMs = data.bucket_seconds * SECOND_MS;
     const origin = Date.parse(data.from);
     const selection = this.window();
@@ -528,30 +532,31 @@ export class LogsPage {
       .reduce((sum, bucket) => sum + Object.values(bucket.counts).reduce((a, n) => a + n, 0), 0);
   });
 
-  readonly count = computed(() => {
+  readonly count = computed<string | null>(() => {
+    if (this.live() || this.showFailed()) return null;
+    if (this.chartExpected() && this.timeline.isLoading()) return null;
     const total = this.chartTotal();
     if (total !== null) return this.recordCount(total);
+    if (this.loading()) return null;
     const shown = this.logs().length;
     if (this.nextCursor()) return `${formatNumber(shown, this.locale)}+ log records`;
     return this.recordCount(shown);
   });
-
-  readonly showCount = computed(
-    () =>
-      !this.live() &&
-      !this.showFailed() &&
-      (this.chartTotal() !== null || this.logs().length > 0 || !this.loading()),
-  );
 
   private recordCount(count: number): string {
     return count === 1 ? '1 log record' : `${formatNumber(count, this.locale)} log records`;
   }
 
   readonly failureDetail = computed(() => {
-    const status = this.list.failedStatus();
-    return status
-      ? `The Outpost server answered the log search with HTTP ${status}. Try again in a moment.`
-      : 'The log search didn’t reach the Outpost server. Check your connection, then try again.';
+    const failure = this.list.failure();
+    switch (failure?.kind) {
+      case 'http':
+        return `The Outpost server answered the log search with HTTP ${failure.status}. Try again in a moment.`;
+      case 'unreadable':
+        return 'The Outpost server’s answer to the log search couldn’t be read. Try again in a moment.';
+      default:
+        return 'The Outpost server sent no response to the log search. Check your connection, then try again.';
+    }
   });
 
   readonly timeZone = {

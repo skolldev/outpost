@@ -307,13 +307,34 @@ describe('LogsPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('says the log search didn’t reach the server when the request fails outright', async () => {
+  it('says the server sent no response when the log search gets none', async () => {
     server.use(http.get(`${BASE}/logs`, () => HttpResponse.error()));
     await renderLogs();
 
     expect(
       await screen.findByText(
-        'The log search didn’t reach the Outpost server. Check your connection, then try again.',
+        'The Outpost server sent no response to the log search. Check your connection, then try again.',
+      ),
+    ).toBeInTheDocument();
+    expect(liveStatus().textContent?.trim()).toBe('');
+  });
+
+  it('says the server’s answer couldn’t be read when it isn’t valid JSON', async () => {
+    server.use(
+      http.get(
+        `${BASE}/logs`,
+        () =>
+          new HttpResponse('<html>proxy error</html>', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      ),
+    );
+    await renderLogs();
+
+    expect(
+      await screen.findByText(
+        'The Outpost server’s answer to the log search couldn’t be read. Try again in a moment.',
       ),
     ).toBeInTheDocument();
   });
@@ -764,18 +785,6 @@ describe('LogsPage', () => {
       await user.type(screen.getByRole('combobox', { name: 'Filter key' }), key);
       await user.type(screen.getByRole('combobox', { name: 'Filter value' }), `${value}{Enter}`);
     }
-
-    it('says filter values match exactly before a filter is added', async () => {
-      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
-      await renderLogs();
-      await screen.findByText('checkout failed for user');
-
-      await userEvent.setup().click(screen.getByRole('button', { name: 'Add filter' }));
-
-      expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveAccessibleDescription(
-        'Matches the exact value, case-sensitive',
-      );
-    });
 
     it('reloads with an attribute filter built from a key and a value', async () => {
       const seen = captureFilterParams();
@@ -1581,6 +1590,86 @@ describe('LogsPage', () => {
       });
 
       await waitFor(() => expect(liveStatus()).toHaveTextContent(/^11 log records$/));
+    });
+
+    it('counts a window that starts exactly where the chart starts', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG, SECOND], 'c-2'))));
+      await renderLogs({
+        queryParams: { window: '2026-07-01T00:00:00.000Z..2026-07-01T00:12:00.000Z' },
+      });
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^7 log records$/));
+    });
+
+    it('marks the count open-ended when the time window starts before the chart', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG, SECOND], 'c-2'))));
+      await renderLogs({
+        queryParams: { window: '2026-06-30T23:58:00.000Z..2026-07-01T00:12:00.000Z' },
+      });
+      await screen.findByText('payment declined');
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^2\+ log records$/));
+    });
+
+    it('counts a window on a weekly chart, whose grid is not aligned to the epoch', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG], 'c-2'))),
+        http.get(`${BASE}/logs/timeline`, () =>
+          HttpResponse.json({
+            from: '2026-06-29T00:00:00.000Z',
+            to: '2026-07-10T00:00:00.000Z',
+            bucket_seconds: 604800,
+            buckets: [
+              { start: '2026-06-29T00:00:00.000Z', counts: { info: 40 } },
+              { start: '2026-07-06T00:00:00.000Z', counts: { info: 2 } },
+            ],
+          }),
+        ),
+      );
+      await renderLogs({
+        queryParams: { window: '2026-06-29T00:00:00.000Z..2026-07-06T00:00:00.000Z' },
+      });
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^40 log records$/));
+    });
+
+    it('shows no count while the chart reloads for new filters, then the new total', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG], 'c-2'))));
+      await renderLogs();
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^7 log records$/));
+      const reloaded = held();
+      server.use(
+        http.get(`${BASE}/logs/timeline`, () =>
+          reloaded.answer(() =>
+            HttpResponse.json({
+              ...timeline(),
+              buckets: [{ start: '2026-07-01T00:10:00.000Z', counts: { error: 2 } }],
+            }),
+          ),
+        ),
+      );
+
+      await userEvent.setup().click(screen.getByRole('button', { name: /^error/ }));
+
+      await reloaded.requested;
+      await waitFor(() => expect(liveStatus().textContent?.trim()).toBe(''));
+      reloaded.release();
+      await reloaded.answered;
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^2 log records$/));
+    });
+
+    it('shows no count while the first page of a trace’s records loads', async () => {
+      const first = held();
+      server.use(
+        http.get(`${BASE}/logs`, () => first.answer(() => HttpResponse.json(page([LOG])))),
+      );
+      await renderLogs({ queryParams: { trace_id: 'trace-abc' } });
+
+      await first.requested;
+      expect(liveStatus().textContent?.trim()).toBe('');
+      first.release();
+      await first.answered;
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^1 log record$/));
     });
 
     it('marks the count open-ended when the time window doesn’t line up with the chart', async () => {
@@ -2741,7 +2830,7 @@ describe('LogsPage', () => {
       const related = await screen.findByRole('navigation', { name: 'Related' });
       expect(within(related).queryByRole('link', { name: /^Context/ })).not.toBeInTheDocument();
       expect(
-        screen.queryByText(/The target record isn’t in this window any more\./),
+        screen.queryByText('The target record isn’t in this window any more.'),
       ).not.toBeInTheDocument();
     });
 
@@ -2907,27 +2996,14 @@ describe('LogsPage', () => {
       await older.requested;
       await screen.findByRole('region', { name: 'Context' });
       expect(
-        screen.queryByText(/The target record isn’t in this window any more\./),
+        screen.queryByText('The target record isn’t in this window any more.'),
       ).not.toBeInTheDocument();
       older.release();
       await older.answered;
 
-      const notice = await screen.findByText(/The target record isn’t in this window any more\./);
-      const widen = within(notice).getByRole('link', { name: 'Widen to ±2 min' });
-      expect(hrefParams(widen).get('pad')).toBe('120');
-      expect(hrefParams(widen).get('context')).toBe('target');
-    });
-
-    it('offers the full list for a missing target once the window is at its widest', async () => {
-      answerContext(page([]), page([record('older-1', -1000)]));
-      await renderContext({ pad: 600 });
-
-      const notice = await screen.findByText(/The target record isn’t in this window any more\./);
-      expect(within(notice).queryByRole('link', { name: /Widen/ })).not.toBeInTheDocument();
-      const full = within(notice).getByRole('link', { name: 'Open in full list' });
-      expect(hrefParams(full).get('window')).toBe(
-        `${new Date(AT.getTime() - 600_000).toISOString()}..${new Date(AT.getTime() + 600_000).toISOString()}`,
-      );
+      expect(
+        await screen.findByText('The target record isn’t in this window any more.'),
+      ).toBeInTheDocument();
     });
 
     function contextUrl(extra: Record<string, string> = {}): string {
@@ -2947,7 +3023,7 @@ describe('LogsPage', () => {
       expect(FakeEventSource.instances.every((source) => source.closed)).toBe(true);
       expect(seen).toContainEqual(expect.objectContaining({ order: null, to: iso(1) }));
       expect(
-        screen.queryByText(/The target record isn’t in this window any more\./),
+        screen.queryByText('The target record isn’t in this window any more.'),
       ).not.toBeInTheDocument();
     });
 
@@ -3127,7 +3203,7 @@ describe('LogsPage', () => {
       await renderContext();
 
       expect(
-        await screen.findByText(/The target record isn’t in this window any more\./),
+        await screen.findByText('The target record isn’t in this window any more.'),
       ).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: /^No log records/ })).not.toBeInTheDocument();
     });

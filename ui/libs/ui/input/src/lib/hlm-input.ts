@@ -7,7 +7,7 @@ import { classes } from '@spartan-ng/helm/utils';
   selector: '[hlmInput]',
   hostDirectives: [
     { directive: BrnInput, inputs: ['id', 'forceInvalid'] },
-    { directive: BrnFieldControlDescribedBy, inputs: ['aria-describedby'] },
+    BrnFieldControlDescribedBy,
   ],
   host: { 'data-slot': 'input' },
 })

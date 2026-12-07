@@ -42,21 +42,6 @@
   @if (targetMissing()) {
     <p class="-mt-2 mb-4 text-sm text-muted-foreground">
       The target record isn’t in this window any more.
-      @if (target.wider[0]; as wider) {
-        <a
-          routerLink="/logs"
-          [queryParams]="contextLink(wider.seconds)"
-          class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-          >Widen to {{ wider.label }}</a
-        >
-      } @else {
-        <a
-          routerLink="/logs"
-          [queryParams]="fullListLink()"
-          class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-          >Open in full list</a
-        >
-      }
     </p>
   }
 } @else {
@@ -151,13 +136,9 @@
             autocomplete="off"
             placeholder="value"
             aria-label="Filter value"
-            aria-describedby="log-filter-hint"
             [ngModel]="draftValue()"
             (ngModelChange)="draftValue.set($event)"
           />
-          <span id="log-filter-hint" class="text-xs text-muted-foreground"
-            >Matches the exact value, case-sensitive</span
-          >
           <button hlmBtn size="sm" type="submit" [disabled]="!canSubmitDraft()">Add</button>
           <button hlmBtn size="sm" variant="ghost" type="button" (click)="dismissBuilder()">
             Cancel
@@ -200,8 +181,8 @@
             [style.background-color]="liveTone()"
           ></span>
           {{ liveStatus() }}
-        } @else if (showCount()) {
-          {{ count() }}
+        } @else if (count(); as text) {
+          {{ text }}
         }
       </p>
       @if (live()) {
