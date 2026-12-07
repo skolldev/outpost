@@ -30,7 +30,11 @@ jobs:
       run:
         working-directory: ui
     steps:
+      # A PR checks out its merge commit, whose first parent is the base tip:
+      # depth 2 lets the mutation smoke test below diff the PR's files.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v6
         with:
@@ -58,7 +62,21 @@ jobs:
       # step when the scope is not that function or Stryker killed nothing.
       # shell: bash adds pipefail, so a failing mutate run is not hidden by
       # the tee.
-      - shell: bash
+      #
+      # It costs a cold Angular test build and a full instrumented dry run,
+      # so a PR runs it only when it touches what the smoke test guards: the
+      # tool, Stryker and Angular test config, dependencies, this workflow, or
+      # the source it edits. Main and workflow_dispatch always run it.
+      - id: mutation-inputs
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          if git diff --name-only HEAD^1 HEAD | grep -Eq '^(ui/(tools/mutation/|stryker\.config\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|angular\.json$|tsconfig[^/]*\.json$|vitest-setup\.ts$|src/app/shared/ui\.ts$)|\.github/workflows/ci\.yml$)'; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: github.event_name != 'pull_request' || steps.mutation-inputs.outputs.changed == 'true'
+        shell: bash
         run: |
           sed -i 's/^export function formatTotalDuration.*$/& /' src/app/shared/ui.ts
           pnpm run mutate HEAD | tee mutate.out
