@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-The Issues list now says it couldn’t load issues and offers Try again, instead of saying there are none.
+Issues, Logs and Traces now say when a list couldn’t load and offer Try again, instead of saying nothing matches.

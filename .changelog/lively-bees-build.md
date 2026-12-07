@@ -2,4 +2,4 @@
 type: changed
 ---
 
-An issue's page now opens Logs around this event by default and moves it up beside Breadcrumbs.
+On an issue's page, Logs around this event now opens by default beside Breadcrumbs, and each row opens that log record on Logs.

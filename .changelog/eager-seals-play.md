@@ -2,4 +2,4 @@
 type: added
 ---
 
-Issues now has keyboard shortcuts: j and k move between issues, Enter opens one, and / jumps to the search box.
+Issues and issue pages now have keyboard shortcuts, listed under ?, such as j and k to move between issues and r to resolve.

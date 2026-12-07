@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Keyboard and screen reader users can now tell which Issues status tab is selected, whether a stack frame is expanded, and where focus is on an Issue.
+Issues now works from the keyboard and with screen readers: rows open as links, panels scroll, and status tabs, Environment filters, expanded stack frames and empty or failed lists are announced.

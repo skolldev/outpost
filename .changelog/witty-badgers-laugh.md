@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Faded text on an Issue, such as vendor stack frames and the event ID, is now easier to read.
+Faded text and the resolved badge on Issues, such as vendor stack frames and the event ID, are now easier to read.
