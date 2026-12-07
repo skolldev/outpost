@@ -377,6 +377,11 @@ Hand-rolled SVG: Signal Blue bars on a dotted baseline for event counts, per-day
 level-coloured stripes for uptime, project hues for multi-project charts. No axes, no
 gridlines, no chart library; details appear on hover in a popover or tooltip.
 
+A timeline that a reader times events against, such as the Log Timeline, adds a time
+axis: at most five 12px Weathered Grey labels with tabular figures, ending at "now" when
+the chart ends at the present. It still has no gridlines. Buckets with
+no records draw a dotted Weathered Grey baseline rather than nothing (ADR-0035).
+
 ## Do's and Don'ts
 
 ### Do:
