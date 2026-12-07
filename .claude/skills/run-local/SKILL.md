@@ -69,7 +69,8 @@ something you created for the check, or ask the user first.
    - The backend serves no UI bundle, so app routes such as `/issues` return
      404 on the backend port. Open pages on the UI port; use the backend port
      for the API and response headers only.
-   - Second instance: add
+   - Second instance: prefix `OUTPOST_MANAGEMENT_PORT=9091` (the primary
+     holds :9090), add
      `--args='--server.port=8081 --outpost.uptime.enabled=false'` and poll
      :8081. Outpost assumes one instance per database (ADR-0001), so the
      primary keeps probing Uptime Monitors and this one stays quiet.
