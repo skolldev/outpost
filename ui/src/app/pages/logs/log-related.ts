@@ -1,14 +1,27 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
+import { HlmKbd } from '@spartan-ng/helm/kbd';
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
 import { CONTEXT_PADDINGS, logContextParams, traceLogsParams } from '../../core/log-context';
 import { LogRecord, TraceDetail } from '../../core/models';
 import { valueOr } from '../../core/value-or';
+import { Shortcut, ariaKeys, keyLabel } from '../../shared/keyboard';
 
 const MAX_ISSUE_LINKS = 3;
+
+export const RELATED_KEYS = {
+  openTrace: { keys: ['t'], action: 'Open the log record’s trace' },
+  openContext: {
+    keys: ['c'],
+    action: `Show the log record in context ${CONTEXT_PADDINGS[0].label}`,
+  },
+  openIssue: { keys: ['i'], action: 'Open the log record’s first issue' },
+} as const satisfies Record<string, Shortcut>;
+
+export type RelatedCommand = keyof typeof RELATED_KEYS;
 
 interface IssueLink {
   id: number;
@@ -22,11 +35,12 @@ interface RelatedItem {
   code?: string;
   note?: string;
   link?: { commands: unknown[]; params: Params };
+  shortcut?: RelatedCommand;
 }
 
 @Component({
   selector: 'app-log-related',
-  imports: [RouterLink],
+  imports: [RouterLink, HlmKbd],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav
@@ -43,7 +57,12 @@ interface RelatedItem {
           <span aria-hidden="true" class="text-muted-foreground">·</span>
         }
         @if (item.link; as link) {
-          <a [routerLink]="link.commands" [queryParams]="link.params"
+          @let shortcut = item.shortcut ? keys[item.shortcut] : null;
+          <a
+            [routerLink]="link.commands"
+            [queryParams]="link.params"
+            [attr.data-related-shortcut]="item.shortcut ?? null"
+            [attr.aria-keyshortcuts]="shortcut ? ariaKeys(shortcut) : null"
             >{{ item.label }}
             @if (item.code) {
               {{ ' ' }}<span class="font-mono text-xs">{{ item.code }}</span>
@@ -53,6 +72,11 @@ interface RelatedItem {
             }
             {{ ' →' }}</a
           >
+          @if (shortcut) {
+            <kbd hlmKbd aria-hidden="true" class="-ml-1 self-center">{{
+              keyLabel(shortcut.keys[0])
+            }}</kbd>
+          }
         } @else {
           <span class="text-xs text-muted-foreground">{{ item.label }}</span>
         }
@@ -66,6 +90,10 @@ export class LogRelated {
   readonly record = input.required<LogRecord>();
   readonly isTarget = input(false);
   readonly back = input<string | null>(null);
+
+  readonly keys = RELATED_KEYS;
+  readonly ariaKeys = ariaKeys;
+  readonly keyLabel = keyLabel;
 
   private readonly trace = httpResource<TraceDetail>(() => {
     const traceId = this.record().trace_id;
@@ -113,6 +141,7 @@ export class LogRelated {
           key: 'trace',
           label: 'Trace',
           link: { commands: ['/traces', record.trace_id], params: this.traceLink() },
+          shortcut: 'openTrace',
         });
       }
       items.push({
@@ -129,6 +158,7 @@ export class LogRelated {
           commands: ['/logs'],
           params: this.filters.linkParams(logContextParams(record, this.back())),
         },
+        shortcut: 'openContext',
       });
     }
     if (record.release) {
@@ -146,13 +176,14 @@ export class LogRelated {
       });
     }
     const issues = this.allIssues();
-    for (const issue of issues.slice(0, MAX_ISSUE_LINKS)) {
+    for (const [index, issue] of issues.slice(0, MAX_ISSUE_LINKS).entries()) {
       items.push({
         key: `issue-${issue.id}`,
         label: 'Issue',
         code: issue.label,
         note: issue.sameSpan ? 'same span' : undefined,
         link: { commands: ['/issues', issue.id], params: this.filters.linkParams() },
+        shortcut: index === 0 ? 'openIssue' : undefined,
       });
     }
     if (issues.length > MAX_ISSUE_LINKS && record.trace_id) {

@@ -1,5 +1,6 @@
 <h1 class="sr-only">Logs</h1>
 <p role="status" class="sr-only">{{ announcement() }}</p>
+<p id="logs-result-announcement" role="status" class="sr-only">{{ resultAnnouncement() }}</p>
 @if (contextTarget(); as target) {
   <section
     aria-label="Context"
@@ -44,6 +45,8 @@
           size="sm"
           routerLink="/logs"
           [queryParams]="contextLink(wider.seconds)"
+          [attr.data-widen-context]="$first ? '' : null"
+          [attr.aria-keyshortcuts]="$first ? ariaKeys(keys.widenContext) : null"
           >Widen to {{ wider.label }}</a
         >
       }
@@ -56,8 +59,10 @@
         size="icon-sm"
         routerLink="/logs"
         [queryParams]="leaveContextLink()"
+        data-leave-context
         aria-label="Leave context"
-        title="Leave context"
+        [attr.aria-keyshortcuts]="ariaKeys(keys.leaveContext)"
+        [title]="'Leave context (' + keyLabel(keys.leaveContext.keys[0]) + ')'"
         ><ng-icon name="lucideX" aria-hidden="true"
       /></a>
       <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
@@ -249,12 +254,13 @@
       }
       <span class="flex items-center gap-2 text-sm text-muted-foreground">
         <hlm-switch
+          inputId="logs-live-tail"
           [checked]="live()"
           (checkedChange)="toggleLive()"
           aria-label="Live tail"
           [aria-describedby]="live() ? 'logs-status logs-last-record' : 'logs-status'"
         />
-        Live tail
+        <label for="logs-live-tail" class="cursor-pointer">Live tail</label>
         <kbd hlmKbd aria-hidden="true">{{ keyLabel(keys.liveTail.keys[0]) }}</kbd>
       </span>
       <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
@@ -474,6 +480,7 @@
                 [attr.aria-expanded]="open"
                 [attr.aria-controls]="open ? 'log-detail-' + record.id : null"
                 [attr.aria-keyshortcuts]="ariaKeys(keys.toggle)"
+                [attr.aria-describedby]="'log-level-' + record.id + ' log-body-' + record.id"
                 (click)="toggleExpanded(record.id)"
               >
                 <ng-icon
@@ -496,7 +503,7 @@
                 }
               </button>
             </td>
-            <td hlmTd>
+            <td hlmTd [id]="'log-level-' + record.id">
               <app-level-badge [level]="record.level" />
             </td>
             @if (showProject()) {
@@ -508,9 +515,13 @@
               <span hlmBadge variant="outline" class="font-sans">{{ record.environment }}</span>
             </td>
             <td hlmTd class="max-w-0">
-              <span #rowBody data-log-body class="block truncate text-foreground">{{
-                record.body
-              }}</span>
+              <span
+                #rowBody
+                data-log-body
+                class="block truncate text-foreground"
+                [id]="'log-body-' + record.id"
+                >{{ record.body }}</span
+              >
             </td>
           </tr>
           @if (open) {
@@ -518,6 +529,7 @@
               hlmTr
               class="bg-muted/40 data-[target=true]:bg-primary/5"
               [attr.data-target]="isTarget"
+              data-log-detail
               [id]="'log-detail-' + record.id"
             >
               <td
@@ -538,6 +550,7 @@
                   [isTarget]="isTarget"
                   [back]="backForContextLinks()"
                 />
+                @let stop = filterStop(record);
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
                   <dt class="text-muted-foreground lg:hidden">environment</dt>
                   <dd class="py-1 wrap-anywhere text-foreground lg:hidden">
@@ -553,11 +566,13 @@
                       }
                       @if (entry.filterable && !contextTarget()) {
                         <button
-                          hlmBtn
                           type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          class="shrink-0 text-muted-foreground hover:text-foreground"
+                          [class]="attributeFilterClass"
+                          data-attribute-filter
+                          [tabIndex]="entry.key === stop ? 0 : -1"
+                          aria-keyshortcuts="ArrowDown ArrowUp Home End"
+                          (focus)="rememberFilterStop(record.id, entry.key)"
+                          (keydown)="moveFilterFocus($event)"
                           [attr.aria-label]="'Filter logs by ' + entry.key + ' = ' + entry.text"
                           [title]="'Filter logs by ' + entry.key + ' = ' + entry.text"
                           (click)="addFilter(entry.key, entry.text); $event.stopPropagation()"
