@@ -1851,6 +1851,22 @@ describe('LogsPage', () => {
         );
       });
 
+      it('moves to the next step exactly at 10 s, 1 min and 1 h', async () => {
+        await renderLogs();
+        await screen.findByText('checkout failed for user');
+        const source = await startLive();
+        source.open();
+        source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
+        await screen.findByText('latest arrival');
+
+        vi.advanceTimersByTime(10_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 10 s ago'));
+        vi.advanceTimersByTime(50_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 1 min ago'));
+        vi.advanceTimersByTime(3_540_000);
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record over an hour ago'));
+      });
+
       it('keeps the last arrival through a dropped connection', async () => {
         await renderLogs();
         await screen.findByText('checkout failed for user');
