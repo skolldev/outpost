@@ -272,6 +272,8 @@ describe('LogTimelineChart', () => {
 
     const [, segment] = container.querySelectorAll('g[data-bucket="11"] rect');
     expect(segment.getAttribute('height')).toBe('4');
+    const [, tallest] = container.querySelectorAll('g[data-bucket="10"] rect');
+    expect(tallest.getAttribute('height')).toBe('100');
   });
 
   describe('text alternative', () => {

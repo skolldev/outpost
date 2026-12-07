@@ -1102,8 +1102,20 @@ describe('LogsPage', () => {
       expect(within(dialog).getByRole('heading', { name: 'Help' })).toBeInTheDocument();
       expect(within(dialog).getByText('Show these shortcuts')).toBeInTheDocument();
       const chart = within(dialog).getByRole('heading', { name: 'Volume chart' }).parentElement!;
-      expect(within(chart).getByText('Move between time buckets')).toBeInTheDocument();
-      expect(within(chart).getByText('Show the logs in the selection')).toBeInTheDocument();
+      expect(
+        within(chart)
+          .getAllByRole('term')
+          .map((term) => [
+            term.textContent?.trim(),
+            [...term.nextElementSibling!.querySelectorAll('kbd')].map((key) => key.textContent),
+          ]),
+      ).toEqual([
+        ['Move between time buckets', ['←', '→']],
+        ['Extend the selection', ['⇧ ←', '⇧ →']],
+        ['First or last bucket', ['Home', 'End']],
+        ['Show the logs in the selection', ['Enter']],
+        ['Clear the selection', ['Esc']],
+      ]);
     });
 
     it('focuses the toggle of a row clicked outside its buttons', async () => {
