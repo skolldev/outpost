@@ -247,6 +247,13 @@ I replaced the trace-framed Log Timeline with no chart at all in a trace view, a
 
 The second change run took about five minutes and needed no follow-up: 39 killed, one TIMEOUT (the whole-trace request's URL blanked, which my coverage spec can never satisfy) and one equivalent survivor (`total === null` → false falls through to `shown < null`, which is always false). That is the payoff of the first run on this branch: having been caught once with loose request finders and missing "now" assertions, I wrote the rework's specs to pin each guard of `traceCoverage` (list still paging, list failed, trace over one page) and the absence of the timeline request, and every mutant on them died. Cheap confirmation rather than new information, which is what a second run on a rework should be.
 
+## 2026-12-07 · ui · claude/logs-harden-5961b8
+
+I hardened the Logs page for keyboard and screen-reader use: t/c/i/]/Esc shortcuts, row descriptions, a no-match announcement, a real Live tail label and a single Tab stop for attribute filters.
+
+Worth it, narrowly. The first change run died before mutating anything, because an unrelated notification-channels spec hit its 5 s timeout while the machine was also booting a backend and seeding a database; the rerun about 8 minutes later was clean. It listed 101 mutants on changed lines, and 3 were real gaps. I closed all 3 in about ten minutes with tests I would have wanted anyway. Two pointed at a seam nobody tested: the "focus is inside an expanded record" branch of `currentDetail`, which only shows up with two records open, and the attribute-filter tab stop when the record's first fields can't be filtered. The third was a missing assertion: the Context help group still lists Leave context at ±10 min. None was a live bug. The noise was 10 equivalents (mostly `?.` on values the template guarantees, plus a remembered key that is always in the list), and 2 TIMEOUTs plus 3 suspect kills credited to a 501-row live-tail spec that brushes the 5 s limit under instrumentation; that spec makes the kill column untrustworthy for anything on the page. I would run Stryker's initial dry run with a longer per-test timeout, so one slow, unrelated spec neither aborts the run nor hands out kills. The agent's per-mutant suggested test made closing the gaps almost mechanical. log-related.ts has no baseline yet, and I've handed that to the user.
+
+
 ## 2026-12-07 · server + ui · claude/logs-clarify-645604
 
 Clarified Logs copy: the record count now sums the volume chart's buckets, live tail's two "Paused" states got separate wording, load failures say what happened, the Time column names its zone, and the timeline counts only records from the requested start.

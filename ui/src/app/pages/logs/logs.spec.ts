@@ -118,10 +118,28 @@ function shortcutGroups(dialog: HTMLElement): string[] {
     .map((heading) => heading.textContent?.trim() ?? '');
 }
 
-function copyAnnouncer(): HTMLElement {
-  const region = screen.getAllByRole('status').find((status) => status.id !== 'logs-status');
+function announcer(): HTMLElement {
+  const region = screen
+    .getAllByRole('status')
+    .find((status) => !['logs-status', 'logs-result-announcement'].includes(status.id));
   if (!region) throw new Error('no copy announcer');
   return region;
+}
+
+function resultAnnouncer(): HTMLElement {
+  const region = document.getElementById('logs-result-announcement');
+  if (!region) throw new Error('no result announcer');
+  return region;
+}
+
+function followedLinks(): string[] {
+  const router = TestBed.inject(Router);
+  const followed: string[] = [];
+  vi.spyOn(router, 'navigateByUrl').mockImplementation((url) => {
+    followed.push(typeof url === 'string' ? url : router.serializeUrl(url));
+    return Promise.resolve(true);
+  });
+  return followed;
 }
 
 function many(count: number, prefix: string): LogRecord[] {
@@ -264,7 +282,7 @@ describe('LogsPage', () => {
     server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
     await renderLogs();
 
-    expect(await screen.findByText(/No log records/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /No log records/ })).toBeInTheDocument();
   });
 
   it('reports a failed list instead of saying no logs match, and loads it on Try again', async () => {
@@ -890,6 +908,54 @@ describe('LogsPage', () => {
       expect(screen.getByRole('button', { name: 'Remove cart.size filter' })).toBeInTheDocument();
     });
 
+    it('gives the attribute filters one tab stop and moves between them with the arrow keys', async () => {
+      captureFilterParams();
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+      await screen.findByRole('link', { name: 'Trace →' });
+      const filter = (key: string) =>
+        screen.getByRole('button', { name: new RegExp(`^Filter logs by ${key} = `) });
+
+      while (!document.activeElement?.matches('[data-attribute-filter]')) await user.tab();
+      expect(filter('trace_id')).toHaveFocus();
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Copy JSON' })).toHaveFocus();
+
+      await user.tab({ shift: true });
+      await user.keyboard('{ArrowDown}');
+      expect(filter('release')).toHaveFocus();
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+      expect(filter('cart.size')).toHaveFocus();
+      await user.keyboard('{Home}');
+      expect(filter('trace_id')).toHaveFocus();
+      await user.keyboard('{End}');
+      expect(filter('cart.size')).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
+      expect(filter('release')).toHaveFocus();
+
+      await user.tab();
+      await user.tab({ shift: true });
+      expect(filter('release')).toHaveFocus();
+      expect(filter('release')).toHaveAttribute('aria-keyshortcuts', 'ArrowDown ArrowUp Home End');
+    });
+
+    it('puts the tab stop on the first filter even when earlier fields have none', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () =>
+          HttpResponse.json(
+            page([{ ...LOG, trace_id: null, release: null, attributes: { 'user.id': 'u1' } }]),
+          ),
+        ),
+      );
+      await renderLogs();
+      await userEvent.setup().click(await screen.findByText('checkout failed for user'));
+
+      expect(
+        await screen.findByRole('button', { name: 'Filter logs by user.id = u1' }),
+      ).toHaveAttribute('tabindex', '0');
+    });
+
     it('sends trace_id and release as their own params, not as attributes', async () => {
       const seen = captureFilterParams();
       await renderLogs();
@@ -1151,6 +1217,117 @@ describe('LogsPage', () => {
       expect(toggle).toHaveAttribute('aria-keyshortcuts', 'Enter o');
     });
 
+    it('describes each record’s toggle by its level and body, so moving through rows tells them apart', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+
+      expect(rowToggle('checkout failed for user')).toHaveAccessibleDescription(
+        'error checkout failed for user',
+      );
+      expect(rowToggle('payment declined')).toHaveAccessibleDescription('error payment declined');
+    });
+
+    it('follows the trace, context and first Issue of the record in hand with t, c and i', async () => {
+      answerTrace(traceWith([traceError({ issue_id: 7 }), traceError({ id: 'e2', issue_id: 9 })]));
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+      const related = await screen.findByRole('navigation', { name: 'Related' });
+      const trace = await within(related).findByRole('link', { name: 'Trace →' });
+      const context = within(related).getByRole('link', { name: 'Context ±30 sec →' });
+      const [firstIssue, secondIssue] = await within(related).findAllByRole('link', {
+        name: /^Issue /,
+      });
+      const followed = followedLinks();
+
+      expect(rowToggle('checkout failed for user')).toHaveFocus();
+      await user.keyboard('t');
+      screen.getByRole('button', { name: 'Copy JSON' }).focus();
+      await user.keyboard('c');
+      (document.activeElement as HTMLElement).blur();
+      await user.keyboard('i');
+
+      expect(followed).toEqual([
+        trace.getAttribute('href'),
+        context.getAttribute('href'),
+        '/issues/7',
+      ]);
+      expect(trace).toHaveAttribute('aria-keyshortcuts', 't');
+      expect(context).toHaveAttribute('aria-keyshortcuts', 'c');
+      expect(firstIssue).toHaveAttribute('aria-keyshortcuts', 'i');
+      expect(secondIssue).not.toHaveAttribute('aria-keyshortcuts');
+      expect(
+        [...related.querySelectorAll('kbd')].map((kbd) => [
+          kbd.previousElementSibling?.textContent?.replace(/\s+/g, ' ').trim(),
+          kbd.textContent?.trim(),
+        ]),
+      ).toEqual([
+        ['Trace →', 't'],
+        ['Context ±30 sec →', 'c'],
+        ['Issue IllegalStateException (same span) →', 'i'],
+      ]);
+    });
+
+    it('follows nothing on t, c or i while the record in hand is collapsed or unclear', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
+      const followed = followedLinks();
+
+      await user.keyboard('j');
+      await user.keyboard('tci');
+      await user.click(screen.getByText('checkout failed for user'));
+      await screen.findByRole('link', { name: 'Trace →' });
+      rowToggle('payment declined').focus();
+      await user.keyboard('tc');
+      await user.click(screen.getByText('payment declined'));
+      (document.activeElement as HTMLElement).blur();
+      await user.keyboard('tc');
+
+      expect(followed).toEqual([]);
+    });
+
+    it('follows the links of the expanded record that holds focus when several are open', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+      await user.click(screen.getByText('payment declined'));
+      const [, secondContext] = await screen.findAllByRole('link', { name: 'Context ±30 sec →' });
+      const followed = followedLinks();
+
+      screen.getAllByRole('button', { name: 'Copy JSON' })[1].focus();
+      await user.keyboard('c');
+
+      expect(followed).toEqual([secondContext.getAttribute('href')]);
+    });
+
+    it('follows no Issue on i when the record’s trace has none', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+      await screen.findByRole('link', { name: 'Trace →' });
+      const followed = followedLinks();
+
+      await user.keyboard('i');
+
+      expect(followed).toEqual([]);
+    });
+
+    it('lists the keys that follow a record’s links in the shortcuts help', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+
+      await userEvent.setup().keyboard('?');
+
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Open the log record’s trace')).toBeInTheDocument();
+      expect(
+        within(dialog).getByText('Show the log record in context ±30 sec'),
+      ).toBeInTheDocument();
+      expect(within(dialog).getByText('Open the log record’s first issue')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Leave context')).not.toBeInTheDocument();
+    });
+
     it('moves through records with j and k and toggles the focused one with Enter or o', async () => {
       await renderLogs();
       const user = userEvent.setup();
@@ -1228,7 +1405,7 @@ describe('LogsPage', () => {
       await first.requested;
       await screen.findByRole('table');
       expect(recordRows()).toHaveLength(0);
-      expect(copyAnnouncer().textContent?.trim()).toBe('');
+      expect(announcer().textContent?.trim()).toBe('');
       first.release();
       await first.answered;
     });
@@ -1792,7 +1969,7 @@ describe('LogsPage', () => {
         http.get(`${BASE}/logs/timeline`, () => HttpResponse.json({ ...timeline(), buckets: [] })),
       );
       await renderLogs({ queryParams: { query: 'nothing like this' } });
-      await screen.findByText(/No log records/);
+      await screen.findByRole('heading', { name: /No log records/ });
 
       expect(liveStatus()).toHaveTextContent(/^0 log records$/);
     });
@@ -2187,6 +2364,20 @@ describe('LogsPage', () => {
       expect(source.closed).toBe(false);
       expect(screen.getByText('streamed before the window changed')).toBeInTheDocument();
       expect(screen.getByText('Loaded before live tail started')).toBeInTheDocument();
+    });
+
+    it('switches live tail on and off from its label', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const router = TestBed.inject(Router);
+      const user = userEvent.setup();
+
+      await user.click(screen.getByText('Live tail'));
+      await waitFor(() => expect(router.url).toContain('live=true'));
+      expect(screen.getByRole('switch', { name: 'Live tail' })).toBeChecked();
+
+      await user.click(screen.getByText('Live tail'));
+      await waitFor(() => expect(router.url).not.toContain('live=true'));
     });
 
     it('writes live=true to the URL when switched on', async () => {
@@ -3234,6 +3425,47 @@ describe('LogsPage', () => {
       const bar = await screen.findByRole('region', { name: 'Context' });
       expect(bar).toHaveTextContent('±10 min around');
       expect(within(bar).queryByRole('link', { name: /^Widen/ })).not.toBeInTheDocument();
+
+      const followed = followedLinks();
+      await userEvent.setup().keyboard(']?');
+      const dialog = await screen.findByRole('dialog');
+      expect(followed).toEqual([]);
+      expect(within(dialog).queryByText('Widen the context')).not.toBeInTheDocument();
+      expect(within(dialog).getByText('Leave context')).toBeInTheDocument();
+    });
+
+    it('widens the context to the next padding with ] and leaves it with Escape', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext({ back: 'range=7d&level=error' });
+      const bar = await screen.findByRole('region', { name: 'Context' });
+      const widen = within(bar).getByRole('link', { name: 'Widen to ±2 min' });
+      const leave = within(bar).getByRole('link', { name: 'Leave context' });
+      const followed = followedLinks();
+
+      await userEvent.setup().keyboard(']{Escape}');
+
+      expect(followed).toEqual([widen.getAttribute('href'), '/logs?range=7d&level=error']);
+      expect(widen).toHaveAttribute('aria-keyshortcuts', ']');
+      expect(within(bar).getByRole('link', { name: 'Widen to ±10 min' })).not.toHaveAttribute(
+        'aria-keyshortcuts',
+      );
+      expect(leave).toHaveAttribute('aria-keyshortcuts', 'Escape');
+      expect(leave).toHaveAttribute('title', 'Leave context (Esc)');
+    });
+
+    it('closes the shortcuts help on Escape without leaving the context', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+      const user = userEvent.setup();
+      await user.keyboard('?');
+      await screen.findByRole('dialog');
+      const followed = followedLinks();
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(followed).toEqual([]);
     });
 
     it('keeps the level toggles and search but drops field filters, the chart and live tail', async () => {
@@ -3362,10 +3594,12 @@ describe('LogsPage', () => {
       await userEvent.setup().keyboard('?');
 
       const dialog = await screen.findByRole('dialog');
-      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Levels', 'Help']);
+      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Levels', 'Context', 'Help']);
       expect(within(dialog).getByText('Next log record')).toBeInTheDocument();
       expect(within(dialog).getByText('Search')).toBeInTheDocument();
       expect(within(dialog).queryByText('Live tail')).not.toBeInTheDocument();
+      expect(within(dialog).getByText('Widen the context')).toBeInTheDocument();
+      expect(within(dialog).getByText('Leave context')).toBeInTheDocument();
     });
 
     it('focuses its search box on /', async () => {
@@ -3667,6 +3901,47 @@ describe('LogsPage', () => {
       ).toBeInTheDocument();
       expect(queries.at(-1)).toBeNull();
       expect(screen.getByPlaceholderText('Search log body…')).toHaveValue('');
+    });
+
+    it('announces a search that matched nothing, and each change to it', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))),
+        http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(emptyTimeline())),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await waitFor(() =>
+        expect(resultAnnouncer()).toHaveTextContent('No log records in the last 14 days.'),
+      );
+
+      await user.type(screen.getByPlaceholderText('Search log body…'), 'chekout');
+
+      await waitFor(() =>
+        expect(resultAnnouncer()).toHaveTextContent(
+          'No log records match “chekout” in the last 14 days.',
+        ),
+      );
+    });
+
+    it('announces a search that matched nothing even while a copy is being reported', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) =>
+          HttpResponse.json(page(new URL(request.url).searchParams.has('query') ? [] : [LOG])),
+        ),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+      await user.click(screen.getByRole('button', { name: 'Copy JSON' }));
+      await waitFor(() => expect(announcer()).toHaveTextContent('Copied the log record as JSON.'));
+
+      await user.type(screen.getByPlaceholderText('Search log body…'), 'zz');
+
+      await waitFor(() =>
+        expect(resultAnnouncer()).toHaveTextContent(
+          'No log records match “zz” in the last 14 days.',
+        ),
+      );
     });
 
     it('names a search and the other filters together when both are set', async () => {
