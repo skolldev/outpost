@@ -85,12 +85,12 @@ class LogTimelineIntegrationTest {
 	}
 
 	@Test
-	void anUnalignedWindowIsSnappedOntoTheBucketGrid() {
+	void anUnalignedWindowIsSnappedOntoTheBucketGridButCountsOnlyRecordsInsideIt() {
 		Map<String, Object> body = timeline(ANCHOR.plusSeconds(30), ANCHOR.plus(1, ChronoUnit.HOURS));
 
 		assertThat(body.get("from")).isEqualTo(ANCHOR.toString());
 		List<Map<String, Object>> buckets = cast(body.get("buckets"));
-		assertThat(counts(buckets, ANCHOR)).isEqualTo(Map.of("info", 2));
+		assertThat(counts(buckets, ANCHOR)).isEqualTo(Map.of("info", 1));
 		assertThat(counts(buckets, ANCHOR.plus(1, ChronoUnit.MINUTES))).isEqualTo(Map.of("error", 1));
 	}
 
