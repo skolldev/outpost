@@ -386,6 +386,80 @@ describe('LogsPage', () => {
     expect(detail.querySelector('p')?.textContent).toBe(body);
   });
 
+  it('leaves a one-line body that fits its row out of the detail row', async () => {
+    server.use(
+      http.get(`${BASE}/logs`, () => HttpResponse.json(page([{ ...LOG, body: 'one line\n' }]))),
+    );
+    await renderLogs();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByText('one line'));
+
+    const detail = document.getElementById('log-detail-log-1')!;
+    expect(screen.getByText('cart.size')).toBeInTheDocument();
+    expect(detail.querySelector('p')).toBeNull();
+  });
+
+  it('shows a one-line body in the detail row when its row cuts it off', async () => {
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    await renderLogs();
+    const user = userEvent.setup();
+    const rowBody = await screen.findByText('checkout failed for user');
+    Object.defineProperty(rowBody, 'scrollWidth', { value: 900 });
+    Object.defineProperty(rowBody, 'clientWidth', { value: 300 });
+
+    await user.click(rowBody);
+
+    const detail = document.getElementById('log-detail-log-1')!;
+    expect(await within(detail).findByText('checkout failed for user')).toBeInTheDocument();
+  });
+
+  it('shows a one-line body in the open detail row once a resize cuts it off', async () => {
+    interface Watcher {
+      callback: ResizeObserverCallback;
+      elements: Element[];
+    }
+    const watchers: Watcher[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly watcher: Watcher;
+        constructor(callback: ResizeObserverCallback) {
+          this.watcher = { callback, elements: [] };
+          watchers.push(this.watcher);
+        }
+        observe(element: Element): void {
+          this.watcher.elements.push(element);
+        }
+        unobserve(): void {
+          return;
+        }
+        disconnect(): void {
+          return;
+        }
+      },
+    );
+    try {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      const user = userEvent.setup();
+      const rowBody = await screen.findByText('checkout failed for user');
+      await user.click(rowBody);
+      const detail = document.getElementById('log-detail-log-1')!;
+      expect(detail.querySelector('p')).toBeNull();
+
+      Object.defineProperty(rowBody, 'scrollWidth', { value: 900 });
+      Object.defineProperty(rowBody, 'clientWidth', { value: 300 });
+      for (const watcher of watchers.filter((w) => w.elements.includes(rowBody))) {
+        watcher.callback([], {} as ResizeObserver);
+      }
+
+      expect(await within(detail).findByText('checkout failed for user')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('lists the record’s fields, leaving out the ones it lacks', async () => {
     server.use(
       http.get(`${BASE}/logs`, () =>
@@ -428,7 +502,7 @@ describe('LogsPage', () => {
     expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
   });
 
-  it('lists SDK attributes after the others, leaving out an SDK release that repeats the record’s', async () => {
+  it('lists SDK attributes after the others, leaving out an SDK release or environment that repeats the record’s', async () => {
     server.use(
       http.get(`${BASE}/logs`, () =>
         HttpResponse.json(
@@ -451,7 +525,7 @@ describe('LogsPage', () => {
               trace_id: null,
               span_id: null,
               severity_number: null,
-              attributes: { 'sentry.release': 'shop@0.9.0' },
+              attributes: { 'sentry.release': 'shop@0.9.0', 'sentry.environment': 'staging' },
             },
           ]),
         ),
@@ -468,20 +542,26 @@ describe('LogsPage', () => {
       'logger.name',
       'cart.size',
       'sentry.sdk.name',
-      'sentry.environment',
     ]);
-    await user.click(screen.getAllByText('checkout failed for user')[0]);
+    await user.click(screen.getByText('checkout failed for user'));
 
     await user.click(screen.getByText('payment declined'));
-    expect(terms()).toEqual(['environment', 'release', 'sentry.release']);
+    expect(terms()).toEqual(['environment', 'release', 'sentry.release', 'sentry.environment']);
   });
 
-  it('keeps an attribute that only shares its value with the release, and shows objects as JSON without a filter', async () => {
+  it('keeps an attribute that only shares its value with the release or environment, and shows objects as JSON without a filter', async () => {
     server.use(
       http.get(`${BASE}/logs`, () =>
         HttpResponse.json(
           page([
-            { ...LOG, attributes: { 'service.version': 'shop@1.0.0', ctx: { nested: true } } },
+            {
+              ...LOG,
+              attributes: {
+                'service.version': 'shop@1.0.0',
+                'deployment.environment': 'prod',
+                ctx: { nested: true },
+              },
+            },
           ]),
         ),
       ),
@@ -491,8 +571,8 @@ describe('LogsPage', () => {
 
     await user.click(await screen.findByText('checkout failed for user'));
 
-    expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toContain(
-      'service.version',
+    expect(screen.getAllByRole('term').map((term) => term.textContent?.trim())).toEqual(
+      expect.arrayContaining(['service.version', 'deployment.environment']),
     );
     expect(screen.getByText('{"nested":true}')).toBeInTheDocument();
     expect(
@@ -3064,6 +3144,15 @@ describe('LogsPage', () => {
         '/settings/projects',
       );
       expect(screen.queryByText(/An admin can find/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the volume chart and its dotted baseline when a filter leaves the range without records', async () => {
+      noLogs();
+      const { container } = await renderLogs({ queryParams: { level: 'error' } });
+      await screen.findByRole('heading', { name: /^No log records/ });
+
+      expect(await screen.findByText('Log volume by level')).toBeInTheDocument();
+      expect(container.querySelectorAll('[data-empty-run]')).toHaveLength(1);
     });
 
     it('hides the volume chart when the range holds no log records', async () => {

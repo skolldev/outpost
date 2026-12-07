@@ -87,6 +87,7 @@ import {
   parseAttr,
   valueSuggestions,
 } from './attribute-filters';
+import { ClippedText } from './clipped-text';
 import { LogRelated } from './log-related';
 
 interface ChartLayout {
@@ -185,6 +186,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     ProjectLabel,
     LogTimelineChart,
     LogRelated,
+    ClippedText,
     NgIconComponent,
     ShortcutsHelp,
     HlmButton,
@@ -574,6 +576,8 @@ export class LogsPage {
     );
   });
 
+  private readonly emptyUnnarrowedRange = computed(() => this.noVolume() && !this.isNarrowed());
+
   readonly chartDisplay = this.preferences.logChart;
 
   readonly chartLayout = computed(
@@ -585,7 +589,7 @@ export class LogsPage {
       !this.live() &&
       !this.contextTarget() &&
       !this.traceId() &&
-      !this.noVolume() &&
+      !this.emptyUnnarrowedRange() &&
       this.chartDisplay() !== 'hidden',
   );
 
@@ -890,6 +894,8 @@ export class LogsPage {
     this.expanded.set(expanded);
   }
 
+  readonly hasLineBreak = hasLineBreak;
+
   detailEntries(record: LogRecord): DetailEntry[] {
     const fields: DetailEntry[] = [
       { key: 'trace_id', text: record.trace_id, filterable: true },
@@ -902,8 +908,14 @@ export class LogsPage {
         note: 'OpenTelemetry, 1–24',
       },
     ].filter((entry): entry is DetailEntry => entry.text !== null);
+    const repeatedFields: Record<string, string | null> = {
+      'sentry.release': record.release,
+      'sentry.environment': record.environment,
+    };
     const attributes = Object.entries(record.attributes)
-      .filter(([key, value]) => !(key === 'sentry.release' && value === record.release))
+      .filter(
+        ([key, value]) => !(Object.hasOwn(repeatedFields, key) && value === repeatedFields[key]),
+      )
       .map(([key, value]) => ({
         key,
         text: typeof value === 'object' ? JSON.stringify(value) : String(value),
@@ -1030,6 +1042,10 @@ function sinceLabel(elapsedMs: number): string {
   if (seconds < 60) return `${Math.floor(seconds / 10) * 10} s ago`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
   return 'over an hour ago';
+}
+
+function hasLineBreak(text: string): boolean {
+  return text.trim().includes('\n');
 }
 
 function isLetterKey(key: string): boolean {
