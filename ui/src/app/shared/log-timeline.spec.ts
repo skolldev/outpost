@@ -117,13 +117,13 @@ describe('LogTimelineChart', () => {
         timeline({ to: at(2 * 24 * 60), bucket_seconds: 900, buckets: [] }),
       );
 
-      const hours = new Set(
-        Array.from({ length: 48 }, (_, hour) => SPAN.format(Date.parse(at(hour * 60)))),
+      const quarterHours = new Set(
+        Array.from({ length: 48 * 4 }, (_, quarter) => SPAN.format(Date.parse(at(quarter * 15)))),
       );
 
       const labels = tickTexts(container).slice(0, -1);
       expect(labels.length).toBeGreaterThanOrEqual(3);
-      expect(labels.every((label) => hours.has(label))).toBe(true);
+      expect(labels.every((label) => quarterHours.has(label))).toBe(true);
     });
 
     it('dates boundaries when the step is exactly a day', async () => {
