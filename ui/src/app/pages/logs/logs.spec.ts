@@ -1985,6 +1985,35 @@ describe('LogsPage', () => {
       );
     });
 
+    it('says nothing about left-out records when the range starts inside the trace', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      const timelines = captureTimelines({ error: 2 });
+      const { container } = await renderLogs({
+        filters: fakeGlobalFilters({ range: '1h', from: '2026-07-01T00:00:02.000Z' }),
+        queryParams: { trace_id: 'trace-abc' },
+      });
+
+      await timelineSvg(container);
+      await waitFor(() => expect(timelines.at(-1)?.has('to')).toBe(true));
+      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
+    });
+
+    it('says nothing about left-out records while a time window is selected', async () => {
+      answerTraceLogs(page([EARLY, MIDDLE, LATE]));
+      const timelines = captureTimelines({ error: 2 });
+      const { container } = await renderLogs({
+        filters: fakeGlobalFilters({ range: 'all' }),
+        queryParams: {
+          trace_id: 'trace-abc',
+          window: '2026-07-01T00:00:00.000Z..2026-07-01T00:01:00.000Z',
+        },
+      });
+
+      await timelineSvg(container);
+      await waitFor(() => expect(timelines.at(-1)?.has('to')).toBe(true));
+      expect(document.querySelector('[data-trace-coverage]')).toBeNull();
+    });
+
     it('says nothing about left-out records when the filters keep the whole trace', async () => {
       answerTraceLogs(page([EARLY, MIDDLE, LATE]));
       const timelines = captureTimelines({ error: 3 });

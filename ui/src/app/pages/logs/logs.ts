@@ -422,9 +422,11 @@ export class LogsPage {
   readonly timelineData = latestValue(this.timeline);
 
   readonly traceCoverage = computed<TraceCoverage | null>(() => {
-    const total = this.traceExtent()?.total;
+    const extent = this.traceExtent();
+    const total = extent?.total;
     const data = this.timelineData();
-    if (total == null || !data || !this.timelineFrame().traced || this.timeline.isLoading()) {
+    const wholeTraceCounted = this.timelineFrame().from === extent?.from && !this.window();
+    if (total == null || !data || !wholeTraceCounted || this.timeline.isLoading()) {
       return null;
     }
     const shown = data.buckets.reduce(
