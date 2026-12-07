@@ -102,27 +102,29 @@
     shows the logs in the selection. Escape clears it.
   </p>
 
-  <table class="sr-only">
-    <caption>
-      {{
-        summary()
-      }}
-    </caption>
-    <thead>
-      <tr>
-        <th scope="col">Time</th>
-        <th scope="col">Records</th>
-        <th scope="col">By level</th>
-      </tr>
-    </thead>
-    <tbody>
-      @for (row of rows(); track row.start) {
+  <div class="sr-only">
+    <table>
+      <caption>
+        {{
+          summary()
+        }}
+      </caption>
+      <thead>
         <tr>
-          <th scope="row">{{ row.span }}</th>
-          <td>{{ row.total }}</td>
-          <td>{{ row.levels }}</td>
+          <th scope="col">Time</th>
+          <th scope="col">Records</th>
+          <th scope="col">By level</th>
         </tr>
-      }
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.start) {
+          <tr>
+            <th scope="row">{{ row.span }}</th>
+            <td>{{ row.total }}</td>
+            <td>{{ row.levels }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
 }

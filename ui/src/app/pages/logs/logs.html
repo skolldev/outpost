@@ -342,7 +342,7 @@
           }
           <tr
             hlmTr
-            class="cursor-pointer outline-ring -outline-offset-2 data-[target=true]:bg-primary/10 has-[button:focus]:bg-accent has-[button:focus-visible]:outline-2 [&_td]:px-3 [&_td]:py-1.5"
+            class="cursor-pointer outline-ring -outline-offset-2 data-[target=true]:bg-primary/5 has-[button:focus]:bg-accent has-[button:focus-visible]:outline-2 [&_td]:px-3 [&_td]:py-1.5"
             [attr.data-target]="isTarget"
             [attr.aria-current]="isTarget ? 'true' : null"
             (click)="toggleFromRow($event)"
@@ -389,7 +389,7 @@
           @if (open) {
             <tr
               hlmTr
-              class="bg-muted/40 data-[target=true]:bg-primary/10"
+              class="bg-muted/40 data-[target=true]:bg-primary/5"
               [attr.data-target]="isTarget"
               [id]="'log-detail-' + record.id"
             >
