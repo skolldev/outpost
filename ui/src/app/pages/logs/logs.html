@@ -1,3 +1,5 @@
+<h1 class="sr-only">Logs</h1>
+<p role="status" class="sr-only">{{ announcement() }}</p>
 @if (contextTarget(); as target) {
   <section
     aria-label="Context"
@@ -34,6 +36,7 @@
         title="Leave context"
         ><ng-icon name="lucideX" aria-hidden="true"
       /></a>
+      <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
     </span>
   </section>
   @if (targetMissing()) {
@@ -43,32 +46,45 @@
   }
 } @else {
   <div class="mb-4 flex flex-wrap items-center gap-3">
-    <div hlmButtonGroup>
+    <div hlmButtonGroup aria-label="Level">
       @for (level of allLevels; track level) {
         <button
           hlmBtn
           size="sm"
           [variant]="selectedLevels().includes(level) ? 'secondary' : 'ghost'"
+          class="aria-[pressed=false]:text-muted-foreground dark:aria-pressed:bg-accent"
+          [attr.aria-pressed]="selectedLevels().includes(level)"
           (click)="toggleLevel(level)"
         >
           {{ level }}
         </button>
       }
     </div>
-    <input
-      hlmInput
-      type="search"
-      placeholder="Search log body…"
-      class="h-8 w-72"
-      [ngModel]="search.text()"
-      (ngModelChange)="search.type($event)"
-    />
+    <div class="relative w-72 max-w-full">
+      <input
+        #searchBox
+        hlmInput
+        type="search"
+        aria-label="Search log body"
+        [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
+        placeholder="Search log body…"
+        class="peer h-8 w-full pr-8"
+        [ngModel]="search.text()"
+        (ngModelChange)="search.type($event)"
+      />
+      <kbd
+        hlmKbd
+        aria-hidden="true"
+        class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+        >{{ keyLabel(keys.search.keys[0]) }}</kbd
+      >
+    </div>
     <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
     @if (builderOpen()) {
       <form
         class="flex items-center gap-2"
         (ngSubmit)="submitDraft()"
-        (keydown.escape)="closeBuilder()"
+        (keydown.escape)="dismissBuilder()"
       >
         <input
           #keyInput
@@ -95,7 +111,7 @@
           (ngModelChange)="draftValue.set($event)"
         />
         <button hlmBtn size="sm" type="submit" [disabled]="!canSubmitDraft()">Add</button>
-        <button hlmBtn size="sm" variant="ghost" type="button" (click)="closeBuilder()">
+        <button hlmBtn size="sm" variant="ghost" type="button" (click)="dismissBuilder()">
           Cancel
         </button>
         <datalist id="log-filter-keys">
@@ -110,18 +126,72 @@
         </datalist>
       </form>
     } @else {
-      <button hlmBtn size="sm" variant="ghost" type="button" (click)="openBuilder()">
+      <button
+        #addFilterButton
+        hlmBtn
+        size="sm"
+        variant="ghost"
+        type="button"
+        (click)="openBuilder()"
+      >
         <span aria-hidden="true">+</span> Add filter
       </button>
     }
-    <span class="ml-auto flex items-center gap-2 text-sm text-muted-foreground">
-      <hlm-switch [checked]="live()" (checkedChange)="toggleLive()" aria-label="Live tail" />
-      Live tail
-    </span>
+    <div class="ml-auto flex items-center gap-3">
+      <p
+        id="logs-status"
+        role="status"
+        class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+      >
+        @if (live()) {
+          <span
+            class="size-1.5 shrink-0 rounded-full"
+            aria-hidden="true"
+            [style.background-color]="liveTone()"
+          ></span>
+          {{ liveStatus() }}
+        } @else if (logs().length > 0) {
+          {{ count() }}
+        }
+      </p>
+      @if (live() && pending().length > 0) {
+        <button
+          hlmBtn
+          size="xs"
+          variant="outline"
+          class="tabular-nums"
+          [attr.aria-label]="'Show ' + pending().length + ' new log records'"
+          (click)="showPending()"
+        >
+          Show {{ pending().length }} new
+        </button>
+      }
+      @if (live() && connection() === 'closed') {
+        <button hlmBtn size="xs" variant="outline" (click)="reconnect()">Reconnect</button>
+      }
+      <span class="flex items-center gap-2 text-sm text-muted-foreground">
+        <hlm-switch
+          [checked]="live()"
+          (checkedChange)="toggleLive()"
+          aria-label="Live tail"
+          aria-describedby="logs-status"
+        />
+        Live tail
+      </span>
+      <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
+    </div>
   </div>
 }
 
-@if (!live() && !contextTarget() && !noVolume()) {
+@if (live()) {
+  @if (window(); as held) {
+    <p class="mb-4 text-xs text-muted-foreground">
+      Live tail streams new records, so the time window
+      {{ held.from | date: 'MMM d, HH:mm' }} – {{ held.to | date: 'MMM d, HH:mm' }} is set aside. It
+      applies again when live tail stops.
+    </p>
+  }
+} @else if (!contextTarget() && !noVolume()) {
   <div class="mb-4 rounded-lg border border-border bg-card p-3">
     <div class="mb-1 flex items-center justify-between text-xs text-muted-foreground">
       <span>Log volume by level</span>
@@ -216,7 +286,12 @@
     }
   </div>
 } @else {
-  <div hlmTableContainer class="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border">
+  <div
+    #tableContainer
+    hlmTableContainer
+    class="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border"
+    (scroll)="onTableScroll($event)"
+  >
     <table hlmTable class="w-full text-sm">
       <thead
         hlmTHead
@@ -267,15 +342,42 @@
         }
         @for (record of rows(); track record.id) {
           @let isTarget = record.id === contextTarget()?.id;
+          @let open = expanded().has(record.id);
+          @if (live() && record.id === liveBoundary()) {
+            <tr hlmTr class="hover:bg-transparent">
+              <td
+                hlmTd
+                colspan="4"
+                class="border-t border-border bg-muted/60 px-3 py-1 font-sans text-xs text-muted-foreground"
+              >
+                Loaded before live tail started
+              </td>
+            </tr>
+          }
           <tr
             hlmTr
-            class="cursor-pointer data-[target=true]:bg-primary/10 [&_td]:px-3 [&_td]:py-1.5"
+            class="cursor-pointer outline-ring -outline-offset-2 data-[target=true]:bg-primary/10 has-[button:focus]:bg-accent has-[button:focus-visible]:outline-2 [&_td]:px-3 [&_td]:py-1.5"
             [attr.data-target]="isTarget"
             [attr.aria-current]="isTarget ? 'true' : null"
-            (click)="toggleExpanded(record.id)"
+            (click)="toggleFromRow($event)"
           >
             <td hlmTd class="text-muted-foreground">
-              <span class="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                data-log-toggle
+                class="flex scroll-mt-10 items-center gap-1 text-left whitespace-nowrap outline-none"
+                [attr.aria-expanded]="open"
+                [attr.aria-controls]="open ? 'log-detail-' + record.id : null"
+                [attr.aria-keyshortcuts]="ariaKeys(keys.toggle)"
+                (click)="toggleExpanded(record.id)"
+              >
+                <ng-icon
+                  name="lucideChevronRight"
+                  size="14"
+                  aria-hidden="true"
+                  class="shrink-0 transition-transform duration-150 motion-reduce:transition-none"
+                  [class.rotate-90]="open"
+                />
                 {{ record.timestamp | date: 'MMM d, HH:mm:ss.SSS' }}
                 @if (sameTraceAsTarget(record)) {
                   <ng-icon
@@ -286,7 +388,7 @@
                   />
                   <span class="sr-only">Same trace as the target</span>
                 }
-              </span>
+              </button>
             </td>
             <td hlmTd>
               <app-level-badge [level]="record.level" />
@@ -298,11 +400,12 @@
               <span class="block truncate text-foreground">{{ record.body }}</span>
             </td>
           </tr>
-          @if (expanded().has(record.id)) {
+          @if (open) {
             <tr
               hlmTr
               class="bg-muted/40 data-[target=true]:bg-primary/10"
               [attr.data-target]="isTarget"
+              [id]="'log-detail-' + record.id"
             >
               <td hlmTd colspan="4" class="whitespace-normal px-6 py-3">
                 <p class="mb-2 whitespace-pre-wrap break-all text-foreground">
@@ -338,8 +441,16 @@
                   class="mt-2"
                   (click)="copyJson(record); $event.stopPropagation()"
                 >
-                  {{ copiedId() === record.id ? 'Copied!' : 'Copy JSON' }}
+                  {{ copyLabel(record.id) }}
                 </button>
+              </td>
+            </tr>
+          }
+        } @empty {
+          @if (live()) {
+            <tr hlmTr class="hover:bg-transparent">
+              <td hlmTd colspan="4" class="p-6 text-center font-sans text-muted-foreground">
+                Waiting for new log records…
               </td>
             </tr>
           }
@@ -348,7 +459,7 @@
     </table>
     @if (live()) {
       <p class="p-3 text-center text-xs text-muted-foreground">
-        Live tail — newest records appear on top (buffer capped at {{ liveBuffer }}).
+        Newest records on top. Live tail keeps the latest {{ liveBuffer }}.
       </p>
     } @else if (nextCursor()) {
       <div class="p-4 text-center">
