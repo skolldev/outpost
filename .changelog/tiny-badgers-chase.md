@@ -2,4 +2,4 @@
 type: changed
 ---
 
-Environment Names in Logs rows now use the same type as the Environment filter above them.
+The Environment column on the Logs page now uses the same font as the Environment filter above it.

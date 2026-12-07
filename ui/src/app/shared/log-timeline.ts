@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { LogTimeline as TimelineData } from '../core/models';
 import { bucketCount, bucketIndex } from './bucket-grid';
 import { bucketName } from './frequency-strip';
+import { ShortcutGroup } from './keyboard';
 import { LEVEL_COLOR, Level, resolveLevel } from './level-badge';
 
 export interface TimelineWindow {
@@ -418,3 +419,14 @@ function alignUp(instant: number, stepMs: number): number {
   const offset = new Date(instant).getTimezoneOffset() * MINUTE_MS;
   return Math.ceil((instant - offset) / stepMs) * stepMs + offset;
 }
+
+export const TIMELINE_SHORTCUTS: ShortcutGroup = {
+  title: 'Volume chart',
+  shortcuts: [
+    { keys: ['←', '→'], action: 'Move between time buckets' },
+    { keys: ['⇧ ←', '⇧ →'], action: 'Extend the selection' },
+    { keys: ['Home', 'End'], action: 'First or last bucket' },
+    { keys: ['Enter'], action: 'Show the logs in the selection' },
+    { keys: ['Esc'], action: 'Clear the selection' },
+  ],
+};

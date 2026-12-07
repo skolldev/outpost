@@ -105,6 +105,16 @@ function recordRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('button[data-log-toggle]')];
 }
 
+function chartHeader(): HTMLElement {
+  return screen.getByText('Log volume by level').parentElement!;
+}
+
+function shortcutGroups(dialog: HTMLElement): string[] {
+  return within(dialog)
+    .getAllByRole('heading', { level: 3 })
+    .map((heading) => heading.textContent?.trim() ?? '');
+}
+
 function copyAnnouncer(): HTMLElement {
   const region = screen.getAllByRole('status').find((status) => status.id !== 'logs-status');
   if (!region) throw new Error('no copy announcer');
@@ -660,8 +670,7 @@ describe('LogsPage', () => {
     const { container } = await renderLogs();
     await timelineSvg(container);
 
-    const header = screen.getByText('Log volume by level').parentElement!;
-    expect(within(header).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(chartHeader()).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('restores the unbrushed window when the selection is cleared', async () => {
@@ -1090,6 +1099,24 @@ describe('LogsPage', () => {
       expect(search).toHaveFocus();
     });
 
+    it('groups the shortcuts help by what the page shows', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+      const user = userEvent.setup();
+
+      await user.keyboard('?');
+      let dialog = await screen.findByRole('dialog');
+      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Levels', 'Volume chart', 'Help']);
+      expect(within(dialog).getByText('Search')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      await startLive();
+      await user.keyboard('?');
+      dialog = await screen.findByRole('dialog');
+      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Levels', 'Help']);
+    });
+
     it('lists the level keys in the shortcuts help', async () => {
       await renderLogs();
       await screen.findByText('payment declined');
@@ -1395,6 +1422,17 @@ describe('LogsPage', () => {
       await screen.findByText('checkout failed for user');
 
       expect(screen.getByText('No older log records.').textContent).toBe('No older log records.');
+    });
+
+    it('says the list ended within the search and filters when they are set', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs({ queryParams: { query: 'checkout', level: 'error' } });
+
+      expect(
+        await screen.findByText(
+          'No older log records match “checkout” and the current filters in the last 14 days.',
+        ),
+      ).toBeInTheDocument();
     });
 
     it('marks the end of the list only once no older page remains', async () => {
@@ -2010,7 +2048,10 @@ describe('LogsPage', () => {
     async function badgeFor(from: string, to: string): Promise<string> {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
       await renderLogs({ queryParams: { window: `${from}..${to}` } });
-      const badge = await screen.findByRole('button', { name: 'Clear the selected time window' });
+      await screen.findByText('Log volume by level');
+      const badge = await within(chartHeader()).findByRole('button', {
+        name: 'Clear the selected time window',
+      });
       return badge
         .textContent!.replace(/\s+/g, ' ')
         .replace('✕', '')
@@ -2314,6 +2355,19 @@ describe('LogsPage', () => {
       await screen.findByRole('navigation', { name: 'Related' });
       expect(screen.getByText('trace-abc')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
+    });
+
+    it('lists only the keys that work in the context view', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+
+      await userEvent.setup().keyboard('?');
+
+      const dialog = await screen.findByRole('dialog');
+      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Help']);
+      expect(within(dialog).getByText('Next log record')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Search')).not.toBeInTheDocument();
     });
 
     it('ignores the level keys, since the context view takes no level filter', async () => {

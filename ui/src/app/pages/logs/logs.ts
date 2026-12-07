@@ -57,7 +57,7 @@ import {
   keyLabel,
   matches,
 } from '../../shared/keyboard';
-import { LogTimelineChart, TimelineWindow } from '../../shared/log-timeline';
+import { LogTimelineChart, TIMELINE_SHORTCUTS, TimelineWindow } from '../../shared/log-timeline';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import {
   FieldFilter,
@@ -161,16 +161,27 @@ export class LogsPage {
   readonly session = inject(Session);
   private readonly projects = inject(ProjectsStore);
 
-  readonly levelToggles = LEVELS.map((level) => ({ level, shortcut: LOG_KEYS[level] }));
+  readonly levelKeys = LEVELS.map((level) => ({ level, shortcut: LEVEL_KEYS[level] }));
 
   readonly showProject = computed(
     () => this.projects.severalProjects() && this.filters.project().length !== 1,
   );
-  readonly columns = computed(() => (this.showProject() ? 5 : 4));
+  readonly columnCount = computed(() => (this.showProject() ? 5 : 4));
   readonly liveBuffer = LIVE_BUFFER;
 
   readonly shortcutsOpen = signal(false);
-  readonly shortcuts = LOG_SHORTCUTS;
+  readonly shortcuts = computed<readonly ShortcutGroup[]>(() => {
+    const inContext = !!this.contextTarget();
+    return [
+      {
+        title: 'Logs',
+        shortcuts: inContext ? RECORD_SHORTCUTS : [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS],
+      },
+      ...(inContext ? [] : [LEVEL_SHORTCUTS]),
+      ...(this.showChart() ? [TIMELINE_SHORTCUTS] : []),
+      { title: 'Help', shortcuts: [LOG_KEYS.help] },
+    ];
+  });
   readonly keys = LOG_KEYS;
   readonly ariaKeys = ariaKeys;
   readonly keyLabel = keyLabel;
@@ -434,15 +445,9 @@ export class LogsPage {
     );
   });
 
-  readonly endOfResults = computed(() => {
-    const target = this.contextTarget();
-    if (target) return `No older log records within ${target.padding.label}.`;
-    const where = environmentPhrase(this.filters.environments());
-    const when = this.window() ? 'in the selected time window' : this.filters.rangePhrase();
-    return `${['No older log records', where, when].filter(Boolean).join(' ')}.`;
-  });
+  readonly showChart = computed(() => !this.live() && !this.contextTarget() && !this.noVolume());
 
-  readonly emptyTitle = computed(() => {
+  private readonly scopePhrase = computed(() => {
     const matched = [
       ...(this.hasSearch() ? [`“${this.search.query()}”`] : []),
       ...(this.hasFilters() ? ['the current filters'] : []),
@@ -450,8 +455,18 @@ export class LogsPage {
     const match = matched.length > 0 ? `match ${matched.join(' and ')}` : null;
     const where = environmentPhrase(this.filters.environments());
     const when = this.window() ? 'in the selected time window' : this.filters.rangePhrase();
-    return `${['No log records', match, where, when].filter(Boolean).join(' ')}.`;
+    return [match, where, when].filter(Boolean).join(' ');
   });
+
+  readonly endOfResults = computed(() => {
+    const target = this.contextTarget();
+    if (target) return `No older log records within ${target.padding.label}.`;
+    return `${['No older log records', this.scopePhrase()].filter(Boolean).join(' ')}.`;
+  });
+
+  readonly emptyTitle = computed(
+    () => `${['No log records', this.scopePhrase()].filter(Boolean).join(' ')}.`,
+  );
 
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
@@ -780,14 +795,15 @@ export class LogsPage {
       return;
     }
     if (!isPageShortcut(event) || this.shortcutsOpen()) return;
-    const command = commandFor(event.key, LOG_KEYS);
+    const command = commandFor(event.key, LOG_KEYS) ?? commandFor(event.key, LEVEL_KEYS);
     const action = command && this.actionFor(command, event.key);
     if (!action) return;
     event.preventDefault();
     action();
   }
 
-  private actionFor(command: LogCommand, key: string): (() => void) | null {
+  private actionFor(command: LogCommand | Level, key: string): (() => void) | null {
+    if (isLevel(command)) return this.contextTarget() ? null : () => this.toggleLevel(command);
     switch (command) {
       case 'search':
         return () => this.searchBox()?.nativeElement.focus();
@@ -798,13 +814,6 @@ export class LogsPage {
         return isLetterKey(key) || this.focusedRow() >= 0
           ? () => this.focusRow(command === 'nextRecord' ? 1 : -1)
           : null;
-      case 'trace':
-      case 'debug':
-      case 'info':
-      case 'warn':
-      case 'error':
-      case 'fatal':
-        return this.contextTarget() ? null : () => this.toggleLevel(command);
       case 'allLevels':
         return this.contextTarget() ? null : () => this.url.set({ level: [] });
       case 'toggle': {
@@ -844,7 +853,22 @@ function isLetterKey(key: string): boolean {
   return key.length === 1;
 }
 
-const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'] as const;
+const LEVEL_KEYS = {
+  trace: { keys: ['1'], action: 'Show or hide trace' },
+  debug: { keys: ['2'], action: 'Show or hide debug' },
+  info: { keys: ['3'], action: 'Show or hide info' },
+  warn: { keys: ['4'], action: 'Show or hide warn' },
+  error: { keys: ['5'], action: 'Show or hide error' },
+  fatal: { keys: ['6'], action: 'Show or hide fatal' },
+} as const satisfies Record<string, Shortcut>;
+
+type Level = keyof typeof LEVEL_KEYS;
+
+const LEVELS = Object.keys(LEVEL_KEYS) as Level[];
+
+function isLevel(command: string): command is Level {
+  return Object.hasOwn(LEVEL_KEYS, command);
+}
 
 const LOG_KEYS = {
   nextRecord: { keys: ['j', 'ArrowDown'], action: 'Next log record' },
@@ -852,42 +876,21 @@ const LOG_KEYS = {
   toggle: { keys: ['Enter', 'o'], action: 'Expand or collapse the log record' },
   search: { keys: ['/'], action: 'Search' },
   fromSearch: { keys: ['ArrowDown'], action: 'From search to the first log record' },
-  trace: { keys: ['1'], action: 'Show or hide trace' },
-  debug: { keys: ['2'], action: 'Show or hide debug' },
-  info: { keys: ['3'], action: 'Show or hide info' },
-  warn: { keys: ['4'], action: 'Show or hide warn' },
-  error: { keys: ['5'], action: 'Show or hide error' },
-  fatal: { keys: ['6'], action: 'Show or hide fatal' },
   allLevels: { keys: ['0'], action: 'All levels' },
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 
 type LogCommand = keyof typeof LOG_KEYS;
 
-const LOG_SHORTCUTS: readonly ShortcutGroup[] = [
-  {
-    title: 'Logs',
-    shortcuts: [
-      LOG_KEYS.nextRecord,
-      LOG_KEYS.previousRecord,
-      LOG_KEYS.toggle,
-      LOG_KEYS.search,
-      LOG_KEYS.fromSearch,
-    ],
-  },
-  {
-    title: 'Levels',
-    shortcuts: [...LEVELS.map((level) => LOG_KEYS[level]), LOG_KEYS.allLevels],
-  },
-  {
-    title: 'Volume chart',
-    shortcuts: [
-      { keys: ['←', '→'], action: 'Move between time buckets' },
-      { keys: ['⇧ ←', '⇧ →'], action: 'Extend the selection' },
-      { keys: ['Home', 'End'], action: 'First or last bucket' },
-      { keys: ['Enter'], action: 'Show the logs in the selection' },
-      { keys: ['Esc'], action: 'Clear the selection' },
-    ],
-  },
-  { title: 'Help', shortcuts: [LOG_KEYS.help] },
+const RECORD_SHORTCUTS: readonly Shortcut[] = [
+  LOG_KEYS.nextRecord,
+  LOG_KEYS.previousRecord,
+  LOG_KEYS.toggle,
 ];
+
+const SEARCH_SHORTCUTS: readonly Shortcut[] = [LOG_KEYS.search, LOG_KEYS.fromSearch];
+
+const LEVEL_SHORTCUTS: ShortcutGroup = {
+  title: 'Levels',
+  shortcuts: [...LEVELS.map((level) => LEVEL_KEYS[level]), LOG_KEYS.allLevels],
+};

@@ -36,7 +36,7 @@
         title="Leave context"
         ><ng-icon name="lucideX" aria-hidden="true"
       /></a>
-      <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
+      <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
     </span>
   </section>
   @if (targetMissing()) {
@@ -47,16 +47,16 @@
 } @else {
   <div class="mb-4 flex flex-wrap items-center gap-3">
     <div hlmButtonGroup aria-label="Level">
-      @for (toggle of levelToggles; track toggle.level) {
-        @let level = toggle.level;
+      @for (levelKey of levelKeys; track levelKey.level) {
+        @let level = levelKey.level;
         <button
           hlmBtn
           size="sm"
           [variant]="selectedLevels().includes(level) ? 'secondary' : 'ghost'"
           class="aria-[pressed=false]:text-muted-foreground dark:aria-pressed:bg-accent"
           [attr.aria-pressed]="selectedLevels().includes(level)"
-          [attr.aria-keyshortcuts]="ariaKeys(toggle.shortcut)"
-          [title]="level + ' (' + toggle.shortcut.keys[0] + ')'"
+          [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
+          [title]="level + ' (' + levelKey.shortcut.keys[0] + ')'"
           (click)="toggleLevel(level)"
         >
           {{ level }}
@@ -181,7 +181,7 @@
         />
         Live tail
       </span>
-      <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
+      <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
     </div>
   </div>
 }
@@ -193,7 +193,7 @@
       again when live tail stops.
     </p>
   }
-} @else if (!contextTarget() && !noVolume()) {
+} @else if (showChart()) {
   <div class="mb-4 rounded-lg border border-border bg-card p-3">
     <div class="mb-1 flex items-center justify-between text-xs text-muted-foreground">
       <span>Log volume by level</span>
@@ -299,7 +299,7 @@
       <tbody hlmTBody class="font-mono text-xs">
         @if (contextTarget() && newerFailed()) {
           <tr hlmTr>
-            <td hlmTd [attr.colspan]="columns()" class="p-2">
+            <td hlmTd [attr.colspan]="columnCount()" class="p-2">
               <div
                 class="flex items-center justify-center gap-3 font-sans text-sm text-muted-foreground"
               >
@@ -318,7 +318,7 @@
           </tr>
         } @else if (contextTarget() && newerCursor()) {
           <tr hlmTr>
-            <td hlmTd [attr.colspan]="columns()" class="p-2 text-center">
+            <td hlmTd [attr.colspan]="columnCount()" class="p-2 text-center">
               <button
                 hlmBtn
                 variant="outline"
@@ -339,7 +339,7 @@
             <tr hlmTr class="hover:bg-transparent">
               <td
                 hlmTd
-                [attr.colspan]="columns()"
+                [attr.colspan]="columnCount()"
                 class="border-t border-border bg-muted/60 px-3 py-1 font-sans text-xs text-muted-foreground"
               >
                 Loaded before live tail started
@@ -406,7 +406,7 @@
               [attr.data-target]="isTarget"
               [id]="'log-detail-' + record.id"
             >
-              <td hlmTd [attr.colspan]="columns()" class="whitespace-normal px-6 py-3">
+              <td hlmTd [attr.colspan]="columnCount()" class="whitespace-normal px-6 py-3">
                 <p
                   class="mb-2 whitespace-pre-wrap wrap-anywhere text-[13px] leading-5 text-foreground"
                 >
@@ -456,7 +456,7 @@
             <tr hlmTr class="hover:bg-transparent">
               <td
                 hlmTd
-                [attr.colspan]="columns()"
+                [attr.colspan]="columnCount()"
                 class="p-6 text-center font-sans text-muted-foreground"
               >
                 Waiting for new log records…
