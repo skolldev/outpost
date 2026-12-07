@@ -18,7 +18,15 @@ import { DatePipe, formatDate, LowerCasePipe } from '@angular/common';
 import { Params, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
-import { lucideChevronRight, lucideListFilter, lucideWaypoints, lucideX } from '@ng-icons/lucide';
+import {
+  lucideChevronRight,
+  lucideChevronsDownUp,
+  lucideChevronsUpDown,
+  lucideListFilter,
+  lucidePlus,
+  lucideWaypoints,
+  lucideX,
+} from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
@@ -41,6 +49,7 @@ import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters
 import { CONTEXT_PADDINGS, ContextPadding } from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
+import { Preferences } from '../../core/preferences';
 import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
 import { Session } from '../../core/session';
@@ -148,7 +157,17 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyDescription,
     HlmEmptyContent,
   ],
-  providers: [provideIcons({ lucideChevronRight, lucideListFilter, lucideWaypoints, lucideX })],
+  providers: [
+    provideIcons({
+      lucideChevronRight,
+      lucideChevronsDownUp,
+      lucideChevronsUpDown,
+      lucideListFilter,
+      lucidePlus,
+      lucideWaypoints,
+      lucideX,
+    }),
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
   templateUrl: './logs.html',
@@ -160,6 +179,7 @@ export class LogsPage {
   readonly filters = inject(GlobalFilters);
   readonly session = inject(Session);
   private readonly projects = inject(ProjectsStore);
+  private readonly preferences = inject(Preferences);
 
   readonly levelKeys = LEVELS.map((level) => ({ level, shortcut: LEVEL_KEYS[level] }));
 
@@ -444,7 +464,20 @@ export class LogsPage {
     );
   });
 
-  readonly showChart = computed(() => !this.live() && !this.contextTarget() && !this.noVolume());
+  readonly chartDisplay = this.preferences.logChart;
+
+  readonly showChart = computed(
+    () =>
+      !this.live() && !this.contextTarget() && !this.noVolume() && this.chartDisplay() !== 'hidden',
+  );
+
+  readonly showWindowInToolbar = computed(
+    () => !this.showChart() && !this.live() && !!this.window(),
+  );
+
+  toggleChartSize(): void {
+    this.preferences.setLogChart(this.chartDisplay() === 'slim' ? 'full' : 'slim');
+  }
 
   private readonly scopePhrase = computed(() => {
     const matched = [

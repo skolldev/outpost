@@ -72,7 +72,10 @@ async function renderShell(
   return render(Shell, {
     providers: [
       provideHttpClient(),
-      provideRouter([{ path: 'account', children: [] }]),
+      provideRouter([
+        { path: 'account', children: [] },
+        { path: 'preferences', children: [] },
+      ]),
       { provide: Session, useValue: session },
       provideGlobalFilters(filters),
     ],
@@ -205,13 +208,14 @@ describe('Shell skip link', () => {
 });
 
 describe('Shell account menu', () => {
-  it('opens from the signed-in email and offers Account, What’s new and Log out', async () => {
+  it('opens from the signed-in email and offers Account, Preferences, What’s new and Log out', async () => {
     await renderShell(fakeGlobalFilters(), () => []);
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'me@example.com' }));
 
     expect(await screen.findByRole('menuitem', { name: 'Account' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Preferences' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'What’s new' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Log out' })).toBeInTheDocument();
   });
@@ -233,6 +237,16 @@ describe('Shell account menu', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Account' }));
 
     expect(fixture.debugElement.injector.get(Router).url).toBe('/account');
+  });
+
+  it('navigates to /preferences from the menu', async () => {
+    const { fixture } = await renderShell(fakeGlobalFilters(), () => []);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'me@example.com' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Preferences' }));
+
+    expect(fixture.debugElement.injector.get(Router).url).toBe('/preferences');
   });
 
   it('logs out from the menu', async () => {
