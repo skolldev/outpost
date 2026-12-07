@@ -179,7 +179,7 @@
         "displayName": "Level Fatal",
         "cssVar": "--level-fatal",
         "canonical": "oklch(0.44 0.2 15)",
-        "dark": "oklch(0.8 0.13 15)",
+        "dark": "oklch(0.7 0.19 15)",
         "tonalRamp": [
           "oklch(0.150 0.098 15)",
           "oklch(0.264 0.127 15)",
