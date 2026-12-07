@@ -782,6 +782,26 @@ describe('LogsPage', () => {
       expect(screen.getByRole('button', { name: 'Remove trace_id filter' })).toBeInTheDocument();
     });
 
+    it('leads from a trace filter back to the trace', async () => {
+      await renderLogs({
+        queryParams: { trace_id: 'trace-abc' },
+        filters: fakeGlobalFilters({ environments: ['prod'], range: 'all' }),
+      });
+
+      expect(await screen.findByRole('link', { name: 'Trace →' })).toHaveAttribute(
+        'href',
+        '/traces/trace-abc?environment=prod&range=all',
+      );
+    });
+
+    it('offers no trace link without a trace filter', async () => {
+      captureFilterParams();
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      expect(screen.queryByRole('link', { name: 'Trace →' })).not.toBeInTheDocument();
+    });
+
     it('replaces the value when a second filter names the same key', async () => {
       const seen = captureFilterParams();
       await renderLogs();
@@ -2282,15 +2302,16 @@ describe('LogsPage', () => {
       );
     });
 
-    it('opens the record’s context in its Project and Environment Name', async () => {
-      await renderLogs();
+    it('opens the record’s context across every Project in its Environment Name', async () => {
+      await renderLogs({ filters: fakeGlobalFilters({ project: [1, 2] }) });
 
       const related = await expandAndFindRelated();
 
-      expect(within(related).getByRole('link', { name: 'Context ±30 sec →' })).toHaveAttribute(
-        'href',
-        '/logs?project=1&environment=prod&context=log-1&at=2026-07-01T00:00:00Z',
-      );
+      const params = hrefParams(within(related).getByRole('link', { name: 'Context ±30 sec →' }));
+      expect(params.getAll('project')).toEqual([]);
+      expect(params.getAll('environment')).toEqual(['prod']);
+      expect(params.get('context')).toBe('log-1');
+      expect(params.get('at')).toBe('2026-07-01T00:00:00Z');
     });
 
     it('carries the view it was opened from into the context, so leaving can return to it', async () => {
@@ -2302,7 +2323,7 @@ describe('LogsPage', () => {
       const related = await expandAndFindRelated();
 
       const params = hrefParams(within(related).getByRole('link', { name: 'Context ±30 sec →' }));
-      expect(params.getAll('project')).toEqual(['1']);
+      expect(params.getAll('project')).toEqual([]);
       expect(params.get('context')).toBe('log-1');
       expect(params.get('back')).toBe(
         'project=1&project=2&range=7d&level=error&attr=user.id%3D7&query=checkout',
@@ -2577,7 +2598,7 @@ describe('LogsPage', () => {
 
     it('loads both sides of the target with the page filters off', async () => {
       const seen = answerContext(page([]), page([TARGET]));
-      await renderContext({ level: 'error', q: 'boom', attr: 'user.id=1', trace_id: 'other' });
+      await renderContext({ attr: 'user.id=1', trace_id: 'other', release: 'shop@1' });
 
       await screen.findByRole('navigation', { name: 'Related' });
       expect(seen).toContainEqual({
@@ -2596,6 +2617,43 @@ describe('LogsPage', () => {
         cursor: null,
         filters: [],
       });
+    });
+
+    it('narrows both sides of the target by its own level and search', async () => {
+      const seen = answerContext(page([]), page([TARGET]));
+      await renderContext({ level: 'error', query: 'boom' });
+
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(seen.map(({ order, filters }) => [order, filters])).toEqual(
+        expect.arrayContaining([
+          [null, ['level', 'query']],
+          ['asc', ['level', 'query']],
+        ]),
+      );
+    });
+
+    it('carries its level and search into the wider context and the full list', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext({ level: 'error', query: 'boom' });
+
+      const bar = await screen.findByRole('region', { name: 'Context' });
+      for (const name of ['Widen to ±2 min', 'Open in full list']) {
+        const params = hrefParams(within(bar).getByRole('link', { name }));
+        expect(params.getAll('level')).toEqual(['error']);
+        expect(params.get('query')).toBe('boom');
+      }
+    });
+
+    it('says when its level or search filter hides the target record', async () => {
+      answerContext(page([]), page([record('older-1', -1000)]));
+      await renderContext({ level: 'error' });
+
+      expect(
+        await screen.findByText('Your level or search filter hides the target record.'),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText('The target record isn’t in this window any more.'),
+      ).not.toBeInTheDocument();
     });
 
     it('widens to the padding the URL names', async () => {
@@ -2657,20 +2715,196 @@ describe('LogsPage', () => {
       );
     });
 
-    it('names the scope it shows: the Project, the Environment Name and all levels', async () => {
+    it('names the Environment Name it shows', async () => {
       answerContext(page([]), page([TARGET]));
       await renderContext();
 
       const bar = await screen.findByRole('region', { name: 'Context' });
-      expect(await within(bar).findByText('Shop · prod · all levels')).toBeInTheDocument();
+      expect(await within(bar).findByText('in prod')).toBeInTheDocument();
     });
 
-    it('says when a context link names no Project or Environment Name', async () => {
+    it('says when a context link names no Environment Name', async () => {
       answerContext(page([]), page([TARGET]));
       await renderLogs({ queryParams: { context: 'target', at: AT.toISOString() } });
 
       const bar = await screen.findByRole('region', { name: 'Context' });
-      expect(bar).toHaveTextContent('All projects · all environments · all levels');
+      expect(bar).toHaveTextContent('in all environments');
+    });
+
+    it('offers no Project scope with a single Project', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+
+      const bar = await screen.findByRole('region', { name: 'Context' });
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(within(bar).queryByRole('group', { name: 'Projects' })).not.toBeInTheDocument();
+    });
+
+    describe('across several Projects', () => {
+      beforeEach(() => {
+        server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP, BILLING])));
+      });
+
+      it('shows every Project and narrows to the target’s Project in one click', async () => {
+        const seen = answerContext(page([]), page([{ ...TARGET, project_id: 2 }]));
+        const filters = fakeGlobalFilters({ environments: ['prod'] });
+        await renderLogs({
+          queryParams: { context: 'target', at: AT.toISOString() },
+          filters,
+        });
+
+        const scope = await screen.findByRole('group', { name: 'Projects' });
+        const all = within(scope).getByRole('button', { name: 'All projects' });
+        const only = await within(scope).findByRole('button', { name: 'Billing only' });
+        expect(all).toHaveAttribute('aria-pressed', 'true');
+        expect(only).toHaveAttribute('aria-pressed', 'false');
+        expect(seen[0].scope).toBe('/prod');
+
+        await userEvent.setup().click(only);
+
+        expect(filters.setProjects).toHaveBeenCalledWith([2]);
+        expect(only).toHaveAttribute('aria-pressed', 'true');
+        expect(all).toHaveAttribute('aria-pressed', 'false');
+        await waitFor(() => expect(seen.at(-1)?.scope).toBe('2/prod'));
+      });
+
+      it('keeps the Project scope when a level filter hides the target', async () => {
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            if (params.get('order') === 'asc') return HttpResponse.json(page([]));
+            return HttpResponse.json(
+              page(
+                params.has('level')
+                  ? [record('shop-warn', -1000, { project_id: 1, level: 'warn' })]
+                  : [{ ...TARGET, project_id: 2 }],
+              ),
+            );
+          }),
+        );
+        await renderLogs({
+          queryParams: { context: 'target', at: AT.toISOString() },
+          filters: fakeGlobalFilters({ environments: ['prod'] }),
+        });
+        const scope = await screen.findByRole('group', { name: 'Projects' });
+        await within(scope).findByRole('button', { name: 'Billing only' });
+
+        await userEvent.setup().click(screen.getByRole('button', { name: 'warn' }));
+
+        await screen.findByText('Your level or search filter hides the target record.');
+        const kept = screen.getByRole('group', { name: 'Projects' });
+        expect(within(kept).getByRole('button', { name: 'Billing only' })).toBeInTheDocument();
+        expect(within(kept).queryByRole('button', { name: 'Shop only' })).not.toBeInTheDocument();
+      });
+
+      it('falls back to the single selected Project while the target is not among the records', async () => {
+        answerContext(page([]), page([]));
+        await renderContext();
+
+        await screen.findByText('The target record isn’t in this window any more.');
+        expect(
+          within(screen.getByRole('group', { name: 'Projects' })).getByRole('button', {
+            name: 'Shop only',
+          }),
+        ).toHaveAttribute('aria-pressed', 'true');
+      });
+
+      it('offers no Project scope while neither the target nor a single Project names one', async () => {
+        answerContext(page([]), page([]));
+        await renderLogs({
+          queryParams: { context: 'target', at: AT.toISOString() },
+          filters: fakeGlobalFilters({ environments: ['prod'] }),
+        });
+
+        await screen.findByText('The target record isn’t in this window any more.');
+        expect(screen.queryByRole('group', { name: 'Projects' })).not.toBeInTheDocument();
+      });
+
+      it('presses neither scope for a selection of several Projects', async () => {
+        answerContext(page([]), page([{ ...TARGET, project_id: 2 }]));
+        await renderLogs({
+          queryParams: { context: 'target', at: AT.toISOString() },
+          filters: fakeGlobalFilters({ project: [2, 1], environments: ['prod'] }),
+        });
+
+        const scope = await screen.findByRole('group', { name: 'Projects' });
+        expect(await within(scope).findByRole('button', { name: 'Billing only' })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        );
+        expect(within(scope).getByRole('button', { name: 'All projects' })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        );
+      });
+
+      it('presses neither scope when another single Project is picked', async () => {
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            const shown = !params.has('project') && params.get('order') !== 'asc';
+            return HttpResponse.json(page(shown ? [{ ...TARGET, project_id: 2 }] : []));
+          }),
+        );
+        const filters = fakeGlobalFilters({ environments: ['prod'] });
+        await renderLogs({ queryParams: { context: 'target', at: AT.toISOString() }, filters });
+        const scope = await screen.findByRole('group', { name: 'Projects' });
+        await within(scope).findByRole('button', { name: 'Billing only' });
+
+        filters.setProjects([1]);
+
+        await screen.findByText('The target record isn’t in this window any more.');
+        expect(within(scope).getByRole('button', { name: 'Billing only' })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        );
+        expect(within(scope).getByRole('button', { name: 'All projects' })).toHaveAttribute(
+          'aria-pressed',
+          'false',
+        );
+      });
+
+      it('forgets the earlier target’s Project when another context opens', async () => {
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            const first = params.get('from') === iso(-30_000) && params.get('order') !== 'asc';
+            return HttpResponse.json(page(first ? [{ ...TARGET, project_id: 2 }] : []));
+          }),
+        );
+        await renderLogs({
+          queryParams: { context: 'target', at: AT.toISOString() },
+          filters: fakeGlobalFilters({ environments: ['prod'] }),
+        });
+        const scope = await screen.findByRole('group', { name: 'Projects' });
+        await within(scope).findByRole('button', { name: 'Billing only' });
+
+        await TestBed.inject(Router).navigateByUrl(
+          `/?context=other&at=${encodeURIComponent(iso(3_600_000))}`,
+        );
+
+        await screen.findByText('The target record isn’t in this window any more.');
+        expect(screen.queryByRole('group', { name: 'Projects' })).not.toBeInTheDocument();
+      });
+
+      it('widens back to every Project', async () => {
+        answerContext(page([]), page([TARGET]));
+        const filters = fakeGlobalFilters({ project: [1], environments: ['prod'] });
+        await renderLogs({
+          queryParams: { context: 'target', at: AT.toISOString() },
+          filters,
+        });
+
+        const scope = await screen.findByRole('group', { name: 'Projects' });
+        expect(within(scope).getByRole('button', { name: 'Shop only' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+
+        await userEvent.setup().click(within(scope).getByRole('button', { name: 'All projects' }));
+
+        expect(filters.setProjects).toHaveBeenCalledWith([]);
+      });
     });
 
     it('leaves to the view it was opened from, and keeps it while widening', async () => {
@@ -2716,7 +2950,7 @@ describe('LogsPage', () => {
       expect(within(bar).queryByRole('link', { name: /^Widen/ })).not.toBeInTheDocument();
     });
 
-    it('replaces the filter toolbar, the chart and live tail', async () => {
+    it('keeps the level toggles and search but drops field filters, the chart and live tail', async () => {
       let timelines = 0;
       server.use(
         http.get(`${BASE}/logs/timeline`, () => {
@@ -2730,8 +2964,8 @@ describe('LogsPage', () => {
       await screen.findByRole('navigation', { name: 'Related' });
       expect(screen.queryByRole('switch', { name: 'Live tail' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Add filter' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'error' })).not.toBeInTheDocument();
-      expect(screen.queryByPlaceholderText('Search log body…')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'error' })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Search log body…')).toBeInTheDocument();
       expect(timelines).toBe(0);
     });
 
@@ -2825,7 +3059,7 @@ describe('LogsPage', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('offers no filter controls, since the context view takes none', async () => {
+    it('offers no field filters, since the context view takes only levels and search', async () => {
       answerContext(page([]), page([TARGET]));
       await renderContext();
 
@@ -2842,28 +3076,36 @@ describe('LogsPage', () => {
       await userEvent.setup().keyboard('?');
 
       const dialog = await screen.findByRole('dialog');
-      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Help']);
+      expect(shortcutGroups(dialog)).toEqual(['Logs', 'Levels', 'Help']);
       expect(within(dialog).getByText('Next log record')).toBeInTheDocument();
-      expect(within(dialog).queryByText('Search')).not.toBeInTheDocument();
+      expect(within(dialog).getByText('Search')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Live tail')).not.toBeInTheDocument();
     });
 
-    it('leaves / to the browser, since the context view has no search box', async () => {
+    it('focuses its search box on /', async () => {
       answerContext(page([]), page([TARGET]));
       await renderContext();
       await screen.findByRole('navigation', { name: 'Related' });
 
-      expect(fireEvent.keyDown(document, { key: '/' })).toBe(true);
+      await userEvent.setup().keyboard('/');
+
+      expect(screen.getByRole('searchbox', { name: 'Search log body' })).toHaveFocus();
     });
 
-    it('ignores the level keys, since the context view takes no level filter', async () => {
+    it('toggles levels with the level keys', async () => {
       answerContext(page([]), page([TARGET]));
       await renderContext({ level: 'warn' });
       await screen.findByRole('navigation', { name: 'Related' });
       const router = TestBed.inject(Router);
 
-      await userEvent.setup().keyboard('50');
+      await userEvent.setup().keyboard('5');
 
-      expect(new URL(router.url, 'http://x').searchParams.getAll('level')).toEqual(['warn']);
+      await waitFor(() =>
+        expect(new URL(router.url, 'http://x').searchParams.getAll('level')).toEqual([
+          'warn',
+          'error',
+        ]),
+      );
     });
 
     it('ignores the live tail key, since the context view is a fixed window', async () => {

@@ -3,7 +3,7 @@
 @if (contextTarget(); as target) {
   <section
     aria-label="Context"
-    class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"
+    class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"
   >
     <span
       aria-hidden="true"
@@ -11,6 +11,30 @@
       >Context</span
     >
     <span class="text-foreground">{{ contextLabel() }}</span>
+    @if (contextProject(); as scope) {
+      <div hlmButtonGroup aria-label="Projects" class="gap-0.5">
+        <button
+          hlmBtn
+          size="sm"
+          variant="ghost"
+          class="toggle-pressed rounded-md!"
+          [attr.aria-pressed]="scope.all"
+          (click)="filters.setProjects([])"
+        >
+          All projects
+        </button>
+        <button
+          hlmBtn
+          size="sm"
+          variant="ghost"
+          class="toggle-pressed rounded-md!"
+          [attr.aria-pressed]="scope.only"
+          (click)="filters.setProjects([scope.id])"
+        >
+          {{ scope.name }} only
+        </button>
+      </div>
+    }
     <span class="text-xs text-muted-foreground">{{ contextScopeLabel() }}</span>
     <span class="ml-auto flex flex-wrap items-center gap-2">
       @for (wider of target.wider; track wider.seconds) {
@@ -39,73 +63,77 @@
       <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
     </span>
   </section>
-  @if (targetMissing()) {
-    <p class="-mt-2 mb-4 text-sm text-muted-foreground">
-      The target record isn’t in this window any more.
-    </p>
-  }
-} @else {
-  <div class="mb-3 flex flex-wrap items-start gap-3 md:flex-nowrap">
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-md:basis-full">
-      <div hlmButtonGroup aria-label="Level" class="gap-0.5">
-        @let filtered = selectedLevels().length > 0;
+}
+<div class="mb-3 flex flex-wrap items-start gap-3 md:flex-nowrap">
+  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-md:basis-full">
+    <div hlmButtonGroup aria-label="Level" class="gap-0.5">
+      @let filtered = selectedLevels().length > 0;
+      <button
+        hlmBtn
+        size="sm"
+        variant="ghost"
+        class="toggle-pressed rounded-md!"
+        [attr.aria-pressed]="!filtered"
+        [attr.aria-keyshortcuts]="ariaKeys(allLevelsKey)"
+        [title]="'All levels (' + allLevelsKey.keys[0] + ')'"
+        (click)="showAllLevels()"
+      >
+        All
+      </button>
+      @for (levelKey of levelKeys; track levelKey.level) {
+        @let level = levelKey.level;
+        @let pressed = selectedLevels().includes(level);
         <button
           hlmBtn
           size="sm"
           variant="ghost"
           class="toggle-pressed rounded-md!"
-          [attr.aria-pressed]="!filtered"
-          [attr.aria-keyshortcuts]="ariaKeys(allLevelsKey)"
-          [title]="'All levels (' + allLevelsKey.keys[0] + ')'"
-          (click)="showAllLevels()"
+          [class.text-muted-foreground]="filtered && !pressed"
+          [attr.aria-pressed]="pressed"
+          [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
+          [title]="level + ' (' + levelKey.shortcut.keys[0] + ')'"
+          (click)="toggleLevel(level)"
         >
-          All
+          <span
+            aria-hidden="true"
+            data-level-swatch
+            class="size-2 shrink-0 rounded-[2px] transition-opacity"
+            [class.opacity-35]="filtered && !pressed"
+            [style.background]="levelKey.color"
+          ></span>
+          {{ level }}
         </button>
-        @for (levelKey of levelKeys; track levelKey.level) {
-          @let level = levelKey.level;
-          @let pressed = selectedLevels().includes(level);
-          <button
-            hlmBtn
-            size="sm"
-            variant="ghost"
-            class="toggle-pressed rounded-md!"
-            [class.text-muted-foreground]="filtered && !pressed"
-            [attr.aria-pressed]="pressed"
-            [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
-            [title]="level + ' (' + levelKey.shortcut.keys[0] + ')'"
-            (click)="toggleLevel(level)"
-          >
-            <span
-              aria-hidden="true"
-              data-level-swatch
-              class="size-2 shrink-0 rounded-[2px] transition-opacity"
-              [class.opacity-35]="filtered && !pressed"
-              [style.background]="levelKey.color"
-            ></span>
-            {{ level }}
-          </button>
-        }
-      </div>
-      <div class="relative w-48 max-w-72 grow">
-        <input
-          #searchBox
-          hlmInput
-          type="search"
-          aria-label="Search log body"
-          [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
-          placeholder="Search log body…"
-          class="peer h-8 w-full pr-8"
-          [ngModel]="search.text()"
-          (ngModelChange)="search.type($event)"
-        />
-        <kbd
-          hlmKbd
-          aria-hidden="true"
-          class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
-          >{{ keyLabel(keys.search.keys[0]) }}</kbd
-        >
-      </div>
+      }
+    </div>
+    <div class="relative w-48 max-w-72 grow">
+      <input
+        #searchBox
+        hlmInput
+        type="search"
+        aria-label="Search log body"
+        [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
+        placeholder="Search log body…"
+        class="peer h-8 w-full pr-8"
+        [ngModel]="search.text()"
+        (ngModelChange)="search.type($event)"
+      />
+      <kbd
+        hlmKbd
+        aria-hidden="true"
+        class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+        >{{ keyLabel(keys.search.keys[0]) }}</kbd
+      >
+    </div>
+    @if (!contextTarget()) {
       <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
+      @if (traceId()) {
+        <a
+          [routerLink]="['/traces', traceId()]"
+          [queryParams]="filters.linkParams()"
+          class="rounded-sm text-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          >Trace →</a
+        >
+      }
       @if (showWindowInToolbar()) {
         <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
       }
@@ -167,7 +195,9 @@
           Add filter
         </button>
       }
-    </div>
+    }
+  </div>
+  @if (!contextTarget()) {
     <div class="flex h-8 shrink-0 items-center gap-3 max-md:w-full max-md:justify-end">
       <p
         id="logs-status"
@@ -222,7 +252,16 @@
       </span>
       <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
     </div>
-  </div>
+  }
+</div>
+@if (contextTarget() && targetMissing()) {
+  <p class="-mt-1 mb-3 text-sm text-muted-foreground">
+    @if (targetFilteredOut()) {
+      Your level or search filter hides the target record.
+    } @else {
+      The target record isn’t in this window any more.
+    }
+  </p>
 }
 
 @if (!live() && traceCoverage(); as coverage) {
