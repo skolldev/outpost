@@ -18,6 +18,7 @@ import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
+import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmTooltip } from '@spartan-ng/helm/tooltip';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSkeleton } from '@spartan-ng/helm/skeleton';
@@ -100,6 +101,7 @@ import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
     ProjectLabel,
     HlmButton,
     HlmButtonGroup,
+    HlmKbd,
     HlmTooltip,
     HlmBadge,
     HlmSkeleton,

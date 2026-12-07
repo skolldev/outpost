@@ -231,6 +231,7 @@
             (click)="setStatus(muteTarget(issue))"
           >
             Unmute
+            <kbd hlmKbd aria-hidden="true">{{ keys.mute.keys[0] }}</kbd>
           </button>
         } @else {
           <button
@@ -244,6 +245,7 @@
             (click)="setStatus(resolveTarget(issue))"
           >
             {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
+            <kbd hlmKbd aria-hidden="true">{{ keys.resolve.keys[0] }}</kbd>
           </button>
           <button
             hlmBtn
@@ -256,6 +258,7 @@
             (click)="setStatus(muteTarget(issue))"
           >
             Mute
+            <kbd hlmKbd aria-hidden="true">{{ keys.mute.keys[0] }}</kbd>
           </button>
         }
         <button
