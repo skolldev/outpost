@@ -87,6 +87,7 @@ import {
   parseAttr,
   valueSuggestions,
 } from './attribute-filters';
+import { ClippedText, hasLineBreak } from './clipped-text';
 import { LogRelated } from './log-related';
 
 interface ChartLayout {
@@ -185,6 +186,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     ProjectLabel,
     LogTimelineChart,
     LogRelated,
+    ClippedText,
     NgIconComponent,
     ShortcutsHelp,
     HlmButton,
@@ -585,7 +587,7 @@ export class LogsPage {
       !this.live() &&
       !this.contextTarget() &&
       !this.traceId() &&
-      !this.noVolume() &&
+      !(this.noVolume() && !this.isNarrowed()) &&
       this.chartDisplay() !== 'hidden',
   );
 
@@ -890,6 +892,8 @@ export class LogsPage {
     this.expanded.set(expanded);
   }
 
+  readonly hasLineBreak = hasLineBreak;
+
   detailEntries(record: LogRecord): DetailEntry[] {
     const fields: DetailEntry[] = [
       { key: 'trace_id', text: record.trace_id, filterable: true },
@@ -903,7 +907,11 @@ export class LogsPage {
       },
     ].filter((entry): entry is DetailEntry => entry.text !== null);
     const attributes = Object.entries(record.attributes)
-      .filter(([key, value]) => !(key === 'sentry.release' && value === record.release))
+      .filter(
+        ([key, value]) =>
+          !(key === 'sentry.release' && value === record.release) &&
+          !(key === 'sentry.environment' && value === record.environment),
+      )
       .map(([key, value]) => ({
         key,
         text: typeof value === 'object' ? JSON.stringify(value) : String(value),
