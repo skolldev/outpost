@@ -17,7 +17,9 @@ import { startAt } from '../../mocks/initial-route';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
 import { CHANGELOG_SAMPLE as changelogSample } from '../../../tools/changelog/fixtures/changelog-sample';
 import { OutpostVersion, Project, SessionUser } from '../core/models';
+import { RangeHold } from '../core/range-hold';
 import { Session } from '../core/session';
+import { LogsPage } from '../pages/logs/logs';
 import { Shell } from './shell';
 
 const BASE = '*/api/internal';
@@ -164,6 +166,73 @@ describe('Shell range selector', () => {
 
     expect(await screen.findByPlaceholderText('All projects')).toBeInTheDocument();
     expect(screen.queryByText('Last 14 days')).not.toBeInTheDocument();
+  });
+});
+
+describe('Shell range selector held by a page', () => {
+  it('is dimmed and says why while a page holds it, and recovers on release', async () => {
+    await renderShellAt('/issues');
+    const trigger = (await screen.findByText('Last 14 days')).closest('button')!;
+    expect(trigger).not.toHaveClass('bg-muted');
+
+    const release = TestBed.inject(RangeHold).hold('Paused by live tail');
+
+    await waitFor(() => expect(trigger).toHaveClass('bg-muted'));
+    expect(trigger).toHaveAccessibleDescription('Paused by live tail');
+    expect(screen.getByText('Paused by live tail')).toBeVisible();
+
+    release();
+
+    await waitFor(() => expect(trigger).not.toHaveClass('bg-muted'));
+    expect(trigger).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText('Paused by live tail')).not.toBeInTheDocument();
+  });
+});
+
+describe('Shell range selector on Logs', () => {
+  const realEventSource = globalThis.EventSource;
+
+  beforeEach(() => {
+    globalThis.EventSource = class {
+      static readonly CLOSED = 2;
+      onopen = null;
+      onerror = null;
+      onmessage = null;
+      readonly close = vi.fn();
+    } as unknown as typeof EventSource;
+  });
+
+  afterEach(() => {
+    globalThis.EventSource = realEventSource;
+  });
+
+  it('is marked paused while Logs streams live, and recovers when live tail stops', async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
+      http.get('*/CHANGELOG.md', () => HttpResponse.text(changelogSample)),
+      http.get(`${BASE}/outpost-version`, () => HttpResponse.json(OUTPOST_VERSION)),
+      http.get(`${BASE}/projects/environments`, () => HttpResponse.json(['production'])),
+      http.get(`${BASE}/logs`, () => HttpResponse.json({ logs: [], next_cursor: null })),
+      http.get(`${BASE}/logs/timeline`, () =>
+        HttpResponse.json({ from: null, to: null, bucket_seconds: 60, buckets: [] }),
+      ),
+    );
+    await render(Shell, {
+      providers: [
+        provideHttpClient(),
+        provideRouter([]),
+        { provide: Session, useValue: fakeSession() },
+      ],
+      ...startAt({ live: 'true' }, [{ path: 'logs', component: LogsPage }], '/logs'),
+    });
+    const trigger = (await screen.findByText('Last 14 days')).closest('button')!;
+
+    await waitFor(() => expect(trigger).toHaveAccessibleDescription('Paused by live tail'));
+
+    await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
+
+    await waitFor(() => expect(trigger).not.toHaveAttribute('aria-describedby'));
+    expect(screen.queryByText('Paused by live tail')).not.toBeInTheDocument();
   });
 });
 

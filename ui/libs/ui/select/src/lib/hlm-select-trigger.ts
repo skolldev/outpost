@@ -18,10 +18,12 @@ import type { ClassValue } from 'clsx';
   imports: [NgIcon, BrnSelectTrigger, BrnFieldControlDescribedBy],
   providers: [provideIcons({ lucideChevronDown })],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[attr.aria-describedby]': 'null' },
   template: `
     <button
       brnSelectTrigger
       brnFieldControlDescribedBy
+      [aria-describedby]="ariaDescribedby()"
       [forceInvalid]="forceInvalid()"
       [id]="buttonId()"
       [class]="_computedClass()"
@@ -50,6 +52,8 @@ export class HlmSelectTrigger {
   public readonly buttonId = input<string>(`hlm-select-trigger-${HlmSelectTrigger._id++}`);
 
   public readonly size = input<'default' | 'sm'>('default');
+
+  public readonly ariaDescribedby = input<string | null>(null, { alias: 'aria-describedby' });
 
   /** Whether to force the trigger into an invalid state. */
   public readonly forceInvalid = input<boolean, BooleanInput>(false, {

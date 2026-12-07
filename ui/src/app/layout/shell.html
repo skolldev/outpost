@@ -159,21 +159,32 @@
       }
 
       @if (rangeApplies()) {
-        <hlm-select
-          class="ml-auto"
-          [value]="filters.range()"
-          [itemToString]="rangeLabel"
-          (valueChange)="onRangeChange($event)"
-        >
-          <hlm-select-trigger size="sm" class="w-40">
-            <hlm-select-value />
-          </hlm-select-trigger>
-          <hlm-select-content *hlmSelectPortal>
-            @for (range of ranges; track range.value) {
-              <hlm-select-item [value]="range.value">{{ range.label }}</hlm-select-item>
-            }
-          </hlm-select-content>
-        </hlm-select>
+        @let heldBy = rangeHold.reason();
+        <div class="ml-auto flex items-center gap-2">
+          @if (heldBy) {
+            <span id="range-hold" class="text-xs whitespace-nowrap text-muted-foreground">{{
+              heldBy
+            }}</span>
+          }
+          <hlm-select
+            [value]="filters.range()"
+            [itemToString]="rangeLabel"
+            (valueChange)="onRangeChange($event)"
+          >
+            <hlm-select-trigger
+              size="sm"
+              [class]="heldBy ? 'w-40 bg-muted text-muted-foreground dark:bg-muted' : 'w-40'"
+              [aria-describedby]="heldBy ? 'range-hold' : null"
+            >
+              <hlm-select-value />
+            </hlm-select-trigger>
+            <hlm-select-content *hlmSelectPortal>
+              @for (range of ranges; track range.value) {
+                <hlm-select-item [value]="range.value">{{ range.label }}</hlm-select-item>
+              }
+            </hlm-select-content>
+          </hlm-select>
+        </div>
       }
     </div>
   </header>
