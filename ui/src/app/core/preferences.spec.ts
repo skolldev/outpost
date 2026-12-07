@@ -18,7 +18,7 @@ const realMatchMedia = window.matchMedia;
 function viewportIsCompact(compact: boolean): FakeViewportQuery {
   const query = new FakeViewportQuery(compact);
   window.matchMedia = ((media: string) => {
-    expect(media).toBe(COMPACT_VIEWPORT);
+    expect(media).toBe('(max-width: 1023px), (max-height: 900px)');
     return query;
   }) as unknown as typeof window.matchMedia;
   return query;
