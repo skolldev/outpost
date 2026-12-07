@@ -60,7 +60,7 @@
         </button>
       }
     </div>
-    <div class="relative w-72 max-w-full">
+    <div class="relative w-48 max-w-72 grow">
       <input
         #searchBox
         hlmInput
@@ -286,6 +286,9 @@
         <tr hlmTr>
           <th hlmTh class="w-44">Time</th>
           <th hlmTh class="w-16">Level</th>
+          @if (showProject()) {
+            <th hlmTh class="w-36">Project</th>
+          }
           <th hlmTh class="w-28">Environment</th>
           <th hlmTh>Body</th>
         </tr>
@@ -293,7 +296,7 @@
       <tbody hlmTBody class="font-mono text-xs">
         @if (contextTarget() && newerFailed()) {
           <tr hlmTr>
-            <td hlmTd colspan="4" class="p-2">
+            <td hlmTd [attr.colspan]="columns()" class="p-2">
               <div
                 class="flex items-center justify-center gap-3 font-sans text-sm text-muted-foreground"
               >
@@ -312,7 +315,7 @@
           </tr>
         } @else if (contextTarget() && newerCursor()) {
           <tr hlmTr>
-            <td hlmTd colspan="4" class="p-2 text-center">
+            <td hlmTd [attr.colspan]="columns()" class="p-2 text-center">
               <button
                 hlmBtn
                 variant="outline"
@@ -333,7 +336,7 @@
             <tr hlmTr class="hover:bg-transparent">
               <td
                 hlmTd
-                colspan="4"
+                [attr.colspan]="columns()"
                 class="border-t border-border bg-muted/60 px-3 py-1 font-sans text-xs text-muted-foreground"
               >
                 Loaded before live tail started
@@ -379,6 +382,11 @@
             <td hlmTd>
               <app-level-badge [level]="record.level" />
             </td>
+            @if (showProject()) {
+              <td hlmTd class="max-w-36 font-sans">
+                <app-project-label class="max-w-full" [projectId]="record.project_id" />
+              </td>
+            }
             <td hlmTd>
               <span hlmBadge variant="outline" class="font-sans">{{ record.environment }}</span>
             </td>
@@ -393,7 +401,7 @@
               [attr.data-target]="isTarget"
               [id]="'log-detail-' + record.id"
             >
-              <td hlmTd colspan="4" class="whitespace-normal px-6 py-3">
+              <td hlmTd [attr.colspan]="columns()" class="whitespace-normal px-6 py-3">
                 <p class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground">
                   {{ record.body }}
                 </p>
@@ -439,7 +447,11 @@
         } @empty {
           @if (live()) {
             <tr hlmTr class="hover:bg-transparent">
-              <td hlmTd colspan="4" class="p-6 text-center font-sans text-muted-foreground">
+              <td
+                hlmTd
+                [attr.colspan]="columns()"
+                class="p-6 text-center font-sans text-muted-foreground"
+              >
                 Waiting for new log records…
               </td>
             </tr>

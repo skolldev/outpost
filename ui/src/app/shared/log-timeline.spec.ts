@@ -13,9 +13,14 @@ const SPAN = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
+  hourCycle: 'h23',
 });
 
-const CLOCK = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const CLOCK = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
 const DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
 
@@ -124,6 +129,14 @@ describe('LogTimelineChart', () => {
       const labels = tickTexts(container).slice(0, -1);
       expect(labels.length).toBeGreaterThanOrEqual(3);
       expect(labels.every((label) => quarterHours.has(label))).toBe(true);
+    });
+
+    it('reads times on a 24-hour clock, like the rows of the Logs list', async () => {
+      const { container } = await renderChart(timeline({ to: at(12 * 60), buckets: [] }));
+
+      const labels = tickTexts(container).slice(0, -1);
+      expect(labels.every((label) => /^\d\d:\d\d$/.test(label))).toBe(true);
+      expect(labels.some((label) => Number(label.slice(0, 2)) >= 13)).toBe(true);
     });
 
     it('dates boundaries when the step is exactly a day', async () => {
@@ -244,6 +257,20 @@ describe('LogTimelineChart', () => {
       LEVEL_COLOR.error,
       LEVEL_COLOR.info,
     ]);
+  });
+
+  it('keeps a bucket with a few records visible beside a much larger one', async () => {
+    const { container } = await renderChart(
+      timeline({
+        buckets: [
+          { start: at(10), counts: { info: 10_000 } },
+          { start: at(11), counts: { error: 1 } },
+        ],
+      }),
+    );
+
+    const [, segment] = container.querySelectorAll('g[data-bucket="11"] rect');
+    expect(segment.getAttribute('height')).toBe('4');
   });
 
   describe('text alternative', () => {

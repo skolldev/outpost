@@ -14,11 +14,27 @@ import { deferred, held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';
 import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
-import { LogPage, LogRecord, LogTimeline, TraceDetail, TraceError } from '../../core/models';
+import {
+  LogPage,
+  LogRecord,
+  LogTimeline,
+  Project,
+  TraceDetail,
+  TraceError,
+} from '../../core/models';
 import { Session } from '../../core/session';
 import { LogsPage } from './logs';
 
 const BASE = '*/api/internal';
+
+const SHOP: Project = {
+  id: 1,
+  slug: 'shop',
+  name: 'Shop',
+  platform: null,
+  created_at: '2026-01-01T00:00:00Z',
+};
+const BILLING: Project = { ...SHOP, id: 2, slug: 'billing', name: 'Billing' };
 
 const LOG: LogRecord = {
   id: 'log-1',
@@ -209,7 +225,10 @@ describe('LogsPage', () => {
   beforeEach(() => {
     FakeEventSource.instances = [];
     globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
-    server.use(http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())));
+    server.use(
+      http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())),
+      http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])),
+    );
     answerTrace(traceWith([]));
   });
 
@@ -1082,6 +1101,9 @@ describe('LogsPage', () => {
       expect(within(dialog).getByRole('heading', { name: 'Logs' })).toBeInTheDocument();
       expect(within(dialog).getByRole('heading', { name: 'Help' })).toBeInTheDocument();
       expect(within(dialog).getByText('Show these shortcuts')).toBeInTheDocument();
+      const chart = within(dialog).getByRole('heading', { name: 'Volume chart' }).parentElement!;
+      expect(within(chart).getByText('Move between time buckets')).toBeInTheDocument();
+      expect(within(chart).getByText('Show the logs in the selection')).toBeInTheDocument();
     });
 
     it('focuses the toggle of a row clicked outside its buttons', async () => {
@@ -1131,7 +1153,7 @@ describe('LogsPage', () => {
 
       const announcement = await screen.findByText('Copied the log record as JSON.');
       expect(announcement).toHaveAttribute('role', 'status');
-      expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
       expect(JSON.parse(await navigator.clipboard.readText())).toEqual(LOG);
       await waitFor(() => expect(screen.getByRole('button', { name: 'Copy JSON' })).toBeVisible(), {
         timeout: 2500,
@@ -1162,6 +1184,66 @@ describe('LogsPage', () => {
         await screen.findByText('Couldn’t copy: the browser blocked clipboard access.'),
       ).toHaveAttribute('role', 'status');
       expect(screen.getByRole('button', { name: 'Couldn’t copy' })).toBeInTheDocument();
+    });
+  });
+
+  describe('Project column', () => {
+    const BILLING_LOG: LogRecord = { ...SECOND, project_id: 2 };
+
+    function columnHeaders(): string[] {
+      return within(document.querySelector<HTMLElement>('table[hlmTable]')!)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent?.trim() ?? '');
+    }
+
+    it('names each record’s Project while several Projects are in view', async () => {
+      server.use(
+        http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP, BILLING])),
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG, BILLING_LOG]))),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+
+      await waitFor(() =>
+        expect(columnHeaders()).toEqual(['Time', 'Level', 'Project', 'Environment', 'Body']),
+      );
+      expect(
+        within(screen.getByText('payment declined').closest('tr')!).getByText('Billing'),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByText('checkout failed for user').closest('tr')!).getByText('Shop'),
+      ).toBeInTheDocument();
+
+      await user.click(screen.getByText('payment declined'));
+      expect(document.getElementById('log-detail-log-2')!.querySelector('td')).toHaveAttribute(
+        'colspan',
+        '5',
+      );
+    });
+
+    it('leaves the Project out when one Project is selected', async () => {
+      server.use(
+        http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP, BILLING])),
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))),
+      );
+      await renderLogs({ filters: fakeGlobalFilters({ project: [1] }) });
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      expect(columnHeaders()).toEqual(['Time', 'Level', 'Environment', 'Body']);
+      await user.click(screen.getByText('checkout failed for user'));
+      expect(document.getElementById('log-detail-log-1')!.querySelector('td')).toHaveAttribute(
+        'colspan',
+        '4',
+      );
+    });
+
+    it('leaves the Project out when the Installation has only one', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      expect(columnHeaders()).not.toContain('Project');
     });
   });
 

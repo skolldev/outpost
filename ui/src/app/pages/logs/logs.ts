@@ -41,11 +41,13 @@ import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters
 import { CONTEXT_PADDINGS, ContextPadding } from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
+import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
 import { Session } from '../../core/session';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { LevelBadge } from '../../shared/level-badge';
+import { ProjectLabel } from '../../shared/project-label';
 import {
   Shortcut,
   ShortcutGroup,
@@ -128,6 +130,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     FormsModule,
     FilterChips,
     LevelBadge,
+    ProjectLabel,
     LogTimelineChart,
     LogRelated,
     NgIconComponent,
@@ -156,8 +159,14 @@ export class LogsPage {
   private readonly injector = inject(Injector);
   readonly filters = inject(GlobalFilters);
   readonly session = inject(Session);
+  private readonly projects = inject(ProjectsStore);
 
   readonly allLevels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+
+  readonly showProject = computed(
+    () => this.projects.severalProjects() && this.filters.project().length !== 1,
+  );
+  readonly columns = computed(() => (this.showProject() ? 5 : 4));
   readonly liveBuffer = LIVE_BUFFER;
 
   readonly shortcutsOpen = signal(false);
@@ -734,7 +743,7 @@ export class LogsPage {
   copyLabel(id: string): string {
     const outcome = this.copyOutcome();
     if (outcome?.id !== id) return 'Copy JSON';
-    return outcome.copied ? 'Copied!' : 'Couldn’t copy';
+    return outcome.copied ? 'Copied' : 'Couldn’t copy';
   }
 
   copyJson(record: LogRecord): void {
@@ -846,6 +855,16 @@ const LOG_SHORTCUTS: readonly ShortcutGroup[] = [
       LOG_KEYS.toggle,
       LOG_KEYS.search,
       LOG_KEYS.fromSearch,
+    ],
+  },
+  {
+    title: 'Volume chart',
+    shortcuts: [
+      { keys: ['←', '→'], action: 'Move between time buckets' },
+      { keys: ['⇧ ←', '⇧ →'], action: 'Extend the selection' },
+      { keys: ['Home', 'End'], action: 'First or last bucket' },
+      { keys: ['Enter'], action: 'Show the logs in the selection' },
+      { keys: ['Esc'], action: 'Clear the selection' },
     ],
   },
   { title: 'Help', shortcuts: [LOG_KEYS.help] },
