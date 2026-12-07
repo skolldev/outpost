@@ -81,6 +81,34 @@ import {
 } from './attribute-filters';
 import { LogRelated } from './log-related';
 
+interface ChartLayout {
+  slim: boolean;
+  card: string;
+  header: string;
+  title: string;
+  toggleLabel: string;
+  toggleIcon: string;
+}
+
+const CHART_LAYOUTS: Record<'full' | 'slim', ChartLayout> = {
+  full: {
+    slim: false,
+    card: 'px-3 pt-1.5 pb-2',
+    header: 'mb-1 flex items-center gap-2',
+    title: '',
+    toggleLabel: 'Collapse the volume chart to a strip',
+    toggleIcon: 'lucideChevronsDownUp',
+  },
+  slim: {
+    slim: true,
+    card: 'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5',
+    header: 'contents',
+    title: 'shrink-0 max-sm:sr-only',
+    toggleLabel: 'Expand the volume chart',
+    toggleIcon: 'lucideChevronsUpDown',
+  },
+};
+
 interface DetailEntry {
   key: string;
   text: string;
@@ -465,6 +493,10 @@ export class LogsPage {
   });
 
   readonly chartDisplay = this.preferences.logChart;
+
+  readonly chartLayout = computed(
+    () => CHART_LAYOUTS[this.chartDisplay() === 'slim' ? 'slim' : 'full'],
+  );
 
   readonly showChart = computed(
     () =>

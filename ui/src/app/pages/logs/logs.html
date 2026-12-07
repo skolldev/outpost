@@ -200,19 +200,16 @@
     </p>
   }
 } @else if (showChart()) {
-  @let slim = chartDisplay() === 'slim';
+  @let layout = chartLayout();
   <div
     data-log-chart
     [attr.data-display]="chartDisplay()"
     class="mb-3 rounded-lg border border-border bg-card"
-    [class]="slim ? 'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5' : 'px-3 pt-1.5 pb-2'"
+    [class]="layout.card"
   >
-    <div
-      class="text-xs text-muted-foreground"
-      [class]="slim ? 'contents' : 'mb-1 flex items-center gap-2'"
-    >
-      <span [class]="slim ? 'shrink-0 max-sm:sr-only' : ''">Log volume by level</span>
-      <span class="ml-auto flex items-center gap-2" [class.order-last]="slim">
+    <div class="text-xs text-muted-foreground" [class]="layout.header">
+      <span [class]="layout.title">Log volume by level</span>
+      <span class="ml-auto flex items-center gap-2" [class.order-last]="layout.slim">
         <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
         <button
           hlmBtn
@@ -220,23 +217,18 @@
           variant="ghost"
           size="icon-xs"
           class="text-muted-foreground hover:text-foreground"
-          [attr.aria-label]="
-            slim ? 'Expand the volume chart' : 'Collapse the volume chart to a strip'
-          "
-          [title]="slim ? 'Expand the volume chart' : 'Collapse the volume chart to a strip'"
+          [attr.aria-label]="layout.toggleLabel"
+          [title]="layout.toggleLabel"
           (click)="toggleChartSize()"
         >
-          <ng-icon
-            [name]="slim ? 'lucideChevronsUpDown' : 'lucideChevronsDownUp'"
-            aria-hidden="true"
-          />
+          <ng-icon [name]="layout.toggleIcon" aria-hidden="true" />
         </button>
       </span>
     </div>
     <app-log-timeline
-      [class.min-w-0]="slim"
-      [class.flex-1]="slim"
-      [slim]="slim"
+      [class.min-w-0]="layout.slim"
+      [class.flex-1]="layout.slim"
+      [slim]="layout.slim"
       [data]="timelineData()"
       [window]="window()"
       (windowChange)="selectWindow($event)"
