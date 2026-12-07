@@ -41,11 +41,12 @@ LIVE_LAG = 35.0  # the slowest request ends this long after it starts, and nothi
 LIVE_LOG_BOOST = 8  # sampled logs are a trickle; a tail on a projector needs about one line a second
 UPTIME_TICK = 60.0
 CI_TOKEN = "sentry-cli (storefront CI)"
+DB_EXEC = ["docker", "compose", "exec", "-T", "db"]
 
 
 def psql(sql, *flags):
     result = subprocess.run(
-        ["docker", "compose", "exec", "-T", "db", "psql", "-U", "outpost", "-d", "outpost", "-v", "ON_ERROR_STOP=1",
+        [*DB_EXEC, "psql", "-U", "outpost", "-d", "outpost", "-v", "ON_ERROR_STOP=1",
          "-q", "-At", *flags], input=sql, cwd=REPO, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f"psql failed:\n{result.stderr or result.stdout}")
@@ -354,7 +355,10 @@ def main():
     parser.add_argument("--random-seed", type=int, default=20261105)
     parser.add_argument("--live", action="store_true", help="keep sending traffic after the backfill")
     parser.add_argument("--live-only", action="store_true", help="skip the wipe and backfill, only send live traffic")
+    parser.add_argument("--db-container", help="seed this Postgres container instead of the compose db service")
     args = parser.parse_args()
+    if args.db_container:
+        DB_EXEC[:] = ["docker", "exec", "-i", args.db_container]
 
     now = time.time()
     world.init(now, args.random_seed if not args.live_only else int(now), args.scale)
