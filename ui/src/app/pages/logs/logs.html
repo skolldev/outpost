@@ -107,10 +107,11 @@
         hlmBtn
         size="xs"
         variant="outline"
+        class="tabular-nums"
         [attr.aria-label]="'Show ' + pending().length + ' new log records'"
         (click)="showPending()"
       >
-        Show
+        Show {{ pending().length }} new
       </button>
     }
     @if (live() && connection() === 'closed') {

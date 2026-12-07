@@ -194,12 +194,7 @@ export class LogsPage {
     from: this.filters.from(),
   }));
 
-  private readonly liveTailReconnectKey = computed(() =>
-    JSON.stringify({
-      ...this.timelineFilters(),
-      window: this.window(),
-    }),
-  );
+  private readonly liveTailReconnectKey = computed(() => JSON.stringify(this.baseFilters()));
 
   private readonly list = keysetList<LogPage, LogRecord>({
     request: () =>
@@ -239,17 +234,15 @@ export class LogsPage {
   );
 
   readonly liveStatus = computed(() => {
-    const waiting = this.pending().length;
-    const suffix = waiting === 0 ? '' : ` · ${waiting} new`;
     switch (this.connection()) {
       case 'connecting':
         return 'Connecting…';
       case 'reconnecting':
-        return `Reconnecting…${suffix}`;
+        return 'Reconnecting…';
       case 'closed':
-        return `Disconnected${suffix}`;
+        return 'Disconnected';
       case 'open':
-        return `${this.paused() ? 'Paused' : 'Streaming'}${suffix}`;
+        return this.paused() ? 'Paused' : 'Streaming';
     }
   });
 
@@ -358,9 +351,7 @@ export class LogsPage {
 
   private enterLive(key: string): void {
     if (this.liveKey !== null && this.liveKey !== key) {
-      this.logs.set([]);
-      this.pending.set([]);
-      this.liveBoundary.set(null);
+      this.clearLiveRows();
     } else if (this.liveKey === null) {
       this.liveBoundary.set(this.logs()[0]?.id ?? null);
     }
@@ -371,6 +362,10 @@ export class LogsPage {
   private leaveLive(): void {
     if (this.liveKey === null) return;
     this.liveKey = null;
+    this.clearLiveRows();
+  }
+
+  private clearLiveRows(): void {
     this.logs.set([]);
     this.pending.set([]);
     this.liveBoundary.set(null);
@@ -523,7 +518,7 @@ export class LogsPage {
         return () => this.shortcutsOpen.set(true);
       case 'nextRecord':
       case 'previousRecord':
-        return key.length === 1 || this.focusedRow() >= 0
+        return isLetterKey(key) || this.focusedRow() >= 0
           ? () => this.focusRow(command === 'nextRecord' ? 1 : -1)
           : null;
       case 'toggle': {
@@ -557,6 +552,10 @@ export class LogsPage {
         : Math.min(Math.max(current + step, 0), toggles.length - 1);
     toggles[next].focus();
   }
+}
+
+function isLetterKey(key: string): boolean {
+  return key.length === 1;
 }
 
 const LOG_KEYS = {

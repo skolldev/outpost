@@ -1039,7 +1039,10 @@ describe('LogsPage', () => {
 
       source.emit({ ...LOG, id: 'log-7', body: 'held while reading' });
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent('Paused · 1 new'));
+      expect(
+        await screen.findByRole('button', { name: 'Show 1 new log records' }),
+      ).toHaveTextContent('Show 1 new');
+      expect(liveStatus()).toHaveTextContent(/^Paused$/);
       expect(screen.queryByText('held while reading')).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Show 1 new log records' }));
 
@@ -1047,7 +1050,7 @@ describe('LogsPage', () => {
       expect(liveStatus()).toHaveTextContent(/^Paused$/);
       await waitFor(() => expect(rowToggle('held while reading')).toHaveFocus());
       source.emit({ ...LOG, id: 'log-8', body: 'still held' });
-      await waitFor(() => expect(liveStatus()).toHaveTextContent('Paused · 1 new'));
+      await screen.findByRole('button', { name: 'Show 1 new log records' });
       expect(screen.queryByText('still held')).not.toBeInTheDocument();
     });
 
@@ -1059,7 +1062,7 @@ describe('LogsPage', () => {
       source.open();
       await user.click(rowToggle('checkout failed for user'));
       source.emit({ ...LOG, id: 'log-7', body: 'held while reading' });
-      await waitFor(() => expect(liveStatus()).toHaveTextContent('1 new'));
+      await screen.findByRole('button', { name: 'Show 1 new log records' });
 
       await user.click(rowToggle('checkout failed for user'));
 
@@ -1081,7 +1084,8 @@ describe('LogsPage', () => {
       source.emit({ ...LOG, id: 'log-7', body: 'held while scrolled' });
       source.emit({ ...LOG, id: 'log-8', body: 'also held' });
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent('Paused · 2 new'));
+      await screen.findByRole('button', { name: 'Show 2 new log records' });
+      expect(liveStatus()).toHaveTextContent(/^Paused$/);
       expect(screen.queryByText('held while scrolled')).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Show 2 new log records' }));
 
@@ -1103,7 +1107,7 @@ describe('LogsPage', () => {
       container.scrollTop = 240;
       fireEvent.scroll(container);
       source.emit({ ...LOG, id: 'log-7', body: 'held while scrolled' });
-      await waitFor(() => expect(liveStatus()).toHaveTextContent('1 new'));
+      await screen.findByRole('button', { name: 'Show 1 new log records' });
 
       container.scrollTop = 0;
       fireEvent.scroll(container);
@@ -1123,7 +1127,7 @@ describe('LogsPage', () => {
       await screen.findByText('streamed while live');
       await user.click(rowToggle('checkout failed for user'));
       source.emit({ ...LOG, id: 'log-7', body: 'held while reading' });
-      await waitFor(() => expect(liveStatus()).toHaveTextContent('1 new'));
+      await screen.findByRole('button', { name: 'Show 1 new log records' });
       const reload = held();
       server.use(
         http.get(`${BASE}/logs`, () => reload.answer(() => HttpResponse.json(page([LOG])))),
@@ -1236,6 +1240,28 @@ describe('LogsPage', () => {
       await waitFor(() => expect(TestBed.inject(Router).url).not.toContain('live='));
       expect(FakeEventSource.instances[0].closed).toBe(true);
       expect(await screen.findByText('checkout failed for user')).toBeInTheDocument();
+      await network.idle();
+      expect(network.paths).toContain('/logs');
+    });
+
+    it('keeps the stream and its rows when the time window changes while live', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.open();
+      source.emit({ ...LOG, id: 'log-7', body: 'streamed before the window changed' });
+      await screen.findByText('streamed before the window changed');
+
+      await TestBed.inject(Router).navigate([], {
+        queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:11:00.000Z' },
+        queryParamsHandling: 'merge',
+      });
+
+      expect(await screen.findByText(/the time window .* is set aside/)).toBeInTheDocument();
+      expect(FakeEventSource.instances).toHaveLength(1);
+      expect(source.closed).toBe(false);
+      expect(screen.getByText('streamed before the window changed')).toBeInTheDocument();
+      expect(screen.getByText('Loaded before live tail started')).toBeInTheDocument();
     });
 
     it('writes live=true to the URL when switched on', async () => {
