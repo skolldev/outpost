@@ -7,6 +7,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   afterNextRender,
   LOCALE_ID,
   signal,
@@ -154,6 +155,12 @@ interface ContextTarget {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+interface ContextProject {
+  id: number;
+  name: string;
+  pressed: 'all' | 'only' | null;
+}
+
 interface TraceCoverage {
   shown: number;
   total: number;
@@ -248,10 +255,11 @@ export class LogsPage {
       {
         title: 'Logs',
         shortcuts: inContext
-          ? RECORD_SHORTCUTS
+          ? [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS]
           : [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS, LOG_KEYS.liveTail],
       },
-      ...(inContext ? [this.contextShortcuts()] : [LEVEL_SHORTCUTS]),
+      LEVEL_SHORTCUTS,
+      ...(inContext ? [this.contextShortcuts()] : []),
       ...(this.showChart() ? [TIMELINE_SHORTCUTS] : []),
       { title: 'Help', shortcuts: [LOG_KEYS.help] },
     ];
@@ -358,14 +366,34 @@ export class LogsPage {
       : null;
   });
 
-  readonly contextScopeLabel = computed(() => {
-    const projects = this.filters.project();
-    const environments = this.filters.environments();
-    return [
-      projects.length ? projects.map((id) => this.projects.name(id)).join(', ') : 'All projects',
-      environments.length ? environments.join(', ') : 'all environments',
-      'all levels',
-    ].join(' · ');
+  readonly contextScopeLabel = computed(
+    () => environmentPhrase(this.filters.environments()) ?? 'in all environments',
+  );
+
+  private readonly targetProjectId = linkedSignal<
+    { target: string | undefined; seen: number | undefined },
+    number | null
+  >({
+    source: () => {
+      const target = this.contextTarget()?.id;
+      return { target, seen: this.logs().find((record) => record.id === target)?.project_id };
+    },
+    computation: (source, previous) =>
+      source.seen ?? (previous && previous.source.target === source.target ? previous.value : null),
+  });
+
+  readonly contextProject = computed<ContextProject | null>(() => {
+    const target = this.contextTarget();
+    if (!target || !this.projects.severalProjects()) return null;
+    const selected = this.filters.project();
+    const id = this.targetProjectId() ?? (selected.length === 1 ? selected[0] : null);
+    if (id === null) return null;
+    return {
+      id,
+      name: this.projects.name(id),
+      pressed:
+        selected.length === 0 ? 'all' : selected.length === 1 && selected[0] === id ? 'only' : null,
+    };
   });
 
   readonly backForContextLinks = computed(() => {
@@ -502,6 +530,8 @@ export class LogsPage {
   readonly rows = computed(() =>
     this.contextTarget() ? [...this.newer.items()].reverse().concat(this.logs()) : this.logs(),
   );
+
+  readonly contextFiltered = computed(() => this.selectedLevels().length > 0 || this.hasSearch());
 
   readonly targetMissing = computed(() => {
     const target = this.contextTarget();
@@ -764,12 +794,22 @@ export class LogsPage {
   }
 
   private contextScope(): LogFilters {
-    return { project: this.filters.project(), environment: this.filters.environments() };
+    return {
+      project: this.filters.project(),
+      environment: this.filters.environments(),
+      level: this.selectedLevels(),
+      query: this.search.query(),
+    };
+  }
+
+  private contextFilterParams(): Params {
+    return { level: this.selectedLevels(), query: this.search.query() || undefined };
   }
 
   contextLink(seconds: number): Params {
     const target = this.contextTarget()!;
     return this.filters.linkParams({
+      ...this.contextFilterParams(),
       context: target.id,
       at: target.at,
       pad: seconds,
@@ -779,7 +819,10 @@ export class LogsPage {
 
   fullListLink(): Params {
     const target = this.contextTarget()!;
-    return this.filters.linkParams({ window: `${target.from}..${target.to}` });
+    return this.filters.linkParams({
+      ...this.contextFilterParams(),
+      window: `${target.from}..${target.to}`,
+    });
   }
 
   sameTraceAsTarget(record: LogRecord): boolean {
@@ -1071,7 +1114,7 @@ export class LogsPage {
   }
 
   private actionFor(command: LogCommand | Level, key: string): (() => void) | null {
-    if (isLevel(command)) return this.contextTarget() ? null : () => this.toggleLevel(command);
+    if (isLevel(command)) return () => this.toggleLevel(command);
     switch (command) {
       case 'search': {
         const box = this.searchBox()?.nativeElement;
@@ -1085,7 +1128,7 @@ export class LogsPage {
           ? () => this.focusRow(command === 'nextRecord' ? 1 : -1)
           : null;
       case 'allLevels':
-        return this.contextTarget() ? null : () => this.showAllLevels();
+        return () => this.showAllLevels();
       case 'liveTail':
         return this.contextTarget() ? null : () => this.toggleLive();
       case 'toggle': {
