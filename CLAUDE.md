@@ -31,6 +31,9 @@ with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
   `cd ui && pnpm -s test:report [--include <spec>]` runs the suite once and
   prints one line, or each failing test with its message and spec line. Use
   it where Wallaby isn't connected, and before opening a PR.
+- Before opening a PR, run the `pr-video` skill: it records an annotated
+  walkthrough of a user-visible change, which the PR attaches with
+  `gh pr create --attach`.
 - Diff and review against `origin/main` (fetched at session start); local
   `main` is often behind.
 
