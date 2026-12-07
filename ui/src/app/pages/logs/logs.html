@@ -11,7 +11,7 @@
       >Context</span
     >
     <span class="text-foreground">{{ contextLabel() }}</span>
-    <span class="text-xs text-muted-foreground">All levels · no filters</span>
+    <span class="text-xs text-muted-foreground">{{ contextScopeLabel() }}</span>
     <span class="ml-auto flex flex-wrap items-center gap-2">
       @for (wider of target.wider; track wider.seconds) {
         <a
@@ -31,7 +31,7 @@
         variant="ghost"
         size="icon-sm"
         routerLink="/logs"
-        [queryParams]="filters.linkParams()"
+        [queryParams]="leaveContextLink()"
         aria-label="Leave context"
         title="Leave context"
         ><ng-icon name="lucideX" aria-hidden="true"
@@ -408,7 +408,7 @@
                 <p class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground">
                   {{ record.body }}
                 </p>
-                <app-log-related [record]="record" [isTarget]="isTarget" />
+                <app-log-related [record]="record" [isTarget]="isTarget" [back]="contextReturn()" />
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
                   @for (entry of detailEntries(record); track entry.key) {
                     <dt class="text-muted-foreground">{{ entry.key }}</dt>
