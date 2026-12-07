@@ -23,6 +23,7 @@ import { ChangelogSeen } from '../core/changelog-seen';
 import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
 import { OutpostVersion, PasswordResetNotice } from '../core/models';
 import { ProjectsStore } from '../core/projects';
+import { RangeHold } from '../core/range-hold';
 import { valueOr } from '../core/value-or';
 import { Session } from '../core/session';
 import { Theme, ThemeChoice } from '../core/theme';
@@ -62,6 +63,7 @@ export class Shell {
   readonly projectsStore = inject(ProjectsStore);
   readonly changelogSeen = inject(ChangelogSeen);
   readonly theme = inject(Theme);
+  readonly rangeHold = inject(RangeHold);
   readonly themeChoices: readonly ThemeChoice[] = ['light', 'dark', 'system'];
   readonly themeOptions = THEME_OPTIONS;
   readonly currentThemeOption = computed(() => THEME_OPTIONS[this.theme.choice()]);

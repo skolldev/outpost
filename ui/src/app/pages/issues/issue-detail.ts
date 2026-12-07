@@ -625,9 +625,9 @@ export class IssueDetailPage {
     return {
       query: { project: [event.project_id], from, to },
       link: this.filters.linkParams({ project: [event.project_id], window: `${from}..${to}` }),
-      linkLabel: 'Logs within ±60 s',
-      panelNote: '±60 s, same project',
-      noneFound: 'within ±60 s in this project',
+      linkLabel: 'Logs within ±60 sec',
+      panelNote: '±60 sec, same project',
+      noneFound: 'within ±60 sec in this project',
     };
   });
 

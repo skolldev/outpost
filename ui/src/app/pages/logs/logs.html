@@ -11,7 +11,7 @@
       >Context</span
     >
     <span class="text-foreground">{{ contextLabel() }}</span>
-    <span class="text-xs text-muted-foreground">All levels · no filters</span>
+    <span class="text-xs text-muted-foreground">{{ contextScopeLabel() }}</span>
     <span class="ml-auto flex flex-wrap items-center gap-2">
       @for (wider of target.wider; track wider.seconds) {
         <a
@@ -31,7 +31,7 @@
         variant="ghost"
         size="icon-sm"
         routerLink="/logs"
-        [queryParams]="filters.linkParams()"
+        [queryParams]="leaveContextLink()"
         aria-label="Leave context"
         title="Leave context"
         ><ng-icon name="lucideX" aria-hidden="true"
@@ -163,6 +163,16 @@
           {{ count() }}
         }
       </p>
+      @if (live()) {
+        <span
+          id="logs-last-record"
+          class="-ml-1.5 w-36 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+        >
+          @if (lastArrivalLabel(); as since) {
+            <span aria-hidden="true">· </span>{{ since }}
+          }
+        </span>
+      }
       @if (live() && pending().length > 0) {
         <button
           hlmBtn
@@ -183,9 +193,10 @@
           [checked]="live()"
           (checkedChange)="toggleLive()"
           aria-label="Live tail"
-          aria-describedby="logs-status"
+          [aria-describedby]="live() ? 'logs-status logs-last-record' : 'logs-status'"
         />
         Live tail
+        <kbd hlmKbd aria-hidden="true">{{ keyLabel(keys.liveTail.keys[0]) }}</kbd>
       </span>
       <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
     </div>
@@ -438,7 +449,11 @@
                 <p class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground">
                   {{ record.body }}
                 </p>
-                <app-log-related [record]="record" [isTarget]="isTarget" />
+                <app-log-related
+                  [record]="record"
+                  [isTarget]="isTarget"
+                  [back]="backForContextLinks()"
+                />
                 <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
                   <dt class="text-muted-foreground lg:hidden">environment</dt>
                   <dd class="py-1 wrap-anywhere text-foreground lg:hidden">

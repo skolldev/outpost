@@ -46,11 +46,12 @@ import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
 import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters';
-import { CONTEXT_PADDINGS, ContextPadding } from '../../core/log-context';
+import { CONTEXT_PADDINGS, ContextPadding, decodeBack, encodeBack } from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { Preferences } from '../../core/preferences';
 import { ProjectsStore } from '../../core/projects';
+import { RangeHold } from '../../core/range-hold';
 import { toQueryParams } from '../../core/query-params';
 import { Session } from '../../core/session';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
@@ -119,6 +120,8 @@ interface DetailEntry {
 const BASE = API_BASE;
 const LIVE_BUFFER = 500;
 const COPY_FEEDBACK_MS = 1500;
+const ARRIVAL_TICK_MS = 5000;
+export const LIVE_TAIL_HOLD = 'Paused by live tail';
 
 export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
@@ -208,6 +211,7 @@ export class LogsPage {
   readonly session = inject(Session);
   private readonly projects = inject(ProjectsStore);
   private readonly preferences = inject(Preferences);
+  private readonly rangeHold = inject(RangeHold);
 
   readonly levelKeys = LEVELS.map((level) => ({ level, shortcut: LEVEL_KEYS[level] }));
 
@@ -223,7 +227,9 @@ export class LogsPage {
     return [
       {
         title: 'Logs',
-        shortcuts: inContext ? RECORD_SHORTCUTS : [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS],
+        shortcuts: inContext
+          ? RECORD_SHORTCUTS
+          : [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS, LOG_KEYS.liveTail],
       },
       ...(inContext ? [] : [LEVEL_SHORTCUTS]),
       ...(this.showChart() ? [TIMELINE_SHORTCUTS] : []),
@@ -247,6 +253,7 @@ export class LogsPage {
     context: param.string(),
     at: param.string(),
     pad: param.number(),
+    back: param.string(),
   });
 
   readonly selectedLevels = this.url.select('level');
@@ -286,6 +293,7 @@ export class LogsPage {
   private readonly contextId = this.url.select('context');
   private readonly contextAt = this.url.select('at');
   private readonly contextPad = this.url.select('pad');
+  private readonly contextBack = this.url.select('back');
 
   readonly contextTarget = computed<ContextTarget | null>(
     () => {
@@ -320,6 +328,32 @@ export class LogsPage {
       : null;
   });
 
+  readonly contextScopeLabel = computed(() => {
+    const projects = this.filters.project();
+    const environments = this.filters.environments();
+    return [
+      projects.length ? projects.map((id) => this.projects.name(id)).join(', ') : 'All projects',
+      environments.length ? environments.join(', ') : 'all environments',
+      'all levels',
+    ].join(' · ');
+  });
+
+  readonly backForContextLinks = computed(() => {
+    if (this.contextTarget()) return this.contextBack() || null;
+    return (
+      encodeBack({
+        ...this.filters.linkParams(),
+        ...this.url.params(),
+        query: this.search.query(),
+      }) || null
+    );
+  });
+
+  readonly leaveContextLink = computed<Params>(() => {
+    const back = this.contextBack();
+    return back ? decodeBack(back) : this.filters.linkParams();
+  });
+
   readonly filterChips = computed<FilterChip[]>(() =>
     [
       ...(this.traceId() ? [{ key: 'trace_id', value: this.traceId() }] : []),
@@ -334,6 +368,8 @@ export class LogsPage {
   private readonly reconnects = signal(0);
   readonly liveBoundary = signal<string | null>(null);
   readonly pending = signal<readonly LogRecord[]>([]);
+  private readonly lastArrival = signal<number | null>(null);
+  private readonly now = signal(Date.now());
   private readonly scrolledDown = signal(false);
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly copyOutcome = signal<CopyOutcome | null>(null);
@@ -468,6 +504,12 @@ export class LogsPage {
     }
   });
 
+  readonly lastArrivalLabel = computed(() => {
+    const at = this.lastArrival();
+    if (at === null) return this.connection() === 'open' ? 'no records yet' : null;
+    return `last record ${sinceLabel(this.now() - at)}`;
+  });
+
   readonly hasSearch = computed(() => this.search.query().trim() !== '');
 
   readonly hasFilters = computed(
@@ -586,6 +628,14 @@ export class LogsPage {
       onCleanup(() => source.close());
     });
 
+    effect((onCleanup) => {
+      if (!this.live()) return;
+      onCleanup(this.rangeHold.hold(LIVE_TAIL_HOLD));
+      this.now.set(Date.now());
+      const tick = setInterval(() => this.now.set(Date.now()), ARRIVAL_TICK_MS);
+      onCleanup(() => clearInterval(tick));
+    });
+
     effect(() => {
       if (this.live() && !this.paused() && this.pending().length > 0) {
         untracked(() => this.flushPending());
@@ -613,7 +663,12 @@ export class LogsPage {
 
   contextLink(seconds: number): Params {
     const target = this.contextTarget()!;
-    return this.filters.linkParams({ context: target.id, at: target.at, pad: seconds });
+    return this.filters.linkParams({
+      context: target.id,
+      at: target.at,
+      pad: seconds,
+      back: this.contextBack() || undefined,
+    });
   }
 
   fullListLink(): Params {
@@ -707,9 +762,13 @@ export class LogsPage {
     this.logs.set([]);
     this.pending.set([]);
     this.liveBoundary.set(null);
+    this.lastArrival.set(null);
   }
 
   private receive(record: LogRecord): void {
+    const at = Date.now();
+    this.now.set(at);
+    this.lastArrival.set(at);
     const target = untracked(this.paused) ? this.pending : this.logs;
     target.update((list) => [record, ...list].slice(0, LIVE_BUFFER));
   }
@@ -882,6 +941,8 @@ export class LogsPage {
           : null;
       case 'allLevels':
         return this.contextTarget() ? null : () => this.url.set({ level: [] });
+      case 'liveTail':
+        return this.contextTarget() ? null : () => this.toggleLive();
       case 'toggle': {
         const toggle = this.rowToggles()[this.focusedRow()];
         return toggle ? () => toggle.click() : null;
@@ -915,6 +976,14 @@ export class LogsPage {
   }
 }
 
+function sinceLabel(elapsedMs: number): string {
+  const seconds = Math.max(0, Math.floor(elapsedMs / SECOND_MS));
+  if (seconds < 10) return 'just now';
+  if (seconds < 60) return `${Math.floor(seconds / 10) * 10} s ago`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+  return 'over an hour ago';
+}
+
 function isLetterKey(key: string): boolean {
   return key.length === 1;
 }
@@ -943,6 +1012,7 @@ const LOG_KEYS = {
   search: { keys: ['/'], action: 'Search' },
   fromSearch: { keys: ['ArrowDown'], action: 'From search to the first log record' },
   allLevels: { keys: ['0'], action: 'All levels' },
+  liveTail: { keys: ['l'], action: 'Turn live tail on or off' },
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 
