@@ -663,8 +663,13 @@ describe('LogsPage', () => {
       expect(toggle).not.toHaveAttribute('aria-controls');
 
       screen.getByRole('button', { name: 'Keyboard shortcuts' }).focus();
-      await user.tab();
+      const stops: Element[] = [];
+      while (document.activeElement !== toggle && stops.length < 10) {
+        await user.tab();
+        stops.push(document.activeElement as Element);
+      }
       expect(toggle).toHaveFocus();
+      expect(stops.every((stop) => stop.closest('table') === null || stop === toggle)).toBe(true);
       await user.keyboard('{Enter}');
 
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
