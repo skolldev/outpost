@@ -46,8 +46,8 @@
         <button
           hlmBtn
           size="sm"
-          [variant]="status() === tab.value ? 'secondary' : 'ghost'"
-          class="aria-[pressed=false]:text-muted-foreground dark:aria-pressed:bg-accent"
+          variant="ghost"
+          class="toggle-pressed"
           [attr.aria-pressed]="status() === tab.value"
           [attr.aria-keyshortcuts]="ariaKeys(tab.shortcut)"
           [title]="tab.label + ' (' + tab.shortcut.keys[0] + ')'"

@@ -233,8 +233,14 @@ Below Info, log levels step down in grey rather than taking a hue: Debug uses Mu
 Trace (`level-trace`) is a paler grey (darker in dark mode), so the two stay apart in
 the volume chart. A Trace badge is outlined in `level-trace` with no fill where a Debug
 badge is filled. The Logs level toggles carry each level's chart colour as a square
-swatch, so they double as the chart's legend; a pressed toggle takes a Signal Blue tint
-and 1px inset ring, and "All" is pressed while no level is picked.
+swatch, so they double as the chart's legend, and "All" is pressed while no level is
+picked.
+
+**The Pressed Toggle Rule.** Every `aria-pressed` toggle group (the Logs Level toggles,
+the Issues Status toggles) marks a pressed button with the `toggle-pressed` utility in
+`styles.css`: a 10% Signal Blue tint and a 1px inset ring of Signal Blue, over 3:1
+against the canvas in both themes. Unpressed buttons keep Field Ink text, except a level
+a filter leaves out, which dims.
 
 ### Semantic: projects and percentiles
 - **Project hues** (`--project-1`…`--project-8`): eight evenly spaced hues at matched

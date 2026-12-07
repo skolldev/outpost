@@ -52,7 +52,7 @@
         hlmBtn
         size="sm"
         variant="ghost"
-        class="rounded-md! aria-pressed:bg-primary/10 aria-pressed:inset-ring aria-pressed:inset-ring-primary hover:aria-pressed:bg-primary/15"
+        class="toggle-pressed rounded-md!"
         [attr.aria-pressed]="!filtered"
         [attr.aria-keyshortcuts]="ariaKeys(allLevelsKey)"
         [title]="'All levels (' + allLevelsKey.keys[0] + ')'"
@@ -67,7 +67,7 @@
           hlmBtn
           size="sm"
           variant="ghost"
-          class="rounded-md! aria-pressed:bg-primary/10 aria-pressed:inset-ring aria-pressed:inset-ring-primary hover:aria-pressed:bg-primary/15"
+          class="toggle-pressed rounded-md!"
           [class.text-muted-foreground]="filtered && !pressed"
           [attr.aria-pressed]="pressed"
           [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
