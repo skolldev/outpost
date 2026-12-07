@@ -69,4 +69,5 @@ from; the ADRs it cites hold the reasons.
 - No charting library: sparklines/stripes are hand-rolled SVG or %-positioned
   divs (`shared/sparkline.ts`, trace waterfall + `hlm-popover` hover pattern
   in `pages/trace-detail.html`, linked stripe row with `hlmTooltip` in
-  `pages/uptime/uptime-stripes.ts`).
+  `pages/uptime/uptime-stripes.ts`). Chart decisions (bucket grid, empty buckets, time
+  axes, the Log Timeline's keyboard brush and text alternative) live in ADR-0035.
