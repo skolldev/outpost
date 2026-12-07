@@ -52,6 +52,12 @@
     </div>
   </div>
 
+  @if (missingSpan(); as span) {
+    <p class="mb-3 text-sm text-muted-foreground">
+      Span <code class="rounded bg-muted px-1 font-mono text-xs">{{ span }}</code> isn’t among the
+      spans received for this trace.
+    </p>
+  }
   <div class="mb-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
     <app-project-legend [projectIds]="projectIds()" />
     @if (resourceSpanCount() > 0) {
@@ -73,6 +79,8 @@
           <div
             class="flex cursor-pointer items-center gap-2 py-1.5 pr-3 hover:bg-muted/50"
             [class.bg-muted]="selected()?.key === row.key"
+            [attr.aria-pressed]="selected()?.key === row.key"
+            [attr.data-span-id]="row.key"
             tabindex="0"
             role="button"
             (click)="select(row)"
@@ -196,8 +204,13 @@
       >
         <div class="mb-3 flex items-start justify-between gap-2">
           <h2 class="font-semibold text-foreground">{{ row.title }}</h2>
-          <button class="text-muted-foreground hover:text-foreground" (click)="select(row)">
-            ✕
+          <button
+            type="button"
+            class="text-muted-foreground hover:text-foreground"
+            aria-label="Close"
+            (click)="select(row)"
+          >
+            <span aria-hidden="true">✕</span>
           </button>
         </div>
         <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">

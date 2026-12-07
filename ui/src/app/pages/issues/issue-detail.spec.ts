@@ -588,7 +588,7 @@ describe('IssueDetailPage', () => {
       );
     }
 
-    it('links each record to the Logs page pinned to that record', async () => {
+    it('links each record to its context on the Logs page', async () => {
       seedHandlers();
       serveLogs([RECORD]);
       await renderDetail({}, fakeGlobalFilters({ environments: ['prod'], range: '7d' }));
@@ -596,18 +596,18 @@ describe('IssueDetailPage', () => {
       const row = await screen.findByRole('link', { name: /charging card/ });
       expect(row).toHaveAttribute(
         'href',
-        '/logs?project=3&environment=staging&range=7d&window=2026-07-01T00:00:00.250Z..2026-07-01T00:00:00.251Z',
+        '/logs?project=3&environment=staging&range=7d&context=log-1&at=2026-07-01T00:00:00.250Z',
       );
     });
 
-    it('carries the record’s trace into its link', async () => {
+    it('opens the context whole rather than narrowed to the record’s trace', async () => {
       seedHandlers();
       serveLogs([{ ...RECORD, trace_id: 'trace-abc' }]);
       await renderDetail();
 
       const row = await screen.findByRole('link', { name: /charging card/ });
-      expect(new URL(row.getAttribute('href')!, 'http://x').searchParams.get('trace_id')).toBe(
-        'trace-abc',
+      expect(new URL(row.getAttribute('href')!, 'http://x').searchParams.has('trace_id')).toBe(
+        false,
       );
     });
 
