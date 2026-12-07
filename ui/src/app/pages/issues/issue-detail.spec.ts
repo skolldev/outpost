@@ -1068,7 +1068,7 @@ describe('IssueDetailPage', () => {
     seedHandlers(ISSUE, { ...EVENT, project_id: 3 });
     await renderDetail({}, fakeGlobalFilters({ project: [1, 2], environments: ['prod'] }));
 
-    const link = await screen.findByRole('link', { name: 'Logs within ±60 s →' });
+    const link = await screen.findByRole('link', { name: 'Logs within ±60 sec →' });
     expect(link).toHaveAttribute(
       'href',
       '/logs?project=3&environment=prod&window=2026-06-30T23:59:00.000Z..2026-07-01T00:01:00.000Z',
@@ -1098,16 +1098,16 @@ describe('IssueDetailPage', () => {
     expect(requests.map((params) => params.toString())).toEqual(['trace_id=trace-abc']);
   });
 
-  it('scopes the logs panel to ±60 s in the project of an event without a trace', async () => {
+  it('scopes the logs panel to ±60 sec in the project of an event without a trace', async () => {
     seedHandlers(ISSUE, { ...EVENT, project_id: 3 });
     const requests = logRequests();
     await renderDetail();
 
     expect(
-      await screen.findByText('No log records found within ±60 s in this project.'),
+      await screen.findByText('No log records found within ±60 sec in this project.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /logs around this event/i })).toHaveTextContent(
-      'Logs around this event (±60 s, same project)',
+      'Logs around this event (±60 sec, same project)',
     );
     expect(requests.map((params) => Object.fromEntries(params))).toEqual([
       { project: '3', from: '2026-06-30T23:59:00.000Z', to: '2026-07-01T00:01:00.000Z' },

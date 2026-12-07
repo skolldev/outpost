@@ -39,7 +39,13 @@ import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
 import { valueOr } from '../../core/value-or';
 import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters';
-import { CONTEXT_PADDINGS, ContextPadding, traceLogsParams } from '../../core/log-context';
+import {
+  CONTEXT_PADDINGS,
+  ContextPadding,
+  decodeBack,
+  encodeBack,
+  traceLogsParams,
+} from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
@@ -217,6 +223,7 @@ export class LogsPage {
     context: param.string(),
     at: param.string(),
     pad: param.number(),
+    back: param.string(),
   });
 
   readonly selectedLevels = this.url.select('level');
@@ -256,6 +263,7 @@ export class LogsPage {
   private readonly contextId = this.url.select('context');
   private readonly contextAt = this.url.select('at');
   private readonly contextPad = this.url.select('pad');
+  private readonly contextBack = this.url.select('back');
 
   readonly contextTarget = computed<ContextTarget | null>(
     () => {
@@ -288,6 +296,32 @@ export class LogsPage {
     return target
       ? `${target.padding.label} around ${formatDate(target.atMs, 'MMM d, HH:mm:ss.SSS', this.locale)}`
       : null;
+  });
+
+  readonly contextScopeLabel = computed(() => {
+    const projects = this.filters.project();
+    const environments = this.filters.environments();
+    return [
+      projects.length ? projects.map((id) => this.projects.name(id)).join(', ') : 'All projects',
+      environments.length ? environments.join(', ') : 'all environments',
+      'all levels',
+    ].join(' · ');
+  });
+
+  readonly backForContextLinks = computed(() => {
+    if (this.contextTarget()) return this.contextBack() || null;
+    return (
+      encodeBack({
+        ...this.filters.linkParams(),
+        ...this.url.params(),
+        query: this.search.query(),
+      }) || null
+    );
+  });
+
+  readonly leaveContextLink = computed<Params>(() => {
+    const back = this.contextBack();
+    return back ? decodeBack(back) : this.filters.linkParams();
   });
 
   readonly filterChips = computed<FilterChip[]>(() =>
@@ -633,7 +667,12 @@ export class LogsPage {
 
   contextLink(seconds: number): Params {
     const target = this.contextTarget()!;
-    return this.filters.linkParams({ context: target.id, at: target.at, pad: seconds });
+    return this.filters.linkParams({
+      context: target.id,
+      at: target.at,
+      pad: seconds,
+      back: this.contextBack() || undefined,
+    });
   }
 
   fullListLink(): Params {

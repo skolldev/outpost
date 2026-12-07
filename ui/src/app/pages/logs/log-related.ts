@@ -65,6 +65,7 @@ export class LogRelated {
 
   readonly record = input.required<LogRecord>();
   readonly isTarget = input(false);
+  readonly back = input<string | null>(null);
 
   private readonly trace = httpResource<TraceDetail>(() => {
     const traceId = this.record().trace_id;
@@ -124,7 +125,10 @@ export class LogRelated {
       items.push({
         key: 'context',
         label: `Context ${CONTEXT_PADDINGS[0].label}`,
-        link: { commands: ['/logs'], params: this.filters.linkParams(logContextParams(record)) },
+        link: {
+          commands: ['/logs'],
+          params: this.filters.linkParams(logContextParams(record, this.back())),
+        },
       });
     }
     if (record.release) {
