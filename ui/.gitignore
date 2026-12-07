@@ -46,6 +46,9 @@ __screenshots__/
 /.stryker-tmp
 /reports
 
+# Playwright CLI snapshot and console logs (pr-video skill)
+/.playwright-cli/
+
 # System files
 .DS_Store
 Thumbs.db
