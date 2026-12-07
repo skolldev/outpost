@@ -470,6 +470,7 @@
             </td>
             <td hlmTd class="max-w-0">
               <span
+                #rowBody
                 data-log-body
                 class="block truncate text-foreground"
                 [id]="'log-body-' + record.id"
@@ -485,11 +486,19 @@
               data-log-detail
               [id]="'log-detail-' + record.id"
             >
-              <td hlmTd [attr.colspan]="columnCount()" class="whitespace-normal px-6 py-3">
-                <p
-                  class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground"
-                  [textContent]="record.body"
-                ></p>
+              <td
+                hlmTd
+                [attr.colspan]="columnCount()"
+                class="whitespace-normal px-6 py-3"
+                [appClippedText]="rowBody"
+                #rowClip="clippedText"
+              >
+                @if (hasLineBreak(record.body) || rowClip.clipped()) {
+                  <p
+                    class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground"
+                    [textContent]="record.body"
+                  ></p>
+                }
                 <app-log-related
                   [record]="record"
                   [isTarget]="isTarget"
