@@ -23,7 +23,7 @@ colors:
   level-success: "oklch(0.48 0.13 150)"
   level-success-bg: "oklch(0.94 0.05 150)"
   level-muted-bg: "oklch(0.94 0.006 90)"
-  level-trace: "oklch(0.72 0.012 75)"
+  level-trace: "oklch(0.63 0.012 75)"
   duration-p50: "oklch(0.55 0.14 225)"
   duration-p95: "oklch(0.58 0.19 35)"
 typography:

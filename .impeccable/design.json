@@ -365,8 +365,8 @@
         "role": "semantic",
         "displayName": "Level Trace",
         "cssVar": "--level-trace",
-        "canonical": "oklch(0.72 0.012 75)",
-        "dark": "oklch(0.48 0.01 90)"
+        "canonical": "oklch(0.63 0.012 75)",
+        "dark": "oklch(0.52 0.01 90)"
       },
       "duration-p50": {
         "role": "semantic",
