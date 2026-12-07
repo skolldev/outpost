@@ -373,6 +373,19 @@ describe('LogsPage', () => {
     expect(screen.getByText('span-1')).toBeInTheDocument();
   });
 
+  it('shows the full body in the detail row exactly as received, line breaks and indentation included', async () => {
+    const body = '  Traceback (most recent call last):\n    File "app.py", line 3';
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([{ ...LOG, body }]))));
+    await renderLogs();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByText(/Traceback/));
+
+    const detailId = screen.getByRole('button', { expanded: true }).getAttribute('aria-controls');
+    const detail = document.getElementById(detailId!)!;
+    expect(detail.querySelector('p')?.textContent).toBe(body);
+  });
+
   it('lists the record’s fields, leaving out the ones it lacks', async () => {
     server.use(
       http.get(`${BASE}/logs`, () =>

@@ -474,9 +474,10 @@
               [id]="'log-detail-' + record.id"
             >
               <td hlmTd [attr.colspan]="columnCount()" class="whitespace-normal px-6 py-3">
-                <p class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground">
-                  {{ record.body }}
-                </p>
+                <p
+                  class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground"
+                  [textContent]="record.body"
+                ></p>
                 <app-log-related
                   [record]="record"
                   [isTarget]="isTarget"
