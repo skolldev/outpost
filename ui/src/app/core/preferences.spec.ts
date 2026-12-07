@@ -1,14 +1,82 @@
 import { TestBed } from '@angular/core/testing';
 
-import { Preferences, PREFERENCES_STORAGE_KEY } from './preferences';
+import { COMPACT_VIEWPORT, Preferences, PREFERENCES_STORAGE_KEY } from './preferences';
 
-beforeEach(() => localStorage.clear());
+class FakeViewportQuery extends EventTarget {
+  readonly media = COMPACT_VIEWPORT;
+  constructor(public matches: boolean) {
+    super();
+  }
+  resizesTo(compact: boolean): void {
+    this.matches = compact;
+    this.dispatchEvent(new Event('change'));
+  }
+}
 
-afterEach(() => vi.restoreAllMocks());
+const realMatchMedia = window.matchMedia;
+
+function viewportIsCompact(compact: boolean): FakeViewportQuery {
+  const query = new FakeViewportQuery(compact);
+  window.matchMedia = ((media: string) => {
+    expect(media).toBe('(max-width: 1023px), (max-height: 900px)');
+    return query;
+  }) as unknown as typeof window.matchMedia;
+  return query;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  viewportIsCompact(false);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.matchMedia = realMatchMedia;
+});
 
 describe('Preferences', () => {
   it('shows the full Log volume chart when nothing has been saved', () => {
     expect(TestBed.inject(Preferences).logChart()).toBe('full');
+  });
+
+  it('shows the slim chart when nothing has been saved and the viewport is short or narrow', () => {
+    viewportIsCompact(true);
+
+    expect(TestBed.inject(Preferences).logChart()).toBe('slim');
+  });
+
+  it('follows the viewport across the compact boundary while nothing is saved', () => {
+    const viewport = viewportIsCompact(false);
+    const preferences = TestBed.inject(Preferences);
+
+    viewport.resizesTo(true);
+    expect(preferences.logChart()).toBe('slim');
+
+    viewport.resizesTo(false);
+    expect(preferences.logChart()).toBe('full');
+  });
+
+  it('keeps a saved choice whatever the viewport', () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ log_chart: 'full' }));
+    const viewport = viewportIsCompact(true);
+    const preferences = TestBed.inject(Preferences);
+
+    expect(preferences.logChart()).toBe('full');
+    viewport.resizesTo(false);
+    preferences.setLogChart('slim');
+    viewport.resizesTo(true);
+    viewport.resizesTo(false);
+    expect(preferences.logChart()).toBe('slim');
+  });
+
+  it('stops following the viewport once destroyed', () => {
+    const viewport = viewportIsCompact(false);
+    const preferences = TestBed.inject(Preferences);
+    TestBed.resetTestingModule();
+
+    viewport.resizesTo(true);
+
+    expect(preferences.logChart()).toBe('full');
   });
 
   it('reads a choice saved earlier in this browser', () => {

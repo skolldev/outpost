@@ -16,6 +16,7 @@ class FakeColorSchemeQuery extends EventTarget {
 }
 
 let osQuery: FakeColorSchemeQuery;
+const realMatchMedia = window.matchMedia;
 
 function osPrefersDark(dark: boolean): void {
   osQuery = new FakeColorSchemeQuery(dark);
@@ -39,7 +40,10 @@ beforeEach(() => {
   osPrefersDark(false);
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  window.matchMedia = realMatchMedia;
+});
 
 describe('Theme', () => {
   it('follows a dark OS when nothing has been chosen', () => {

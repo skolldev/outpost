@@ -679,9 +679,7 @@ export class LogsPage {
       this.chartDisplay() !== 'hidden',
   );
 
-  readonly showWindowInToolbar = computed(
-    () => !this.showChart() && !this.live() && !!this.window(),
-  );
+  readonly showWindowChip = computed(() => !this.live() && !!this.window());
 
   toggleChartSize(): void {
     this.preferences.setLogChart(this.chartDisplay() === 'slim' ? 'full' : 'slim');

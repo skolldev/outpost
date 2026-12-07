@@ -104,6 +104,12 @@ function liveStatus(): HTMLElement {
   return status;
 }
 
+function countStatus(): HTMLElement {
+  const status = document.getElementById('logs-count');
+  if (!status) throw new Error('no record count readout');
+  return status;
+}
+
 function recordRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('button[data-log-toggle]')];
 }
@@ -121,7 +127,9 @@ function shortcutGroups(dialog: HTMLElement): string[] {
 function announcer(): HTMLElement {
   const region = screen
     .getAllByRole('status')
-    .find((status) => !['logs-status', 'logs-result-announcement'].includes(status.id));
+    .find(
+      (status) => !['logs-status', 'logs-count', 'logs-result-announcement'].includes(status.id),
+    );
   if (!region) throw new Error('no copy announcer');
   return region;
 }
@@ -831,14 +839,31 @@ describe('LogsPage', () => {
     await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
   });
 
-  it('offers no chip in the chart header while no window is selected', async () => {
+  it('offers no window chip while no window is selected', async () => {
     server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
     const { container } = await renderLogs();
     await timelineSvg(container);
 
     expect(
-      within(chartHeader()).queryByRole('button', { name: 'Clear the selected time window' }),
+      screen.queryByRole('button', { name: 'Clear the selected time window' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows a selected window once, among the filter chips beside the search box, while the chart is drawn', async () => {
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    const { container } = await renderLogs({
+      queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:11:00.000Z' },
+    });
+    await timelineSvg(container);
+
+    const chips = screen.getAllByRole('button', { name: 'Clear the selected time window' });
+    expect(chips).toHaveLength(1);
+    expect(
+      within(chartHeader()).queryByRole('button', { name: 'Clear the selected time window' }),
+    ).toBeNull();
+    const filterCluster = screen.getByRole('searchbox', { name: 'Search log body' }).parentElement!
+      .parentElement!;
+    expect(filterCluster).toContainElement(chips[0]);
   });
 
   it('restores the unbrushed window when the selection is cleared', async () => {
@@ -1822,8 +1847,8 @@ describe('LogsPage', () => {
       await renderLogs();
       await screen.findByText('checkout failed for user');
 
-      expect(liveStatus()).toHaveAttribute('role', 'status');
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^2,431 log records$/));
+      expect(countStatus()).toHaveAttribute('role', 'status');
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^2,431 log records$/));
     });
 
     it('says one log record in the singular', async () => {
@@ -1838,7 +1863,7 @@ describe('LogsPage', () => {
       );
       await renderLogs();
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^1 log record$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^1 log record$/));
     });
 
     it('counts only the chart buckets inside the selected time window', async () => {
@@ -1860,7 +1885,7 @@ describe('LogsPage', () => {
         queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:12:00.000Z' },
       });
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^11 log records$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^11 log records$/));
     });
 
     it('falls back to counting the loaded records when the chart fails to load', async () => {
@@ -1870,7 +1895,7 @@ describe('LogsPage', () => {
       );
       await renderLogs();
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^1 log record$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^1 log record$/));
     });
 
     it('counts a window that starts exactly where the chart starts', async () => {
@@ -1879,7 +1904,7 @@ describe('LogsPage', () => {
         queryParams: { window: '2026-07-01T00:00:00.000Z..2026-07-01T00:12:00.000Z' },
       });
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^7 log records$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^7 log records$/));
     });
 
     it('marks the count open-ended when the time window starts before the chart', async () => {
@@ -1889,7 +1914,7 @@ describe('LogsPage', () => {
       });
       await screen.findByText('payment declined');
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^2\+ log records$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^2\+ log records$/));
     });
 
     it('counts a window on a weekly chart, whose grid is not aligned to the epoch', async () => {
@@ -1911,13 +1936,13 @@ describe('LogsPage', () => {
         queryParams: { window: '2026-06-29T00:00:00.000Z..2026-07-06T00:00:00.000Z' },
       });
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^40 log records$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^40 log records$/));
     });
 
     it('shows no count while the chart reloads for new filters, then the new total', async () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG], 'c-2'))));
       await renderLogs();
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^7 log records$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^7 log records$/));
       const reloaded = held();
       server.use(
         http.get(`${BASE}/logs/timeline`, () =>
@@ -1936,7 +1961,7 @@ describe('LogsPage', () => {
       await waitFor(() => expect(liveStatus().textContent?.trim()).toBe(''));
       reloaded.release();
       await reloaded.answered;
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^2 log records$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^2 log records$/));
     });
 
     it('shows no count while the first page of a trace’s records loads', async () => {
@@ -1950,7 +1975,7 @@ describe('LogsPage', () => {
       expect(liveStatus().textContent?.trim()).toBe('');
       first.release();
       await first.answered;
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^1 log record$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^1 log record$/));
     });
 
     it('marks the count open-ended when the time window doesn’t line up with the chart', async () => {
@@ -1960,7 +1985,7 @@ describe('LogsPage', () => {
       });
       await screen.findByText('payment declined');
 
-      expect(liveStatus()).toHaveTextContent(/^2\+ log records$/);
+      expect(countStatus()).toHaveTextContent(/^2\+ log records$/);
     });
 
     it('keeps the count at zero when nothing matches', async () => {
@@ -1971,7 +1996,7 @@ describe('LogsPage', () => {
       await renderLogs({ queryParams: { query: 'nothing like this' } });
       await screen.findByRole('heading', { name: /No log records/ });
 
-      expect(liveStatus()).toHaveTextContent(/^0 log records$/);
+      expect(countStatus()).toHaveTextContent(/^0 log records$/);
     });
 
     it('counts a trace’s records, which have no chart, open-ended while more can load', async () => {
@@ -1985,11 +2010,11 @@ describe('LogsPage', () => {
       await renderLogs({ queryParams: { trace_id: 'trace-abc' } });
       const user = userEvent.setup();
       await screen.findByText('payment declined');
-      expect(liveStatus()).toHaveTextContent(/^2\+ log records$/);
+      expect(countStatus()).toHaveTextContent(/^2\+ log records$/);
 
       await user.click(screen.getByRole('button', { name: 'Load more' }));
 
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^3 log records$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^3 log records$/));
     });
 
     it('ends the list without a range phrase when the range is all time', async () => {
@@ -2037,6 +2062,32 @@ describe('LogsPage', () => {
   describe('live tail', () => {
     beforeEach(() => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    });
+
+    it('keeps the count and live status regions in place across turning live tail on and off', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const count = countStatus();
+      const status = liveStatus();
+      expect(count).toHaveTextContent(/^7 log records$/);
+      expect(status).toBeEmptyDOMElement();
+      const toggle = screen.getByRole('switch', { name: 'Live tail' });
+      expect(toggle).toHaveAttribute('aria-describedby', 'logs-count');
+
+      const source = await startLive();
+      source.open();
+
+      await waitFor(() => expect(status).toHaveTextContent(/^Streaming$/));
+      expect(countStatus()).toBe(count);
+      expect(liveStatus()).toBe(status);
+      expect(count).toBeEmptyDOMElement();
+
+      await userEvent.setup().click(toggle);
+
+      await waitFor(() => expect(count).toHaveTextContent(/^7 log records$/));
+      expect(countStatus()).toBe(count);
+      expect(liveStatus()).toBe(status);
+      expect(status).toBeEmptyDOMElement();
     });
 
     it('reports the connection state beside the switch', async () => {
@@ -2241,7 +2292,7 @@ describe('LogsPage', () => {
       await waitFor(() => expect(recordRows()).toHaveLength(0));
       reload.release();
       await reload.answered;
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^7 log records$/));
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^7 log records$/));
       expect(rowToggle('checkout failed for user')).toHaveAttribute('aria-expanded', 'true');
       await user.click(rowToggle('checkout failed for user'));
       expect(rowToggle('checkout failed for user')).toHaveAttribute('aria-expanded', 'false');
@@ -2978,7 +3029,7 @@ describe('LogsPage', () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
       await renderLogs({ queryParams: { window: `${from}..${to}` } });
       await screen.findByText('Log volume by level');
-      const badge = await within(chartHeader()).findByRole('button', {
+      const badge = await screen.findByRole('button', {
         name: 'Clear the selected time window',
       });
       return badge.textContent!.replace(/\s+/g, ' ').replace('✕', '').trim();
