@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.3.0 — 2026-12-07
+
+### Added
+
+- Coding agents can now read an uptime monitor's incident history and the failed checks behind it, such as the status code and what the URL answered.
+- Issues and issue pages now have keyboard shortcuts, listed under ?, such as j and k to move between issues and r to resolve.
+- When a search in Issues finds nothing, it now shows what it searched, such as “in the last 14 days”, and offers Clear search or Search all statuses.
+- An issue's page and Releases now keep the shown event or release in the URL, so Back and shared links return to it.
+- The Issues list and an issue's page now show the issue's project when more than one project is in view.
+- An issue's page now has a button that copies the event ID.
+- Issues now shows the full date and time when you hover over a relative time, such as 5d ago.
+- The Issues list can now be sorted by first seen, and issues first seen in the last hour show a “new” badge.
+- Issues can now be resolved and muted from the Issues list, one at a time or several at once, and any status change can be undone for 10 seconds.
+- Environment and release tags on an issue's event now link to Issues in that environment and to that release.
+- Coding agents can now sort issues by first seen and read an issue's first and last release and its event counts over a time range.
+- Issue pages now show a strip of events across the selected time range, how many users were affected, and the releases the issue was first and last seen in.
+
+### Changed
+
+- Uptime monitor latency now measures how long a URL takes to start responding, no longer how long its whole response takes to download.
+- Browser tabs now show the page you are on, such as an issue's title on its page.
+- Level badges on Issues and Logs now show warning as WARN, err as ERROR and information as INFO.
+- The Issues list now shows Users as not reported, instead of 0, when an issue's events carried no user.
+- An issue's page now links to Logs even when the event has no trace, and each row in Logs around this event opens that log record on Logs.
+- An issue's stack trace now folds each run of vendor frames into one row, replacing the Show vendor frames checkbox.
+- Resolve and Mute on an issue's page now explain what they do in a tooltip.
+- The header and the Issues pages now fit narrow windows, such as a laptop split screen, instead of scrolling sideways.
+- When you upgrade, ignored Issues become muted and keep dropping their new events. Ignore is now Mute, which keeps storing new events, while dropping them is now a separate action in the ⋯ menu.
+
+### Fixed
+
+- The average latency in the uptime stripes now counts only successful checks, so a day with timeouts no longer looks slow.
+- On an issue's page, a failed Resolve or Mute now shows an error instead of failing without a word.
+- Issues, Logs and Traces now say when something fails to load and offer Try again, instead of showing nothing or loading forever.
+- The header, Releases, Performance and the Settings pages no longer freeze when one of their lists fails to load, such as the token list under Settings → API tokens.
+- The Muted tab on the Issues page, formerly Ignored, now lists every muted Issue whatever the time range, including ones with no recent events.
+- Long breadcrumbs on an issue page now expand to show their full text and data.
+
 ## 0.2.0 — 2026-12-05
 
 ### Added
