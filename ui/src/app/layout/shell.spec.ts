@@ -17,6 +17,7 @@ import { startAt } from '../../mocks/initial-route';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
 import { CHANGELOG_SAMPLE as changelogSample } from '../../../tools/changelog/fixtures/changelog-sample';
 import { OutpostVersion, Project, SessionUser } from '../core/models';
+import { RangeHold } from '../core/range-hold';
 import { Session } from '../core/session';
 import { Shell } from './shell';
 
@@ -164,6 +165,26 @@ describe('Shell range selector', () => {
 
     expect(await screen.findByPlaceholderText('All projects')).toBeInTheDocument();
     expect(screen.queryByText('Last 14 days')).not.toBeInTheDocument();
+  });
+});
+
+describe('Shell range selector held by a page', () => {
+  it('is dimmed and says why while a page holds it, and recovers on release', async () => {
+    await renderShellAt('/issues');
+    const trigger = (await screen.findByText('Last 14 days')).closest('button')!;
+    expect(trigger).not.toHaveClass('opacity-50');
+
+    const release = TestBed.inject(RangeHold).hold('Paused by live tail');
+
+    await waitFor(() => expect(trigger).toHaveClass('opacity-50'));
+    expect(trigger).toHaveAccessibleDescription('Paused by live tail');
+    expect(screen.getByText('Paused by live tail')).toBeVisible();
+
+    release();
+
+    await waitFor(() => expect(trigger).not.toHaveClass('opacity-50'));
+    expect(trigger).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText('Paused by live tail')).not.toBeInTheDocument();
   });
 });
 

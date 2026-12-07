@@ -157,6 +157,13 @@
           {{ count() }}
         }
       </p>
+      @if (live() && lastArrivalLabel(); as since) {
+        <span
+          id="logs-last-record"
+          class="-ml-1.5 w-36 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+          ><span aria-hidden="true">· </span>{{ since }}</span
+        >
+      }
       @if (live() && pending().length > 0) {
         <button
           hlmBtn
@@ -177,9 +184,12 @@
           [checked]="live()"
           (checkedChange)="toggleLive()"
           aria-label="Live tail"
-          aria-describedby="logs-status"
+          [aria-describedby]="
+            live() && lastArrivalLabel() ? 'logs-status logs-last-record' : 'logs-status'
+          "
         />
         Live tail
+        <kbd hlmKbd aria-hidden="true">{{ keyLabel(keys.liveTail.keys[0]) }}</kbd>
       </span>
       <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
     </div>
