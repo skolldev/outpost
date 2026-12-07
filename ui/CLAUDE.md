@@ -34,6 +34,8 @@ Specs are `*.spec.ts` colocated in `pages/`, using `@testing-library/angular`
 
 Gotchas:
 
+- Specs run in `Asia/Kolkata` (UTC+5:30, no DST; pinned in `vitest-setup.ts`),
+  so a date spec can assert exact local times and labels.
 - MSW handlers must cover **every request the component's constructor makes**
   (including admin-only loads): `onUnhandledRequest: 'error'` fails the run on
   an unhandled request and names its spec file; the "last test" it names may be
