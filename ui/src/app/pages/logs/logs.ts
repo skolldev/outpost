@@ -5,6 +5,8 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
+  afterNextRender,
   signal,
   untracked,
   viewChild,
@@ -12,9 +14,12 @@ import {
 import { httpResource } from '@angular/common/http';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { NgIconComponent, provideIcons } from '@ng-icons/core';
+import { lucideChevronRight } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSwitch } from '@spartan-ng/helm/switch';
 import { HlmTableImports } from '@spartan-ng/helm/table';
@@ -36,7 +41,17 @@ import { toQueryParams } from '../../core/query-params';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { LevelBadge } from '../../shared/level-badge';
+import {
+  Shortcut,
+  ShortcutGroup,
+  ariaKeys,
+  commandFor,
+  isPageShortcut,
+  keyLabel,
+  matches,
+} from '../../shared/keyboard';
 import { LogTimelineChart, TimelineWindow } from '../../shared/log-timeline';
+import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import {
   FieldFilter,
   formatAttr,
@@ -50,6 +65,14 @@ import {
 
 const BASE = API_BASE;
 const LIVE_BUFFER = 500;
+const COPY_FEEDBACK_MS = 1500;
+
+export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
+
+interface CopyOutcome {
+  readonly id: string;
+  readonly copied: boolean;
+}
 
 const ATTR: ParamCodec<FieldFilter[]> = {
   parse: (raw) => parseAttr(raw),
@@ -75,9 +98,12 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     FilterChips,
     LevelBadge,
     LogTimelineChart,
+    NgIconComponent,
+    ShortcutsHelp,
     HlmButton,
     HlmButtonGroup,
     HlmInput,
+    HlmKbd,
     HlmBadge,
     HlmSwitch,
     HlmTableImports,
@@ -87,16 +113,28 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyDescription,
     HlmEmptyContent,
   ],
+  providers: [provideIcons({ lucideChevronRight })],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex min-h-0 flex-1 flex-col' },
+  host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
   templateUrl: './logs.html',
 })
 export class LogsPage {
   private readonly api = inject(Api);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   readonly filters = inject(GlobalFilters);
 
   readonly allLevels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
   readonly liveBuffer = LIVE_BUFFER;
+
+  readonly shortcutsOpen = signal(false);
+  readonly shortcuts = LOG_SHORTCUTS;
+  readonly keys = LOG_KEYS;
+  readonly ariaKeys = ariaKeys;
+  readonly keyLabel = keyLabel;
+  private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
+  private readonly addFilterButton = viewChild<ElementRef<HTMLButtonElement>>('addFilterButton');
+  private readonly tableContainer = viewChild<ElementRef<HTMLElement>>('tableContainer');
 
   private readonly url = urlState({
     level: param.strings(),
@@ -104,6 +142,7 @@ export class LogsPage {
     release: param.string(),
     attr: ATTR,
     window: WINDOW,
+    live: param.flag(),
   });
 
   readonly selectedLevels = this.url.select('level');
@@ -121,10 +160,16 @@ export class LogsPage {
     ].map(({ key, value }) => ({ key, label: key, value })),
   );
 
-  readonly live = signal(false);
-  private wasLive = false;
+  readonly live = this.url.select('live');
+  private liveKey: string | null = null;
+  readonly connection = signal<LiveConnection>('connecting');
+  private readonly reconnects = signal(0);
+  readonly liveBoundary = signal<string | null>(null);
+  readonly pending = signal<readonly LogRecord[]>([]);
+  private readonly scrolledDown = signal(false);
   readonly expanded = signal<ReadonlySet<string>>(new Set());
-  readonly copiedId = signal<string | null>(null);
+  readonly copyOutcome = signal<CopyOutcome | null>(null);
+  readonly announcement = signal('');
 
   readonly builderOpen = signal(false);
   readonly draftKey = signal('');
@@ -183,15 +228,57 @@ export class LogsPage {
     () => this.logs().length === 0 && !this.loading() && !this.live() && !this.failed(),
   );
 
+  readonly count = computed(() => {
+    const shown = this.logs().length;
+    if (this.nextCursor()) return `${shown}+ log records`;
+    return shown === 1 ? '1 log record' : `${shown} log records`;
+  });
+
+  readonly paused = computed(
+    () => this.scrolledDown() || this.logs().some((record) => this.expanded().has(record.id)),
+  );
+
+  readonly liveStatus = computed(() => {
+    const waiting = this.pending().length;
+    const suffix = waiting === 0 ? '' : ` · ${waiting} new`;
+    switch (this.connection()) {
+      case 'connecting':
+        return 'Connecting…';
+      case 'reconnecting':
+        return `Reconnecting…${suffix}`;
+      case 'closed':
+        return `Disconnected${suffix}`;
+      case 'open':
+        return `${this.paused() ? 'Paused' : 'Streaming'}${suffix}`;
+    }
+  });
+
+  readonly liveTone = computed(() => {
+    switch (this.connection()) {
+      case 'open':
+        return this.paused() ? 'var(--muted-foreground)' : 'var(--level-success)';
+      case 'closed':
+        return 'var(--level-error)';
+      default:
+        return 'var(--level-warn)';
+    }
+  });
+
   constructor() {
     effect(() => this.keyInput()?.nativeElement.focus());
 
     effect((onCleanup) => {
-      if (!this.live()) return;
-      this.liveTailReconnectKey();
-      if (this.wasLive) this.logs.set([]);
-      this.wasLive = true;
+      if (!this.live()) {
+        untracked(() => this.leaveLive());
+        return;
+      }
+      const key = this.liveTailReconnectKey();
+      this.reconnects();
+      untracked(() => this.enterLive(key));
       const source = new EventSource(this.api.logTailUrl(untracked(() => this.baseFilters())));
+      source.onopen = () => this.connection.set('open');
+      source.onerror = () =>
+        this.connection.set(source.readyState === EventSource.CLOSED ? 'closed' : 'reconnecting');
       source.onmessage = (message: MessageEvent<string>) => {
         let record: LogRecord;
         try {
@@ -199,9 +286,15 @@ export class LogsPage {
         } catch {
           return;
         }
-        this.logs.update((list) => [record, ...list].slice(0, LIVE_BUFFER));
+        this.receive(record);
       };
       onCleanup(() => source.close());
+    });
+
+    effect(() => {
+      if (this.live() && !this.paused() && this.pending().length > 0) {
+        untracked(() => this.flushPending());
+      }
     });
 
     let lastScope: string | null = null;
@@ -241,13 +334,57 @@ export class LogsPage {
   }
 
   toggleLive(): void {
-    if (this.live()) {
+    this.url.set({ live: !this.live() });
+  }
+
+  reconnect(): void {
+    this.reconnects.update((count) => count + 1);
+    this.afterRender(() =>
+      this.host.nativeElement.querySelector<HTMLElement>('[role="switch"]')?.focus(),
+    );
+  }
+
+  showPending(): void {
+    this.flushPending();
+    const container = this.tableContainer()?.nativeElement;
+    if (container) container.scrollTop = 0;
+    this.scrolledDown.set(false);
+    this.afterRender(() => this.rowToggles()[0]?.focus());
+  }
+
+  onTableScroll(event: Event): void {
+    this.scrolledDown.set((event.target as HTMLElement).scrollTop > 1);
+  }
+
+  private enterLive(key: string): void {
+    if (this.liveKey !== null && this.liveKey !== key) {
       this.logs.set([]);
-      this.wasLive = false;
-    } else if (this.window()) {
-      this.url.set({ window: null });
+      this.pending.set([]);
+      this.liveBoundary.set(null);
+    } else if (this.liveKey === null) {
+      this.liveBoundary.set(this.logs()[0]?.id ?? null);
     }
-    this.live.set(!this.live());
+    this.liveKey = key;
+    this.connection.set('connecting');
+  }
+
+  private leaveLive(): void {
+    if (this.liveKey === null) return;
+    this.liveKey = null;
+    this.logs.set([]);
+    this.pending.set([]);
+    this.liveBoundary.set(null);
+  }
+
+  private receive(record: LogRecord): void {
+    const target = untracked(this.paused) ? this.pending : this.logs;
+    target.update((list) => [record, ...list].slice(0, LIVE_BUFFER));
+  }
+
+  private flushPending(): void {
+    const arrivals = this.pending();
+    this.pending.set([]);
+    this.logs.update((list) => [...arrivals, ...list].slice(0, LIVE_BUFFER));
   }
 
   toggleLevel(level: string): void {
@@ -261,15 +398,29 @@ export class LogsPage {
     this.builderOpen.set(true);
   }
 
-  closeBuilder(): void {
-    this.builderOpen.set(false);
-    this.draftKey.set('');
-    this.draftValue.set('');
+  dismissBuilder(): void {
+    this.closeBuilder();
+    this.focusAddFilter();
   }
 
   submitDraft(): void {
     if (!this.canSubmitDraft()) return;
     this.addFilter(this.draftKey().trim(), this.draftValue().trim());
+    this.focusAddFilter();
+  }
+
+  private closeBuilder(): void {
+    this.builderOpen.set(false);
+    this.draftKey.set('');
+    this.draftValue.set('');
+  }
+
+  private focusAddFilter(): void {
+    this.afterRender(() => this.addFilterButton()?.nativeElement.focus());
+  }
+
+  private afterRender(focus: () => void): void {
+    afterNextRender(focus, { injector: this.injector });
   }
 
   addFilter(key: string, value: string): void {
@@ -307,10 +458,128 @@ export class LogsPage {
     }));
   }
 
+  toggleFromRow(event: MouseEvent): void {
+    if ((event.target as Element).closest('a, button')) return;
+    if (window.getSelection()?.toString()) return;
+    const toggle = (event.currentTarget as Element).querySelector<HTMLButtonElement>(
+      'button[data-log-toggle]',
+    );
+    toggle?.focus();
+    toggle?.click();
+  }
+
+  copyLabel(id: string): string {
+    const outcome = this.copyOutcome();
+    if (outcome?.id !== id) return 'Copy JSON';
+    return outcome.copied ? 'Copied!' : 'Couldn’t copy';
+  }
+
   copyJson(record: LogRecord): void {
-    void navigator.clipboard.writeText(JSON.stringify(record, null, 2)).then(() => {
-      this.copiedId.set(record.id);
-      setTimeout(() => this.copiedId.set(null), 1500);
-    });
+    const text = JSON.stringify(record, null, 2);
+    const written = navigator.clipboard
+      ? navigator.clipboard.writeText(text)
+      : Promise.reject(new Error('Clipboard unavailable'));
+    void written.then(
+      () => this.reportCopy({ id: record.id, copied: true }),
+      () => this.reportCopy({ id: record.id, copied: false }),
+    );
+  }
+
+  private reportCopy(outcome: CopyOutcome): void {
+    this.copyOutcome.set(outcome);
+    this.announcement.set(
+      outcome.copied
+        ? 'Copied the log record as JSON.'
+        : 'Couldn’t copy: the browser blocked clipboard access.',
+    );
+    setTimeout(() => {
+      this.copyOutcome.set(null);
+      this.announcement.set('');
+    }, COPY_FEEDBACK_MS);
+  }
+
+  onKeydown(event: KeyboardEvent): void {
+    if (
+      event.target === this.searchBox()?.nativeElement &&
+      matches(LOG_KEYS.fromSearch, event.key)
+    ) {
+      event.preventDefault();
+      this.focusRow(1);
+      return;
+    }
+    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
+    const command = commandFor(event.key, LOG_KEYS);
+    const action = command && this.actionFor(command, event.key);
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+
+  private actionFor(command: LogCommand, key: string): (() => void) | null {
+    switch (command) {
+      case 'search':
+        return () => this.searchBox()?.nativeElement.focus();
+      case 'help':
+        return () => this.shortcutsOpen.set(true);
+      case 'nextRecord':
+      case 'previousRecord':
+        return key.length === 1 || this.focusedRow() >= 0
+          ? () => this.focusRow(command === 'nextRecord' ? 1 : -1)
+          : null;
+      case 'toggle': {
+        const toggle = this.rowToggles()[this.focusedRow()];
+        return toggle ? () => toggle.click() : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  private rowToggles(): HTMLButtonElement[] {
+    return [
+      ...this.host.nativeElement.querySelectorAll<HTMLButtonElement>('button[data-log-toggle]'),
+    ];
+  }
+
+  private focusedRow(): number {
+    return this.rowToggles().indexOf(document.activeElement as HTMLButtonElement);
+  }
+
+  private focusRow(step: 1 | -1): void {
+    const toggles = this.rowToggles();
+    if (toggles.length === 0) return;
+    const current = this.focusedRow();
+    const next =
+      current < 0
+        ? step > 0
+          ? 0
+          : toggles.length - 1
+        : Math.min(Math.max(current + step, 0), toggles.length - 1);
+    toggles[next].focus();
   }
 }
+
+const LOG_KEYS = {
+  nextRecord: { keys: ['j', 'ArrowDown'], action: 'Next log record' },
+  previousRecord: { keys: ['k', 'ArrowUp'], action: 'Previous log record' },
+  toggle: { keys: ['Enter', 'o'], action: 'Expand or collapse the log record' },
+  search: { keys: ['/'], action: 'Search' },
+  fromSearch: { keys: ['ArrowDown'], action: 'From search to the first log record' },
+  help: HELP_SHORTCUT,
+} as const satisfies Record<string, Shortcut>;
+
+type LogCommand = keyof typeof LOG_KEYS;
+
+const LOG_SHORTCUTS: readonly ShortcutGroup[] = [
+  {
+    title: 'Logs',
+    shortcuts: [
+      LOG_KEYS.nextRecord,
+      LOG_KEYS.previousRecord,
+      LOG_KEYS.toggle,
+      LOG_KEYS.search,
+      LOG_KEYS.fromSearch,
+    ],
+  },
+  { title: 'Help', shortcuts: [LOG_KEYS.help] },
+];

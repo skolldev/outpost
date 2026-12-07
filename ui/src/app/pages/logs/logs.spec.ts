@@ -1,11 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
-import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
+import { TestBed } from '@angular/core/testing';
+import { Params, Router, provideRouter } from '@angular/router';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { provideGlobalFilters } from '../../../mocks/global-filters';
 import { deferred, held } from '../../../mocks/deferred';
+import { startAt } from '../../../mocks/initial-route';
+import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
 import { LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { LogsPage } from './logs';
@@ -31,11 +34,25 @@ function page(logs: LogRecord[], next: string | null = null): LogPage {
 }
 
 class FakeEventSource {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSED = 2;
   static instances: FakeEventSource[] = [];
   onmessage: ((event: MessageEvent<string>) => void) | null = null;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  readyState = FakeEventSource.CONNECTING;
   closed = false;
   constructor(public url: string) {
     FakeEventSource.instances.push(this);
+  }
+  open(): void {
+    this.readyState = FakeEventSource.OPEN;
+    this.onopen?.();
+  }
+  fail(readyState: number): void {
+    this.readyState = readyState;
+    this.onerror?.();
   }
   emit(record: LogRecord): void {
     this.onmessage?.({ data: JSON.stringify(record) } as MessageEvent<string>);
@@ -43,6 +60,48 @@ class FakeEventSource {
   close(): void {
     this.closed = true;
   }
+}
+
+function latestSource(): FakeEventSource {
+  const source = FakeEventSource.instances.at(-1);
+  if (!source) throw new Error('no live tail connection');
+  return source;
+}
+
+function rowToggle(body: string): HTMLElement {
+  const row = screen.getAllByText(body)[0].closest('tr');
+  if (!row) throw new Error(`no row for ${body}`);
+  return within(row).getByRole('button');
+}
+
+function liveStatus(): HTMLElement {
+  const status = document.getElementById('logs-status');
+  if (!status) throw new Error('no status readout');
+  return status;
+}
+
+function recordRows(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('button[data-log-toggle]')];
+}
+
+function copyAnnouncer(): HTMLElement {
+  const region = screen.getAllByRole('status').find((status) => status.id !== 'logs-status');
+  if (!region) throw new Error('no copy announcer');
+  return region;
+}
+
+function many(count: number, prefix: string): LogRecord[] {
+  return Array.from({ length: count }, (_, i) => ({
+    ...LOG,
+    id: `${prefix}-${i}`,
+    body: `${prefix} ${i}`,
+  }));
+}
+
+function bodies(): string[] {
+  return within(screen.getByRole('table'))
+    .getAllByRole('row')
+    .map((row) => row.textContent?.replace(/\s+/g, ' ').trim() ?? '');
 }
 
 const TIMELINE_FROM = '2026-07-01T00:00:00.000Z';
@@ -58,7 +117,7 @@ function timeline(): LogTimeline {
 
 async function timelineSvg(container: Element): Promise<Element> {
   return waitFor(() => {
-    const svg = container.querySelector('svg');
+    const svg = container.querySelector('app-log-timeline svg');
     if (!svg) throw new Error('no timeline rendered');
     return svg;
   });
@@ -84,11 +143,21 @@ function captureLogWindows(): { from: string | null; to: string | null }[] {
   return windows;
 }
 
-async function renderLogs() {
+async function renderLogs(queryParams?: Params) {
   return render(LogsPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
+    ...(queryParams ? startAt(queryParams, [{ path: '', children: [] }]) : {}),
   });
 }
+
+async function startLive(): Promise<FakeEventSource> {
+  const count = FakeEventSource.instances.length;
+  await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
+  await waitFor(() => expect(FakeEventSource.instances).toHaveLength(count + 1));
+  return latestSource();
+}
+
+const SECOND: LogRecord = { ...LOG, id: 'log-2', body: 'payment declined' };
 
 describe('LogsPage', () => {
   const realEventSource = globalThis.EventSource;
@@ -251,6 +320,8 @@ describe('LogsPage', () => {
     await waitFor(() =>
       expect(screen.queryByText('streamed under old filter')).not.toBeInTheDocument(),
     );
+    expect(screen.getByText('Waiting for new log records…')).toBeInTheDocument();
+    expect(recordRows()).toHaveLength(0);
   });
 
   it('narrows the stream to the bucket that was clicked', async () => {
@@ -314,7 +385,7 @@ describe('LogsPage', () => {
     await brush(container, 100);
 
     await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
-    expect(container.querySelector('svg')).toBe(svg);
+    expect(container.querySelector('app-log-timeline svg')).toBe(svg);
   });
 
   it('keeps the chart drawn while a filter change refetches it', async () => {
@@ -334,24 +405,30 @@ describe('LogsPage', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'error' }));
 
     await waitFor(() => expect(requests).toBe(2));
-    expect(container.querySelector('svg')).toBe(svg);
+    expect(container.querySelector('app-log-timeline svg')).toBe(svg);
     refetch.resolve();
   });
 
-  it('drops the selection when live tail is switched on', async () => {
-    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+  it('sets the selection aside while live, says so, and applies it again when live stops', async () => {
+    const windows = captureLogWindows();
     const { container } = await renderLogs();
     const user = userEvent.setup();
     await screen.findByText('checkout failed for user');
     await brush(container, 100);
     await waitFor(() => expect(screen.getByTitle('Clear the selected time window')).toBeVisible());
 
+    await startLive();
+
+    expect(latestSource().url).not.toContain('to=');
+    expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
+    expect(container.querySelector('app-log-timeline svg')).toBeNull();
+    expect(screen.getByText(/the time window .* is set aside/)).toBeInTheDocument();
+
     await user.click(screen.getByRole('switch', { name: 'Live tail' }));
 
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
-    expect(FakeEventSource.instances[0].url).not.toContain('to=');
-    expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
-    expect(container.querySelector('svg')).toBeNull();
+    expect(await screen.findByTitle('Clear the selected time window')).toBeVisible();
+    await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
+    expect(screen.queryByText(/is set aside/)).not.toBeInTheDocument();
   });
 
   it('restores the unbrushed window when the selection is cleared', async () => {
@@ -569,6 +646,605 @@ describe('LogsPage', () => {
 
       expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
       expect(seen.every((request) => request.attr.length === 0)).toBe(true);
+    });
+  });
+
+  describe('keyboard', () => {
+    beforeEach(() => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG, SECOND]))));
+    });
+
+    it('reaches a record by Tab and discloses its detail row from the Time cell', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const toggle = rowToggle('checkout failed for user');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).not.toHaveAttribute('aria-controls');
+
+      screen.getByRole('button', { name: 'Keyboard shortcuts' }).focus();
+      await user.tab();
+      expect(toggle).toHaveFocus();
+      await user.keyboard('{Enter}');
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const detail = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+      expect(detail).toHaveTextContent('cart.size');
+      expect(toggle).toHaveAttribute('aria-keyshortcuts', 'Enter o');
+    });
+
+    it('moves through records with j and k and toggles the focused one with Enter or o', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
+
+      await user.keyboard('j');
+      expect(rowToggle('checkout failed for user')).toHaveFocus();
+      await user.keyboard('j');
+      expect(rowToggle('payment declined')).toHaveFocus();
+      await user.keyboard('j');
+      expect(rowToggle('payment declined')).toHaveFocus();
+      await user.keyboard('k');
+      expect(rowToggle('checkout failed for user')).toHaveFocus();
+      await user.keyboard('k');
+      expect(rowToggle('checkout failed for user')).toHaveFocus();
+
+      await user.keyboard('{Enter}');
+      expect(rowToggle('checkout failed for user')).toHaveAttribute('aria-expanded', 'true');
+      await user.keyboard('o');
+      expect(rowToggle('checkout failed for user')).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('cart.size')).not.toBeInTheDocument();
+    });
+
+    it('starts from the last record on k when no record has focus', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+
+      await userEvent.setup().keyboard('k');
+
+      expect(rowToggle('payment declined')).toHaveFocus();
+    });
+
+    it('leaves the arrow keys to the page until a record has focus', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
+
+      await user.keyboard('{ArrowDown}');
+      expect(document.body).toHaveFocus();
+
+      await user.keyboard('j{ArrowDown}');
+      expect(rowToggle('payment declined')).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
+      expect(rowToggle('checkout failed for user')).toHaveFocus();
+    });
+
+    it('leaves focus alone on j and k when no records are shown', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
+      await renderLogs();
+      await screen.findByText(/No log records match/);
+
+      await userEvent.setup().keyboard('jk');
+
+      expect(document.body).toHaveFocus();
+    });
+
+    it('does not toggle a row clicked to finish a text selection', async () => {
+      await renderLogs();
+      const cell = (await screen.findByText('payment declined')).closest('td') as HTMLElement;
+      window.getSelection()?.selectAllChildren(cell);
+
+      fireEvent.click(cell);
+
+      expect(rowToggle('payment declined')).toHaveAttribute('aria-expanded', 'false');
+      window.getSelection()?.removeAllRanges();
+    });
+
+    it('shows no records before the first page answers', async () => {
+      const first = held();
+      server.use(
+        http.get(`${BASE}/logs`, () => first.answer(() => HttpResponse.json(page([LOG])))),
+      );
+      await renderLogs();
+
+      await first.requested;
+      await screen.findByRole('table');
+      expect(recordRows()).toHaveLength(0);
+      expect(copyAnnouncer().textContent?.trim()).toBe('');
+      first.release();
+      await first.answered;
+    });
+
+    it('ignores o when no record has focus', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+
+      await userEvent.setup().keyboard('o');
+
+      expect(screen.queryByText('cart.size')).not.toBeInTheDocument();
+    });
+
+    it('focuses the search box on / and moves from it to the first record on ArrowDown', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
+      const search = screen.getByRole('searchbox', { name: 'Search log body' });
+      expect(search).toHaveAttribute('aria-keyshortcuts', '/');
+
+      await user.keyboard('/');
+      expect(search).toHaveFocus();
+      expect(search).toHaveValue('');
+
+      await user.keyboard('{ArrowDown}');
+      expect(rowToggle('checkout failed for user')).toHaveFocus();
+    });
+
+    it('lets j and / be typed into the search box', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
+      const search = screen.getByRole('searchbox', { name: 'Search log body' });
+
+      await user.type(search, 'j/k');
+
+      expect(search).toHaveValue('j/k');
+      expect(search).toHaveFocus();
+    });
+
+    it('opens the shortcuts help on ?', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+
+      await userEvent.setup().keyboard('?');
+
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('Next log record')).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Logs' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Help' })).toBeInTheDocument();
+      expect(within(dialog).getByText('Show these shortcuts')).toBeInTheDocument();
+    });
+
+    it('focuses the toggle of a row clicked outside its buttons', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByText('payment declined'));
+
+      expect(rowToggle('payment declined')).toHaveFocus();
+      expect(rowToggle('payment declined')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('returns focus to Add filter when the builder is dismissed with Escape', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      expect(screen.getByRole('combobox', { name: 'Filter key' })).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Add filter' })).toHaveFocus());
+      expect(screen.queryByRole('combobox', { name: 'Filter key' })).not.toBeInTheDocument();
+    });
+
+    it('returns focus to Add filter after Cancel and after adding a filter', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Add filter' })).toHaveFocus());
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.type(screen.getByRole('combobox', { name: 'Filter key' }), 'user.id');
+      await user.type(screen.getByRole('combobox', { name: 'Filter value' }), '42{Enter}');
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Add filter' })).toHaveFocus());
+    });
+
+    it('announces a copied record in a live region', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+
+      await user.click(screen.getByRole('button', { name: 'Copy JSON' }));
+
+      const announcement = await screen.findByText('Copied the log record as JSON.');
+      expect(announcement).toHaveAttribute('role', 'status');
+      expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+      expect(JSON.parse(await navigator.clipboard.readText())).toEqual(LOG);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Copy JSON' })).toBeVisible(), {
+        timeout: 2500,
+      });
+      expect(announcement.textContent?.trim()).toBe('');
+    });
+
+    it('says so when the browser offers no clipboard', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      await user.click(await screen.findByText('checkout failed for user'));
+
+      await user.click(screen.getByRole('button', { name: 'Copy JSON' }));
+
+      expect(await screen.findByRole('button', { name: 'Couldn’t copy' })).toBeInTheDocument();
+    });
+
+    it('says so when the browser refuses the clipboard', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+      await user.click(await screen.findByText('checkout failed for user'));
+
+      await user.click(screen.getByRole('button', { name: 'Copy JSON' }));
+
+      expect(
+        await screen.findByText('Couldn’t copy: the browser blocked clipboard access.'),
+      ).toHaveAttribute('role', 'status');
+      expect(screen.getByRole('button', { name: 'Couldn’t copy' })).toBeInTheDocument();
+    });
+  });
+
+  describe('toolbar', () => {
+    it('marks the selected levels pressed inside a labelled group', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const levels = screen.getByRole('group', { name: 'Level' });
+      const error = within(levels).getByRole('button', { name: 'error' });
+      expect(error).toHaveAttribute('aria-pressed', 'false');
+
+      await user.click(error);
+
+      await waitFor(() => expect(error).toHaveAttribute('aria-pressed', 'true'));
+      expect(within(levels).getByRole('button', { name: 'warn' })).toHaveAttribute(
+        'aria-pressed',
+        'false',
+      );
+    });
+
+    it('reads out how many records are loaded', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      expect(liveStatus()).toHaveAttribute('role', 'status');
+      expect(liveStatus()).toHaveTextContent(/^1 log record$/);
+    });
+
+    it('counts several records, and marks the count open-ended while more can load', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) =>
+          new URL(request.url).searchParams.has('cursor')
+            ? HttpResponse.json(page([{ ...LOG, id: 'log-3', body: 'third' }]))
+            : HttpResponse.json(page([LOG, SECOND], 'cursor-2')),
+        ),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
+      expect(liveStatus()).toHaveTextContent('2+ log records');
+
+      await user.click(screen.getByRole('button', { name: 'Load more' }));
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^3 log records$/));
+    });
+  });
+
+  describe('live tail', () => {
+    beforeEach(() => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    });
+
+    it('reports the connection state beside the switch', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      const source = await startLive();
+      expect(liveStatus()).toHaveTextContent('Connecting…');
+      expect(screen.getByRole('switch', { name: 'Live tail' })).toHaveAttribute(
+        'aria-describedby',
+        'logs-status',
+      );
+
+      source.open();
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^Streaming$/));
+      source.fail(FakeEventSource.CONNECTING);
+      await waitFor(() => expect(liveStatus()).toHaveTextContent('Reconnecting…'));
+      expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
+      source.open();
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^Streaming$/));
+    });
+
+    it('offers to reconnect once the browser gives up, keeping the rows it has', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.emit({ ...LOG, id: 'log-9', body: 'streamed before the drop' });
+      await screen.findByText('streamed before the drop');
+
+      source.fail(FakeEventSource.CLOSED);
+      await waitFor(() => expect(liveStatus()).toHaveTextContent('Disconnected'));
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Reconnect' }));
+
+      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+      expect(source.closed).toBe(true);
+      expect(latestSource().url).toBe(source.url);
+      expect(liveStatus()).toHaveTextContent('Connecting…');
+      expect(screen.getByText('streamed before the drop')).toBeInTheDocument();
+      expect(screen.getByText('checkout failed for user')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Live tail' })).toHaveFocus());
+      const rows = bodies();
+      const divider = rows.indexOf('Loaded before live tail started');
+      expect(rows.findIndex((row) => row.includes('streamed before the drop'))).toBeLessThan(
+        divider,
+      );
+      expect(divider).toBeLessThan(rows.findIndex((row) => row.includes('checkout failed')));
+    });
+
+    it('reconnects again after a second drop', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const user = userEvent.setup();
+      (await startLive()).fail(FakeEventSource.CLOSED);
+      await user.click(await screen.findByRole('button', { name: 'Reconnect' }));
+      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
+
+      latestSource().fail(FakeEventSource.CLOSED);
+      await user.click(await screen.findByRole('button', { name: 'Reconnect' }));
+
+      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(3));
+    });
+
+    it('marks where live arrivals end and earlier records begin', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      expect(bodies()[1]).toBe('Loaded before live tail started');
+
+      source.emit({ ...LOG, id: 'log-5', body: 'arrived live' });
+
+      await screen.findByText('arrived live');
+      const rows = bodies();
+      const live = rows.findIndex((row) => row.includes('arrived live'));
+      const divider = rows.indexOf('Loaded before live tail started');
+      const earlier = rows.findIndex((row) => row.includes('checkout failed for user'));
+      expect(live).toBeLessThan(divider);
+      expect(divider).toBeLessThan(earlier);
+    });
+
+    it('waits visibly for the first record when live starts on an empty list', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
+      await renderLogs();
+      await screen.findByText(/No log records match/);
+
+      const source = await startLive();
+
+      expect(screen.getByText('Waiting for new log records…')).toBeInTheDocument();
+      expect(screen.queryByText('Loaded before live tail started')).not.toBeInTheDocument();
+      source.emit({ ...LOG, id: 'log-6', body: 'first arrival' });
+      await screen.findByText('first arrival');
+      expect(screen.queryByText('Waiting for new log records…')).not.toBeInTheDocument();
+    });
+
+    it('holds arrivals while a record is expanded and shows them on request', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.open();
+      await user.click(rowToggle('checkout failed for user'));
+
+      source.emit({ ...LOG, id: 'log-7', body: 'held while reading' });
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent('Paused · 1 new'));
+      expect(screen.queryByText('held while reading')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Show 1 new log records' }));
+
+      expect(await screen.findByText('held while reading')).toBeInTheDocument();
+      expect(liveStatus()).toHaveTextContent(/^Paused$/);
+      await waitFor(() => expect(rowToggle('held while reading')).toHaveFocus());
+      source.emit({ ...LOG, id: 'log-8', body: 'still held' });
+      await waitFor(() => expect(liveStatus()).toHaveTextContent('Paused · 1 new'));
+      expect(screen.queryByText('still held')).not.toBeInTheDocument();
+    });
+
+    it('releases held arrivals once the expanded record is collapsed', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.open();
+      await user.click(rowToggle('checkout failed for user'));
+      source.emit({ ...LOG, id: 'log-7', body: 'held while reading' });
+      await waitFor(() => expect(liveStatus()).toHaveTextContent('1 new'));
+
+      await user.click(rowToggle('checkout failed for user'));
+
+      expect(await screen.findByText('held while reading')).toBeInTheDocument();
+      expect(liveStatus()).toHaveTextContent(/^Streaming$/);
+      expect(screen.queryByRole('button', { name: /new log records/ })).not.toBeInTheDocument();
+    });
+
+    it('holds arrivals while the list is scrolled down and jumps to the top to show them', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.open();
+      const container = screen.getByRole('table').parentElement as HTMLElement;
+      container.scrollTop = 240;
+      fireEvent.scroll(container);
+
+      source.emit({ ...LOG, id: 'log-7', body: 'held while scrolled' });
+      source.emit({ ...LOG, id: 'log-8', body: 'also held' });
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent('Paused · 2 new'));
+      expect(screen.queryByText('held while scrolled')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Show 2 new log records' }));
+
+      expect(await screen.findByText('held while scrolled')).toBeInTheDocument();
+      expect(container.scrollTop).toBe(0);
+      expect(liveStatus()).toHaveTextContent(/^Streaming$/);
+      const rows = bodies();
+      expect(rows.findIndex((row) => row.includes('also held'))).toBeLessThan(
+        rows.findIndex((row) => row.includes('held while scrolled')),
+      );
+    });
+
+    it('streams again once scrolled back to the top', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.open();
+      const container = screen.getByRole('table').parentElement as HTMLElement;
+      container.scrollTop = 240;
+      fireEvent.scroll(container);
+      source.emit({ ...LOG, id: 'log-7', body: 'held while scrolled' });
+      await waitFor(() => expect(liveStatus()).toHaveTextContent('1 new'));
+
+      container.scrollTop = 0;
+      fireEvent.scroll(container);
+
+      expect(await screen.findByText('held while scrolled')).toBeInTheDocument();
+      source.emit({ ...LOG, id: 'log-8', body: 'straight in' });
+      expect(await screen.findByText('straight in')).toBeInTheDocument();
+    });
+
+    it('drops streamed and held records when live tail stops, and reloads the list', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.open();
+      source.emit({ ...LOG, id: 'log-6', body: 'streamed while live' });
+      await screen.findByText('streamed while live');
+      await user.click(rowToggle('checkout failed for user'));
+      source.emit({ ...LOG, id: 'log-7', body: 'held while reading' });
+      await waitFor(() => expect(liveStatus()).toHaveTextContent('1 new'));
+      const reload = held();
+      server.use(
+        http.get(`${BASE}/logs`, () => reload.answer(() => HttpResponse.json(page([LOG])))),
+      );
+
+      await user.click(screen.getByRole('switch', { name: 'Live tail' }));
+
+      await reload.requested;
+      await waitFor(() => expect(recordRows()).toHaveLength(0));
+      reload.release();
+      await reload.answered;
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^1 log record$/));
+      expect(rowToggle('checkout failed for user')).toHaveAttribute('aria-expanded', 'true');
+      await user.click(rowToggle('checkout failed for user'));
+      expect(rowToggle('checkout failed for user')).toHaveAttribute('aria-expanded', 'false');
+      expect(recordRows()).toHaveLength(1);
+      expect(screen.queryByText('held while reading')).not.toBeInTheDocument();
+      expect(screen.queryByText('streamed while live')).not.toBeInTheDocument();
+      expect(screen.queryByText('Loaded before live tail started')).not.toBeInTheDocument();
+
+      (await startLive()).open();
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^Streaming$/));
+      expect(screen.queryByRole('button', { name: /new log records/ })).not.toBeInTheDocument();
+      expect(screen.queryByText('held while reading')).not.toBeInTheDocument();
+      expect(recordRows()).toHaveLength(1);
+    });
+
+    it('keeps every loaded record when live tail starts', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) =>
+          new URL(request.url).searchParams.has('cursor')
+            ? HttpResponse.json(page(many(1, 'more')))
+            : HttpResponse.json(page(many(500, 'loaded'), 'cursor-2')),
+        ),
+      );
+      await renderLogs();
+      await userEvent.setup().click(await screen.findByRole('button', { name: 'Load more' }));
+      await waitFor(() => expect(recordRows()).toHaveLength(501));
+
+      (await startLive()).open();
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^Streaming$/));
+      expect(recordRows()).toHaveLength(501);
+    });
+
+    it('keeps streaming at a scroll offset of one pixel', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.open();
+      const container = screen.getByRole('table').parentElement as HTMLElement;
+      container.scrollTop = 1;
+      fireEvent.scroll(container);
+
+      source.emit({ ...LOG, id: 'log-7', body: 'not held' });
+
+      expect(await screen.findByText('not held')).toBeInTheDocument();
+      expect(liveStatus()).toHaveTextContent(/^Streaming$/);
+    });
+
+    it('keeps the newest records when the stream outgrows the live buffer', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
+      await renderLogs();
+      await screen.findByText(/No log records match/);
+      const source = await startLive();
+      source.open();
+
+      many(501, 'tick').forEach((record) => source.emit(record));
+
+      await screen.findByText('tick 500');
+      expect(recordRows()).toHaveLength(500);
+      expect(screen.queryByText('tick 0')).not.toBeInTheDocument();
+      expect(screen.getByText('tick 1')).toBeInTheDocument();
+    });
+
+    it('caps the held records to the live buffer when they are shown', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+      const source = await startLive();
+      source.open();
+      const container = screen.getByRole('table').parentElement as HTMLElement;
+      container.scrollTop = 240;
+      fireEvent.scroll(container);
+      many(501, 'held').forEach((record) => source.emit(record));
+      await screen.findByRole('button', { name: 'Show 500 new log records' });
+      source.emit({ ...LOG, id: 'extra', body: 'one more' });
+      await screen.findByRole('button', { name: 'Show 500 new log records' });
+
+      await userEvent.setup().click(screen.getByRole('button', { name: /new log records/ }));
+
+      await screen.findByText('one more');
+      expect(recordRows()).toHaveLength(500);
+      expect(screen.queryByText('held 1')).not.toBeInTheDocument();
+      expect(screen.getByText('held 2')).toBeInTheDocument();
+      expect(screen.queryByText('checkout failed for user')).not.toBeInTheDocument();
+    });
+
+    it('keeps live tail in the URL and starts streaming from a shared live link', async () => {
+      const network = watchNetwork();
+      await renderLogs({ live: 'true' });
+
+      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+      expect(screen.getByRole('switch', { name: 'Live tail' })).toBeChecked();
+      await network.idle();
+      expect(network.paths).not.toContain('/logs');
+
+      await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
+
+      await waitFor(() => expect(TestBed.inject(Router).url).not.toContain('live='));
+      expect(FakeEventSource.instances[0].closed).toBe(true);
+      expect(await screen.findByText('checkout failed for user')).toBeInTheDocument();
+    });
+
+    it('writes live=true to the URL when switched on', async () => {
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      await startLive();
+
+      expect(TestBed.inject(Router).url).toContain('live=true');
     });
   });
 });
