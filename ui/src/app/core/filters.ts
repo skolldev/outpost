@@ -70,3 +70,12 @@ export function rangePhrase(range: RangeKey): string | null {
   const option = RANGES.find((r) => r.value === range);
   return option?.hours ? `in the ${option.label.toLowerCase()}` : null;
 }
+
+export function environmentPhrase(environments: readonly string[]): string | null {
+  return environments.length > 0 ? `in ${environments.join(', ')}` : null;
+}
+
+export function widerRange(range: RangeKey): (typeof RANGES)[number] | null {
+  const index = RANGES.findIndex((option) => option.value === range);
+  return RANGES[index + 1] ?? null;
+}

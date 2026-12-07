@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
-import { GlobalFilters, RANGES, rangePhrase } from './filters';
+import { GlobalFilters, RANGES, environmentPhrase, rangePhrase, widerRange } from './filters';
 
 const DAY = 24 * 3600_000;
 const T0 = new Date('2026-11-01T12:00:00Z');
@@ -89,5 +89,32 @@ describe('rangePhrase', () => {
 
     expect(filters.rangePhrase()).toBeNull();
     expect(RANGES.map((r) => rangePhrase(r.value)).filter(Boolean)).toHaveLength(RANGES.length - 1);
+  });
+});
+
+describe('environmentPhrase', () => {
+  it('lists the environments after “in”', () => {
+    expect(environmentPhrase(['prod'])).toBe('in prod');
+    expect(environmentPhrase(['prod', 'staging'])).toBe('in prod, staging');
+  });
+
+  it('has no phrase when no environment is selected', () => {
+    expect(environmentPhrase([])).toBeNull();
+  });
+});
+
+describe('widerRange', () => {
+  it.each([
+    ['1h', '24h'],
+    ['24h', '7d'],
+    ['7d', '14d'],
+    ['14d', '30d'],
+    ['30d', 'all'],
+  ] as const)('widens %s to %s', (range, wider) => {
+    expect(widerRange(range)?.value).toBe(wider);
+  });
+
+  it('has nothing wider than all time', () => {
+    expect(widerRange('all')).toBeNull();
   });
 });
