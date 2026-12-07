@@ -161,7 +161,7 @@ export class LogsPage {
   readonly session = inject(Session);
   private readonly projects = inject(ProjectsStore);
 
-  readonly allLevels = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+  readonly levelToggles = LEVELS.map((level) => ({ level, shortcut: LOG_KEYS[level] }));
 
   readonly showProject = computed(
     () => this.projects.severalProjects() && this.filters.project().length !== 1,
@@ -798,6 +798,15 @@ export class LogsPage {
         return isLetterKey(key) || this.focusedRow() >= 0
           ? () => this.focusRow(command === 'nextRecord' ? 1 : -1)
           : null;
+      case 'trace':
+      case 'debug':
+      case 'info':
+      case 'warn':
+      case 'error':
+      case 'fatal':
+        return this.contextTarget() ? null : () => this.toggleLevel(command);
+      case 'allLevels':
+        return this.contextTarget() ? null : () => this.url.set({ level: [] });
       case 'toggle': {
         const toggle = this.rowToggles()[this.focusedRow()];
         return toggle ? () => toggle.click() : null;
@@ -835,12 +844,21 @@ function isLetterKey(key: string): boolean {
   return key.length === 1;
 }
 
+const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'] as const;
+
 const LOG_KEYS = {
   nextRecord: { keys: ['j', 'ArrowDown'], action: 'Next log record' },
   previousRecord: { keys: ['k', 'ArrowUp'], action: 'Previous log record' },
   toggle: { keys: ['Enter', 'o'], action: 'Expand or collapse the log record' },
   search: { keys: ['/'], action: 'Search' },
   fromSearch: { keys: ['ArrowDown'], action: 'From search to the first log record' },
+  trace: { keys: ['1'], action: 'Show or hide trace' },
+  debug: { keys: ['2'], action: 'Show or hide debug' },
+  info: { keys: ['3'], action: 'Show or hide info' },
+  warn: { keys: ['4'], action: 'Show or hide warn' },
+  error: { keys: ['5'], action: 'Show or hide error' },
+  fatal: { keys: ['6'], action: 'Show or hide fatal' },
+  allLevels: { keys: ['0'], action: 'All levels' },
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 
@@ -856,6 +874,10 @@ const LOG_SHORTCUTS: readonly ShortcutGroup[] = [
       LOG_KEYS.search,
       LOG_KEYS.fromSearch,
     ],
+  },
+  {
+    title: 'Levels',
+    shortcuts: [...LEVELS.map((level) => LOG_KEYS[level]), LOG_KEYS.allLevels],
   },
   {
     title: 'Volume chart',

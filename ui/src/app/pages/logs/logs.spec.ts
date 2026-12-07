@@ -1090,6 +1090,29 @@ describe('LogsPage', () => {
       expect(search).toHaveFocus();
     });
 
+    it('lists the level keys in the shortcuts help', async () => {
+      await renderLogs();
+      await screen.findByText('payment declined');
+
+      await userEvent.setup().keyboard('?');
+
+      const dialog = await screen.findByRole('dialog');
+      const group = within(dialog).getByRole('heading', { name: 'Levels' }).parentElement!;
+      expect(
+        within(group)
+          .getAllByRole('term')
+          .map((term) => [term.textContent?.trim(), term.nextElementSibling!.textContent?.trim()]),
+      ).toEqual([
+        ['Show or hide trace', '1'],
+        ['Show or hide debug', '2'],
+        ['Show or hide info', '3'],
+        ['Show or hide warn', '4'],
+        ['Show or hide error', '5'],
+        ['Show or hide fatal', '6'],
+        ['All levels', '0'],
+      ]);
+    });
+
     it('opens the shortcuts help on ?', async () => {
       await renderLogs();
       await screen.findByText('payment declined');
@@ -1276,6 +1299,66 @@ describe('LogsPage', () => {
         'aria-pressed',
         'false',
       );
+    });
+
+    it('toggles each level with 1 to 6 and shows every level again with 0', async () => {
+      const seen: string[][] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          seen.push(new URL(request.url).searchParams.getAll('level'));
+          return HttpResponse.json(page([LOG]));
+        }),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const levels = screen.getByRole('group', { name: 'Level' });
+      const pressed = () =>
+        within(levels)
+          .getAllByRole('button', { pressed: true })
+          .map((button) => button.textContent?.trim());
+
+      await user.keyboard('123456');
+      await waitFor(() =>
+        expect(pressed()).toEqual(['trace', 'debug', 'info', 'warn', 'error', 'fatal']),
+      );
+      await waitFor(() =>
+        expect(seen.at(-1)).toEqual(['trace', 'debug', 'info', 'warn', 'error', 'fatal']),
+      );
+
+      await user.keyboard('5');
+      await waitFor(() => expect(pressed()).toEqual(['trace', 'debug', 'info', 'warn', 'fatal']));
+
+      await user.keyboard('0');
+      await waitFor(() => expect(seen.at(-1)).toEqual([]));
+      expect(within(levels).queryAllByRole('button', { pressed: true })).toEqual([]);
+    });
+
+    it('names each level’s key on its toggle', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      const error = within(screen.getByRole('group', { name: 'Level' })).getByRole('button', {
+        name: 'error',
+      });
+      expect(error).toHaveAttribute('aria-keyshortcuts', '5');
+      expect(error).toHaveAttribute('title', 'error (5)');
+    });
+
+    it('leaves digits typed into the search box alone', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.type(screen.getByRole('searchbox', { name: 'Search log body' }), '500');
+
+      expect(
+        within(screen.getByRole('group', { name: 'Level' })).queryAllByRole('button', {
+          pressed: true,
+        }),
+      ).toEqual([]);
     });
 
     it('reads out how many records are loaded', async () => {
@@ -2231,6 +2314,17 @@ describe('LogsPage', () => {
       await screen.findByRole('navigation', { name: 'Related' });
       expect(screen.getByText('trace-abc')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Filter logs by/ })).not.toBeInTheDocument();
+    });
+
+    it('ignores the level keys, since the context view takes no level filter', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext({ level: 'warn' });
+      await screen.findByRole('navigation', { name: 'Related' });
+      const router = TestBed.inject(Router);
+
+      await userEvent.setup().keyboard('50');
+
+      expect(new URL(router.url, 'http://x').searchParams.getAll('level')).toEqual(['warn']);
     });
 
     it('keeps the rows the reader opened or closed when the context widens', async () => {

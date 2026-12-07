@@ -47,13 +47,16 @@
 } @else {
   <div class="mb-4 flex flex-wrap items-center gap-3">
     <div hlmButtonGroup aria-label="Level">
-      @for (level of allLevels; track level) {
+      @for (toggle of levelToggles; track toggle.level) {
+        @let level = toggle.level;
         <button
           hlmBtn
           size="sm"
           [variant]="selectedLevels().includes(level) ? 'secondary' : 'ghost'"
           class="aria-[pressed=false]:text-muted-foreground dark:aria-pressed:bg-accent"
           [attr.aria-pressed]="selectedLevels().includes(level)"
+          [attr.aria-keyshortcuts]="ariaKeys(toggle.shortcut)"
+          [title]="level + ' (' + toggle.shortcut.keys[0] + ')'"
           (click)="toggleLevel(level)"
         >
           {{ level }}
