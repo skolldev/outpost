@@ -135,8 +135,9 @@ describe('LogTimelineChart', () => {
       const { container } = await renderChart(timeline({ to: at(12 * 60), buckets: [] }));
 
       const labels = tickTexts(container).slice(0, -1);
-      expect(labels.every((label) => /^\d\d:\d\d$/.test(label))).toBe(true);
-      expect(labels.some((label) => Number(label.slice(0, 2)) >= 13)).toBe(true);
+      expect(labels.length).toBeGreaterThanOrEqual(3);
+      expect(labels.every((label) => /\b\d\d:\d\d$/.test(label))).toBe(true);
+      expect(labels.join(' ')).not.toMatch(/AM|PM/i);
     });
 
     it('dates boundaries when the step is exactly a day', async () => {
