@@ -596,7 +596,7 @@ describe('IssueDetailPage', () => {
       const row = await screen.findByRole('link', { name: /charging card/ });
       expect(row).toHaveAttribute(
         'href',
-        '/logs?project=3&environment=staging&range=7d&context=log-1&at=2026-07-01T00:00:00.250Z',
+        '/logs?environment=staging&range=7d&context=log-1&at=2026-07-01T00:00:00.250Z',
       );
     });
 
