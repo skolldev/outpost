@@ -14,7 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { httpResource } from '@angular/common/http';
-import { DatePipe, formatDate, LowerCasePipe } from '@angular/common';
+import { DatePipe, formatDate, formatNumber, LowerCasePipe } from '@angular/common';
 import { Params, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
@@ -128,7 +128,7 @@ const BASE = API_BASE;
 const LIVE_BUFFER = 500;
 const COPY_FEEDBACK_MS = 1500;
 const ARRIVAL_TICK_MS = 5000;
-export const LIVE_TAIL_HOLD = 'Paused by live tail';
+export const LIVE_TAIL_HOLD = 'Live tail ignores the time range';
 
 export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
@@ -510,11 +510,54 @@ export class LogsPage {
       !this.contextTarget(),
   );
 
-  readonly count = computed(() => {
-    const shown = this.logs().length;
-    if (this.nextCursor()) return `${shown}+ log records`;
-    return shown === 1 ? '1 log record' : `${shown} log records`;
+  private readonly chartTotal = computed(() => {
+    const data = this.timelineData();
+    if (!data || this.live() || this.contextTarget() || this.traceId()) return null;
+    const bucketMs = data.bucket_seconds * SECOND_MS;
+    const origin = Date.parse(data.from);
+    const selection = this.window();
+    const from = selection ? Date.parse(selection.from) : origin;
+    const to = selection ? Date.parse(selection.to) : Infinity;
+    const onGrid = (ms: number) => ms >= origin && (ms - origin) % bucketMs === 0;
+    if (selection && !(onGrid(from) && onGrid(to))) return null;
+    return data.buckets
+      .filter((bucket) => {
+        const start = Date.parse(bucket.start);
+        return start >= from && start < to;
+      })
+      .reduce((sum, bucket) => sum + Object.values(bucket.counts).reduce((a, n) => a + n, 0), 0);
   });
+
+  readonly count = computed(() => {
+    const total = this.chartTotal();
+    if (total !== null) return this.recordCount(total);
+    const shown = this.logs().length;
+    if (this.nextCursor()) return `${formatNumber(shown, this.locale)}+ log records`;
+    return this.recordCount(shown);
+  });
+
+  readonly showCount = computed(
+    () =>
+      !this.live() &&
+      !this.showFailed() &&
+      (this.chartTotal() !== null || this.logs().length > 0 || !this.loading()),
+  );
+
+  private recordCount(count: number): string {
+    return count === 1 ? '1 log record' : `${formatNumber(count, this.locale)} log records`;
+  }
+
+  readonly failureDetail = computed(() => {
+    const status = this.list.failedStatus();
+    return status
+      ? `The Outpost server answered the log search with HTTP ${status}. Try again in a moment.`
+      : 'The log search didn’t reach the Outpost server. Check your connection, then try again.';
+  });
+
+  readonly timeZone = {
+    offset: formatDate(Date.now(), 'ZZZZ', this.locale),
+    name: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
 
   readonly paused = computed(
     () => this.scrolledDown() || this.logs().some((record) => this.expanded().has(record.id)),
@@ -529,7 +572,8 @@ export class LogsPage {
       case 'closed':
         return 'Disconnected';
       case 'open':
-        return this.paused() ? 'Paused' : 'Streaming';
+        if (!this.paused()) return 'Streaming';
+        return this.scrolledDown() ? 'Held while scrolled down' : 'Held while a record is open';
     }
   });
 

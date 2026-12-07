@@ -283,6 +283,11 @@ describe('LogsPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Couldn’t load log records.' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The Outpost server answered the log search with HTTP 500. Try again in a moment.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/No log records/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
@@ -300,6 +305,29 @@ describe('LogsPage', () => {
     expect(
       screen.queryByRole('heading', { name: 'Couldn’t load log records.' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('says the log search didn’t reach the server when the request fails outright', async () => {
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.error()));
+    await renderLogs();
+
+    expect(
+      await screen.findByText(
+        'The log search didn’t reach the Outpost server. Check your connection, then try again.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('names the time zone the Time column is shown in', async () => {
+    server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    await renderLogs();
+
+    const header = await screen.findByRole('columnheader', { name: /^Time/ });
+    expect(header).toHaveTextContent(/^Time GMT\+05:30$/);
+    expect(within(header).getByText('GMT+05:30')).toHaveAttribute(
+      'title',
+      `Times are in ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+    );
   });
 
   it('keeps the shown logs when the next page fails, and loads it on Try again', async () => {
@@ -736,6 +764,18 @@ describe('LogsPage', () => {
       await user.type(screen.getByRole('combobox', { name: 'Filter key' }), key);
       await user.type(screen.getByRole('combobox', { name: 'Filter value' }), `${value}{Enter}`);
     }
+
+    it('says filter values match exactly before a filter is added', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Add filter' }));
+
+      expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveAccessibleDescription(
+        'Matches the exact value, case-sensitive',
+      );
+    });
 
     it('reloads with an attribute filter built from a key and a value', async () => {
       const seen = captureFilterParams();
@@ -1289,7 +1329,13 @@ describe('LogsPage', () => {
       const user = userEvent.setup();
 
       await waitFor(() =>
-        expect(columnHeaders()).toEqual(['Time', 'Level', 'Project', 'Environment', 'Body']),
+        expect(columnHeaders()).toEqual([
+          'Time GMT+05:30',
+          'Level',
+          'Project',
+          'Environment',
+          'Body',
+        ]),
       );
       expect(
         within(screen.getByText('payment declined').closest('tr')!).getByText('Billing'),
@@ -1314,7 +1360,7 @@ describe('LogsPage', () => {
       const user = userEvent.setup();
       await screen.findByText('checkout failed for user');
 
-      expect(columnHeaders()).toEqual(['Time', 'Level', 'Environment', 'Body']);
+      expect(columnHeaders()).toEqual(['Time GMT+05:30', 'Level', 'Environment', 'Body']);
       await user.click(screen.getByText('checkout failed for user'));
       expect(document.getElementById('log-detail-log-1')!.querySelector('td')).toHaveAttribute(
         'colspan',
@@ -1481,16 +1527,84 @@ describe('LogsPage', () => {
       ).toEqual([screen.getByRole('button', { name: 'All' })]);
     });
 
-    it('reads out how many records are loaded', async () => {
-      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+    it('reads out the total the volume chart counted, though only one page is loaded', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG], 'cursor-2'))),
+        http.get(`${BASE}/logs/timeline`, () =>
+          HttpResponse.json({
+            ...timeline(),
+            buckets: [
+              { start: '2026-07-01T00:10:00.000Z', counts: { error: 31, info: 2000 } },
+              { start: '2026-07-01T00:20:00.000Z', counts: { warn: 400 } },
+            ],
+          }),
+        ),
+      );
       await renderLogs();
       await screen.findByText('checkout failed for user');
 
       expect(liveStatus()).toHaveAttribute('role', 'status');
-      expect(liveStatus()).toHaveTextContent(/^1 log record$/);
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^2,431 log records$/));
     });
 
-    it('counts several records, and marks the count open-ended while more can load', async () => {
+    it('says one log record in the singular', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))),
+        http.get(`${BASE}/logs/timeline`, () =>
+          HttpResponse.json({
+            ...timeline(),
+            buckets: [{ start: '2026-07-01T00:10:00.000Z', counts: { error: 1 } }],
+          }),
+        ),
+      );
+      await renderLogs();
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^1 log record$/));
+    });
+
+    it('counts only the chart buckets inside the selected time window', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG], 'cursor-2'))),
+        http.get(`${BASE}/logs/timeline`, () =>
+          HttpResponse.json({
+            ...timeline(),
+            buckets: [
+              { start: '2026-07-01T00:10:00.000Z', counts: { error: 2, info: 5 } },
+              { start: '2026-07-01T00:11:00.000Z', counts: { info: 4 } },
+              { start: '2026-07-01T00:12:00.000Z', counts: { info: 100 } },
+            ],
+          }),
+        ),
+      );
+      await renderLogs({
+        queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:12:00.000Z' },
+      });
+
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^11 log records$/));
+    });
+
+    it('marks the count open-ended when the time window doesn’t line up with the chart', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG, SECOND], 'c-2'))));
+      await renderLogs({
+        queryParams: { window: '2026-07-01T00:10:30.000Z..2026-07-01T00:12:00.000Z' },
+      });
+      await screen.findByText('payment declined');
+
+      expect(liveStatus()).toHaveTextContent(/^2\+ log records$/);
+    });
+
+    it('keeps the count at zero when nothing matches', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))),
+        http.get(`${BASE}/logs/timeline`, () => HttpResponse.json({ ...timeline(), buckets: [] })),
+      );
+      await renderLogs({ queryParams: { query: 'nothing like this' } });
+      await screen.findByText(/No log records/);
+
+      expect(liveStatus()).toHaveTextContent(/^0 log records$/);
+    });
+
+    it('counts a trace’s records, which have no chart, open-ended while more can load', async () => {
       server.use(
         http.get(`${BASE}/logs`, ({ request }) =>
           new URL(request.url).searchParams.has('cursor')
@@ -1498,15 +1612,14 @@ describe('LogsPage', () => {
             : HttpResponse.json(page([LOG, SECOND], 'cursor-2')),
         ),
       );
-      await renderLogs();
+      await renderLogs({ queryParams: { trace_id: 'trace-abc' } });
       const user = userEvent.setup();
       await screen.findByText('payment declined');
-      expect(liveStatus()).toHaveTextContent('2+ log records');
+      expect(liveStatus()).toHaveTextContent(/^2\+ log records$/);
 
       await user.click(screen.getByRole('button', { name: 'Load more' }));
 
       await waitFor(() => expect(liveStatus()).toHaveTextContent(/^3 log records$/));
-      expect(screen.getByText('No older log records in the last 14 days.')).toBeInTheDocument();
     });
 
     it('ends the list without a range phrase when the range is all time', async () => {
@@ -1661,12 +1774,12 @@ describe('LogsPage', () => {
       expect(
         await screen.findByRole('button', { name: 'Show 1 new log records' }),
       ).toHaveTextContent('Show 1 new');
-      expect(liveStatus()).toHaveTextContent(/^Paused$/);
+      expect(liveStatus()).toHaveTextContent(/^Held while a record is open$/);
       expect(screen.queryByText('held while reading')).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Show 1 new log records' }));
 
       expect(await screen.findByText('held while reading')).toBeInTheDocument();
-      expect(liveStatus()).toHaveTextContent(/^Paused$/);
+      expect(liveStatus()).toHaveTextContent(/^Held while a record is open$/);
       await waitFor(() => expect(rowToggle('held while reading')).toHaveFocus());
       source.emit({ ...LOG, id: 'log-8', body: 'still held' });
       await screen.findByRole('button', { name: 'Show 1 new log records' });
@@ -1704,7 +1817,7 @@ describe('LogsPage', () => {
       source.emit({ ...LOG, id: 'log-8', body: 'also held' });
 
       await screen.findByRole('button', { name: 'Show 2 new log records' });
-      expect(liveStatus()).toHaveTextContent(/^Paused$/);
+      expect(liveStatus()).toHaveTextContent(/^Held while scrolled down$/);
       expect(screen.queryByText('held while scrolled')).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Show 2 new log records' }));
 
@@ -1758,7 +1871,7 @@ describe('LogsPage', () => {
       await waitFor(() => expect(recordRows()).toHaveLength(0));
       reload.release();
       await reload.answered;
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^1 log record$/));
+      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^7 log records$/));
       expect(rowToggle('checkout failed for user')).toHaveAttribute('aria-expanded', 'true');
       await user.click(rowToggle('checkout failed for user'));
       expect(rowToggle('checkout failed for user')).toHaveAttribute('aria-expanded', 'false');
@@ -1999,7 +2112,7 @@ describe('LogsPage', () => {
         expect(hold.reason()).toBeNull();
 
         await startLive();
-        expect(hold.reason()).toBe('Paused by live tail');
+        expect(hold.reason()).toBe('Live tail ignores the time range');
 
         await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
         await waitFor(() => expect(hold.reason()).toBeNull());
@@ -2009,7 +2122,7 @@ describe('LogsPage', () => {
         const { fixture } = await renderLogs({ queryParams: { live: 'true' } });
         await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
         const hold = TestBed.inject(RangeHold);
-        expect(hold.reason()).toBe('Paused by live tail');
+        expect(hold.reason()).toBe('Live tail ignores the time range');
 
         fixture.destroy();
 
@@ -2628,7 +2741,7 @@ describe('LogsPage', () => {
       const related = await screen.findByRole('navigation', { name: 'Related' });
       expect(within(related).queryByRole('link', { name: /^Context/ })).not.toBeInTheDocument();
       expect(
-        screen.queryByText('The target record isn’t in this window any more.'),
+        screen.queryByText(/The target record isn’t in this window any more\./),
       ).not.toBeInTheDocument();
     });
 
@@ -2794,14 +2907,27 @@ describe('LogsPage', () => {
       await older.requested;
       await screen.findByRole('region', { name: 'Context' });
       expect(
-        screen.queryByText('The target record isn’t in this window any more.'),
+        screen.queryByText(/The target record isn’t in this window any more\./),
       ).not.toBeInTheDocument();
       older.release();
       await older.answered;
 
-      expect(
-        await screen.findByText('The target record isn’t in this window any more.'),
-      ).toBeInTheDocument();
+      const notice = await screen.findByText(/The target record isn’t in this window any more\./);
+      const widen = within(notice).getByRole('link', { name: 'Widen to ±2 min' });
+      expect(hrefParams(widen).get('pad')).toBe('120');
+      expect(hrefParams(widen).get('context')).toBe('target');
+    });
+
+    it('offers the full list for a missing target once the window is at its widest', async () => {
+      answerContext(page([]), page([record('older-1', -1000)]));
+      await renderContext({ pad: 600 });
+
+      const notice = await screen.findByText(/The target record isn’t in this window any more\./);
+      expect(within(notice).queryByRole('link', { name: /Widen/ })).not.toBeInTheDocument();
+      const full = within(notice).getByRole('link', { name: 'Open in full list' });
+      expect(hrefParams(full).get('window')).toBe(
+        `${new Date(AT.getTime() - 600_000).toISOString()}..${new Date(AT.getTime() + 600_000).toISOString()}`,
+      );
     });
 
     function contextUrl(extra: Record<string, string> = {}): string {
@@ -2821,7 +2947,7 @@ describe('LogsPage', () => {
       expect(FakeEventSource.instances.every((source) => source.closed)).toBe(true);
       expect(seen).toContainEqual(expect.objectContaining({ order: null, to: iso(1) }));
       expect(
-        screen.queryByText('The target record isn’t in this window any more.'),
+        screen.queryByText(/The target record isn’t in this window any more\./),
       ).not.toBeInTheDocument();
     });
 
@@ -3001,7 +3127,7 @@ describe('LogsPage', () => {
       await renderContext();
 
       expect(
-        await screen.findByText('The target record isn’t in this window any more.'),
+        await screen.findByText(/The target record isn’t in this window any more\./),
       ).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: /^No log records/ })).not.toBeInTheDocument();
     });

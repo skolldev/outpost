@@ -178,17 +178,17 @@ describe('Shell range selector held by a page', () => {
     const trigger = (await screen.findByText('Last 14 days')).closest('button')!;
     expect(trigger).not.toHaveClass('bg-muted');
 
-    const release = TestBed.inject(RangeHold).hold('Paused by live tail');
+    const release = TestBed.inject(RangeHold).hold('Live tail ignores the time range');
 
     await waitFor(() => expect(trigger).toHaveClass('bg-muted'));
-    expect(trigger).toHaveAccessibleDescription('Paused by live tail');
-    expect(screen.getByText('Paused by live tail')).toBeVisible();
+    expect(trigger).toHaveAccessibleDescription('Live tail ignores the time range');
+    expect(screen.getByText('Live tail ignores the time range')).toBeVisible();
 
     release();
 
     await waitFor(() => expect(trigger).not.toHaveClass('bg-muted'));
     expect(trigger).not.toHaveAttribute('aria-describedby');
-    expect(screen.queryByText('Paused by live tail')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live tail ignores the time range')).not.toBeInTheDocument();
   });
 });
 
@@ -230,12 +230,14 @@ describe('Shell range selector on Logs', () => {
     });
     const trigger = (await screen.findByText('Last 14 days')).closest('button')!;
 
-    await waitFor(() => expect(trigger).toHaveAccessibleDescription('Paused by live tail'));
+    await waitFor(() =>
+      expect(trigger).toHaveAccessibleDescription('Live tail ignores the time range'),
+    );
 
     await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
 
     await waitFor(() => expect(trigger).not.toHaveAttribute('aria-describedby'));
-    expect(screen.queryByText('Paused by live tail')).not.toBeInTheDocument();
+    expect(screen.queryByText('Live tail ignores the time range')).not.toBeInTheDocument();
   });
 });
 

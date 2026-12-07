@@ -42,6 +42,21 @@
   @if (targetMissing()) {
     <p class="-mt-2 mb-4 text-sm text-muted-foreground">
       The target record isn’t in this window any more.
+      @if (target.wider[0]; as wider) {
+        <a
+          routerLink="/logs"
+          [queryParams]="contextLink(wider.seconds)"
+          class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          >Widen to {{ wider.label }}</a
+        >
+      } @else {
+        <a
+          routerLink="/logs"
+          [queryParams]="fullListLink()"
+          class="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          >Open in full list</a
+        >
+      }
     </p>
   }
 } @else {
@@ -136,9 +151,13 @@
             autocomplete="off"
             placeholder="value"
             aria-label="Filter value"
+            aria-describedby="log-filter-hint"
             [ngModel]="draftValue()"
             (ngModelChange)="draftValue.set($event)"
           />
+          <span id="log-filter-hint" class="text-xs text-muted-foreground"
+            >Matches the exact value, case-sensitive</span
+          >
           <button hlmBtn size="sm" type="submit" [disabled]="!canSubmitDraft()">Add</button>
           <button hlmBtn size="sm" variant="ghost" type="button" (click)="dismissBuilder()">
             Cancel
@@ -181,7 +200,7 @@
             [style.background-color]="liveTone()"
           ></span>
           {{ liveStatus() }}
-        } @else if (logs().length > 0) {
+        } @else if (showCount()) {
           {{ count() }}
         }
       </p>
@@ -279,7 +298,7 @@
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
       <h2 hlmEmptyTitle>Couldn’t load log records.</h2>
-      <p hlmEmptyDescription>Outpost didn’t respond as expected. Try again in a moment.</p>
+      <p hlmEmptyDescription>{{ failureDetail() }}</p>
     </div>
     <div hlmEmptyContent>
       <button hlmBtn size="sm" variant="outline" [disabled]="loading()" (click)="retry()">
@@ -355,7 +374,12 @@
         class="sticky top-0 z-10 bg-muted text-left text-xs text-muted-foreground [&_th]:h-auto [&_th]:px-3 [&_th]:py-2"
       >
         <tr hlmTr>
-          <th hlmTh class="w-44">Time</th>
+          <th hlmTh class="w-44">
+            Time
+            <span class="font-normal" [title]="'Times are in ' + timeZone.name">{{
+              timeZone.offset
+            }}</span>
+          </th>
           <th hlmTh class="w-16">Level</th>
           @if (showProject()) {
             <th hlmTh class="w-28 lg:w-36">Project</th>
