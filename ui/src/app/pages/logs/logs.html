@@ -502,7 +502,9 @@
               <span hlmBadge variant="outline" class="font-sans">{{ record.environment }}</span>
             </td>
             <td hlmTd class="max-w-0">
-              <span data-log-body class="block truncate text-foreground">{{ record.body }}</span>
+              <span #rowBody data-log-body class="block truncate text-foreground">{{
+                record.body
+              }}</span>
             </td>
           </tr>
           @if (open) {
@@ -512,11 +514,19 @@
               [attr.data-target]="isTarget"
               [id]="'log-detail-' + record.id"
             >
-              <td hlmTd [attr.colspan]="columnCount()" class="whitespace-normal px-6 py-3">
-                <p
-                  class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground"
-                  [textContent]="record.body"
-                ></p>
+              <td
+                hlmTd
+                [attr.colspan]="columnCount()"
+                class="whitespace-normal px-6 py-3"
+                [appClippedText]="rowBody"
+                #rowClip="clippedText"
+              >
+                @if (hasLineBreak(record.body) || rowClip.clipped()) {
+                  <p
+                    class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground"
+                    [textContent]="record.body"
+                  ></p>
+                }
                 <app-log-related
                   [record]="record"
                   [isTarget]="isTarget"
