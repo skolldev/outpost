@@ -9,7 +9,8 @@
     [attr.aria-valuemax]="bucketCount() - 1"
     [attr.aria-valuenow]="activeIndex()"
     [attr.aria-valuetext]="valueText()"
-    class="group relative h-16 rounded-sm"
+    class="group relative rounded-sm"
+    [class]="slim() ? 'h-6' : 'h-16'"
     (keydown)="onKeydown($event)"
     (blur)="cancel()"
   >
@@ -55,7 +56,7 @@
         [style.left.%]="run.left"
         [style.width.%]="run.width"
       >
-        @if (run.labelled) {
+        @if (run.labelled && !slim()) {
           <span
             class="absolute inset-x-0 bottom-1.5 text-center text-xs whitespace-nowrap text-muted-foreground"
             >No records</span
@@ -80,7 +81,11 @@
     ></div>
   </div>
 
-  <div aria-hidden="true" class="relative mt-1.5 h-4 text-xs text-muted-foreground tabular-nums">
+  <div
+    aria-hidden="true"
+    class="relative h-4 text-xs text-muted-foreground tabular-nums"
+    [class]="slim() ? 'mt-1' : 'mt-1.5'"
+  >
     @for (tick of ticks(); track tick.left) {
       <span
         data-tick

@@ -31,6 +31,7 @@ describe('the route table', () => {
       uptime: 'Uptime',
       'uptime/:id': 'Uptime monitor',
       account: 'Account',
+      preferences: 'Preferences',
       changelog: 'Changelog',
       projects: 'Projects',
       'uptime-monitors': 'Uptime monitors',

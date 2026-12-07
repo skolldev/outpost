@@ -174,11 +174,78 @@ describe('LogTimelineChart', () => {
       lefts.slice(1).forEach((left, i) => expect(left - lefts[i]).toBeCloseTo(28, 1));
     });
 
+    describe('in a narrow chart', () => {
+      function chartWidth(width: number): void {
+        vi.stubGlobal(
+          'ResizeObserver',
+          class {
+            constructor(private readonly callback: ResizeObserverCallback) {}
+            observe(): void {
+              this.callback(
+                [{ contentRect: { width } } as ResizeObserverEntry],
+                this as unknown as ResizeObserver,
+              );
+            }
+            disconnect(): void {
+              return;
+            }
+          },
+        );
+      }
+
+      afterEach(() => vi.unstubAllGlobals());
+
+      async function ticksAt(width: number): Promise<string[]> {
+        chartWidth(width);
+        const { container, fixture } = await renderChart();
+        await fixture.whenStable();
+        return tickTexts(container);
+      }
+
+      it('drops a boundary whose label would run into the now label', async () => {
+        expect(await ticksAt(300)).toEqual([
+          ...[0, 15, 30].map((minute) => CLOCK.format(Date.parse(at(minute)))),
+          'now',
+        ]);
+      });
+
+      it('skips boundaries whose labels would overlap the one before', async () => {
+        expect(await ticksAt(120)).toEqual([CLOCK.format(Date.parse(at(0))), 'now']);
+      });
+
+      it('keeps every boundary when the chart is wide enough', async () => {
+        expect(await ticksAt(1200)).toEqual([
+          ...[0, 15, 30, 45].map((minute) => CLOCK.format(Date.parse(at(minute)))),
+          'now',
+        ]);
+      });
+    });
+
     it('marks now inside the partial last bucket', async () => {
       const { container } = await renderChart(timeline({ to: at(59.5) }));
 
       const marker = container.querySelector<HTMLElement>('[data-now-marker]')!;
       expect(parseFloat(marker.style.left)).toBeCloseTo((59.5 / 60) * 100, 5);
+    });
+  });
+
+  describe('slim strip', () => {
+    it('draws the bars as a short strip and leaves out the No records label', async () => {
+      const view = await render(LogTimelineChart, {
+        inputs: { data: timeline(), slim: true },
+      });
+
+      const slider = screen.getByRole('slider', { name: 'Log volume by level' });
+      expect(slider).toHaveClass('h-6');
+      expect(slider).not.toHaveClass('h-16');
+      expect(within(view.container as HTMLElement).queryByText('No records')).toBeNull();
+      expect(tickTexts(view.container)).toContain('now');
+    });
+
+    it('draws the bars at full height by default', async () => {
+      await renderChart();
+
+      expect(screen.getByRole('slider', { name: 'Log volume by level' })).toHaveClass('h-16');
     });
   });
 
