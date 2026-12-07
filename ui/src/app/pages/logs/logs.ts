@@ -157,8 +157,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
 interface ContextProject {
   id: number;
   name: string;
-  all: boolean;
-  only: boolean;
+  pressed: 'all' | 'only' | null;
 }
 
 interface TraceCoverage {
@@ -380,8 +379,8 @@ export class LogsPage {
     return {
       id,
       name: this.projects.name(id),
-      all: selected.length === 0,
-      only: selected.length === 1 && selected[0] === id,
+      pressed:
+        selected.length === 0 ? 'all' : selected.length === 1 && selected[0] === id ? 'only' : null,
     };
   });
 
@@ -519,7 +518,7 @@ export class LogsPage {
     this.contextTarget() ? [...this.newer.items()].reverse().concat(this.logs()) : this.logs(),
   );
 
-  readonly targetFilteredOut = computed(() => this.selectedLevels().length > 0 || this.hasSearch());
+  readonly contextFiltered = computed(() => this.selectedLevels().length > 0 || this.hasSearch());
 
   readonly targetMissing = computed(() => {
     const target = this.contextTarget();

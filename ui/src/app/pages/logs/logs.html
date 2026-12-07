@@ -18,7 +18,7 @@
           size="sm"
           variant="ghost"
           class="toggle-pressed rounded-md!"
-          [attr.aria-pressed]="scope.all"
+          [attr.aria-pressed]="scope.pressed === 'all'"
           (click)="filters.setProjects([])"
         >
           All projects
@@ -28,7 +28,7 @@
           size="sm"
           variant="ghost"
           class="toggle-pressed rounded-md!"
-          [attr.aria-pressed]="scope.only"
+          [attr.aria-pressed]="scope.pressed === 'only'"
           (click)="filters.setProjects([scope.id])"
         >
           {{ scope.name }} only
@@ -256,7 +256,7 @@
 </div>
 @if (contextTarget() && targetMissing()) {
   <p class="-mt-1 mb-3 text-sm text-muted-foreground">
-    @if (targetFilteredOut()) {
+    @if (contextFiltered()) {
       Your level or search filter hides the target record.
     } @else {
       The target record isn’t in this window any more.
