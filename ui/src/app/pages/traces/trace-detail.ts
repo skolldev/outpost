@@ -22,6 +22,7 @@ import { GlobalFilters } from '../../core/filters';
 import { TraceDetail, TraceError, TraceSpan, TraceTransaction } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { param, urlState } from '../../core/url-state';
+import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLegend } from '../../shared/project-legend';
 import { formatDuration, projectColor } from '../../shared/ui';
 
@@ -63,6 +64,7 @@ interface LogMarker {
     HlmSpinner,
     HlmSwitch,
     HlmPopoverImports,
+    LevelBadge,
     ProjectLegend,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -324,18 +326,7 @@ export class TraceDetailPage {
   }
 
   levelColor(level: string): string {
-    switch (level) {
-      case 'fatal':
-      case 'error':
-        return 'var(--level-error)';
-      case 'warn':
-      case 'warning':
-        return 'var(--level-warn)';
-      case 'info':
-        return 'var(--level-info)';
-      default:
-        return 'var(--level-muted)';
-    }
+    return LEVEL_COLOR[resolveLevel(level)];
   }
 
   dataEntries(row: WaterfallRow): [string, string][] {

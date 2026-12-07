@@ -47,19 +47,41 @@
 } @else {
   <div class="mb-3 flex flex-wrap items-start gap-3 md:flex-nowrap">
     <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3 max-md:basis-full">
-      <div hlmButtonGroup aria-label="Level">
+      <div hlmButtonGroup aria-label="Level" class="gap-0.5">
+        @let filtered = selectedLevels().length > 0;
+        <button
+          hlmBtn
+          size="sm"
+          variant="ghost"
+          class="toggle-pressed rounded-md!"
+          [attr.aria-pressed]="!filtered"
+          [attr.aria-keyshortcuts]="ariaKeys(allLevelsKey)"
+          [title]="'All levels (' + allLevelsKey.keys[0] + ')'"
+          (click)="showAllLevels()"
+        >
+          All
+        </button>
         @for (levelKey of levelKeys; track levelKey.level) {
           @let level = levelKey.level;
+          @let pressed = selectedLevels().includes(level);
           <button
             hlmBtn
             size="sm"
-            [variant]="selectedLevels().includes(level) ? 'secondary' : 'ghost'"
-            class="aria-[pressed=false]:text-muted-foreground dark:aria-pressed:bg-accent"
-            [attr.aria-pressed]="selectedLevels().includes(level)"
+            variant="ghost"
+            class="toggle-pressed rounded-md!"
+            [class.text-muted-foreground]="filtered && !pressed"
+            [attr.aria-pressed]="pressed"
             [attr.aria-keyshortcuts]="ariaKeys(levelKey.shortcut)"
             [title]="level + ' (' + levelKey.shortcut.keys[0] + ')'"
             (click)="toggleLevel(level)"
           >
+            <span
+              aria-hidden="true"
+              data-level-swatch
+              class="size-2 shrink-0 rounded-[2px] transition-opacity"
+              [class.opacity-35]="filtered && !pressed"
+              [style.background]="levelKey.color"
+            ></span>
             {{ level }}
           </button>
         }

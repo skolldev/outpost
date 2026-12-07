@@ -176,9 +176,7 @@
                             class="inline-block size-2 shrink-0 rounded-full"
                             [style.background-color]="levelColor(marker.level)"
                           ></span>
-                          <span class="uppercase" [style.color]="levelColor(marker.level)">{{
-                            marker.level
-                          }}</span>
+                          <app-level-badge [level]="marker.level" />
                           <span class="ml-auto font-mono text-xs font-normal text-muted-foreground">
                             +{{ formatDuration(marker.offsetMs) }}
                           </span>

@@ -361,6 +361,13 @@
           "oklch(0.950 0.003 90)"
         ]
       },
+      "level-trace": {
+        "role": "semantic",
+        "displayName": "Level Trace",
+        "cssVar": "--level-trace",
+        "canonical": "oklch(0.63 0.012 75)",
+        "dark": "oklch(0.52 0.01 90)"
+      },
       "duration-p50": {
         "role": "semantic",
         "displayName": "Duration p50",
