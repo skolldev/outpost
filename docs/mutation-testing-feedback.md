@@ -1,7 +1,9 @@
 # Mutation testing feedback
 
 Field reports from agent sessions that ran mutation testing. Written by the
-`mutation-testing-feedback` skill; newest last.
+`mutation-testing-feedback` skill; newest last. A rule followed by a bold
+"Fixed by" line marks where a harness PR landed and what it changed, so the
+entries above it predate the fix.
 
 ## 2026-12-03 · server · claude/mattpocock-skills-238-9d1f8a
 
@@ -42,6 +44,10 @@ Worth it on the server, but expensive. The PIT run took about 53 minutes of wall
 In a second pass on the same branch I made the OTLP log path OpenTelemetry-native: no `sentry.*` attributes on OTLP records, level taken from `severity_number`, OTLP `Status` error bodies, and a separate `outpost.ingest.otlp.requests` counter.
 
 This time I scoped PIT to the six test classes that reach the change. The agent had to copy the script to do it, because `mutate-diff.sh` has no test filter. The run took about 8 minutes, not 53, and that alone made it worth doing. It left 6 survivors on touched lines and nothing that changed an HTTP response. Four were the new outcome counter, which I'd documented in `measuring-ingest.md` but never asserted, so I added one counter assertion to each of four existing tests. One was `checkNoSpaceLeft` on a buffer sized exactly by `computeStringSize` (equivalent), and one was the spool-read 500 that no request input reaches. The cost of scoping showed up as noise: about 25 untouched-line mutants came back stale or "covered elsewhere" only because their real tests were left out of the run, and the agent had to argue each one from reading tests. A `--tests` option on `mutate-diff.sh`, with the untouched-line section dropped when it is set, would give the speed without the noise.
+
+---
+
+**Fixed by #344 and #346:** server and UI runs mutate only the methods or declarations a diff touched, not whole classes or files.
 
 ## 2026-12-04 · server + ui · claude/mattpocock-skills-226-f08928
 
@@ -85,6 +91,10 @@ I changed the daily uptime rollup so the average latency sums successful checks 
 
 It was cheap and found nothing to fix. The change run took about a minute and a half and listed 37 mutants in `recordResult`, `overview` and `buildDailyRollupQuery`: 29 killed, 7 survived and 1 had no coverage. Every mutant on the lines I changed died in `UptimeIntegrationTest`: the success-only ternary in the upsert, the new column and `nullif(total - failures, 0)`. That's because I had written the slow-timeout and all-failures cases first. So I closed nothing and handed nothing to the user. The noise came from method-level scope. `recordResult` and `overview` are big methods, so mutants on notification staging and environment/monitor filters I never touched showed up as survivors. The agent had to argue six of them "covered elsewhere" by reading tests outside `dev.outpost.uptime` without running them, and two as internal (the rollup over-reads, but the output ignores the extra rows). Neither class has a baseline issue that could have absorbed them. I'd change the run to widen tests to the classes' known callers (the uptime notification and MCP tool tests) so that "covered elsewhere" is measured, not argued. I'd also baseline both uptime services so the filter survivors stop coming back on every change here.
 
+---
+
+**Fixed by #373, #374 and #375:** reports split changed lines from the baseline question and name each killing test; a changed member brings in only its users, plus the tests that name a changed class; PIT's timeouts were measured and kept.
+
 ## 2026-12-05 · server · claude/confident-edison-62617f
 
 I added two MCP Tools, `list_uptime_incidents` and `find_failed_uptime_checks`, plus a page size and an optional limit on the shared uptime statements in `UptimeStatusService`.
@@ -109,11 +119,19 @@ I added not-found, failed and no-events states to an Issue's page, made the Issu
 
 This run earned its keep. The first pass (about five minutes) left four gaps on changed lines out of 97, and each was a real defect or a real hole: the count spec used a substring match, so "1 issues" would have passed; and three resets in `loadIssue` were unpinned, which in the app meant a stale "Couldn't load" during Try again, the previous issue's stacktrace staying under the next issue, and a stale "no stored events" while the next issue loaded. The second gap would also have turned the next issue's failed events into a toast instead of the inline state. Writing the four specs, with a `deferred` to hold the in-flight request, took about fifteen minutes and found nothing broken in the code itself beyond those resets being untested. After a code review I re-ran it: 114 killed, 3 equivalent (a same-URL navigation the router ignores, an `eventProblem` reset the template can never show, and `range?.hours` on a lookup that always matches). The noise outside the diff was the same each time: 18 survivors in `loadEvent`'s frame expansion and logs panel, which no spec has ever covered. I'd change one thing: the report for an un-baselined file repeats that block on every run, so after the first run it should collapse to "same as last run" unless it changed.
 
+---
+
+**Fixed by #381:** a lock stops two UI runs in one checkout from overwriting each other, and the agent offers to baseline a never-baselined file.
+
 ## 2026-12-06 · ui · claude/issues-event-url
 
 I put an Issue's shown event in the URL (`?event=`, with Back, a missing-event state and late-answer guards), linked the event to its Trace, Logs and Release in one row, and gave Releases its project and open release from the URL.
 
 The change run took about four minutes and the follow-up about fifteen, and it was worth it. Of 113 mutants on changed lines, 14 survived: 4 were gaps, and all 4 pointed at something my specs claimed but didn't pin. Three (`eventId !== this.shownEventId` → true, and both mutants of `shownEventId = eventId ?? ''` in `goTo`) mean a step through events fetches each event twice, once from the click and again when the URL change reaches the effect. Every spec passed with the double fetch, because the screen ends up the same. A spec that counts the requests (`['/events/evt-0', '/issues/1/events', '/events/evt-1']`) now pins it. The other two were stale-issue guards in `fetchLatest` and `eventFailed` that I had added defensively but only tested through `fetchEvent`. Two new specs now hold the old issue's answer with `deferred` and release it after the page has moved on. I applied each of the four mutants by hand afterwards, and each fails one spec. The 10 equivalents were cheap to accept: optional chaining on `issue()` inside voided promises, computeds read only inside `@if (event())`, a `[]` branch for a select that never emits null, and a redundant `event.set(null)` that the run pointed out and I deleted. Outside the diff, 16 survivors in `display` match #383's `loadEvent` entries one to one. The agent couldn't match them by name because I renamed the method. That rename gap is what I'd change: matching on the code that moved, not only the declaration name, would have saved a re-classification. The agent also listed three RUNTIME_ERRORs as killed only by vitest's unhandled-rejection check. That's honest, but it is a weak kill worth flagging separately.
+
+---
+
+**Fixed by #385:** a baseline's entries follow a declaration the diff renamed.
 
 ## 2026-12-06 · ui · polish/issues-pages
 
@@ -154,6 +172,10 @@ Worth it this time, but only just, and not for the reason the tool exists. I ran
 An issue's page now groups Trace, Logs and Release under a labelled Related row, opens Logs around this event by default beside Breadcrumbs, and the Issues list anchors its empty and failed states under the toolbar.
 
 Worth it, though the payoff came from outside the diff. The only `.ts` change was `logsOpen = signal(true)`. Its one mutant was killed by the spec I had just written, so the changed-line verdict told me nothing new. The run took about two and a half minutes, and acting on it about ten. The useful part was the 15 `display` survivors the agent couldn't match to baseline #383, because #384 renamed `loadEvent` to `display` and the baseline still uses the old name. Two of them now guard behaviour my change relies on. `this.eventLogs.set(null)` at :414 is what stops the previous event's log records staying on screen while the next event's logs load. That used to need someone to open the panel and then page; now it is the default path. `if (this.logsOpen())` at :416 is the only thing that keeps a collapsed panel from fetching `/logs` on every pager step. I added a spec for each, then hand-mutated both lines to confirm each spec fails. The other 13 are frame auto-expansion gaps and belong to the baseline, not this PR. I would change two things. A baseline should follow a method rename, or the agent should match by line and body when a name has gone, so that renamed methods don't come back as "unlisted" on every run. And the report should flag an outside-the-diff survivor whose code the diff makes reachable on the default path, because that is the one an author should close in the same change.
+
+---
+
+**Fixed by #397:** baselines follow renames from earlier commits too, and a mutant the change newly makes reachable is tagged `in reach` and must be killed.
 
 ## 2026-12-06 · ui · feat/issues-distill
 
@@ -281,3 +303,7 @@ Worth it, and narrowly so: the specs I wrote first covered the happy path (narro
 I fixed Logs so leaving context with ✕, Open in full list or Escape, or pressing an empty-state button such as Clear search, puts focus back on a log record or the search box instead of `<body>` (#442).
 
 It was worth it. The change run mutated `logs.ts` (focusReturn, the constructor, returnFocusToTarget, focusResultsAfter, focusResults) in about five minutes. It listed 8 survivors on changed lines, and 2 were real gaps in the two guards that make the fix safe. Dropping `focusReturn.set(null)` left a stale return that would yank focus to the first row on every later load. Turning `if (active && active !== document.body) return` into `if (false)` would steal focus from wherever the user had moved. My own "leaves focus on the row after Escape" spec looked like it covered the second guard but asserted before the full list had loaded, so it passed vacuously. I wrote "moves focus only once, not on every later load" and reworked the Escape spec to wait for a row only the full list has, then hand-applied both mutants to confirm each spec now fails against its mutant. That took about ten minutes. The other 6 were equivalent: a defensive `this.rows()` read, two `?.` on an always-present search box, an `if (target)` the template already guarantees, and two string or ternary mutants that fall through to the same branch. The agent classified them correctly with reasons, which saved me the work. The 18 survivors outside changed lines all matched the baseline in #430 with shifted line numbers, so I didn't need to classify them. One change I'd suggest: the agent could re-run its suggested assertions against the mutant itself rather than leave that confirmation to me.
+
+---
+
+**Fixed by #446:** Stryker pins the test time zone and tolerates slow specs and loaded machines, a failed start is retried, PIT leaves out tests red without mutation, kills no test made are flagged, and `--survivors`, `--every-killer` and `--only` make re-checking cheap.
