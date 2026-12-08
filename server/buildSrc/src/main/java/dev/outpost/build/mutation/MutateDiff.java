@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -33,6 +35,11 @@ public final class MutateDiff {
 	private static final String REPORT_DIRECTORY = "server/build/reports/pitest";
 
 	private static final String LOG = "server/build/pitest.log";
+
+	private static final String FIRST_ATTEMPT_LOG = "server/build/pitest-first-attempt.log";
+
+	private static final Pattern RED_WITHOUT_MUTATION = Pattern
+		.compile("testClass=([\\w.]+).* did not pass without mutation");
 
 	private static final String ON_CHANGED_LINES = "On changed lines (must be killed):";
 
@@ -172,15 +179,20 @@ public final class MutateDiff {
 		Path log = root.resolve(LOG);
 		Files.createDirectories(log.getParent());
 		out.println("PIT log: " + LOG);
-		Process pit = new ProcessBuilder(command).directory(server.toFile())
-			.redirectErrorStream(true)
-			.redirectOutput(log.toFile())
-			.start();
-		Instant started = Instant.now();
-		while (!pit.waitFor(PROGRESS_INTERVAL.toMillis(), TimeUnit.MILLISECONDS)) {
-			out.println(progress(Files.readAllLines(log), Duration.between(started, Instant.now())));
+		int exitValue = pit(command, server, log);
+		List<String> red = exitValue == 0 ? List.of() : testClassesRedWithoutMutation(Files.readAllLines(log));
+		if (!red.isEmpty()) {
+			Files.copy(log, root.resolve(FIRST_ATTEMPT_LOG), StandardCopyOption.REPLACE_EXISTING);
+			out.println("Left out of this run, red without mutation: " + String.join(", ", red)
+					+ ". PIT needs every test it runs green, so it runs again without them, and they kill nothing."
+					+ " Run them on their own to tell a broken test from a busy machine. First log: "
+					+ FIRST_ATTEMPT_LOG);
+			List<String> withoutThem = new ArrayList<>(command);
+			withoutThem.add("-Ppit.excludedTests="
+					+ red.stream().map(test -> test + "," + test + "$*").collect(Collectors.joining(",")));
+			exitValue = pit(withoutThem, server, log);
 		}
-		if (pit.exitValue() != 0) {
+		if (exitValue != 0) {
 			err.println("PIT failed. Full log: " + LOG);
 			causeOfFailure(Files.readAllLines(log)).forEach(err::println);
 			return 1;
@@ -213,6 +225,27 @@ public final class MutateDiff {
 		out.println();
 		out.println("HTML report: " + REPORT_DIRECTORY + "/index.html");
 		return 0;
+	}
+
+	private int pit(List<String> command, Path server, Path log) throws IOException, InterruptedException {
+		Process pit = new ProcessBuilder(command).directory(server.toFile())
+			.redirectErrorStream(true)
+			.redirectOutput(log.toFile())
+			.start();
+		Instant started = Instant.now();
+		while (!pit.waitFor(PROGRESS_INTERVAL.toMillis(), TimeUnit.MILLISECONDS)) {
+			out.println(progress(Files.readAllLines(log), Duration.between(started, Instant.now())));
+		}
+		return pit.exitValue();
+	}
+
+	static List<String> testClassesRedWithoutMutation(List<String> log) {
+		return log.stream()
+			.map(RED_WITHOUT_MUTATION::matcher)
+			.filter(Matcher::find)
+			.map(match -> match.group(1))
+			.distinct()
+			.toList();
 	}
 
 	private void reportByChangedLines(MutationReport mutations, List<Target> targets) {

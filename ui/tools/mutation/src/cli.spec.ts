@@ -25,6 +25,7 @@ const mutant = (status: string, line = 1, column = 1): Mutant => ({
   mutatorName: 'BooleanLiteral',
   replacement: 'false',
   location: { start: { line, column } },
+  ...(status === 'Killed' ? { killedBy: ['0'] } : {}),
 });
 
 const LIST_PAGE = `import { Component, HostListener, computed, inject, signal } from '@angular/core';
@@ -186,6 +187,7 @@ describe('pnpm mutate', () => {
     commitToBase(`the source at ${path}`);
   };
   const invocation = () => join(root, 'stryker-invocation.json');
+  const attempts = () => join(root, 'stryker-attempts');
   const mutatePatterns = (): string =>
     JSON.parse(readFileSync(invocation(), 'utf8')).args.at(-1) as string;
   const stryker = (behaviour: {
@@ -193,14 +195,19 @@ describe('pnpm mutate', () => {
     output?: string;
     exitCode?: number;
     sourcesFound?: number;
+    firstAttempt?: { output: string; exitCode: number };
   }) => {
     write(
       'ui/node_modules/.bin/stryker',
       `#!/usr/bin/env node
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const patterns = process.argv.at(-1).split(',');
-const sourcesAsked = new Set(patterns.map((pattern) => pattern.replace(/:\\d+-\\d+$/, ''))).size;
-const { report, output = '', exitCode = 0, sourcesFound = sourcesAsked } = ${JSON.stringify(behaviour)};
+const sourcesAsked = new Set(patterns.map((pattern) => pattern.replace(/:\\d+(?::\\d+)?-\\d+(?::\\d+)?$/, ''))).size;
+const attempts = ${JSON.stringify(attempts())};
+const attempt = existsSync(attempts) ? Number(readFileSync(attempts, 'utf8')) + 1 : 1;
+writeFileSync(attempts, String(attempt));
+const { firstAttempt, ...rest } = ${JSON.stringify(behaviour)};
+const { report, output = '', exitCode = 0, sourcesFound = sourcesAsked } = attempt === 1 && firstAttempt ? firstAttempt : rest;
 writeFileSync(${JSON.stringify(invocation())}, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }));
 if (report !== undefined) {
   mkdirSync('reports/mutation', { recursive: true });
@@ -225,7 +232,7 @@ process.exitCode = exitCode;
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'mutate-'));
     git('init', '-q', '-b', 'main');
-    write('.gitignore', 'node_modules/\nreports/\nstryker-invocation.json\n');
+    write('.gitignore', 'node_modules/\nreports/\nstryker-invocation.json\nstryker-attempts\n');
     write('ui/src/app/core/api.ts');
     write('ui/src/app/core/session.ts');
     write('ui/src/app/core/retired.ts');
@@ -674,11 +681,20 @@ HTML report: ui/reports/mutation/mutation.html
     [['--help']],
     [['--file']],
     [['--file', 'src/app/core/api.ts', 'origin/main']],
+    [['--survivors', 'origin/main']],
+    [['--survivors', '--file', 'src/app/core/api.ts']],
+    [['--file', 'src/app/core/api.ts', '--only', 'src/app/core/api.ts']],
+    [['--only']],
   ])('rejects the arguments %j', (args) => {
     expect(mutate(...args)).toEqual({
       status: 2,
       stdout: '',
-      stderr: 'Usage: pnpm mutate [base-ref]\n       pnpm mutate --file <path>[,<path>...]\n',
+      stderr: [
+        'Usage: pnpm mutate [base-ref] [--only <path>[,<path>...]] [--every-killer]',
+        '       pnpm mutate --file <path>[,<path>...] [--every-killer]',
+        '       pnpm mutate --survivors [--every-killer]',
+        '',
+      ].join('\n'),
     });
   });
 
@@ -747,7 +763,7 @@ SURVIVED ui/src/app/pages/list.ts:21:9 visible: StringLiteral → "" (static: ev
 SURVIVED ui/src/app/pages/list.ts:25:1 constructor: BooleanLiteral → false
 TIMEOUT ui/src/app/pages/list.ts:30:1 load: ArrowFunction → () => undefined
 SURVIVED ui/src/app/pages/list.ts:44:1 label: LogicalOperator → filters.project() !== null || filters.project() !== null || filters.project() !=… (tests reaching it: 1, e.g. LoginPage signs in)
-KILLED ui/src/app/pages/login/login.ts:1:1 top level: BooleanLiteral → false
+KILLED ui/src/app/pages/login/login.ts:1:1 top level: BooleanLiteral → false (killed by LoginPage signs in)
 NO_COVERAGE ui/src/app/pages/login/login.ts:1:5 top level: BlockStatement → {}
 SURVIVED ui/src/app/pages/login/login.ts:1:30 top level: ConditionalExpression → true (tests reaching it: 2, e.g. LoginPage signs in)
 
@@ -767,7 +783,7 @@ HTML report: ui/reports/mutation/mutation.html
 
 Changed lines, must be killed: 1 KILLED, 1 SURVIVED
 
-KILLED ui/src/app/core/api.ts:1:1 answer: BooleanLiteral → false
+KILLED ui/src/app/core/api.ts:1:1 answer: BooleanLiteral → false (killed by 0)
 SURVIVED ui/src/app/core/api.ts:1:8 answer: BooleanLiteral → false
 
 HTML report: ui/reports/mutation/mutation.html
@@ -826,6 +842,56 @@ SURVIVED ui/src/app/pages/list.ts:43:1 label: BooleanLiteral → false
 
 HTML report: ui/reports/mutation/mutation.html
 `);
+    });
+
+    it('names every test that killed a mutant when there are several', () => {
+      listPageOnBase();
+      editListPage(['slice(0,', 'slice(1,']);
+      write('ui/src/app/pages/list.spec.ts');
+      strykerWrites(listPageReport({ ...mutant('Killed', 44), killedBy: ['0', '1'] }));
+
+      expect(mutate().stdout).toContain(
+        'KILLED ui/src/app/pages/list.ts:44:1 label: BooleanLiteral → false (killed by 2 tests: ui/src/app/pages/list.spec.ts: ListPage > labels a row; ui/src/app/pages/list.spec.ts: ListPage > cuts a long id)\n',
+      );
+    });
+
+    it('says why when a mutant was killed without a test failing, and lists it outside changed lines too', () => {
+      listPageOnBase();
+      editListPage(['slice(0,', 'slice(1,']);
+      const unhandled = {
+        killedBy: [],
+        statusReason: 'Unhandled Rejection\n  TypeError: rows is undefined',
+      };
+      strykerWrites(
+        listPageReport(
+          { ...mutant('Killed', 44), ...unhandled },
+          { ...mutant('Killed', 43), ...unhandled },
+        ),
+      );
+
+      const { stdout } = mutate();
+
+      expect(stdout).toContain(
+        'KILLED ui/src/app/pages/list.ts:44:1 label: BooleanLiteral → false (no test failed on it: Unhandled Rejection TypeError: rows is undefined)\n',
+      );
+      expect(stdout).toContain(
+        'Outside changed lines, a baseline question: 1 KILLED\n\nKILLED ui/src/app/pages/list.ts:43:1 label: BooleanLiteral → false (no test failed on it: Unhandled Rejection TypeError: rows is undefined)\n',
+      );
+    });
+
+    it('gives the reason for a runtime error', () => {
+      listPageOnBase();
+      editListPage(['slice(0,', 'slice(1,']);
+      strykerWrites(
+        listPageReport({
+          ...mutant('RuntimeError', 44),
+          statusReason: 'ReferenceError: PAGE_SIZE is not defined',
+        }),
+      );
+
+      expect(mutate().stdout).toContain(
+        'RUNTIME_ERROR ui/src/app/pages/list.ts:44:1 label: BooleanLiteral → false (ReferenceError: PAGE_SIZE is not defined)\n',
+      );
     });
 
     it('names the killing test alone when no spec in the app matches the built spec file', () => {
@@ -921,6 +987,164 @@ HTML report: ui/reports/mutation/mutation.html
     });
   });
 
+  describe('with --only', () => {
+    beforeEach(() => {
+      write('ui/src/app/core/api.ts', 'export const answer = 43;\n');
+      write('ui/src/app/core/session.ts', 'export const session = 1;\n');
+    });
+
+    it('mutates only the changed sources it names, keeping their changed lines', () => {
+      strykerWrites(reportOf({ 'src/app/core/api.ts': [mutant('Survived', 1, 8)] }));
+
+      const result = mutate('--only', 'src/app/core/api.ts');
+
+      expect(mutatePatterns()).toBe('src/app/core/api.ts:1-1');
+      expect(result.stdout).toBe(`Mutating: ui/src/app/core/api.ts (answer)
+
+Changed lines, must be killed: 1 SURVIVED
+
+SURVIVED ui/src/app/core/api.ts:1:8 answer: BooleanLiteral → false
+
+HTML report: ui/reports/mutation/mutation.html
+`);
+    });
+
+    it('refuses a source the diff left with nothing to mutate', () => {
+      expect(mutate('--only', 'src/app/core/retired.ts')).toEqual({
+        status: 2,
+        stdout: '',
+        stderr:
+          '--only names ui/src/app/core/retired.ts, which has nothing to mutate against origin/main.\n',
+      });
+      expect(existsSync(invocation())).toBe(false);
+    });
+  });
+
+  describe('with --every-killer', () => {
+    beforeEach(() => write('ui/src/app/core/api.ts', 'export const answer = 43;\n'));
+
+    it('has Stryker run every test that reaches a mutant, not stop at the first failure', () => {
+      mutate('--every-killer');
+
+      expect(JSON.parse(readFileSync(invocation(), 'utf8')).args).toContain('--disableBail');
+    });
+
+    it('lets Stryker stop at the first failure without it', () => {
+      mutate();
+
+      expect(JSON.parse(readFileSync(invocation(), 'utf8')).args).not.toContain('--disableBail');
+    });
+  });
+
+  describe('with --survivors', () => {
+    const API = 'export const answer = 43 > limit ? 1 : 2;\n';
+    const lastReport = () => join(root, 'ui/reports/mutation/mutation.json');
+    const spanning = (found: Mutant, endColumn: number): Mutant => ({
+      ...found,
+      location: { ...found.location, end: { line: found.location.start.line, column: endColumn } },
+    });
+    const lastRun = (source: string, ...mutants: Mutant[]) =>
+      write(
+        'ui/reports/mutation/mutation.json',
+        JSON.stringify({ files: { 'src/app/core/api.ts': { source, mutants } } }),
+      );
+
+    beforeEach(() => write('ui/src/app/core/api.ts', API));
+
+    it('runs again exactly the mutants the last run did not plainly kill, and reports only those', () => {
+      lastRun(
+        API,
+        spanning(mutant('Killed', 1, 1), 5),
+        spanning({ ...mutant('Survived', 1, 22), coveredBy: ['0'] }, 34),
+        spanning({ ...mutant('NoCoverage', 1, 37), replacement: '3' }, 38),
+        spanning({ ...mutant('Killed', 1, 40), killedBy: [] }, 41),
+      );
+      strykerWrites(
+        reportOf(
+          {
+            'src/app/core/api.ts': [
+              spanning(mutant('Killed', 1, 22), 34),
+              spanning(mutant('Killed', 1, 26), 31),
+              spanning({ ...mutant('Survived', 1, 37), replacement: '3' }, 38),
+              spanning({ ...mutant('Killed', 1, 40), killedBy: [] }, 41),
+            ],
+          },
+          [{ id: '0', name: 'Answer > compares with the limit' }],
+        ),
+      );
+
+      const result = mutate('--survivors');
+
+      expect(mutatePatterns()).toBe(
+        'src/app/core/api.ts:1:21-1:33,src/app/core/api.ts:1:36-1:37,src/app/core/api.ts:1:39-1:40',
+      );
+      expect(result).toEqual({
+        status: 0,
+        stdout: `Mutating: ui/src/app/core/api.ts (3 not killed in the last run)
+
+Not killed in the last run, run again: 2 KILLED, 1 SURVIVED
+
+KILLED ui/src/app/core/api.ts:1:22 answer: BooleanLiteral → false (killed by Answer > compares with the limit)
+SURVIVED ui/src/app/core/api.ts:1:37 answer: BooleanLiteral → 3
+KILLED ui/src/app/core/api.ts:1:40 answer: BooleanLiteral → false (no test failed on it)
+
+HTML report: ui/reports/mutation/mutation.html
+`,
+        stderr: '',
+      });
+    });
+
+    it('fails when Stryker did not run every mutant it was asked to run again', () => {
+      lastRun(
+        API,
+        spanning(mutant('Survived', 1, 22), 34),
+        spanning({ ...mutant('NoCoverage', 1, 37), replacement: '3' }, 38),
+      );
+      strykerWrites(reportOf({ 'src/app/core/api.ts': [spanning(mutant('Killed', 1, 22), 34)] }));
+
+      const result = mutate('--survivors');
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe(
+        'Stryker ran 1 of the 2 mutants the last run left. Full log: ui/reports/mutation/stryker.log\n',
+      );
+    });
+
+    it('says so when the last run left nothing unkilled', () => {
+      lastRun(API, mutant('Killed'), mutant('Ignored'));
+
+      expect(mutate('--survivors')).toEqual({
+        status: 0,
+        stdout: 'The last run left no mutant unkilled: nothing to run again.\n',
+        stderr: '',
+      });
+      expect(existsSync(invocation())).toBe(false);
+    });
+
+    it('refuses when a source changed since the last run, since its mutants have moved', () => {
+      lastRun('export const answer = 42;\n', mutant('Survived'));
+
+      expect(mutate('--survivors')).toEqual({
+        status: 2,
+        stdout: '',
+        stderr:
+          'ui/src/app/core/api.ts changed since the last run, so its mutants have moved: run the full pnpm mutate command again.\n',
+      });
+      expect(existsSync(invocation())).toBe(false);
+    });
+
+    it('refuses when there was no earlier run', () => {
+      rmSync(lastReport(), { force: true });
+
+      expect(mutate('--survivors')).toEqual({
+        status: 2,
+        stdout: '',
+        stderr:
+          'No earlier run to take survivors from at ui/reports/mutation/mutation.json: run pnpm mutate first.\n',
+      });
+    });
+  });
+
   describe('with another run in the checkout', () => {
     const lockFile = () => join(root, 'ui/reports/mutation/run.lock');
     const holdLock = (pid: number) => write('ui/reports/mutation/run.lock', `${pid}\n`);
@@ -1004,13 +1228,89 @@ process.exitCode = 1;
 
       expect(result).toEqual({
         status: 1,
-        stdout: 'Mutating: ui/src/app/core/api.ts (answer)\n\n',
+        stdout: `Mutating: ui/src/app/core/api.ts (answer)
+
+Stryker's initial test run failed: LoginPage signs in. Running it once more, since a busy machine can fail a slow spec. First log: ui/reports/mutation/stryker.first-attempt.log
+
+`,
         stderr: `Stryker failed. Full log: ui/reports/mutation/stryker.log
 09:26:03 (90287) ERROR DryRunExecutor One or more tests failed in the initial test run:
 \tLoginPage signs in
 <button class="${'x'.repeat(285)}…
 ${failure.slice(3, 30).join('\n')}
 `,
+      });
+    });
+
+    describe('in Stryker’s initial test run', () => {
+      const failedInitialRun = [
+        '09:26:03 (90287) ERROR DryRunExecutor One or more tests failed in the initial test run:',
+        '\tLogsPage > live tail > keeps 500 records',
+        '\t\tTest timed out in 5000ms.',
+        '\tSettingsPage > lists channels',
+        '\t\tTest timed out in 5000ms.',
+        '09:26:03 (90287) ERROR Stryker There were failed tests in the initial test run.',
+        '',
+      ].join('\n');
+
+      it('runs Stryker once more, naming the tests that failed and keeping the first log', () => {
+        stryker({
+          firstAttempt: { output: failedInitialRun, exitCode: 1 },
+          report: reportOf({ 'src/app/core/api.ts': [mutant('Killed')] }),
+        });
+
+        const result = mutate();
+
+        expect(result.status).toBe(0);
+        expect(result.stdout).toBe(`Mutating: ui/src/app/core/api.ts (answer)
+
+Stryker's initial test run failed: LogsPage > live tail > keeps 500 records; SettingsPage > lists channels. Running it once more, since a busy machine can fail a slow spec. First log: ui/reports/mutation/stryker.first-attempt.log
+
+Changed lines, must be killed: 1 KILLED
+
+KILLED ui/src/app/core/api.ts:1:1 answer: BooleanLiteral → false (killed by 0)
+
+HTML report: ui/reports/mutation/mutation.html
+`);
+        expect(readFileSync(attempts(), 'utf8')).toBe('2');
+        expect(
+          readFileSync(join(root, 'ui/reports/mutation/stryker.first-attempt.log'), 'utf8'),
+        ).toContain(failedInitialRun);
+      });
+
+      it('fails as before when the second attempt fails too', () => {
+        stryker({ output: failedInitialRun, exitCode: 1 });
+
+        const result = mutate();
+
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain('Running it once more');
+        expect(result.stderr).toMatch(
+          /^Stryker failed\. Full log: ui\/reports\/mutation\/stryker\.log\n/,
+        );
+        expect(readFileSync(attempts(), 'utf8')).toBe('2');
+      });
+
+      it('runs Stryker once more when the initial test run timed out', () => {
+        stryker({
+          firstAttempt: {
+            output: '09:31:00 (1) ERROR DryRunExecutor Initial test run timed out!\n',
+            exitCode: 1,
+          },
+          report: reportOf({ 'src/app/core/api.ts': [mutant('Killed')] }),
+        });
+
+        const result = mutate();
+
+        expect(result.status).toBe(0);
+        expect(result.stdout).toContain("Stryker's initial test run failed. Running it once more");
+      });
+
+      it('does not retry a failure outside the initial test run', () => {
+        stryker({ output: '09:26:03 (1) ERROR Stryker Could not build\n', exitCode: 1 });
+
+        expect(mutate().status).toBe(1);
+        expect(readFileSync(attempts(), 'utf8')).toBe('1');
       });
     });
 

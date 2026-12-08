@@ -10,6 +10,7 @@
   "mutate": [],
   "ignorers": ["angular"],
   "ignorePatterns": ["dist", ".angular"],
+  "timeoutFactor": 3,
   "cleanTempDir": "always",
   "allowConsoleColors": false,
   "reporters": ["json", "html"],

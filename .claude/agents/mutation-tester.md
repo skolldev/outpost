@@ -80,6 +80,12 @@ groups:
 
 A class run lists only the mutants not plainly killed, in one group.
 
+A line `Left out of this run, red without mutation: …` is not a stop. PIT
+failed on those test classes before mutating anything, and the script ran it
+once more without them. The report stands, but those tests killed nothing:
+name them under item 6, and say whether the change wrote or edited any of
+them, since such a test has to be fixed, not left out.
+
 ## 2. Read each class's baseline
 
 A class's **baseline** is the GitHub issue `Mutation baseline: <ClassName>`.
@@ -175,9 +181,9 @@ For a change or class run, reply with this and nothing else:
    <old>, now <new>: refresh it with /mutation-baseline.`
 5. The mutants elsewhere in scope that a baseline lists, in the same form,
    each with its issue number. They are exempt unless tagged `in reach`.
-6. Anything that makes the numbers untrustworthy: a failed run, a class
-   setup that fails whatever the mutant, a verdict that changed between
-   runs.
+6. Anything that makes the numbers untrustworthy: a failed run, the tests
+   a run left out as red without mutation, a class setup that fails whatever
+   the mutant, a verdict that changed between runs.
 
 For a baseline run, reply with the body the caller files as the class's
 issue, then item 6 under a rule of dashes:

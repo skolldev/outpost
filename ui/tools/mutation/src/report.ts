@@ -7,11 +7,17 @@ export interface Mutant {
   static?: boolean;
   coveredBy?: string[];
   killedBy?: string[];
-  location: { start: { line: number; column: number } };
+  statusReason?: string;
+  location: { start: Position; end?: Position };
+}
+
+interface Position {
+  line: number;
+  column: number;
 }
 
 export interface Report {
-  files: Record<string, { mutants: Mutant[] }>;
+  files: Record<string, { mutants: Mutant[]; source?: string }>;
   testFiles?: Record<string, { tests: { id: string; name: string }[] }>;
 }
 
@@ -20,6 +26,12 @@ interface Located extends Mutant {
 }
 
 const LONGEST_REPLACEMENT = 80;
+const LONGEST_REASON = 160;
+
+export function notPlainlyKilled(mutant: Pick<Mutant, 'status' | 'killedBy'>): boolean {
+  if (mutant.status === 'Ignored') return false;
+  return mutant.status !== 'Killed' || (mutant.killedBy ?? []).length === 0;
+}
 
 function label(status: string): string {
   return status.replace(/(?<=[a-z])(?=[A-Z])/g, '_').toUpperCase();
@@ -57,12 +69,34 @@ function reach(
   return ` (tests reaching it: ${mutant.coveredBy?.length}, e.g. ${tests.get(first)?.name ?? first})`;
 }
 
-function killer(mutant: Pick<Mutant, 'killedBy'>, tests: ReadonlyMap<string, Test>): string {
-  const [first] = mutant.killedBy ?? [];
-  if (first === undefined) return '';
-  const test = tests.get(first);
-  if (test === undefined) return ` (killed by ${first})`;
-  return ` (killed by ${test.spec === undefined ? '' : `${test.spec}: `}${test.name})`;
+function reason(mutant: Pick<Mutant, 'statusReason'>): string | undefined {
+  const oneLine = mutant.statusReason?.replace(/\s+/g, ' ').trim();
+  return oneLine ? shorten(oneLine, LONGEST_REASON) : undefined;
+}
+
+function killer(
+  mutant: Pick<Mutant, 'killedBy' | 'statusReason'>,
+  tests: ReadonlyMap<string, Test>,
+): string {
+  const killers = mutant.killedBy ?? [];
+  if (killers.length === 0) {
+    const why = reason(mutant);
+    return ` (no test failed on it${why === undefined ? '' : `: ${why}`})`;
+  }
+  const names = killers.map((id) => {
+    const test = tests.get(id);
+    if (test === undefined) return id;
+    return `${test.spec === undefined ? '' : `${test.spec}: `}${test.name}`;
+  });
+  return names.length === 1
+    ? ` (killed by ${names[0]})`
+    : ` (killed by ${names.length} tests: ${names.join('; ')})`;
+}
+
+function verdict(mutant: Located, tests: ReadonlyMap<string, Test>): string {
+  if (mutant.status === 'Killed') return killer(mutant, tests);
+  const why = mutant.status === 'RuntimeError' ? reason(mutant) : undefined;
+  return `${reach(mutant, tests)}${why === undefined ? '' : ` (${why})`}`;
 }
 
 function byPosition(one: Located, other: Located): number {
@@ -74,6 +108,7 @@ function byPosition(one: Located, other: Located): number {
 }
 
 export interface Source {
+  rerun?: boolean;
   declarationAt: (path: string, line: number) => string;
   hasChangedLines: boolean;
   onAChangedLine: (path: string, line: number) => boolean;
@@ -99,14 +134,20 @@ export function summarise(report: Report, directory: string, source: Source): st
   if (mutants.length === 0) return [];
 
   const describe = ({ path, location: { start }, ...mutant }: Located) =>
-    `${label(mutant.status)} ${path}:${start.line}:${start.column} ${source.declarationAt(path, start.line)}: ${mutation(mutant)}${
-      mutant.status === 'Killed' ? killer(mutant, tests) : reach(mutant, tests)
-    }`;
+    `${label(mutant.status)} ${path}:${start.line}:${start.column} ${source.declarationAt(path, start.line)}: ${mutation(mutant)}${verdict({ path, location: { start }, ...mutant }, tests)}`;
   const onAChangedLine = (mutant: Located) =>
     source.onAChangedLine(mutant.path, mutant.location.start.line);
   const changed = mutants.filter(onAChangedLine);
   const rest = mutants.filter((mutant) => !onAChangedLine(mutant));
-  const restUnkilled = rest.filter((mutant) => mutant.status !== 'Killed');
+  const restUnkilled = rest.filter(notPlainlyKilled);
+
+  if (source.rerun) {
+    return [
+      `Not killed in the last run, run again: ${tally(mutants)}`,
+      '',
+      ...mutants.map(describe),
+    ];
+  }
 
   const groups: string[][] = [];
   if (source.hasChangedLines) {

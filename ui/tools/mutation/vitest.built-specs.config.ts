@@ -21,7 +21,13 @@ function dumpedTestBuild(): string {
   return resolve(only);
 }
 
+const ZONE_VITEST_SETUP_PINS = 'Asia/Kolkata';
+const INSTRUMENTED_SLOWDOWN = 4;
+const VITEST_DEFAULT_TEST_TIMEOUT_MS = 5_000;
+
 const root = dumpedTestBuild();
+
+process.env['TZ'] = ZONE_VITEST_SETUP_PINS;
 
 export default defineConfig({
   root,
@@ -36,5 +42,6 @@ export default defineConfig({
     globals: true,
     isolate: false,
     environment: 'jsdom',
+    testTimeout: VITEST_DEFAULT_TEST_TIMEOUT_MS * INSTRUMENTED_SLOWDOWN,
   },
 });

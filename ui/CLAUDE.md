@@ -66,7 +66,10 @@ and top-level functions and constants, with the declarations that read a
 touched constant, signal or injected service, and reports the mutants on
 the lines the diff changed apart from the rest. Kill every **gap** and
 **uncovered** mutant on changed lines by adding the missing spec or
-assertion, or argue in the PR body why the mutant is equivalent. Then run the
+assertion, or argue in the PR body why the mutant is equivalent. Then
+`pnpm mutate --survivors` runs only the mutants the last run left, so you see
+each new spec kill its mutant rather than reverting lines by hand; add
+`--every-killer` to see whether your spec is among the killers. Then run the
 `mutation-testing-feedback` skill to log your field report. Templates and
 styles are not mutated, so a change to those alone skips this step.
 
