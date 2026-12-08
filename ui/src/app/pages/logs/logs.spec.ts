@@ -213,7 +213,12 @@ async function renderLogs(
       provideGlobalFilters(options.filters),
       { provide: Session, useValue: { isAdmin: () => options.role === 'admin' } },
     ],
-    ...(options.queryParams ? startAt(options.queryParams, [{ path: '', children: [] }]) : {}),
+    ...(options.queryParams
+      ? startAt(options.queryParams, [
+          { path: '', children: [] },
+          { path: 'logs', children: [] },
+        ])
+      : {}),
   });
 }
 
@@ -3504,6 +3509,120 @@ describe('LogsPage', () => {
       expect(leave).toHaveAttribute('title', 'Leave context (Esc)');
     });
 
+    describe('focus after leaving', () => {
+      async function leave(how: (bar: HTMLElement) => Promise<void>): Promise<void> {
+        const bar = await screen.findByRole('region', { name: 'Context' });
+        await how(bar);
+        await waitFor(() =>
+          expect(screen.queryByRole('region', { name: 'Context' })).not.toBeInTheDocument(),
+        );
+      }
+
+      it('returns to the target’s row after a click on ✕', async () => {
+        answerContext(page([]), page([record('older-1', -1000), TARGET]));
+        await renderContext();
+
+        await leave((bar) =>
+          userEvent.setup().click(within(bar).getByRole('link', { name: 'Leave context' })),
+        );
+
+        await waitFor(() => expect(rowToggle('the target')).toHaveFocus());
+      });
+
+      it('returns to the target’s row after Enter on ✕', async () => {
+        answerContext(page([]), page([record('older-1', -1000), TARGET]));
+        await renderContext();
+
+        await leave(async (bar) => {
+          within(bar).getByRole('link', { name: 'Leave context' }).focus();
+          await userEvent.setup().keyboard('{Enter}');
+        });
+
+        await waitFor(() => expect(rowToggle('the target')).toHaveFocus());
+      });
+
+      it('leaves focus on the row it was on after Escape', async () => {
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            if (params.get('order') === 'asc') return HttpResponse.json(page([]));
+            const fullList = params.get('to') === null;
+            return HttpResponse.json(
+              page([
+                ...(fullList ? [record('full-list-only', 5000)] : []),
+                record('older-1', -1000),
+                TARGET,
+              ]),
+            );
+          }),
+        );
+        await renderContext();
+        await screen.findByText('older-1');
+
+        await leave(async () => {
+          rowToggle('older-1').focus();
+          await userEvent.setup().keyboard('{Escape}');
+        });
+
+        await screen.findByText('full-list-only');
+        expect(rowToggle('older-1')).toHaveFocus();
+      });
+
+      it.each(['Control', 'Meta', 'Shift', 'Alt'])(
+        'ignores a %s-click on ✕, which leaves the context in place',
+        async (modifier) => {
+          answerContext(page([]), page([record('older-1', -1000), TARGET]));
+          await renderContext();
+          const bar = await screen.findByRole('region', { name: 'Context' });
+          const user = userEvent.setup();
+
+          await user.keyboard(`{${modifier}>}`);
+          await user.click(within(bar).getByRole('link', { name: 'Leave context' }));
+          await user.keyboard(`{/${modifier}}`);
+          (document.activeElement as HTMLElement).blur();
+          const network = watchNetwork();
+          await TestBed.inject(Router).navigateByUrl('/logs');
+
+          await waitFor(() =>
+            expect(screen.queryByRole('region', { name: 'Context' })).not.toBeInTheDocument(),
+          );
+          await screen.findByText('older-1');
+          await network.idle();
+          expect(document.body).toHaveFocus();
+        },
+      );
+
+      it('returns to the target’s row after Open in full list', async () => {
+        answerContext(page([]), page([record('older-1', -1000), TARGET]));
+        await renderContext();
+
+        await leave((bar) =>
+          userEvent.setup().click(within(bar).getByRole('link', { name: 'Open in full list' })),
+        );
+
+        await waitFor(() => expect(rowToggle('the target')).toHaveFocus());
+      });
+
+      it('falls back to the first row when the list no longer holds the target', async () => {
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            const inContext = params.get('to') !== null;
+            return HttpResponse.json(
+              page(inContext ? (params.get('order') === 'asc' ? [] : [TARGET]) : [LOG]),
+            );
+          }),
+        );
+        await renderContext();
+
+        await leave((bar) =>
+          userEvent.setup().click(within(bar).getByRole('link', { name: 'Leave context' })),
+        );
+
+        await waitFor(() => expect(rowToggle('checkout failed for user')).toHaveFocus());
+      });
+    });
+
     it('closes the shortcuts help on Escape without leaving the context', async () => {
       answerContext(page([]), page([TARGET]));
       await renderContext();
@@ -3952,6 +4071,142 @@ describe('LogsPage', () => {
       ).toBeInTheDocument();
       expect(queries.at(-1)).toBeNull();
       expect(screen.getByPlaceholderText('Search log body…')).toHaveValue('');
+    });
+
+    describe('focus after an empty-state button', () => {
+      function emptyWhen(narrowed: (params: URLSearchParams) => boolean): void {
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) =>
+            HttpResponse.json(
+              page(narrowed(new URL(request.url).searchParams) ? [] : [LOG, SECOND]),
+            ),
+          ),
+          http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())),
+        );
+      }
+
+      async function press(name: string): Promise<void> {
+        await userEvent.setup().click(await screen.findByRole('button', { name }));
+      }
+
+      it('moves to the first row once Clear search brings records back', async () => {
+        emptyWhen((params) => params.has('query'));
+        await renderLogs({ queryParams: { query: 'chekout' } });
+
+        await press('Clear search');
+
+        await waitFor(() => expect(rowToggle('checkout failed for user')).toHaveFocus());
+      });
+
+      it('moves to the first row once Clear filters brings records back', async () => {
+        emptyWhen((params) => params.has('level'));
+        await renderLogs({ queryParams: { level: 'error' } });
+
+        await press('Clear filters');
+
+        await waitFor(() => expect(rowToggle('checkout failed for user')).toHaveFocus());
+      });
+
+      it('moves to the first row once Show all environments brings records back', async () => {
+        emptyWhen((params) => params.has('environment'));
+        await renderLogs({ filters: fakeGlobalFilters({ environments: ['prod'] }) });
+
+        await press('Show all environments');
+
+        await waitFor(() => expect(rowToggle('checkout failed for user')).toHaveFocus());
+      });
+
+      it('moves to the first row once Clear time window brings records back', async () => {
+        emptyWhen((params) => params.has('to'));
+        await renderLogs({
+          queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:20:00.000Z' },
+        });
+
+        await press('Clear time window');
+
+        await waitFor(() => expect(rowToggle('checkout failed for user')).toHaveFocus());
+      });
+
+      it('moves to the first row once Widen brings records back', async () => {
+        emptyWhen((params) => params.get('from') === '2026-06-17T00:00:00.000Z');
+        const filters = fakeGlobalFilters({ from: '2026-06-17T00:00:00.000Z' });
+        filters.setRange.mockImplementation((key) => {
+          filters.range.set(key);
+          filters.from.set('2026-06-01T00:00:00.000Z');
+        });
+        await renderLogs({ filters });
+
+        await press('Widen to last 30 days');
+
+        await waitFor(() => expect(rowToggle('checkout failed for user')).toHaveFocus());
+      });
+
+      it('moves focus only once, not on every later load', async () => {
+        const answered: string[] = [];
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) => {
+            const params = new URL(request.url).searchParams;
+            answered.push(params.get('from') ?? '');
+            return HttpResponse.json(page(params.has('query') ? [] : [LOG, SECOND]));
+          }),
+          http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())),
+        );
+        const filters = fakeGlobalFilters({ from: '2026-06-17T00:00:00.000Z' });
+        await renderLogs({ filters, queryParams: { query: 'chekout' } });
+        await press('Clear search');
+        await waitFor(() => expect(rowToggle('checkout failed for user')).toHaveFocus());
+        (document.activeElement as HTMLElement).blur();
+        const network = watchNetwork();
+
+        filters.from.set('2026-06-01T00:00:00.000Z');
+
+        await waitFor(() => expect(answered).toContain('2026-06-01T00:00:00.000Z'));
+        await network.idle();
+        expect(document.body).toHaveFocus();
+      });
+
+      it('forgets the focus move once a press leaves the list empty', async () => {
+        let widened = false;
+        let later = false;
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) => {
+            const from = new URL(request.url).searchParams.get('from');
+            if (from === '2026-06-01T00:00:00.000Z') widened = true;
+            if (from === '2026-05-01T00:00:00.000Z') later = true;
+            return HttpResponse.json(page(later ? [LOG] : []));
+          }),
+          http.get(`${BASE}/logs/timeline`, () => HttpResponse.json(timeline())),
+        );
+        const filters = fakeGlobalFilters({ from: '2026-06-17T00:00:00.000Z' });
+        filters.setRange.mockImplementation((key) => {
+          filters.range.set(key);
+          filters.from.set('2026-06-01T00:00:00.000Z');
+        });
+        await renderLogs({ filters });
+        await press('Widen to last 30 days');
+        await waitFor(() => expect(widened).toBe(true));
+        await screen.findByRole('heading', { name: /^No log records in the last 30 days/ });
+        (document.activeElement as HTMLElement).blur();
+        const network = watchNetwork();
+
+        filters.from.set('2026-05-01T00:00:00.000Z');
+
+        await screen.findByText('checkout failed for user');
+        await network.idle();
+        expect(document.body).toHaveFocus();
+      });
+
+      it('moves to the search box when the list stays empty', async () => {
+        emptyWhen((params) => params.has('level'));
+        await renderLogs({ queryParams: { query: 'chekout', level: 'error' } });
+
+        await press('Clear search');
+
+        await screen.findByRole('heading', { name: /^No log records match the current filters/ });
+        await waitFor(() =>
+          expect(screen.getByRole('searchbox', { name: 'Search log body' })).toHaveFocus(),
+        );
+      });
     });
 
     it('announces a search that matched nothing, and each change to it', async () => {
