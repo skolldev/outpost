@@ -135,6 +135,8 @@ export const LIVE_TAIL_HOLD = 'Live tail ignores the time range';
 
 export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
+type FocusReturn = { kind: 'record'; id: string } | { kind: 'results'; from: Element };
+
 interface CopyOutcome {
   readonly id: string;
   readonly copied: boolean;
@@ -433,6 +435,7 @@ export class LogsPage {
   readonly copyOutcome = signal<CopyOutcome | null>(null);
   readonly announcement = signal('');
   private readonly filterStops = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly focusReturn = signal<FocusReturn | null>(null);
 
   readonly builderOpen = signal(false);
   readonly draftKey = signal('');
@@ -736,6 +739,17 @@ export class LogsPage {
       this.host.nativeElement
         .querySelector('tr[aria-current="true"]')
         ?.scrollIntoView?.({ block: 'center' });
+    });
+
+    afterRenderEffect(() => {
+      const pending = this.focusReturn();
+      if (!pending || this.loading() || this.newerLoading()) return;
+      const left = pending.kind === 'record' ? !this.contextTarget() : !pending.from.isConnected;
+      if (!left) return;
+      this.focusReturn.set(null);
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      this.focusResults(pending.kind === 'record' ? pending.id : null);
     });
 
     effect((onCleanup) => {
@@ -1144,6 +1158,22 @@ export class LogsPage {
       default:
         return null;
     }
+  }
+
+  returnFocusToTarget(event: MouseEvent): void {
+    const target = this.contextTarget();
+    const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+    if (target && !opensElsewhere) this.focusReturn.set({ kind: 'record', id: target.id });
+  }
+
+  focusResultsAfter(event: Event): void {
+    this.focusReturn.set({ kind: 'results', from: event.currentTarget as Element });
+  }
+
+  private focusResults(recordId: string | null): void {
+    const toggles = this.rowToggles();
+    const toggle = toggles.find((t) => t.dataset['recordId'] === recordId) ?? toggles[0];
+    (toggle ?? this.searchBox()?.nativeElement)?.focus();
   }
 
   private follow(link: HTMLElement | null | undefined): (() => void) | null {
