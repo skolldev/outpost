@@ -116,6 +116,7 @@ pitest {
 	junit5PluginVersion = '1.2.3'
 	targetClasses = pitTargets('pit.classes')
 	targetTests = pitTargets('pit.tests')
+	excludedTestClasses = pitTargets('pit.excludedTests')
 	features = pitScope ? ["+DIFFSCOPE(file[${pitScope}])".toString()] : []
 	excludedGroups = ['benchmark']
 	jvmArgs = ["-Duser.timezone=${testTimeZone}"]

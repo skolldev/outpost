@@ -39,6 +39,21 @@ Run what the caller asked for, from `ui/`.
   pnpm -s mutate --file <path>
   ```
 
+- **Survivors run**, when the caller has written specs since the last run and
+  asks whether they kill what that run left: only the mutants the last run
+  did not plainly kill, at the positions it reported them, with no source
+  changed since.
+
+  ```sh
+  pnpm -s mutate --survivors
+  ```
+
+Add `--only <path>[,<path>...]` to a change run when the caller names the
+files to re-run; their changed lines stay split from the rest. Add
+`--every-killer` when the caller asks which specs kill a mutant, not just
+whether one does: each `KILLED` line then names every spec that failed on
+it. It takes about twice as long.
+
 Every run is fresh and uses every spec in the app: one build, one pass of
 every spec, then each mutant against the tests that execute it. That is half
 a minute before the first mutant, so 40 seconds for one touched method and 50
@@ -51,28 +66,40 @@ Finish here, reporting the script's own message, when it prints:
 - no `Mutating:` line: nothing changed that it can mutate, the changed specs
   are named after no source and the caller has to name one, or it cannot find
   the base ref or a named file.
-- `Stryker found nothing to mutate`.
+- `Stryker found nothing to mutate`, or `The last run left no mutant
+  unkilled`.
 - `Stryker failed`, `Stryker wrote no report`, `Stryker matched` fewer
   sources than are in scope, or `Stryker mutated` outside the scope. When the
   excerpt says tests `failed in the initial test run`, name them: Stryker
   needs a green suite, and the caller has to fix those tests first.
 
+A line `Stryker's initial test run failed: … Running it once more` is not a
+stop. The script retries once, since a busy machine can fail a slow spec.
+When the second attempt goes on to a report, the report stands, and the
+tests the line names go under item 4.
+
 Otherwise the script prints a `Mutating:` line naming each file and its scope
 (the declarations, or `whole file` and why), then up to two groups, each a
 line with its count per status and one line per mutant:
 `STATUS path:line:column declaration: Mutator → replacement`, then in
-parentheses how tests reach it, when any do.
+parentheses how tests reach it, when any do, and for a `RUNTIME_ERROR` the
+error.
 
 - `Changed lines, must be killed:` every mutant on a line the diff added, in a
   declaration the diff changed only by deleting lines, or in a new file,
   killed ones included. A `KILLED` line ends with the spec and test that
-  killed it: `(killed by <spec path>: <test name>)`. A change run always
-  prints this group, as `no mutants.` when it is empty.
+  killed it: `(killed by <spec path>: <test name>)`, or with every one of
+  them as `(killed by <n> tests: …)`. A `KILLED` line that ends with `(no
+  test failed on it: <reason>)` was killed by an error outside any test. A
+  change run always prints this group, as `no mutants.` when it is empty.
 - `Outside changed lines, a baseline question:` the rest of the scope: the
   untouched lines of a touched declaration, the readers a changed constant
   brought in, and every line of a whole-file run the change did not write.
-  It lists only the mutants that are not plainly killed. A spec-only change
-  and a file run print only this group.
+  It lists only the mutants that are not plainly killed, a kill no test made
+  included. A spec-only change and a file run print only this group.
+
+A survivors run prints one group instead, `Not killed in the last run, run
+again:`, listing every mutant it ran, killed ones included.
 
 ## 2. Read each file's baseline
 
@@ -115,18 +142,20 @@ does not tell you:
 - Page specs replace some services with fakes, `Session` and `GlobalFilters`
   among them (ADR-0036). A mutant in the real service is then reached only
   by a spec that uses the real one.
-- `TIMEOUT` and `RUNTIME_ERROR` mean no assertion failed on the mutant: the
-  run hung, or a spec file or the test runner broke outside a test, as when
-  a mutated constant throws while its module loads.
+- `TIMEOUT`, `RUNTIME_ERROR` and `KILLED … (no test failed on it: …)` mean
+  no assertion failed on the mutant: the run hung, or a spec file or the
+  test runner broke outside a test, as when a mutated constant throws while
+  its module loads or a promise rejects after its spec ended.
 - Specs assert through accessible names, text and requests, in jsdom, which
   has no layout (ADR-0036).
 
-So for every printed mutant that is not `KILLED` and no baseline lists, read
+So for every printed mutant that is not plainly `KILLED` and no baseline lists, read
 the mutated code, whatever uses it (a template, a guard, a route, another
 page), and the specs that reach it. Then put the mutant in the first of these classes that fits:
 
-- **killed**: `TIMEOUT` or `RUNTIME_ERROR`, and the code shows a spec must
-  fail on this mutant. Count these; leave them out of the list.
+- **killed**: `TIMEOUT`, `RUNTIME_ERROR` or a kill no test made, and the
+  code shows a spec must fail on this mutant. Count these; leave them out of
+  the list.
 - **equivalent**: no reachable input makes the mutated code behave
   differently, or nothing calls it. Say what makes the difference
   unreachable.
@@ -149,7 +178,7 @@ signal or constant whose default the diff changed, so a branch that used to
 need a click now runs on load. Tag such a mutant `in reach`, listed or not,
 and say what now runs it.
 
-Done when every printed mutant that is not `KILLED` is listed or has a class
+Done when every printed mutant that is not plainly `KILLED` is listed or has a class
 and a reason that cites the code you read, and every mutant in reach is
 tagged.
 
@@ -160,8 +189,8 @@ nothing else. The caller must close every gap and uncovered mutant under
 item 2, and every gap or uncovered mutant tagged `in reach` under item 3.
 The rest of item 3 is not theirs to close in this change.
 
-1. The script's `Mutating:` line, and how many `TIMEOUT` and
-   `RUNTIME_ERROR` mutants you classed as killed. Add its
+1. The script's `Mutating:` line, and how many `TIMEOUT`, `RUNTIME_ERROR`
+   and no-test kills you classed as killed. Add its
    `Changed specs named after no source` line when it printed one: the caller
    has to name the file those specs pin.
 2. **Changed lines**, when the run printed that group: its status counts;
@@ -179,9 +208,10 @@ The rest of item 3 is not theirs to close in this change.
    each group. When an entry matched under a renamed declaration, add the
    line `Baseline #<n> names <old>, now <new>: refresh it with
    /mutation-baseline.`
-4. Anything that makes the numbers untrustworthy: a failed run, a `TIMEOUT`
-   or `RUNTIME_ERROR` the code does not explain, a spec whose result depends
-   on which specs ran before it.
+4. Anything that makes the numbers untrustworthy: a failed run, the tests a
+   retried initial run named, a `TIMEOUT`, `RUNTIME_ERROR` or no-test kill
+   the code does not explain, a spec whose result depends on which specs ran
+   before it.
 5. When item 3 lists a mutant in a file marked `never baselined`, a last
    line per such file: `Ask the user whether to baseline <path> with
    /mutation-baseline.` Until it is baselined, every run reports and
@@ -189,6 +219,10 @@ The rest of item 3 is not theirs to close in this change.
 
 In items 2 and 3, mutants in one declaration that share a class and a reason
 share a line, as `path:first-last (n mutants)`.
+
+For a survivors run, reply with the group's status counts, each `KILLED`
+mutant with the spec and test that killed it, then the rest classified in the
+order and form of item 2, then item 4.
 
 For a baseline, reply with the body the caller files as the file's issue,
 then item 4 under a rule of dashes:

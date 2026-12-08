@@ -33,9 +33,22 @@ class MutateDiffScriptTest {
 			#!/usr/bin/env bash
 			[ "$1" = pitest ] || exit 0
 			echo "Starting PIT"
-			echo "SEVERE : Tests failing without mutation"
-			echo "dev.outpost.query.GreeterTest.greets did not pass without mutation"
+			echo "SEVERE : Description [testClass=dev.outpost.query.GreeterTest, name=[engine:junit-jupiter]/[class:dev.outpost.query.GreeterTest]/[method:greets()]] did not pass without mutation."
 			exit 1
+			""";
+
+	private static final String GRADLEW_WHOSE_PITEST_FAILS_ON_TWO_RED_TESTS_UNLESS_THEY_ARE_EXCLUDED = """
+			#!/usr/bin/env bash
+			[ "$1" = pitest ] || exit 0
+			printf '%s\\n' "$@" > gradlew-arguments
+			if [[ "$*" != *-Ppit.excludedTests=* ]]; then
+				echo 'SEVERE : Description [testClass=dev.outpost.query.GreeterTest, name=[engine:junit-jupiter]/[class:dev.outpost.query.GreeterTest]/[method:greets()]] did not pass without mutation.'
+				echo 'SEVERE : Description [testClass=dev.outpost.query.ParserTest$Nested, name=[engine:junit-jupiter]/[class:dev.outpost.query.ParserTest$Nested]/[method:parses()]] did not pass without mutation.'
+				echo 'SEVERE : Description [testClass=dev.outpost.query.GreeterTest, name=[engine:junit-jupiter]/[class:dev.outpost.query.GreeterTest]/[method:waves()]] did not pass without mutation.'
+				exit 1
+			fi
+			mkdir -p build/reports/pitest
+			cp ../pit-report.xml build/reports/pitest/mutations.xml
 			""";
 
 	private static final String GRADLEW_WHOSE_PITEST_FAILS_WITHOUT_NAMING_A_CAUSE = """
@@ -426,9 +439,31 @@ class MutateDiffScriptTest {
 		ScriptRepository.Outcome outcome = attempt();
 
 		assertThat(outcome.exitCode()).isEqualTo(1);
-		assertThat(outcome.output()).contains("PIT failed. Full log: server/build/pitest.log")
-			.contains("dev.outpost.query.GreeterTest.greets did not pass without mutation")
+		assertThat(outcome.output())
+			.contains("Left out of this run, red without mutation: dev.outpost.query.GreeterTest.")
+			.contains("PIT failed. Full log: server/build/pitest.log")
+			.contains("[testClass=dev.outpost.query.GreeterTest, name=")
 			.doesNotContain("Starting PIT");
+	}
+
+	@Test
+	void testsRedWithoutMutationAreLeftOutAndPitRunsOnceMoreWithoutThem() throws Exception {
+		write(GREETER_PATH, GREETER);
+		gradlew(GRADLEW_WHOSE_PITEST_FAILS_ON_TWO_RED_TESTS_UNLESS_THEY_ARE_EXCLUDED);
+
+		ScriptRepository.Outcome outcome = attempt();
+
+		assertThat(outcome.exitCode()).isZero();
+		assertThat(outcome.output()).contains("Left out of this run, red without mutation: "
+				+ "dev.outpost.query.GreeterTest, dev.outpost.query.ParserTest. PIT needs every test it runs green, "
+				+ "so it runs again without them, and they kill nothing. Run them on their own to tell a broken test "
+				+ "from a busy machine. First log: server/build/pitest-first-attempt.log")
+			.contains("1 KILLED")
+			.doesNotContain("PIT failed");
+		assertThat(gradlewArguments()).contains("-Ppit.excludedTests=dev.outpost.query.GreeterTest,"
+				+ "dev.outpost.query.GreeterTest$*,dev.outpost.query.ParserTest,dev.outpost.query.ParserTest$*");
+		assertThat(repo.resolve("server/build/pitest-first-attempt.log")).content()
+			.contains("[testClass=dev.outpost.query.ParserTest$Nested, name=");
 	}
 
 	@Test
@@ -839,7 +874,8 @@ class MutateDiffScriptTest {
 		assertThat(outcome.exitCode()).isEqualTo(1);
 		assertThat(outcome.output()).contains("PIT failed. Full log: server/build/pitest.log")
 			.contains("Starting PIT")
-			.contains("Killed");
+			.contains("Killed")
+			.doesNotContain("Left out");
 	}
 
 	@Test
