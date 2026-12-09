@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 
 import {
@@ -12,6 +13,7 @@ import {
 } from './outline.ts';
 
 const APP = 'ui/src/app';
+const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024;
 const SPEC = '.spec.ts';
 
 export interface Target {
@@ -27,11 +29,13 @@ export class UnknownBase extends Error {}
 
 export class Refused extends Error {}
 
-function git(root: string, args: string[]): string {
+function git(root: string, args: string[], env?: NodeJS.ProcessEnv): string {
   return execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
+    env,
+    maxBuffer: GIT_OUTPUT_LIMIT,
   });
 }
 
@@ -84,14 +88,108 @@ function changedLines(diff: string): ChangedLines {
   return changed;
 }
 
+const MOVED_COLOUR = 'blue';
+const ESCAPE = String.fromCharCode(27);
+const MOVED_PREFIX = `${ESCAPE}[34m`;
+const ANSI = new RegExp(`${ESCAPE}\\[[0-9;]*m`, 'g');
+const MOVED_COLOURS = [
+  'newMoved',
+  'newMovedAlternative',
+  'newMovedDimmed',
+  'newMovedAlternativeDimmed',
+].flatMap((slot) => ['-c', `color.diff.${slot}=${MOVED_COLOUR}`]);
+
+function withUntrackedIntendedToAdd<T>(
+  root: string,
+  untracked: readonly string[],
+  run: (env: NodeJS.ProcessEnv | undefined) => T,
+): T {
+  if (untracked.length === 0) return run(undefined);
+  const directory = mkdtempSync(join(tmpdir(), 'mutate-index-'));
+  try {
+    const index = join(directory, 'index');
+    copyFileSync(resolve(root, git(root, ['rev-parse', '--git-path', 'index']).trim()), index);
+    const env = { ...process.env, GIT_INDEX_FILE: index };
+    git(root, ['add', '--intent-to-add', '--', ...untracked], env);
+    return run(env);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+function movedLines(
+  root: string,
+  mergeBase: string,
+  untracked: readonly string[],
+): Map<string, Set<number>> {
+  const diff = withUntrackedIntendedToAdd(root, untracked, (env) =>
+    git(
+      root,
+      [
+        '-c',
+        'color.diff.new=green',
+        ...MOVED_COLOURS,
+        'diff',
+        '-U0',
+        '-M',
+        '--no-ext-diff',
+        '--color=always',
+        '--color-moved=blocks',
+        '--color-moved-ws=allow-indentation-change',
+        '--src-prefix=a/',
+        '--dst-prefix=b/',
+        mergeBase,
+        '--',
+        `:(glob)${APP}/**/*.ts`,
+      ],
+      env,
+    ),
+  );
+  const moved = new Map<string, Set<number>>();
+  let path: string | undefined;
+  let next = 0;
+  for (const raw of diff.split('\n')) {
+    const line = raw.replace(ANSI, '');
+    if (line.startsWith('+++ ')) {
+      path = line.startsWith('+++ b/') ? line.slice('+++ b/'.length).replace(/\t$/, '') : undefined;
+      continue;
+    }
+    const hunk = HUNK.exec(line);
+    if (hunk) {
+      next = Number(hunk[3]);
+      continue;
+    }
+    if (path === undefined || !line.startsWith('+')) continue;
+    if (raw.startsWith(MOVED_PREFIX)) {
+      const lines = moved.get(path) ?? new Set<number>();
+      lines.add(next);
+      moved.set(path, lines);
+    }
+    next += 1;
+  }
+  return moved;
+}
+
+function withoutMoved(changed: ChangedLines, moved: ReadonlySet<number>): ChangedLines {
+  return {
+    removedFromTheOldSource: changed.removedFromTheOldSource,
+    addedInTheNewSource: changed.addedInTheNewSource.filter((line) => !moved.has(line)),
+  };
+}
+
 interface Source {
   outline: Outline;
   isBlank: (line: number) => boolean;
+  lineCount: number;
 }
 
 function source(path: string, text: string): Source {
   const lines = text.split('\n');
-  return { outline: outline(path, text), isBlank: (line) => (lines[line - 1] ?? '').trim() === '' };
+  return {
+    outline: outline(path, text),
+    isBlank: (line) => (lines[line - 1] ?? '').trim() === '',
+    lineCount: lines.length,
+  };
 }
 
 function declarationsLeftByRemovals(now: Source, before: Source, changed: ChangedLines) {
@@ -173,6 +271,17 @@ function touched(path: string, now: Source, before: Source, changed: ChangedLine
   ];
 }
 
+function newFileWithMovedCode(path: string, now: Source, moved: ReadonlySet<number>): Target[] {
+  const added = Array.from({ length: now.lineCount }, (_, index) => index + 1).filter(
+    (line) => !moved.has(line) && !inAClassHeader(now.outline, line),
+  );
+  const changed: ChangedLines = { removedFromTheOldSource: [], addedInTheNewSource: added };
+  return touched(path, now, source(path, ''), changed).map((target) => ({
+    ...target,
+    scope: `${target.scope}; moved code left out`,
+  }));
+}
+
 export interface Changed {
   targets: Target[];
   sourcesChanged: boolean;
@@ -199,14 +308,20 @@ export function changedAgainst(root: string, base: string): Changed {
     if (fields.length === 3) renamedFrom.set(path, fields[1] ?? '');
   }
   const sources = [...status.keys()].filter(isAppSource).sort();
+  const moved = sources.length === 0 ? new Map() : movedLines(root, mergeBase, untracked);
 
   const targets = sources.flatMap((path) => {
-    if (status.get(path) === 'A') return [{ ...wholeFile(path, 'new file'), changed: EVERY_LINE }];
-    const before = renamedFrom.get(path) ?? path;
+    const movedHere: ReadonlySet<number> = moved.get(path) ?? new Set();
     const now = source(path, readFileSync(join(root, path), 'utf8'));
+    if (status.get(path) === 'A') {
+      if (movedHere.size === 0) return [{ ...wholeFile(path, 'new file'), changed: EVERY_LINE }];
+      return newFileWithMovedCode(path, now, movedHere);
+    }
+    const before = renamedFrom.get(path) ?? path;
     const old = source(before, git(root, ['show', `${mergeBase}:${before}`]));
-    const changed = changedLines(
-      git(root, ['diff', '-U0', '-M', '--no-color', mergeBase, '--', before, path]),
+    const changed = withoutMoved(
+      changedLines(git(root, ['diff', '-U0', '-M', '--no-color', mergeBase, '--', before, path])),
+      movedHere,
     );
     if (status.get(path) === 'R') {
       return [{ ...wholeFile(path, 'renamed file'), changed: linesChanged(now, old, changed) }];

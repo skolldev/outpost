@@ -107,6 +107,12 @@ module.exports = defineConfig([
           message:
             'A live region announces nothing while it is display:none. Keep it rendered and hide it with sr-only, or hide the content inside it.',
         },
+        {
+          selector:
+            "Element:matches([name='hlm-popover'], [name='brn-popover'], :has(> TextAttribute[name=/^(hlm|brn)Popover$/])):has(> BoundAttribute[name='state']):not(:has(> BoundAttribute[name='attachTo']))",
+          message:
+            'A popover opened through [state] has no anchor: spartan sets one only when its trigger is clicked, so it opens centred on the page. Bind [attachTo] to the trigger.',
+        },
       ],
     },
   },

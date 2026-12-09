@@ -319,6 +319,100 @@ HTML report: ui/reports/mutation/mutation.html
       );
     });
 
+    describe('with code moved between files', () => {
+      const MOVED = `export function describeRow(row: { id: string; name: string }): string {
+  const label = row.name.trim() === '' ? 'unnamed row' : row.name.trim();
+  return \`\${row.id}: \${label}\`;
+}
+`;
+      const STAYS = `export function keepRow(row: { id: string }): boolean {
+  return row.id.length > 0;
+}
+`;
+      const FRESH = `export function freshRow(id: string): { id: string; name: string } {
+  return { id, name: '' };
+}
+`;
+      beforeEach(() => {
+        git('config', 'diff.noprefix', 'true');
+        onBase('ui/src/app/pages/page.ts', `${STAYS}\n${MOVED}`);
+      });
+
+      it('mutates only what is new in a file that took moved code', () => {
+        write('ui/src/app/pages/page.ts', STAYS);
+        write('ui/src/app/pages/rows.ts', `${MOVED}\n${FRESH}`);
+        commit('move describeRow next to a new freshRow');
+
+        const result = mutate();
+
+        expect(mutatePatterns()).toBe('src/app/pages/rows.ts:6-8');
+        expect(result.stdout).toContain(
+          'Mutating: ui/src/app/pages/rows.ts (freshRow; moved code left out)\n',
+        );
+      });
+
+      it('mutates nothing for a new file made only of moved code, committed or not', () => {
+        write('ui/src/app/pages/page.ts', STAYS);
+        write('ui/src/app/pages/rows.ts', MOVED);
+
+        const result = mutate();
+
+        expect(result.stdout).toBe(
+          'Nothing to mutate against origin/main: the diff changed only imports, types, class decorators and blank lines, moved code, or removed whole declarations.\n',
+        );
+        expect(existsSync(invocation())).toBe(false);
+      });
+
+      it('mutates only the new members of a new class that took a moved method', () => {
+        onBase(
+          'ui/src/app/pages/page.ts',
+          `export class Page {
+  readonly kept = true;
+
+  describeRow(row: { id: string; name: string }): string {
+    const label = row.name.trim() === '' ? 'unnamed row' : row.name.trim();
+    return \`\${row.id}: \${label}\`;
+  }
+}
+`,
+        );
+        write('ui/src/app/pages/page.ts', 'export class Page {\n  readonly kept = true;\n}\n');
+        write(
+          'ui/src/app/pages/rows.ts',
+          `export class Rows {
+  describeRow(row: { id: string; name: string }): string {
+    const label = row.name.trim() === '' ? 'unnamed row' : row.name.trim();
+    return \`\${row.id}: \${label}\`;
+  }
+
+  isBlank(name: string): boolean {
+    return name.trim() === '';
+  }
+}
+`,
+        );
+        commit('move describeRow into a new Rows class');
+
+        const result = mutate();
+
+        expect(mutatePatterns()).toBe('src/app/pages/rows.ts:7-9');
+        expect(result.stdout).toContain(
+          'Mutating: ui/src/app/pages/rows.ts (isBlank; moved code left out)\n',
+        );
+      });
+
+      it('leaves code moved into an existing source out of its scope', () => {
+        write('ui/src/app/pages/page.ts', STAYS);
+        write('ui/src/app/core/api.ts', `export const answer = 43;\n\n${MOVED}`);
+        commit('move describeRow into api.ts and change answer');
+
+        const result = mutate();
+
+        expect(mutatePatterns()).toBe('src/app/core/api.ts:1-1');
+        expect(result.stdout).toContain('Mutating: ui/src/app/core/api.ts (answer)\n');
+      });
+    });
+
     it('puts the declaration around a changed callback in scope and nothing else', () => {
       listPageOnBase();
       editListPage(["row.id !== ''", "row.id !== '-'"]);
@@ -537,7 +631,7 @@ HTML report: ui/reports/mutation/mutation.html
       expect(result).toEqual({
         status: 0,
         stdout:
-          'Nothing to mutate against origin/main: the diff changed only imports, types, class decorators and blank lines, or removed whole declarations.\n',
+          'Nothing to mutate against origin/main: the diff changed only imports, types, class decorators and blank lines, moved code, or removed whole declarations.\n',
         stderr: '',
       });
       expect(existsSync(invocation())).toBe(false);

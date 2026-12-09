@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   # Prepare release runs CI on the release branch this way: a PR opened with the
   # workflow token starts no workflows, so its required checks would never report.
   workflow_dispatch:
