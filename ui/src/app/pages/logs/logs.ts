@@ -23,17 +23,12 @@ import {
   lucideChevronRight,
   lucideChevronsDownUp,
   lucideChevronsUpDown,
-  lucidePlus,
   lucideWaypoints,
   lucideX,
 } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
-import { HlmLabel } from '@spartan-ng/helm/label';
-import { HlmPopoverImports } from '@spartan-ng/helm/popover';
-import { provideBrnPopoverDefaultOptions } from '@spartan-ng/brain/popover';
-import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSwitch } from '@spartan-ng/helm/switch';
@@ -85,15 +80,12 @@ import {
   formatAttr,
   isFilterableKey,
   isRecordField,
-  keySuggestions,
-  suggestionsMatching,
   parseAttr,
-  valueSuggestions,
 } from './attribute-filters';
 import { ClippedText } from './clipped-text';
 import { RELATED_KEYS, RelatedCommand } from './log-related';
+import { LogFilterBuilder } from './log-filter-builder';
 import { LogRecordDetail } from './log-record-detail';
-import { filterableEntries } from './record-entries';
 
 interface ChartLayout {
   slim: boolean;
@@ -186,6 +178,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     LevelBadge,
     ProjectLabel,
     LogTimelineChart,
+    LogFilterBuilder,
     LogRecordDetail,
     ClippedText,
     NgIconComponent,
@@ -193,9 +186,6 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmButton,
     HlmButtonGroup,
     HlmInput,
-    HlmLabel,
-    HlmPopoverImports,
-    HlmAutocompleteImports,
     HlmKbd,
     HlmBadge,
     HlmSwitch,
@@ -207,12 +197,10 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyContent,
   ],
   providers: [
-    provideBrnPopoverDefaultOptions({ role: null }),
     provideIcons({
       lucideChevronRight,
       lucideChevronsDownUp,
       lucideChevronsUpDown,
-      lucidePlus,
       lucideWaypoints,
       lucideX,
     }),
@@ -271,6 +259,7 @@ export class LogsPage {
   readonly keyLabel = keyLabel;
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
   private readonly tableContainer = viewChild<ElementRef<HTMLElement>>('tableContainer');
+  private readonly filterBuilder = viewChild(LogFilterBuilder);
 
   private readonly url = urlState({
     level: param.strings(),
@@ -423,32 +412,6 @@ export class LogsPage {
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly announcement = signal('');
   private readonly focusReturn = signal<FocusReturn | null>(null);
-
-  readonly builderOpen = signal(false);
-  readonly draftKey = signal('');
-  readonly draftValue = signal('');
-  private readonly builderRecord = signal<LogRecord | null>(null);
-  private readonly builderRecordEntries = computed(() => {
-    const record = this.builderRecord();
-    return record ? filterableEntries(record) : [];
-  });
-  readonly keySuggestions = computed(() => {
-    const own = this.builderRecordEntries().map((entry) => entry.key);
-    return [...own, ...keySuggestions(this.logs()).filter((key) => !own.includes(key))];
-  });
-  readonly valueSuggestions = computed(() => valueSuggestions(this.logs(), this.draftKey().trim()));
-  private readonly draftValueField = viewChild('draftValueField', {
-    read: ElementRef<HTMLElement>,
-  });
-  readonly matchingKeys = computed(() =>
-    suggestionsMatching(this.keySuggestions(), this.draftKey()),
-  );
-  readonly matchingValues = computed(() =>
-    suggestionsMatching(this.valueSuggestions(), this.draftValue()),
-  );
-  readonly canSubmitDraft = computed(
-    () => isFilterableKey(this.draftKey().trim()) && this.draftValue().trim() !== '',
-  );
 
   private readonly baseFilters = computed<LogFilters>(() => ({
     project: this.filters.project(),
@@ -952,50 +915,12 @@ export class LogsPage {
     this.url.set({ level: [] });
   }
 
-  onBuilderState(state: 'open' | 'closed'): void {
-    if (state === 'open') this.builderOpen.set(true);
-    else this.closeBuilder();
-  }
-
-  updateDraftKey(key: string): void {
-    const filledIn = this.builderRecordValue(this.draftKey());
-    this.draftKey.set(key);
-    const value = this.draftValue();
-    if (value === '' || value === filledIn) this.draftValue.set(this.builderRecordValue(key) ?? '');
-  }
-
-  private builderRecordValue(key: string): string | undefined {
-    return this.builderRecordEntries().find((entry) => entry.key === key.trim())?.text;
-  }
-
-  private openBuilderFrom(record: LogRecord | null): void {
-    this.builderRecord.set(record);
-    this.builderOpen.set(true);
-  }
-
-  focusDraftValue(): void {
-    this.draftValueField()?.nativeElement.querySelector('input')?.focus();
-  }
-
-  submitDraft(): void {
-    if (!this.canSubmitDraft()) return;
-    this.addFilter(this.draftKey().trim(), this.draftValue().trim());
-  }
-
-  private closeBuilder(): void {
-    this.builderOpen.set(false);
-    this.builderRecord.set(null);
-    this.draftKey.set('');
-    this.draftValue.set('');
-  }
-
   private afterRender(focus: () => void): void {
     afterNextRender(focus, { injector: this.injector });
   }
 
   addFilter(key: string, value: string): void {
     if (!isFilterableKey(key)) return;
-    this.closeBuilder();
     if (isRecordField(key)) {
       this.url.set({ [key]: value });
       return;
@@ -1063,10 +988,10 @@ export class LogsPage {
           : null;
       case 'allLevels':
         return () => this.showAllLevels();
-      case 'addFilter':
-        return this.contextTarget() || this.builderOpen()
-          ? null
-          : () => this.openBuilderFrom(this.focusedRecord());
+      case 'addFilter': {
+        const builder = this.filterBuilder();
+        return !builder || builder.isOpen() ? null : () => builder.open(this.focusedRecord());
+      }
       case 'liveTail':
         return this.contextTarget() ? null : () => this.toggleLive();
       case 'toggle': {
