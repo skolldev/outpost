@@ -31,6 +31,10 @@ import {
 import { HlmButton, buttonVariants } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmLabel } from '@spartan-ng/helm/label';
+import { HlmPopoverImports } from '@spartan-ng/helm/popover';
+import { provideBrnPopoverDefaultOptions } from '@spartan-ng/brain/popover';
+import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSwitch } from '@spartan-ng/helm/switch';
@@ -82,6 +86,7 @@ import {
   FieldFilter,
   formatAttr,
   isFilterable,
+  containing,
   isFilterableKey,
   isRecordField,
   isSdkKey,
@@ -202,6 +207,9 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmButton,
     HlmButtonGroup,
     HlmInput,
+    HlmLabel,
+    HlmPopoverImports,
+    HlmAutocompleteImports,
     HlmKbd,
     HlmBadge,
     HlmSwitch,
@@ -213,6 +221,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     HlmEmptyContent,
   ],
   providers: [
+    provideBrnPopoverDefaultOptions({ role: null }),
     provideIcons({
       lucideChevronRight,
       lucideChevronsDownUp,
@@ -280,7 +289,6 @@ export class LogsPage {
   readonly ariaKeys = ariaKeys;
   readonly keyLabel = keyLabel;
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
-  private readonly addFilterButton = viewChild<ElementRef<HTMLButtonElement>>('addFilterButton');
   private readonly tableContainer = viewChild<ElementRef<HTMLElement>>('tableContainer');
 
   private readonly url = urlState({
@@ -442,10 +450,12 @@ export class LogsPage {
   readonly draftValue = signal('');
   readonly keySuggestions = computed(() => keySuggestions(this.logs()));
   readonly valueSuggestions = computed(() => valueSuggestions(this.logs(), this.draftKey().trim()));
+  private readonly draftValueInput = viewChild('valueInput', { read: ElementRef<HTMLElement> });
+  readonly matchingKeys = computed(() => containing(this.keySuggestions(), this.draftKey()));
+  readonly matchingValues = computed(() => containing(this.valueSuggestions(), this.draftValue()));
   readonly canSubmitDraft = computed(
     () => isFilterableKey(this.draftKey().trim()) && this.draftValue().trim() !== '',
   );
-  private readonly keyInput = viewChild<ElementRef<HTMLInputElement>>('keyInput');
 
   private readonly baseFilters = computed<LogFilters>(() => ({
     project: this.filters.project(),
@@ -712,8 +722,6 @@ export class LogsPage {
   readonly resultAnnouncement = computed(() => (this.showEmpty() ? this.emptyTitle() : ''));
 
   constructor() {
-    effect(() => this.keyInput()?.nativeElement.focus());
-
     let expandedFor: string | null = null;
     effect(() => {
       const id = this.contextTarget()?.id ?? null;
@@ -951,29 +959,24 @@ export class LogsPage {
     this.url.set({ level: [] });
   }
 
-  openBuilder(): void {
-    this.builderOpen.set(true);
+  onBuilderState(state: 'open' | 'closed'): void {
+    if (state === 'open') this.builderOpen.set(true);
+    else this.closeBuilder();
   }
 
-  dismissBuilder(): void {
-    this.closeBuilder();
-    this.focusAddFilter();
+  focusDraftValue(): void {
+    this.draftValueInput()?.nativeElement.querySelector('input')?.focus();
   }
 
   submitDraft(): void {
     if (!this.canSubmitDraft()) return;
     this.addFilter(this.draftKey().trim(), this.draftValue().trim());
-    this.focusAddFilter();
   }
 
   private closeBuilder(): void {
     this.builderOpen.set(false);
     this.draftKey.set('');
     this.draftValue.set('');
-  }
-
-  private focusAddFilter(): void {
-    this.afterRender(() => this.addFilterButton()?.nativeElement.focus());
   }
 
   private afterRender(focus: () => void): void {

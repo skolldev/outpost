@@ -88,3 +88,8 @@ export function valueSuggestions(records: readonly LogRecord[], key: string): st
 function byFrequency(counts: Map<string, number>): string[] {
   return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b));
 }
+
+export function containing(suggestions: readonly string[], typed: string): string[] {
+  const needle = typed.trim().toLowerCase();
+  return suggestions.filter((suggestion) => suggestion.toLowerCase().includes(needle));
+}
