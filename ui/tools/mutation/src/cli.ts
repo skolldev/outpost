@@ -85,7 +85,7 @@ function changed(root: string, base: string): Target[] {
     if (targets.length === 0) {
       console.log(
         sourcesChanged
-          ? `Nothing to mutate against ${base}: the diff changed only imports, types, class decorators and blank lines, or removed whole declarations.`
+          ? `Nothing to mutate against ${base}: the diff changed only imports, types, class decorators and blank lines, moved code, or removed whole declarations.`
           : `No app sources changed against ${base}.`,
       );
     }
