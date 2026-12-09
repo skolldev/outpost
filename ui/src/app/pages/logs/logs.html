@@ -172,9 +172,9 @@
           <span
             class="size-1.5 shrink-0 rounded-full"
             aria-hidden="true"
-            [style.background-color]="liveTone()"
+            [style.background-color]="tail.tone()"
           ></span>
-          {{ liveStatus() }}
+          {{ tail.status() }}
         }
       </p>
       @if (live()) {
@@ -182,24 +182,24 @@
           id="logs-last-record"
           class="-ml-1.5 w-36 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
         >
-          @if (lastArrivalLabel(); as since) {
+          @if (tail.lastArrivalLabel(); as since) {
             <span aria-hidden="true">· </span>{{ since }}
           }
         </span>
       }
-      @if (live() && pending().length > 0) {
+      @if (live() && tail.pending().length > 0) {
         <button
           hlmBtn
           size="xs"
           variant="outline"
           class="tabular-nums"
-          [attr.aria-label]="'Show ' + pending().length + ' new log records'"
+          [attr.aria-label]="'Show ' + tail.pending().length + ' new log records'"
           (click)="showPending()"
         >
-          Show {{ pending().length }} new
+          Show {{ tail.pending().length }} new
         </button>
       }
-      @if (live() && connection() === 'closed') {
+      @if (live() && tail.connection() === 'closed') {
         <button hlmBtn size="xs" variant="outline" (click)="reconnect()">Reconnect</button>
       }
       <span class="flex items-center gap-2 text-sm text-muted-foreground">
@@ -433,7 +433,7 @@
         @for (record of rows(); track record.id) {
           @let isTarget = record.id === contextTarget()?.id;
           @let open = expanded().has(record.id);
-          @if (live() && record.id === liveBoundary()) {
+          @if (live() && record.id === tail.boundary()) {
             <tr hlmTr class="hover:bg-transparent">
               <td
                 hlmTd
@@ -550,7 +550,7 @@
     </table>
     @if (live()) {
       <p class="p-3 text-center text-xs text-muted-foreground">
-        Newest records on top. Live tail keeps the latest {{ liveBuffer }}.
+        Newest records on top. Live tail keeps the latest {{ tail.buffer }}.
       </p>
     } @else if (nextCursor()) {
       <div class="p-4 text-center">

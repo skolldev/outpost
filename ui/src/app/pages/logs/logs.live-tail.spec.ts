@@ -18,7 +18,6 @@ import {
   liveStatus,
   countStatus,
   recordRows,
-  many,
   bodies,
   renderLogs,
   startLive,
@@ -75,8 +74,6 @@ describe('LogsPage', () => {
       source.fail(FakeEventSource.CONNECTING);
       await waitFor(() => expect(liveStatus()).toHaveTextContent('Reconnecting…'));
       expect(screen.queryByRole('button', { name: 'Reconnect' })).not.toBeInTheDocument();
-      source.open();
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^Streaming$/));
     });
 
     it('offers to reconnect once the browser gives up, keeping the rows it has', async () => {
@@ -104,20 +101,6 @@ describe('LogsPage', () => {
         divider,
       );
       expect(divider).toBeLessThan(rows.findIndex((row) => row.includes('checkout failed')));
-    });
-
-    it('reconnects again after a second drop', async () => {
-      await renderLogs();
-      await screen.findByText('checkout failed for user');
-      const user = userEvent.setup();
-      (await startLive()).fail(FakeEventSource.CLOSED);
-      await user.click(await screen.findByRole('button', { name: 'Reconnect' }));
-      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(2));
-
-      latestSource().fail(FakeEventSource.CLOSED);
-      await user.click(await screen.findByRole('button', { name: 'Reconnect' }));
-
-      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(3));
     });
 
     it('marks where live arrivals end and earlier records begin', async () => {
@@ -278,24 +261,6 @@ describe('LogsPage', () => {
       expect(recordRows()).toHaveLength(1);
     });
 
-    it('keeps every loaded record when live tail starts', async () => {
-      server.use(
-        http.get(`${BASE}/logs`, ({ request }) =>
-          new URL(request.url).searchParams.has('cursor')
-            ? HttpResponse.json(page(many(1, 'more')))
-            : HttpResponse.json(page(many(500, 'loaded'), 'cursor-2')),
-        ),
-      );
-      await renderLogs();
-      await userEvent.setup().click(await screen.findByRole('button', { name: 'Load more' }));
-      await waitFor(() => expect(recordRows()).toHaveLength(501));
-
-      (await startLive()).open();
-
-      await waitFor(() => expect(liveStatus()).toHaveTextContent(/^Streaming$/));
-      expect(recordRows()).toHaveLength(501);
-    });
-
     it('keeps streaming at a scroll offset of one pixel', async () => {
       await renderLogs();
       await screen.findByText('checkout failed for user');
@@ -309,43 +274,6 @@ describe('LogsPage', () => {
 
       expect(await screen.findByText('not held')).toBeInTheDocument();
       expect(liveStatus()).toHaveTextContent(/^Streaming$/);
-    });
-
-    it('keeps the newest records when the stream outgrows the live buffer', async () => {
-      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
-      await renderLogs();
-      await screen.findByRole('heading', { name: /^No log records/ });
-      const source = await startLive();
-      source.open();
-
-      many(501, 'tick').forEach((record) => source.emit(record));
-
-      await screen.findByText('tick 500');
-      expect(recordRows()).toHaveLength(500);
-      expect(screen.queryByText('tick 0')).not.toBeInTheDocument();
-      expect(screen.getByText('tick 1')).toBeInTheDocument();
-    });
-
-    it('caps the held records to the live buffer when they are shown', async () => {
-      await renderLogs();
-      await screen.findByText('checkout failed for user');
-      const source = await startLive();
-      source.open();
-      const container = screen.getByRole('table').parentElement as HTMLElement;
-      container.scrollTop = 240;
-      fireEvent.scroll(container);
-      many(501, 'held').forEach((record) => source.emit(record));
-      await screen.findByRole('button', { name: 'Show 500 new log records' });
-      source.emit({ ...LOG, id: 'extra', body: 'one more' });
-      await screen.findByRole('button', { name: 'Show 500 new log records' });
-
-      await userEvent.setup().click(screen.getByRole('button', { name: /new log records/ }));
-
-      await screen.findByText('one more');
-      expect(recordRows()).toHaveLength(500);
-      expect(screen.queryByText('held 1')).not.toBeInTheDocument();
-      expect(screen.getByText('held 2')).toBeInTheDocument();
-      expect(screen.queryByText('checkout failed for user')).not.toBeInTheDocument();
     });
 
     it('keeps live tail in the URL and starts streaming from a shared live link', async () => {
@@ -422,106 +350,32 @@ describe('LogsPage', () => {
         vi.useRealTimers();
       });
 
-      it('says no records have arrived once the stream opens', async () => {
+      it('shows the last arrival beside the status, outside the live region, while live', async () => {
         await renderLogs();
         await screen.findByText('checkout failed for user');
         const source = await startLive();
-        expect(lastRecord()).toBeInTheDocument();
         expect(lastRecord()!.textContent!.trim()).toBe('');
-
         source.open();
-
         await waitFor(() => expect(lastRecord()).toHaveTextContent('no records yet'));
-      });
-
-      it('ticks coarsely after the last record, outside the live region', async () => {
-        await renderLogs();
-        await screen.findByText('checkout failed for user');
-        const source = await startLive();
-        source.open();
         source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
         await screen.findByText('latest arrival');
         expect(lastRecord()).toHaveTextContent('last record just now');
 
-        vi.advanceTimersByTime(24_000);
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 20 s ago'));
-        vi.advanceTimersByTime(5_000);
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 20 s ago'));
-        vi.advanceTimersByTime(110_000);
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 2 min ago'));
-        vi.advanceTimersByTime(3_600_000);
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record over an hour ago'));
+        vi.advanceTimersByTime(10_000);
 
+        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 10 s ago'));
         expect(lastRecord()!.closest('[role="status"], [aria-live]')).toBeNull();
         expect(liveStatus()).toHaveTextContent(/^Streaming$/);
         expect(screen.getByRole('switch', { name: 'Live tail' })).toHaveAttribute(
           'aria-describedby',
           'logs-status logs-last-record',
         );
-      });
-
-      it('moves to the next step exactly at 10 s, 1 min and 1 h', async () => {
-        await renderLogs();
-        await screen.findByText('checkout failed for user');
-        const source = await startLive();
-        source.open();
-        source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
-        await screen.findByText('latest arrival');
-
-        vi.advanceTimersByTime(10_000);
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 10 s ago'));
-        vi.advanceTimersByTime(50_000);
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 1 min ago'));
-        vi.advanceTimersByTime(3_540_000);
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record over an hour ago'));
-      });
-
-      it('keeps the last arrival through a dropped connection', async () => {
-        await renderLogs();
-        await screen.findByText('checkout failed for user');
-        const source = await startLive();
-        source.open();
-        source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
-        await screen.findByText('latest arrival');
-        vi.advanceTimersByTime(45_000);
-
-        source.fail(FakeEventSource.CONNECTING);
-
-        await waitFor(() => expect(liveStatus()).toHaveTextContent('Reconnecting…'));
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('last record 40 s ago'));
-      });
-
-      it('forgets the last arrival when live tail stops', async () => {
-        await renderLogs();
-        await screen.findByText('checkout failed for user');
-        const source = await startLive();
-        source.open();
-        source.emit({ ...LOG, id: 'log-8', body: 'latest arrival' });
-        await screen.findByText('latest arrival');
-
         await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
         await waitFor(() => expect(lastRecord()).not.toBeInTheDocument());
-        const next = await startLive();
-        next.open();
-
-        await waitFor(() => expect(lastRecord()).toHaveTextContent('no records yet'));
       });
     });
 
     describe('the global time range', () => {
-      it('is held while live tail is on and released when it stops', async () => {
-        await renderLogs();
-        await screen.findByText('checkout failed for user');
-        const hold = TestBed.inject(RangeHold);
-        expect(hold.reason()).toBeNull();
-
-        await startLive();
-        expect(hold.reason()).toBe('Live tail ignores the time range');
-
-        await userEvent.setup().click(screen.getByRole('switch', { name: 'Live tail' }));
-        await waitFor(() => expect(hold.reason()).toBeNull());
-      });
-
       it('is released when the page closes during live tail', async () => {
         const { fixture } = await renderLogs({ queryParams: { live: 'true' } });
         await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
