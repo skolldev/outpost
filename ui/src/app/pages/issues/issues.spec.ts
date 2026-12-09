@@ -1,5 +1,6 @@
 import { formatDate } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Params, Router, provideRouter } from '@angular/router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
@@ -1358,6 +1359,32 @@ describe('IssuesPage list triage', () => {
     (feedback.undoable.mock.lastCall![1] as () => void)();
 
     await waitFor(() => expect(titles()).toEqual([ISSUE.title, SECOND.title, THIRD.title]));
+  });
+
+  it('keeps an undone row out of a list searched for something else since', async () => {
+    const { patched, user } = await renderThree();
+    await user.keyboard('jjr');
+    await waitFor(() => expect(titles()).toEqual([ISSUE.title, THIRD.title]));
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const query = new URL(request.url).searchParams.get('query');
+        return HttpResponse.json(page(query === 'Syntax' ? [THIRD] : [ISSUE, SECOND, THIRD]));
+      }),
+    );
+    await user.type(screen.getByRole('searchbox', { name: 'Search issues' }), 'Syntax');
+    await waitFor(() => expect(titles()).toEqual([THIRD.title]));
+
+    const network = watchNetwork();
+
+    (feedback.undoable.mock.lastCall![1] as () => void)();
+
+    await network.idle();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(patched).toEqual(['2:resolved', '2:unresolved']);
+    expect(titles()).toEqual([THIRD.title]);
+    expect(feedback.success).toHaveBeenCalledWith(
+      'Status change undone. The issue is back as it was.',
+    );
   });
 
   it('does nothing on r or m when no row has focus and nothing is selected', async () => {
