@@ -333,7 +333,10 @@ HTML report: ui/reports/mutation/mutation.html
   return { id, name: '' };
 }
 `;
-      beforeEach(() => onBase('ui/src/app/pages/page.ts', `${STAYS}\n${MOVED}`));
+      beforeEach(() => {
+        git('config', 'diff.noprefix', 'true');
+        onBase('ui/src/app/pages/page.ts', `${STAYS}\n${MOVED}`);
+      });
 
       it('mutates only what is new in a file that took moved code', () => {
         write('ui/src/app/pages/page.ts', STAYS);

@@ -13,6 +13,7 @@ import {
 } from './outline.ts';
 
 const APP = 'ui/src/app';
+const GIT_OUTPUT_LIMIT = 256 * 1024 * 1024;
 const SPEC = '.spec.ts';
 
 export interface Target {
@@ -34,6 +35,7 @@ function git(root: string, args: string[], env?: NodeJS.ProcessEnv): string {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     env,
+    maxBuffer: GIT_OUTPUT_LIMIT,
   });
 }
 
@@ -134,9 +136,11 @@ function movedLines(
         '--color=always',
         '--color-moved=blocks',
         '--color-moved-ws=allow-indentation-change',
+        '--src-prefix=a/',
+        '--dst-prefix=b/',
         mergeBase,
         '--',
-        APP,
+        `:(glob)${APP}/**/*.ts`,
       ],
       env,
     ),
@@ -147,7 +151,7 @@ function movedLines(
   for (const raw of diff.split('\n')) {
     const line = raw.replace(ANSI, '');
     if (line.startsWith('+++ ')) {
-      path = line.startsWith('+++ b/') ? line.slice('+++ b/'.length) : undefined;
+      path = line.startsWith('+++ b/') ? line.slice('+++ b/'.length).replace(/\t$/, '') : undefined;
       continue;
     }
     const hunk = HUNK.exec(line);
