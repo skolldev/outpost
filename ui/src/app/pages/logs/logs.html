@@ -592,59 +592,15 @@
                 [appClippedText]="rowBody"
                 #rowClip="clippedText"
               >
-                @if (hasLineBreak(record.body) || rowClip.clipped()) {
-                  <p
-                    class="mb-2 whitespace-pre-wrap wrap-anywhere text-foreground"
-                    [textContent]="record.body"
-                  ></p>
-                }
-                <app-log-related
+                <app-log-record-detail
                   [record]="record"
                   [isTarget]="isTarget"
                   [back]="backForContextLinks()"
+                  [clipped]="rowClip.clipped()"
+                  [filterable]="!contextTarget()"
+                  (filter)="addFilter($event.key, $event.value)"
+                  (announce)="announcement.set($event)"
                 />
-                @let stop = filterStop(record);
-                <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4">
-                  <dt class="text-muted-foreground lg:hidden">environment</dt>
-                  <dd class="py-1 wrap-anywhere text-foreground lg:hidden">
-                    {{ record.environment }}
-                  </dd>
-                  @for (entry of detailEntries(record); track entry.key) {
-                    <dt class="text-muted-foreground">{{ entry.key }}</dt>
-                    <dd class="flex items-start gap-1 [&>span]:py-1">
-                      <span class="wrap-anywhere text-foreground">{{ entry.text }}</span>
-                      @if (entry.note) {
-                        {{ ' '
-                        }}<span class="font-sans text-muted-foreground">({{ entry.note }})</span>
-                      }
-                      @if (entry.filterable && !contextTarget()) {
-                        <button
-                          type="button"
-                          [class]="attributeFilterClass"
-                          data-attribute-filter
-                          [tabIndex]="entry.key === stop ? 0 : -1"
-                          aria-keyshortcuts="ArrowDown ArrowUp Home End"
-                          (focus)="rememberFilterStop(record.id, entry.key)"
-                          (keydown)="moveFilterFocus($event)"
-                          [attr.aria-label]="'Filter logs by ' + entry.key + ' = ' + entry.text"
-                          [title]="'Filter logs by ' + entry.key + ' = ' + entry.text"
-                          (click)="addFilter(entry.key, entry.text); $event.stopPropagation()"
-                        >
-                          <ng-icon name="lucideListFilter" aria-hidden="true" />
-                        </button>
-                      }
-                    </dd>
-                  }
-                </dl>
-                <button
-                  hlmBtn
-                  variant="outline"
-                  size="xs"
-                  class="mt-2 font-sans"
-                  (click)="copyJson(record); $event.stopPropagation()"
-                >
-                  {{ copyLabel(record.id) }}
-                </button>
               </td>
             </tr>
           }

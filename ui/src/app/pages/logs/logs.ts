@@ -23,12 +23,11 @@ import {
   lucideChevronRight,
   lucideChevronsDownUp,
   lucideChevronsUpDown,
-  lucideListFilter,
   lucidePlus,
   lucideWaypoints,
   lucideX,
 } from '@ng-icons/lucide';
-import { HlmButton, buttonVariants } from '@spartan-ng/helm/button';
+import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmLabel } from '@spartan-ng/helm/label';
@@ -38,7 +37,6 @@ import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSwitch } from '@spartan-ng/helm/switch';
-import { hlm } from '@spartan-ng/helm/utils';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import {
   HlmEmpty,
@@ -85,17 +83,17 @@ import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import {
   FieldFilter,
   formatAttr,
-  isFilterable,
   isFilterableKey,
   isRecordField,
-  isSdkKey,
   keySuggestions,
   suggestionsMatching,
   parseAttr,
   valueSuggestions,
 } from './attribute-filters';
 import { ClippedText } from './clipped-text';
-import { LogRelated, RELATED_KEYS, RelatedCommand } from './log-related';
+import { RELATED_KEYS, RelatedCommand } from './log-related';
+import { LogRecordDetail } from './log-record-detail';
+import { filterableEntries } from './record-entries';
 
 interface ChartLayout {
   slim: boolean;
@@ -125,16 +123,8 @@ const CHART_LAYOUTS: Record<'full' | 'slim', ChartLayout> = {
   },
 };
 
-interface DetailEntry {
-  key: string;
-  text: string;
-  filterable: boolean;
-  note?: string;
-}
-
 const BASE = API_BASE;
 const LIVE_BUFFER = 500;
-const COPY_FEEDBACK_MS = 1500;
 const ARRIVAL_TICK_MS = 5000;
 export const LIVE_TAIL_HOLD = 'Live tail ignores the time range';
 
@@ -142,10 +132,6 @@ export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
 type FocusReturn = { kind: 'record'; id: string } | { kind: 'results'; from: Element };
 
-interface CopyOutcome {
-  readonly id: string;
-  readonly copied: boolean;
-}
 const MINUTE_MS = 60_000;
 const SECOND_MS = 1000;
 
@@ -200,7 +186,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     LevelBadge,
     ProjectLabel,
     LogTimelineChart,
-    LogRelated,
+    LogRecordDetail,
     ClippedText,
     NgIconComponent,
     ShortcutsHelp,
@@ -226,7 +212,6 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
       lucideChevronRight,
       lucideChevronsDownUp,
       lucideChevronsUpDown,
-      lucideListFilter,
       lucidePlus,
       lucideWaypoints,
       lucideX,
@@ -282,10 +267,6 @@ export class LogsPage {
       : [LOG_KEYS.leaveContext],
   }));
   readonly keys = LOG_KEYS;
-  readonly attributeFilterClass = hlm(
-    buttonVariants({ variant: 'ghost', size: 'icon-xs' }),
-    'shrink-0 text-muted-foreground hover:text-foreground',
-  );
   readonly ariaKeys = ariaKeys;
   readonly keyLabel = keyLabel;
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
@@ -440,9 +421,7 @@ export class LogsPage {
   private readonly now = signal(Date.now());
   private readonly scrolledDown = signal(false);
   readonly expanded = signal<ReadonlySet<string>>(new Set());
-  readonly copyOutcome = signal<CopyOutcome | null>(null);
   readonly announcement = signal('');
-  private readonly filterStops = signal<ReadonlyMap<string, string>>(new Map());
   private readonly focusReturn = signal<FocusReturn | null>(null);
 
   readonly builderOpen = signal(false);
@@ -451,7 +430,7 @@ export class LogsPage {
   private readonly builderRecord = signal<LogRecord | null>(null);
   private readonly builderRecordEntries = computed(() => {
     const record = this.builderRecord();
-    return record ? this.filterableEntries(record) : [];
+    return record ? filterableEntries(record) : [];
   });
   readonly keySuggestions = computed(() => {
     const own = this.builderRecordEntries().map((entry) => entry.key);
@@ -1041,69 +1020,6 @@ export class LogsPage {
     this.expanded.set(expanded);
   }
 
-  readonly hasLineBreak = hasLineBreak;
-
-  detailEntries(record: LogRecord): DetailEntry[] {
-    const fields: DetailEntry[] = [
-      { key: 'trace_id', text: record.trace_id, filterable: true },
-      { key: 'span_id', text: record.span_id, filterable: false },
-      { key: 'release', text: record.release, filterable: true },
-      {
-        key: 'severity_number',
-        text: record.severity_number === null ? null : String(record.severity_number),
-        filterable: false,
-        note: 'OpenTelemetry, 1–24',
-      },
-    ].filter((entry): entry is DetailEntry => entry.text !== null);
-    const repeatedFields: Record<string, string | null> = {
-      'sentry.release': record.release,
-      'sentry.environment': record.environment,
-    };
-    const attributes = Object.entries(record.attributes)
-      .filter(
-        ([key, value]) => !(Object.hasOwn(repeatedFields, key) && value === repeatedFields[key]),
-      )
-      .map(([key, value]) => ({
-        key,
-        text: typeof value === 'object' ? JSON.stringify(value) : String(value),
-        filterable: isFilterable(value) && isFilterableKey(key),
-      }));
-    return [
-      ...fields,
-      ...attributes.filter((entry) => !isSdkKey(entry.key)),
-      ...attributes.filter((entry) => isSdkKey(entry.key)),
-    ];
-  }
-
-  private filterableEntries(record: LogRecord): DetailEntry[] {
-    return this.detailEntries(record).filter((entry) => entry.filterable);
-  }
-
-  filterStop(record: LogRecord): string | null {
-    const keys = this.filterableEntries(record).map((entry) => entry.key);
-    const remembered = this.filterStops().get(record.id);
-    return remembered !== undefined && keys.includes(remembered) ? remembered : (keys[0] ?? null);
-  }
-
-  rememberFilterStop(id: string, key: string): void {
-    if (this.filterStops().get(id) === key) return;
-    this.filterStops.update((stops) => new Map(stops).set(id, key));
-  }
-
-  moveFilterFocus(event: KeyboardEvent): void {
-    const button = event.currentTarget as HTMLButtonElement;
-    const buttons = [
-      ...(button
-        .closest('dl')
-        ?.querySelectorAll<HTMLButtonElement>('button[data-attribute-filter]') ?? []),
-    ];
-    const index = buttons.indexOf(button);
-    const next = filterListIndex(event.key, index, buttons.length);
-    if (next === null) return;
-    event.preventDefault();
-    buttons[next].focus();
-  }
-
   toggleFromRow(event: MouseEvent): void {
     if ((event.target as Element).closest('a, button')) return;
     if (window.getSelection()?.toString()) return;
@@ -1112,36 +1028,6 @@ export class LogsPage {
     );
     toggle?.focus();
     toggle?.click();
-  }
-
-  copyLabel(id: string): string {
-    const outcome = this.copyOutcome();
-    if (outcome?.id !== id) return 'Copy JSON';
-    return outcome.copied ? 'Copied' : 'Couldn’t copy';
-  }
-
-  copyJson(record: LogRecord): void {
-    const text = JSON.stringify(record, null, 2);
-    const written = navigator.clipboard
-      ? navigator.clipboard.writeText(text)
-      : Promise.reject(new Error('Clipboard unavailable'));
-    void written.then(
-      () => this.reportCopy({ id: record.id, copied: true }),
-      () => this.reportCopy({ id: record.id, copied: false }),
-    );
-  }
-
-  private reportCopy(outcome: CopyOutcome): void {
-    this.copyOutcome.set(outcome);
-    this.announcement.set(
-      outcome.copied
-        ? 'Copied the log record as JSON.'
-        : 'Couldn’t copy: the browser blocked clipboard access.',
-    );
-    setTimeout(() => {
-      this.copyOutcome.set(null);
-      this.announcement.set('');
-    }, COPY_FEEDBACK_MS);
   }
 
   onKeydown(event: KeyboardEvent): void {
@@ -1278,25 +1164,6 @@ function sinceLabel(elapsedMs: number): string {
   if (seconds < 60) return `${Math.floor(seconds / 10) * 10} s ago`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
   return 'over an hour ago';
-}
-
-function filterListIndex(key: string, index: number, count: number): number | null {
-  switch (key) {
-    case 'ArrowDown':
-      return Math.min(index + 1, count - 1);
-    case 'ArrowUp':
-      return Math.max(index - 1, 0);
-    case 'Home':
-      return 0;
-    case 'End':
-      return count - 1;
-    default:
-      return null;
-  }
-}
-
-function hasLineBreak(text: string): boolean {
-  return text.trim().includes('\n');
 }
 
 function isLetterKey(key: string): boolean {
