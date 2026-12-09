@@ -41,7 +41,6 @@ import {
   HlmEmptyContent,
 } from '@spartan-ng/helm/empty';
 
-import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
 import { valueOr } from '../../core/value-or';
@@ -57,7 +56,6 @@ import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { Preferences } from '../../core/preferences';
 import { ProjectsStore } from '../../core/projects';
-import { RangeHold } from '../../core/range-hold';
 import { toQueryParams } from '../../core/query-params';
 import { Session } from '../../core/session';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
@@ -88,6 +86,7 @@ import {
 import { ClippedText } from './clipped-text';
 import { RELATED_KEYS, RelatedCommand } from './log-related';
 import { LogFilterBuilder } from './log-filter-builder';
+import { LivePause, liveTail } from './live-tail';
 import { COPY_FEEDBACK_MS, LogRecordDetail } from './log-record-detail';
 
 interface ChartLayout {
@@ -119,11 +118,6 @@ const CHART_LAYOUTS: Record<'full' | 'slim', ChartLayout> = {
 };
 
 const BASE = API_BASE;
-const LIVE_BUFFER = 500;
-const ARRIVAL_TICK_MS = 5000;
-export const LIVE_TAIL_HOLD = 'Live tail ignores the time range';
-
-export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
 
 type FocusReturn = { kind: 'record'; id: string } | { kind: 'results'; from: Element };
 
@@ -214,14 +208,12 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
   templateUrl: './logs.html',
 })
 export class LogsPage {
-  private readonly api = inject(Api);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   readonly filters = inject(GlobalFilters);
   readonly session = inject(Session);
   private readonly projects = inject(ProjectsStore);
   private readonly preferences = inject(Preferences);
-  private readonly rangeHold = inject(RangeHold);
 
   readonly levelKeys = LEVELS.map((level) => ({
     level,
@@ -234,7 +226,6 @@ export class LogsPage {
     () => this.projects.severalProjects() && this.filters.project().length !== 1,
   );
   readonly columnCount = computed(() => (this.showProject() ? 5 : 4));
-  readonly liveBuffer = LIVE_BUFFER;
 
   readonly shortcutsOpen = signal(false);
   readonly shortcuts = computed<readonly ShortcutGroup[]>(() => {
@@ -410,13 +401,6 @@ export class LogsPage {
   );
 
   readonly live = this.url.select('live');
-  private liveKey: string | null = null;
-  readonly connection = signal<LiveConnection>('connecting');
-  private readonly reconnects = signal(0);
-  readonly liveBoundary = signal<string | null>(null);
-  readonly pending = signal<readonly LogRecord[]>([]);
-  private readonly lastArrival = signal<number | null>(null);
-  private readonly now = signal(Date.now());
   private readonly scrolledDown = signal(false);
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly announcement = signal('');
@@ -451,8 +435,6 @@ export class LogsPage {
     ...this.baseFilters(),
     from: this.filters.from(),
   }));
-
-  private readonly liveTailReconnectKey = computed(() => JSON.stringify(this.baseFilters()));
 
   private readonly list = keysetList<LogPage, LogRecord>({
     request: () => {
@@ -583,39 +565,16 @@ export class LogsPage {
     }
   });
 
-  readonly paused = computed(
-    () => this.scrolledDown() || this.logs().some((record) => this.expanded().has(record.id)),
-  );
-
-  readonly liveStatus = computed(() => {
-    switch (this.connection()) {
-      case 'connecting':
-        return 'Connecting…';
-      case 'reconnecting':
-        return 'Reconnecting…';
-      case 'closed':
-        return 'Disconnected';
-      case 'open':
-        if (!this.paused()) return 'Streaming';
-        return this.scrolledDown() ? 'Held while scrolled down' : 'Held while a record is open';
-    }
+  private readonly paused = computed<LivePause | null>(() => {
+    if (this.scrolledDown()) return 'scrolled-down';
+    return this.logs().some((record) => this.expanded().has(record.id)) ? 'record-open' : null;
   });
 
-  readonly liveTone = computed(() => {
-    switch (this.connection()) {
-      case 'open':
-        return this.paused() ? 'var(--muted-foreground)' : 'var(--level-success)';
-      case 'closed':
-        return 'var(--level-error)';
-      default:
-        return 'var(--level-warn)';
-    }
-  });
-
-  readonly lastArrivalLabel = computed(() => {
-    const at = this.lastArrival();
-    if (at === null) return this.connection() === 'open' ? 'no records yet' : null;
-    return `last record ${sinceLabel(this.now() - at)}`;
+  readonly tail = liveTail({
+    enabled: this.live,
+    filters: this.baseFilters,
+    paused: this.paused,
+    rows: this.list.items,
   });
 
   readonly hasSearch = computed(() => this.search.query().trim() !== '');
@@ -727,44 +686,6 @@ export class LogsPage {
       this.focusResults(pending.kind === 'record' ? pending.id : null);
     });
 
-    effect((onCleanup) => {
-      if (!this.live()) {
-        untracked(() => this.leaveLive());
-        return;
-      }
-      const key = this.liveTailReconnectKey();
-      this.reconnects();
-      untracked(() => this.enterLive(key));
-      const source = new EventSource(this.api.logTailUrl(untracked(() => this.baseFilters())));
-      source.onopen = () => this.connection.set('open');
-      source.onerror = () =>
-        this.connection.set(source.readyState === EventSource.CLOSED ? 'closed' : 'reconnecting');
-      source.onmessage = (message: MessageEvent<string>) => {
-        let record: LogRecord;
-        try {
-          record = JSON.parse(message.data) as LogRecord;
-        } catch {
-          return;
-        }
-        this.receive(record);
-      };
-      onCleanup(() => source.close());
-    });
-
-    effect((onCleanup) => {
-      if (!this.live()) return;
-      onCleanup(this.rangeHold.hold(LIVE_TAIL_HOLD));
-      this.now.set(Date.now());
-      const tick = setInterval(() => this.now.set(Date.now()), ARRIVAL_TICK_MS);
-      onCleanup(() => clearInterval(tick));
-    });
-
-    effect(() => {
-      if (this.live() && !this.paused() && this.pending().length > 0) {
-        untracked(() => this.flushPending());
-      }
-    });
-
     let lastScope: string | null = null;
     effect(() => {
       const scope = JSON.stringify([
@@ -860,14 +781,14 @@ export class LogsPage {
   }
 
   reconnect(): void {
-    this.reconnects.update((count) => count + 1);
+    this.tail.reconnect();
     this.afterRender(() =>
       this.host.nativeElement.querySelector<HTMLElement>('[role="switch"]')?.focus(),
     );
   }
 
   showPending(): void {
-    this.flushPending();
+    this.tail.flush();
     const container = this.tableContainer()?.nativeElement;
     if (container) container.scrollTop = 0;
     this.scrolledDown.set(false);
@@ -876,43 +797,6 @@ export class LogsPage {
 
   onTableScroll(event: Event): void {
     this.scrolledDown.set((event.target as HTMLElement).scrollTop > 1);
-  }
-
-  private enterLive(key: string): void {
-    if (this.liveKey !== null && this.liveKey !== key) {
-      this.clearLiveRows();
-    } else if (this.liveKey === null) {
-      this.liveBoundary.set(this.logs()[0]?.id ?? null);
-    }
-    this.liveKey = key;
-    this.connection.set('connecting');
-  }
-
-  private leaveLive(): void {
-    if (this.liveKey === null) return;
-    this.liveKey = null;
-    this.clearLiveRows();
-  }
-
-  private clearLiveRows(): void {
-    this.logs.set([]);
-    this.pending.set([]);
-    this.liveBoundary.set(null);
-    this.lastArrival.set(null);
-  }
-
-  private receive(record: LogRecord): void {
-    const at = Date.now();
-    this.now.set(at);
-    this.lastArrival.set(at);
-    const target = untracked(this.paused) ? this.pending : this.logs;
-    target.update((list) => [record, ...list].slice(0, LIVE_BUFFER));
-  }
-
-  private flushPending(): void {
-    const arrivals = this.pending();
-    this.pending.set([]);
-    this.logs.update((list) => [...arrivals, ...list].slice(0, LIVE_BUFFER));
   }
 
   toggleLevel(level: string): void {
@@ -1106,14 +990,6 @@ export class LogsPage {
         : Math.min(Math.max(current + step, 0), toggles.length - 1);
     toggles[next].focus();
   }
-}
-
-function sinceLabel(elapsedMs: number): string {
-  const seconds = Math.max(0, Math.floor(elapsedMs / SECOND_MS));
-  if (seconds < 10) return 'just now';
-  if (seconds < 60) return `${Math.floor(seconds / 10) * 10} s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
-  return 'over an hour ago';
 }
 
 function isLetterKey(key: string): boolean {
