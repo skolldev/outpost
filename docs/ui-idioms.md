@@ -72,8 +72,9 @@ from; the ADRs it cites hold the reasons.
   `pages/uptime/uptime-stripes.ts`). Chart decisions (bucket grid, empty buckets, time
   axes, the Log Timeline's keyboard brush and text alternative) live in ADR-0035.
 - Pickers and popovers: free text with suggestions is `hlm-autocomplete-search`
-  (bind `[(search)]`); `hlm-combobox` accepts only its listed options. The
-  Logs Add filter popover (#452) shows the pattern, and these spartan
+  (bind `[(search)]`, or `[search]` plus `(searchChange)` when typing must
+  also update another field); `hlm-combobox` accepts only its listed options. The
+  Logs Add filter popover (`pages/logs/log-filter-builder.ts`) shows the pattern, and these spartan
   behaviours its code works around:
   - `hlm-popover` puts `role="dialog"` on the CDK pane, where nothing can
     name it, and has no `role` input. Provide

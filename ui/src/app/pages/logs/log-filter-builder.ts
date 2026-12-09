@@ -1,0 +1,190 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { NgIconComponent, provideIcons } from '@ng-icons/core';
+import { lucidePlus } from '@ng-icons/lucide';
+import { provideBrnPopoverDefaultOptions } from '@spartan-ng/brain/popover';
+import { HlmAutocompleteImports } from '@spartan-ng/helm/autocomplete';
+import { HlmButton } from '@spartan-ng/helm/button';
+import { HlmLabel } from '@spartan-ng/helm/label';
+import { HlmPopoverImports } from '@spartan-ng/helm/popover';
+
+import { LogRecord } from '../../core/models';
+import {
+  FieldFilter,
+  isFilterableKey,
+  keySuggestions,
+  suggestionsMatching,
+  valueSuggestions,
+} from './attribute-filters';
+import { filterableEntries } from './record-entries';
+
+@Component({
+  selector: 'app-log-filter-builder',
+  imports: [
+    FormsModule,
+    NgIconComponent,
+    HlmButton,
+    HlmLabel,
+    HlmPopoverImports,
+    HlmAutocompleteImports,
+  ],
+  providers: [provideBrnPopoverDefaultOptions({ role: null }), provideIcons({ lucidePlus })],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'contents' },
+  template: `
+    <hlm-popover
+      align="start"
+      sideOffset="6"
+      [state]="isOpen() ? 'open' : 'closed'"
+      [attachTo]="addFilterButton"
+      (stateChanged)="onState($event)"
+    >
+      <button #addFilterButton hlmBtn hlmPopoverTrigger size="sm" variant="ghost">
+        <ng-icon name="lucidePlus" aria-hidden="true" />
+        Add filter
+      </button>
+      <hlm-popover-content
+        *hlmPopoverPortal
+        role="dialog"
+        aria-label="Add filter"
+        class="w-80 max-w-[90vw] gap-3"
+      >
+        <form class="flex flex-col gap-3" (ngSubmit)="submit()">
+          <div class="flex flex-col gap-1.5">
+            <label hlmLabel id="log-filter-key-label" for="log-filter-key"
+              ><span class="sr-only">Filter key</span><span aria-hidden="true">Key</span></label
+            >
+            <hlm-autocomplete-search
+              [search]="draftKey()"
+              (searchChange)="updateDraftKey($event)"
+              (keydown.enter)="focusDraftValue()"
+            >
+              <hlm-autocomplete-input
+                inputId="log-filter-key"
+                class="font-mono"
+                placeholder="key"
+                [showSearch]="false"
+              />
+              <hlm-autocomplete-content *hlmAutocompletePortal>
+                <div hlmAutocompleteList aria-labelledby="log-filter-key-label">
+                  @for (key of matchingKeys(); track key) {
+                    <hlm-autocomplete-item class="font-mono" [value]="key">{{
+                      key
+                    }}</hlm-autocomplete-item>
+                  }
+                </div>
+              </hlm-autocomplete-content>
+            </hlm-autocomplete-search>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label hlmLabel id="log-filter-value-label" for="log-filter-value"
+              ><span class="sr-only">Filter value</span><span aria-hidden="true">Value</span></label
+            >
+            <hlm-autocomplete-search [(search)]="draftValue" (keydown.enter)="submit()">
+              <hlm-autocomplete-input
+                #draftValueField
+                inputId="log-filter-value"
+                class="font-mono"
+                placeholder="exact value"
+                [showSearch]="false"
+              />
+              <hlm-autocomplete-content *hlmAutocompletePortal>
+                <div hlmAutocompleteList aria-labelledby="log-filter-value-label">
+                  @for (value of matchingValues(); track value) {
+                    <hlm-autocomplete-item class="font-mono" [value]="value">{{
+                      value
+                    }}</hlm-autocomplete-item>
+                  }
+                </div>
+              </hlm-autocomplete-content>
+            </hlm-autocomplete-search>
+          </div>
+          <button hlmBtn size="sm" type="submit" class="self-end" [disabled]="!canSubmit()">
+            Add
+          </button>
+        </form>
+      </hlm-popover-content>
+    </hlm-popover>
+  `,
+})
+export class LogFilterBuilder {
+  readonly records = input.required<readonly LogRecord[]>();
+  readonly add = output<FieldFilter>();
+
+  readonly isOpen = signal(false);
+  readonly draftKey = signal('');
+  readonly draftValue = signal('');
+  private readonly openedFrom = signal<LogRecord | null>(null);
+  private readonly openedFromEntries = computed(() => {
+    const record = this.openedFrom();
+    return record ? filterableEntries(record) : [];
+  });
+  private readonly draftValueField = viewChild('draftValueField', {
+    read: ElementRef<HTMLElement>,
+  });
+
+  private readonly keySuggestions = computed(() => {
+    const own = this.openedFromEntries().map((entry) => entry.key);
+    return [...own, ...keySuggestions(this.records()).filter((key) => !own.includes(key))];
+  });
+  private readonly valueSuggestions = computed(() =>
+    valueSuggestions(this.records(), this.draftKey().trim()),
+  );
+  readonly matchingKeys = computed(() =>
+    suggestionsMatching(this.keySuggestions(), this.draftKey()),
+  );
+  readonly matchingValues = computed(() =>
+    suggestionsMatching(this.valueSuggestions(), this.draftValue()),
+  );
+  readonly canSubmit = computed(
+    () => isFilterableKey(this.draftKey().trim()) && this.draftValue().trim() !== '',
+  );
+
+  open(from: LogRecord | null): void {
+    this.openedFrom.set(from);
+    this.isOpen.set(true);
+  }
+
+  onState(state: 'open' | 'closed'): void {
+    if (state === 'open') this.isOpen.set(true);
+    else this.close();
+  }
+
+  updateDraftKey(key: string): void {
+    const filledIn = this.openedFromValue(this.draftKey());
+    this.draftKey.set(key);
+    const value = this.draftValue();
+    if (value === '' || value === filledIn) this.draftValue.set(this.openedFromValue(key) ?? '');
+  }
+
+  focusDraftValue(): void {
+    this.draftValueField()?.nativeElement.querySelector('input')?.focus();
+  }
+
+  submit(): void {
+    if (!this.canSubmit()) return;
+    const filter = { key: this.draftKey().trim(), value: this.draftValue().trim() };
+    this.close();
+    this.add.emit(filter);
+  }
+
+  private openedFromValue(key: string): string | undefined {
+    return this.openedFromEntries().find((entry) => entry.key === key.trim())?.text;
+  }
+
+  private close(): void {
+    this.isOpen.set(false);
+    this.openedFrom.set(null);
+    this.draftKey.set('');
+    this.draftValue.set('');
+  }
+}
