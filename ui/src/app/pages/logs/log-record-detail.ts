@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideListFilter } from '@ng-icons/lucide';
 import { HlmButton, buttonVariants } from '@spartan-ng/helm/button';
@@ -75,10 +84,11 @@ const COPY_ANNOUNCEMENTS: Record<CopyOutcome, string> = {
 })
 export class LogRecordDetail {
   readonly record = input.required<LogRecord>();
-  readonly isTarget = input(false);
-  readonly back = input<string | null>(null);
-  readonly clipped = input(false);
-  readonly filterable = input(true);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly isTarget = input.required<boolean>();
+  readonly back = input.required<string | null>();
+  readonly clipped = input.required<boolean>();
+  readonly filterable = input.required<boolean>();
   readonly filter = output<FieldFilter>();
   readonly announce = output<string>();
 
@@ -91,13 +101,9 @@ export class LogRecordDetail {
   readonly showBody = computed(() => this.clipped() || this.record().body.trim().includes('\n'));
 
   readonly rememberedStop = signal<string | null>(null);
-  readonly filterStop = computed(() => {
-    const keys = this.entries()
-      .filter((entry) => entry.filterable)
-      .map((entry) => entry.key);
-    const remembered = this.rememberedStop();
-    return remembered !== null && keys.includes(remembered) ? remembered : (keys[0] ?? null);
-  });
+  readonly filterStop = computed(
+    () => this.rememberedStop() ?? this.entries().find((entry) => entry.filterable)?.key,
+  );
 
   private readonly copyOutcome = signal<CopyOutcome | null>(null);
   readonly copyLabel = computed(() => {
@@ -108,9 +114,9 @@ export class LogRecordDetail {
   moveFilterFocus(event: KeyboardEvent): void {
     const button = event.currentTarget as HTMLButtonElement;
     const buttons = [
-      ...(button
-        .closest('dl')
-        ?.querySelectorAll<HTMLButtonElement>('button[data-attribute-filter]') ?? []),
+      ...this.host.nativeElement.querySelectorAll<HTMLButtonElement>(
+        'button[data-attribute-filter]',
+      ),
     ];
     const next = filterListIndex(event.key, buttons.indexOf(button), buttons.length);
     if (next === null) return;

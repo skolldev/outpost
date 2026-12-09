@@ -75,13 +75,7 @@ import {
 } from '../../shared/keyboard';
 import { LogTimelineChart, TIMELINE_SHORTCUTS, TimelineWindow } from '../../shared/log-timeline';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
-import {
-  FieldFilter,
-  formatAttr,
-  isFilterableKey,
-  isRecordField,
-  parseAttr,
-} from './attribute-filters';
+import { FieldFilter, formatAttr, isRecordField, parseAttr } from './attribute-filters';
 import { ClippedText } from './clipped-text';
 import { RELATED_KEYS, RelatedCommand } from './log-related';
 import { LogFilterBuilder } from './log-filter-builder';
@@ -920,7 +914,6 @@ export class LogsPage {
   }
 
   addFilter(key: string, value: string): void {
-    if (!isFilterableKey(key)) return;
     if (isRecordField(key)) {
       this.url.set({ [key]: value });
       return;

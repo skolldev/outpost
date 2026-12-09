@@ -103,6 +103,9 @@ describe('LogsPage', () => {
       expect(filter('cart.size')).toHaveFocus();
       await user.keyboard('{ArrowUp}');
       expect(filter('release')).toHaveFocus();
+      expect(fireEvent.keyDown(filter('release'), { key: 'ArrowDown' })).toBe(false);
+      expect(filter('cart.size')).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
 
       await user.tab();
       await user.tab({ shift: true });
@@ -257,7 +260,7 @@ describe('LogsPage', () => {
         'sentry.sdk.name',
       ]);
 
-      await user.keyboard('server.address');
+      await user.keyboard('server.address ');
       await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
       await user.keyboard('{ArrowDown}');
       expect(await options('Filter value')).toEqual(['api-1', 'api-2']);
