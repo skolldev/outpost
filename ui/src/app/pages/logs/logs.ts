@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { httpResource } from '@angular/common/http';
 import { DatePipe, formatDate, formatNumber, LowerCasePipe } from '@angular/common';
-import { Params, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import {
@@ -24,7 +24,6 @@ import {
   lucideChevronsDownUp,
   lucideChevronsUpDown,
   lucideWaypoints,
-  lucideX,
 } from '@ng-icons/lucide';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmButtonGroup } from '@spartan-ng/helm/button-group';
@@ -45,13 +44,7 @@ import { API_BASE } from '../../core/api-base';
 import { latestValue } from '../../core/latest-value';
 import { valueOr } from '../../core/value-or';
 import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters';
-import {
-  CONTEXT_PADDINGS,
-  ContextPadding,
-  decodeBack,
-  encodeBack,
-  traceLogsParams,
-} from '../../core/log-context';
+import { traceLogsParams } from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
 import { Preferences } from '../../core/preferences';
@@ -84,6 +77,8 @@ import {
   withFilter,
 } from './attribute-filters';
 import { ClippedText } from './clipped-text';
+import { CONTEXT_KEYS, logContext } from './log-context-view';
+import { LogContextBar } from './log-context-bar';
 import { RELATED_KEYS, RelatedCommand } from './log-related';
 import { LogFilterBuilder } from './log-filter-builder';
 import { LivePause, liveTail } from './live-tail';
@@ -124,25 +119,6 @@ type FocusReturn = { kind: 'record'; id: string } | { kind: 'results'; from: Ele
 const MINUTE_MS = 60_000;
 const SECOND_MS = 1000;
 
-interface ContextTarget {
-  id: string;
-  at: string;
-  atMs: number;
-  padding: ContextPadding;
-  wider: ContextPadding[];
-  from: string;
-  boundary: string;
-  to: string;
-}
-
-const iso = (ms: number) => new Date(ms).toISOString();
-
-interface ContextProject {
-  id: number;
-  name: string;
-  pressed: 'all' | 'only' | null;
-}
-
 interface TraceCoverage {
   shown: number;
   total: number;
@@ -178,6 +154,7 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     LogTimelineChart,
     LogFilterBuilder,
     LogRecordDetail,
+    LogContextBar,
     ClippedText,
     NgIconComponent,
     ShortcutsHelp,
@@ -200,7 +177,6 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
       lucideChevronsDownUp,
       lucideChevronsUpDown,
       lucideWaypoints,
-      lucideX,
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -229,7 +205,8 @@ export class LogsPage {
 
   readonly shortcutsOpen = signal(false);
   readonly shortcuts = computed<readonly ShortcutGroup[]>(() => {
-    const inContext = !!this.contextTarget();
+    const contextGroup = this.context.shortcuts();
+    const inContext = !!contextGroup;
     return [
       {
         title: 'Logs',
@@ -238,17 +215,11 @@ export class LogsPage {
           : [...RECORD_SHORTCUTS, LOG_KEYS.addFilter, ...SEARCH_SHORTCUTS, LOG_KEYS.liveTail],
       },
       LEVEL_SHORTCUTS,
-      ...(inContext ? [this.contextShortcuts()] : []),
+      ...(contextGroup ? [contextGroup] : []),
       ...(this.showChart() ? [TIMELINE_SHORTCUTS] : []),
       { title: 'Help', shortcuts: [LOG_KEYS.help] },
     ];
   });
-  private readonly contextShortcuts = computed<ShortcutGroup>(() => ({
-    title: 'Context',
-    shortcuts: this.contextTarget()?.wider.length
-      ? [LOG_KEYS.widenContext, LOG_KEYS.leaveContext]
-      : [LOG_KEYS.leaveContext],
-  }));
   readonly keys = LOG_KEYS;
   readonly ariaKeys = ariaKeys;
   readonly keyLabel = keyLabel;
@@ -308,88 +279,15 @@ export class LogsPage {
   });
   readonly search = urlSearch();
 
-  private readonly contextId = this.url.select('context');
-  private readonly contextAt = this.url.select('at');
-  private readonly contextPad = this.url.select('pad');
-  private readonly contextBack = this.url.select('back');
-
-  readonly contextTarget = computed<ContextTarget | null>(
-    () => {
-      const id = this.contextId();
-      const at = this.contextAt();
-      const atMs = Date.parse(at);
-      if (!id || Number.isNaN(atMs)) return null;
-      const index = Math.max(
-        0,
-        CONTEXT_PADDINGS.findIndex((padding) => padding.seconds === this.contextPad()),
-      );
-      const padding = CONTEXT_PADDINGS[index];
-      const padMs = padding.seconds * SECOND_MS;
-      return {
-        id,
-        at,
-        atMs,
-        padding,
-        wider: CONTEXT_PADDINGS.slice(index + 1),
-        from: iso(atMs - padMs),
-        boundary: iso(atMs + 1),
-        to: iso(atMs + padMs),
-      };
-    },
-    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
-  );
-
-  readonly contextLabel = computed(() => {
-    const target = this.contextTarget();
-    return target
-      ? `${target.padding.label} around ${formatDate(target.atMs, 'MMM d, HH:mm:ss.SSS', this.locale)}`
-      : null;
-  });
-
-  readonly contextScopeLabel = computed(
-    () => environmentPhrase(this.filters.environments()) ?? 'in all environments',
-  );
-
-  private readonly targetProjectId = linkedSignal<
-    { target: string | undefined; seen: number | undefined },
-    number | null
-  >({
-    source: () => {
-      const target = this.contextTarget()?.id;
-      return { target, seen: this.logs().find((record) => record.id === target)?.project_id };
-    },
-    computation: (source, previous) =>
-      source.seen ?? (previous && previous.source.target === source.target ? previous.value : null),
-  });
-
-  readonly contextProject = computed<ContextProject | null>(() => {
-    const target = this.contextTarget();
-    if (!target || !this.projects.severalProjects()) return null;
-    const selected = this.filters.project();
-    const id = this.targetProjectId() ?? (selected.length === 1 ? selected[0] : null);
-    if (id === null) return null;
-    return {
-      id,
-      name: this.projects.name(id),
-      pressed:
-        selected.length === 0 ? 'all' : selected.length === 1 && selected[0] === id ? 'only' : null,
-    };
-  });
-
-  readonly backForContextLinks = computed(() => {
-    if (this.contextTarget()) return this.contextBack() || null;
-    return (
-      encodeBack({
-        ...this.filters.linkParams(),
-        ...this.url.params(),
-        query: this.search.query(),
-      }) || null
-    );
-  });
-
-  readonly leaveContextLink = computed<Params>(() => {
-    const back = this.contextBack();
-    return back ? decodeBack(back) : this.filters.linkParams();
+  readonly context = logContext({
+    id: this.url.select('context'),
+    at: this.url.select('at'),
+    pad: this.url.select('pad'),
+    back: this.url.select('back'),
+    levels: this.selectedLevels,
+    query: this.search.query,
+    pageParams: this.url.params,
+    host: this.host.nativeElement,
   });
 
   readonly filterChips = computed<FilterChip[]>(() =>
@@ -420,7 +318,7 @@ export class LogsPage {
 
   private readonly tracePage = httpResource<LogPage>(() => {
     const traceId = this.traceId();
-    if (!traceId || this.live() || this.contextTarget()) return undefined;
+    if (!traceId || this.live() || this.context.target()) return undefined;
     return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>({ trace_id: traceId }) };
   });
 
@@ -438,33 +336,14 @@ export class LogsPage {
 
   private readonly list = keysetList<LogPage, LogRecord>({
     request: () => {
-      if (this.live()) return undefined;
-      const target = this.contextTarget();
-      const filters = target
-        ? { ...this.contextScope(), from: target.from, to: target.boundary }
-        : this.currentFilters();
-      return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(filters) };
-    },
-    items: (page) => page.logs,
-  });
-
-  private readonly newer = keysetList<LogPage, LogRecord>({
-    request: () => {
-      const target = this.contextTarget();
-      if (!target) return undefined;
-      const filters: LogFilters = {
-        ...this.contextScope(),
-        from: target.boundary,
-        to: target.to,
-        order: 'asc',
-      };
-      return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(filters) };
+      if (this.live() || this.context.target()) return undefined;
+      return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(this.currentFilters()) };
     },
     items: (page) => page.logs,
   });
 
   private readonly timeline = httpResource<LogTimeline>(() =>
-    this.live() || this.contextTarget() || this.traceId()
+    this.live() || this.context.target() || this.traceId()
       ? undefined
       : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
   );
@@ -482,28 +361,27 @@ export class LogsPage {
   readonly traceLogsParams = traceLogsParams;
 
   readonly logs = this.list.items;
-  readonly loading = this.list.loading;
-  readonly nextCursor = this.list.nextCursor;
-  readonly failed = this.list.failed;
-  readonly newerCursor = this.newer.nextCursor;
-  readonly newerLoading = this.newer.loading;
-  readonly newerFailed = this.newer.failed;
-
-  readonly rows = computed(() =>
-    this.contextTarget() ? [...this.newer.items()].reverse().concat(this.logs()) : this.logs(),
+  readonly loading = computed(() =>
+    this.context.target() ? this.context.older.loading() : this.list.loading(),
+  );
+  readonly nextCursor = computed(() =>
+    this.context.target() ? this.context.older.nextCursor() : this.list.nextCursor(),
+  );
+  readonly failed = computed(() =>
+    this.context.target() ? this.context.older.failed() : this.list.failed(),
+  );
+  private readonly leavingContext = linkedSignal<{ inContext: boolean; loading: boolean }, boolean>(
+    {
+      source: () => ({ inContext: !!this.context.target(), loading: this.list.loading() }),
+      computation: (now, before) => now.inContext || (!!before?.value && now.loading),
+    },
   );
 
-  readonly contextFiltered = computed(() => this.selectedLevels().length > 0 || this.hasSearch());
+  readonly olderRows = computed(() =>
+    this.leavingContext() ? this.context.older.rows() : this.logs(),
+  );
 
-  readonly targetMissing = computed(() => {
-    const target = this.contextTarget();
-    return (
-      !!target &&
-      !this.loading() &&
-      !this.failed() &&
-      !this.logs().some((record) => record.id === target.id)
-    );
-  });
+  readonly rows = computed(() => (this.context.target() ? this.context.rows() : this.olderRows()));
 
   readonly showFailed = computed(() => this.failed() && this.rows().length === 0);
 
@@ -513,11 +391,11 @@ export class LogsPage {
       !this.loading() &&
       !this.live() &&
       !this.failed() &&
-      !this.contextTarget(),
+      !this.context.target(),
   );
 
   private readonly chartExpected = computed(
-    () => !this.live() && !this.contextTarget() && !this.traceId(),
+    () => !this.live() && !this.context.target() && !this.traceId(),
   );
 
   private readonly chartTotal = computed(() => {
@@ -554,7 +432,7 @@ export class LogsPage {
   }
 
   readonly failureDetail = computed(() => {
-    const failure = this.list.failure();
+    const failure = this.context.target() ? this.context.older.failure() : this.list.failure();
     switch (failure?.kind) {
       case 'http':
         return `The Outpost server answered the log search with HTTP ${failure.status}. Try again in a moment.`;
@@ -567,7 +445,7 @@ export class LogsPage {
 
   private readonly paused = computed<LivePause | null>(() => {
     if (this.scrolledDown()) return 'scrolled-down';
-    return this.logs().some((record) => this.expanded().has(record.id)) ? 'record-open' : null;
+    return this.rows().some((record) => this.expanded().has(record.id)) ? 'record-open' : null;
   });
 
   readonly tail = liveTail({
@@ -612,7 +490,7 @@ export class LogsPage {
   readonly showChart = computed(
     () =>
       !this.live() &&
-      !this.contextTarget() &&
+      !this.context.target() &&
       !this.traceId() &&
       !this.emptyUnnarrowedRange() &&
       this.chartDisplay() !== 'hidden',
@@ -635,11 +513,11 @@ export class LogsPage {
     return [match, where, when].filter(Boolean).join(' ');
   });
 
-  readonly endOfResults = computed(() => {
-    const target = this.contextTarget();
-    if (target) return `No older log records within ${target.padding.label}.`;
-    return `${['No older log records', this.scopePhrase()].filter(Boolean).join(' ')}.`;
-  });
+  readonly endOfResults = computed(
+    () =>
+      this.context.endOfResults() ??
+      `${['No older log records', this.scopePhrase()].filter(Boolean).join(' ')}.`,
+  );
 
   readonly emptyTitle = computed(
     () => `${['No log records', this.scopePhrase()].filter(Boolean).join(' ')}.`,
@@ -650,7 +528,7 @@ export class LogsPage {
   constructor() {
     let expandedFor: string | null = null;
     effect(() => {
-      const id = this.contextTarget()?.id ?? null;
+      const id = this.context.target()?.id ?? null;
       if (!id) return;
       untracked(() => {
         if (this.live()) this.toggleLive();
@@ -659,26 +537,10 @@ export class LogsPage {
       });
     });
 
-    let scrolledTo: string | null = null;
-    afterRenderEffect(() => {
-      const target = this.contextTarget();
-      if (!target) {
-        scrolledTo = null;
-        return;
-      }
-      const view = `${target.id}|${target.padding.seconds}`;
-      const settled = !this.loading() && !this.newerLoading();
-      if (scrolledTo === view || !settled || !this.rows().some((r) => r.id === target.id)) return;
-      scrolledTo = view;
-      this.host.nativeElement
-        .querySelector('tr[aria-current="true"]')
-        ?.scrollIntoView?.({ block: 'center' });
-    });
-
     afterRenderEffect(() => {
       const pending = this.focusReturn();
-      if (!pending || this.loading() || this.newerLoading()) return;
-      const left = pending.kind === 'record' ? !this.contextTarget() : !pending.from.isConnected;
+      if (!pending || this.loading() || this.context.newer.loading()) return;
+      const left = pending.kind === 'record' ? !this.context.target() : !pending.from.isConnected;
       if (!left) return;
       this.focusReturn.set(null);
       const active = document.activeElement;
@@ -701,52 +563,6 @@ export class LogsPage {
     });
   }
 
-  private contextScope(): LogFilters {
-    return {
-      project: this.filters.project(),
-      environment: this.filters.environments(),
-      level: this.selectedLevels(),
-      query: this.search.query(),
-    };
-  }
-
-  private contextFilterParams(): Params {
-    return { level: this.selectedLevels(), query: this.search.query() || undefined };
-  }
-
-  contextLink(seconds: number): Params {
-    const target = this.contextTarget()!;
-    return this.filters.linkParams({
-      ...this.contextFilterParams(),
-      context: target.id,
-      at: target.at,
-      pad: seconds,
-      back: this.contextBack() || undefined,
-    });
-  }
-
-  fullListLink(): Params {
-    const target = this.contextTarget()!;
-    return this.filters.linkParams({
-      ...this.contextFilterParams(),
-      window: `${target.from}..${target.to}`,
-    });
-  }
-
-  sameTraceAsTarget(record: LogRecord): boolean {
-    const target = this.contextTarget();
-    if (!target || record.id === target.id || !record.trace_id) return false;
-    return this.logs().some((r) => r.id === target.id && r.trace_id === record.trace_id);
-  }
-
-  loadNewer(): void {
-    this.newer.loadMore();
-  }
-
-  retryNewer(): void {
-    this.newer.retry();
-  }
-
   private currentFilters(): LogFilters {
     const selection = this.window();
     return {
@@ -761,11 +577,13 @@ export class LogsPage {
   }
 
   loadMore(): void {
-    this.list.loadMore();
+    if (this.context.target()) this.context.older.loadMore();
+    else this.list.loadMore();
   }
 
   retry(): void {
-    this.list.retry();
+    if (this.context.target()) this.context.older.retry();
+    else this.list.retry();
   }
 
   clearFilters(): void {
@@ -902,7 +720,7 @@ export class LogsPage {
         return !builder || builder.isOpen() ? null : () => builder.open(this.focusedRecord());
       }
       case 'liveTail':
-        return this.contextTarget() ? null : () => this.toggleLive();
+        return this.context.target() ? null : () => this.toggleLive();
       case 'toggle': {
         const toggle = this.rowToggles()[this.focusedRow()];
         return toggle ? () => toggle.click() : null;
@@ -921,7 +739,7 @@ export class LogsPage {
   }
 
   returnFocusToTarget(event: MouseEvent): void {
-    const target = this.contextTarget();
+    const target = this.context.target();
     const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
     if (target && !opensElsewhere) this.focusReturn.set({ kind: 'record', id: target.id });
   }
@@ -941,7 +759,7 @@ export class LogsPage {
   }
 
   private contextControl(selector: string): HTMLElement | null {
-    return this.contextTarget() ? this.host.nativeElement.querySelector(selector) : null;
+    return this.context.target() ? this.host.nativeElement.querySelector(selector) : null;
   }
 
   private relatedLink(command: RelatedCommand): HTMLElement | null | undefined {
@@ -1023,8 +841,7 @@ const LOG_KEYS = {
   liveTail: { keys: ['l'], action: 'Turn live tail on or off' },
   addFilter: { keys: ['f'], action: 'Add filter' },
   ...RELATED_KEYS,
-  widenContext: { keys: [']'], action: 'Widen the context' },
-  leaveContext: { keys: ['Escape'], action: 'Leave context' },
+  ...CONTEXT_KEYS,
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 

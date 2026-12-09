@@ -1,80 +1,19 @@
 <h1 class="sr-only">Logs</h1>
 <p role="status" class="sr-only">{{ announcement() }}</p>
 <p id="logs-result-announcement" role="status" class="sr-only">{{ resultAnnouncement() }}</p>
-@if (contextTarget(); as target) {
-  <section
-    aria-label="Context"
-    class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-3 py-2 text-sm"
-  >
-    <span
-      aria-hidden="true"
-      class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
-      >Context</span
-    >
-    <span class="text-foreground">{{ contextLabel() }}</span>
-    @if (contextProject(); as scope) {
-      <div hlmButtonGroup aria-label="Projects" class="gap-0.5">
-        <button
-          hlmBtn
-          size="sm"
-          variant="ghost"
-          class="toggle-pressed rounded-md!"
-          [attr.aria-pressed]="scope.pressed === 'all'"
-          (click)="filters.setProjects([])"
-        >
-          All projects
-        </button>
-        <button
-          hlmBtn
-          size="sm"
-          variant="ghost"
-          class="toggle-pressed rounded-md!"
-          [attr.aria-pressed]="scope.pressed === 'only'"
-          (click)="filters.setProjects([scope.id])"
-        >
-          {{ scope.name }} only
-        </button>
-      </div>
-    }
-    <span class="text-xs text-muted-foreground">{{ contextScopeLabel() }}</span>
-    <span class="ml-auto flex flex-wrap items-center gap-2">
-      @for (wider of target.wider; track wider.seconds) {
-        <a
-          hlmBtn
-          variant="outline"
-          size="sm"
-          routerLink="/logs"
-          [queryParams]="contextLink(wider.seconds)"
-          [attr.data-widen-context]="$first ? '' : null"
-          [attr.aria-keyshortcuts]="$first ? ariaKeys(keys.widenContext) : null"
-          >Widen to {{ wider.label }}</a
-        >
-      }
-      <a
-        hlmBtn
-        variant="ghost"
-        size="sm"
-        routerLink="/logs"
-        [queryParams]="fullListLink()"
-        (click)="returnFocusToTarget($event)"
-        >Open in full list</a
-      >
-      <a
-        hlmBtn
-        variant="ghost"
-        size="icon-sm"
-        routerLink="/logs"
-        [queryParams]="leaveContextLink()"
-        data-leave-context
-        (click)="returnFocusToTarget($event)"
-        aria-label="Leave context"
-        [attr.aria-keyshortcuts]="ariaKeys(keys.leaveContext)"
-        [title]="'Leave context (' + keyLabel(keys.leaveContext.keys[0]) + ')'"
-        ><ng-icon name="lucideX" aria-hidden="true"
-      /></a>
-      <app-shortcuts-help [groups]="shortcuts()" [(open)]="shortcutsOpen" />
-    </span>
-  </section>
+@if (context.target()) {
+  <app-log-context-bar
+    [label]="context.label()"
+    [scopeLabel]="context.scopeLabel()"
+    [project]="context.project()"
+    [widenings]="context.widenings()"
+    [fullListLink]="context.fullListLink()"
+    [leaveLink]="context.leaveLink()"
+    [shortcuts]="shortcuts()"
+    [(shortcutsOpen)]="shortcutsOpen"
+    (scopeTo)="filters.setProjects($event)"
+    (leave)="returnFocusToTarget($event)"
+  />
 }
 <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
   <div hlmButtonGroup aria-label="Level" class="shrink-0 gap-0.5">
@@ -136,7 +75,7 @@
         >{{ keyLabel(keys.search.keys[0]) }}</kbd
       >
     </div>
-    @if (!contextTarget()) {
+    @if (!context.target()) {
       <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
       @if (traceId()) {
         <a
@@ -149,7 +88,7 @@
       @if (showWindowChip()) {
         <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
       }
-      <app-log-filter-builder [records]="logs()" (add)="addFilter($event)" />
+      <app-log-filter-builder [records]="rows()" (add)="addFilter($event)" />
       <p
         id="logs-count"
         role="status"
@@ -161,7 +100,7 @@
       </p>
     }
   </div>
-  @if (!contextTarget()) {
+  @if (!context.target()) {
     <div class="ml-auto flex h-8 shrink-0 items-center gap-3">
       <p
         id="logs-status"
@@ -217,14 +156,8 @@
     </div>
   }
 </div>
-@if (contextTarget() && targetMissing()) {
-  <p class="-mt-1 mb-3 text-sm text-muted-foreground">
-    @if (contextFiltered()) {
-      Your level or search filter hides the target record.
-    } @else {
-      The target record isn’t in this window any more.
-    }
-  </p>
+@if (context.missingNotice(); as notice) {
+  <p class="-mt-1 mb-3 text-sm text-muted-foreground">{{ notice }}</p>
 }
 
 @if (!live() && traceCoverage(); as coverage) {
@@ -395,7 +328,7 @@
         </tr>
       </thead>
       <tbody hlmTBody class="font-mono text-xs">
-        @if (contextTarget() && newerFailed()) {
+        @if (context.target() && context.newer.failed()) {
           <tr hlmTr>
             <td hlmTd [attr.colspan]="columnCount()" class="p-2">
               <div
@@ -406,15 +339,15 @@
                   hlmBtn
                   variant="outline"
                   size="sm"
-                  [disabled]="newerLoading()"
-                  (click)="retryNewer()"
+                  [disabled]="context.newer.loading()"
+                  (click)="context.newer.retry()"
                 >
                   Try again
                 </button>
               </div>
             </td>
           </tr>
-        } @else if (contextTarget() && newerCursor()) {
+        } @else if (context.target() && context.newer.nextCursor()) {
           <tr hlmTr>
             <td hlmTd [attr.colspan]="columnCount()" class="p-2 text-center">
               <button
@@ -422,8 +355,8 @@
                 variant="outline"
                 size="sm"
                 class="font-sans"
-                [disabled]="newerLoading()"
-                (click)="loadNewer()"
+                [disabled]="context.newer.loading()"
+                (click)="context.newer.loadMore()"
               >
                 Load newer
               </button>
@@ -431,7 +364,7 @@
           </tr>
         }
         @for (record of rows(); track record.id) {
-          @let isTarget = record.id === contextTarget()?.id;
+          @let isTarget = record.id === context.target()?.id;
           @let open = expanded().has(record.id);
           @if (live() && record.id === tail.boundary()) {
             <tr hlmTr class="hover:bg-transparent">
@@ -472,7 +405,7 @@
                   [class.text-foreground]="open"
                 />
                 {{ record.timestamp | date: 'MMM d, HH:mm:ss.SSS' }}
-                @if (sameTraceAsTarget(record)) {
+                @if (context.sameTraceIds().has(record.id)) {
                   <ng-icon
                     name="lucideWaypoints"
                     size="12"
@@ -522,9 +455,9 @@
                 <app-log-record-detail
                   [record]="record"
                   [isTarget]="isTarget"
-                  [back]="backForContextLinks()"
+                  [back]="context.backForLinks()"
                   [clipped]="rowClip.clipped()"
-                  [filterable]="!contextTarget()"
+                  [filterable]="!context.target()"
                   [rememberedStop]="filterStops().get(record.id) ?? null"
                   (rememberStop)="rememberFilterStop(record.id, $event)"
                   (filter)="addFilter($event)"
@@ -555,7 +488,7 @@
     } @else if (nextCursor()) {
       <div class="p-4 text-center">
         <button hlmBtn variant="outline" size="sm" [disabled]="loading()" (click)="loadMore()">
-          {{ contextTarget() ? 'Load older' : 'Load more' }}
+          {{ context.target() ? 'Load older' : 'Load more' }}
         </button>
       </div>
     } @else if (failed()) {
@@ -565,7 +498,7 @@
           Try again
         </button>
       </div>
-    } @else if (logs().length > 0 && !loading()) {
+    } @else if (olderRows().length > 0 && !loading()) {
       <p class="p-3 text-center text-xs text-muted-foreground">{{ endOfResults() }}</p>
     }
   </div>
