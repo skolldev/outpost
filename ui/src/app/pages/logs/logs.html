@@ -170,7 +170,11 @@
               <label hlmLabel id="log-filter-key-label" for="log-filter-key"
                 ><span class="sr-only">Filter key</span><span aria-hidden="true">Key</span></label
               >
-              <hlm-autocomplete-search [(search)]="draftKey" (keydown.enter)="focusDraftValue()">
+              <hlm-autocomplete-search
+                [search]="draftKey()"
+                (searchChange)="updateDraftKey($event)"
+                (keydown.enter)="focusDraftValue()"
+              >
                 <hlm-autocomplete-input
                   inputId="log-filter-key"
                   class="font-mono"

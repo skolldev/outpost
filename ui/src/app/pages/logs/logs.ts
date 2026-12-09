@@ -267,7 +267,7 @@ export class LogsPage {
         title: 'Logs',
         shortcuts: inContext
           ? [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS]
-          : [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS, LOG_KEYS.liveTail],
+          : [...RECORD_SHORTCUTS, LOG_KEYS.addFilter, ...SEARCH_SHORTCUTS, LOG_KEYS.liveTail],
       },
       LEVEL_SHORTCUTS,
       ...(inContext ? [this.contextShortcuts()] : []),
@@ -448,7 +448,15 @@ export class LogsPage {
   readonly builderOpen = signal(false);
   readonly draftKey = signal('');
   readonly draftValue = signal('');
-  readonly keySuggestions = computed(() => keySuggestions(this.logs()));
+  private readonly builderRecord = signal<LogRecord | null>(null);
+  private readonly builderRecordEntries = computed(() => {
+    const record = this.builderRecord();
+    return record ? this.filterableEntries(record) : [];
+  });
+  readonly keySuggestions = computed(() => {
+    const own = this.builderRecordEntries().map((entry) => entry.key);
+    return [...own, ...keySuggestions(this.logs()).filter((key) => !own.includes(key))];
+  });
   readonly valueSuggestions = computed(() => valueSuggestions(this.logs(), this.draftKey().trim()));
   private readonly draftValueField = viewChild('draftValueField', {
     read: ElementRef<HTMLElement>,
@@ -970,6 +978,22 @@ export class LogsPage {
     else this.closeBuilder();
   }
 
+  updateDraftKey(key: string): void {
+    const filledIn = this.builderRecordValue(this.draftKey());
+    this.draftKey.set(key);
+    const value = this.draftValue();
+    if (value === '' || value === filledIn) this.draftValue.set(this.builderRecordValue(key) ?? '');
+  }
+
+  private builderRecordValue(key: string): string | undefined {
+    return this.builderRecordEntries().find((entry) => entry.key === key.trim())?.text;
+  }
+
+  private openBuilderFrom(record: LogRecord | null): void {
+    this.builderRecord.set(record);
+    this.builderOpen.set(true);
+  }
+
   focusDraftValue(): void {
     this.draftValueField()?.nativeElement.querySelector('input')?.focus();
   }
@@ -981,6 +1005,7 @@ export class LogsPage {
 
   private closeBuilder(): void {
     this.builderOpen.set(false);
+    this.builderRecord.set(null);
     this.draftKey.set('');
     this.draftValue.set('');
   }
@@ -1050,10 +1075,12 @@ export class LogsPage {
     ];
   }
 
+  private filterableEntries(record: LogRecord): DetailEntry[] {
+    return this.detailEntries(record).filter((entry) => entry.filterable);
+  }
+
   filterStop(record: LogRecord): string | null {
-    const keys = this.detailEntries(record)
-      .filter((entry) => entry.filterable)
-      .map((entry) => entry.key);
+    const keys = this.filterableEntries(record).map((entry) => entry.key);
     const remembered = this.filterStops().get(record.id);
     return remembered !== undefined && keys.includes(remembered) ? remembered : (keys[0] ?? null);
   }
@@ -1150,6 +1177,10 @@ export class LogsPage {
           : null;
       case 'allLevels':
         return () => this.showAllLevels();
+      case 'addFilter':
+        return this.contextTarget() || this.builderOpen()
+          ? null
+          : () => this.openBuilderFrom(this.focusedRecord());
       case 'liveTail':
         return this.contextTarget() ? null : () => this.toggleLive();
       case 'toggle': {
@@ -1216,6 +1247,11 @@ export class LogsPage {
     return [
       ...this.host.nativeElement.querySelectorAll<HTMLButtonElement>('button[data-log-toggle]'),
     ];
+  }
+
+  private focusedRecord(): LogRecord | null {
+    const id = this.rowToggles()[this.focusedRow()]?.dataset['recordId'];
+    return this.rows().find((record) => record.id === id) ?? null;
   }
 
   private focusedRow(): number {
@@ -1292,6 +1328,7 @@ const LOG_KEYS = {
   fromSearch: { keys: ['ArrowDown'], action: 'From search to the first log record' },
   allLevels: { keys: ['0'], action: 'All levels' },
   liveTail: { keys: ['l'], action: 'Turn live tail on or off' },
+  addFilter: { keys: ['f'], action: 'Add filter' },
   ...RELATED_KEYS,
   widenContext: { keys: [']'], action: 'Widen the context' },
   leaveContext: { keys: ['Escape'], action: 'Leave context' },

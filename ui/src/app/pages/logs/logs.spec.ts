@@ -1278,6 +1278,168 @@ describe('LogsPage', () => {
       expect(within(dialog).getByRole('button', { name: 'Add' })).toBeDisabled();
     });
 
+    describe('with f', () => {
+      const CHECKOUT: LogRecord = { ...LOG, attributes: { logger: 'checkout' } };
+      const PAYMENT: LogRecord = {
+        ...SECOND,
+        attributes: { 'user.id': 'u-7', logger: 'payments' },
+      };
+
+      async function keyOptions(): Promise<(string | undefined)[]> {
+        await userEvent.setup().keyboard('{ArrowDown}');
+        return within(await screen.findByRole('listbox', { name: 'Filter key' }))
+          .getAllByRole('option')
+          .map((option) => option.textContent?.trim());
+      }
+
+      async function chooseKey(key: string): Promise<void> {
+        await userEvent.setup().keyboard(key);
+        await screen.findByRole('listbox', { name: 'Filter key' });
+        highlightNextSuggestion('Filter key');
+        await userEvent.setup().keyboard('{Enter}');
+        await waitFor(() =>
+          expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveFocus(),
+        );
+      }
+
+      beforeEach(() => {
+        server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([CHECKOUT, PAYMENT]))));
+      });
+
+      it('lists the focused record’s keys first and fills in its value for the chosen key', async () => {
+        const attrs: string[][] = [];
+        server.use(
+          http.get(`${BASE}/logs`, ({ request }) => {
+            attrs.push(new URL(request.url).searchParams.getAll('attr'));
+            return HttpResponse.json(page([CHECKOUT, PAYMENT]));
+          }),
+        );
+        await renderLogs();
+        const user = userEvent.setup();
+        await screen.findByText('payment declined');
+
+        await user.keyboard('jjf');
+
+        const dialog = await screen.findByRole('dialog', { name: 'Add filter' });
+        expect(within(dialog).getByRole('combobox', { name: 'Filter key' })).toHaveFocus();
+        expect(await keyOptions()).toEqual(['trace_id', 'release', 'user.id', 'logger']);
+
+        await chooseKey('logger');
+        expect(screen.getByRole('combobox', { name: 'Filter key' })).toHaveValue('logger');
+        expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveValue('payments');
+
+        await user.keyboard('{Enter}');
+        await waitFor(() => expect(attrs.at(-1)).toEqual(['logger=payments']));
+      });
+
+      it('takes back the filled-in value when the key changes, but keeps a value typed over it', async () => {
+        await renderLogs();
+        const user = userEvent.setup();
+        await screen.findByText('payment declined');
+        await user.keyboard('jjf');
+        await screen.findByRole('dialog', { name: 'Add filter' });
+        await chooseKey('logger');
+        const key = screen.getByRole('combobox', { name: 'Filter key' });
+        const value = screen.getByRole('combobox', { name: 'Filter value' });
+
+        await user.type(key, ' ');
+        expect(value).toHaveValue('payments');
+
+        await user.type(key, '{Backspace}{Backspace}');
+        expect(value).toHaveValue('');
+
+        await user.type(key, 'r');
+        expect(value).toHaveValue('payments');
+        await user.clear(value);
+        await user.type(value, 'refunds');
+        await user.type(key, '{Backspace}');
+        expect(value).toHaveValue('refunds');
+      });
+
+      it('keeps a value typed before the key', async () => {
+        await renderLogs();
+        const user = userEvent.setup();
+        await screen.findByText('payment declined');
+        await user.keyboard('jjf');
+        await screen.findByRole('dialog', { name: 'Add filter' });
+
+        await user.type(screen.getByRole('combobox', { name: 'Filter value' }), 'refunds');
+        await user.type(screen.getByRole('combobox', { name: 'Filter key' }), 'logger');
+
+        expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveValue('refunds');
+      });
+
+      it('keeps the record it was opened from when f is pressed again', async () => {
+        await renderLogs();
+        const user = userEvent.setup();
+        await screen.findByText('payment declined');
+        await user.keyboard('jjf');
+        await screen.findByRole('dialog', { name: 'Add filter' });
+        (document.activeElement as HTMLElement).blur();
+
+        await user.keyboard('f');
+        await user.click(screen.getByRole('combobox', { name: 'Filter key' }));
+        await chooseKey('logger');
+
+        expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveValue('payments');
+      });
+
+      it('offers the usual keys and fills in no value without a focused record', async () => {
+        await renderLogs();
+        const user = userEvent.setup();
+        await screen.findByText('payment declined');
+
+        await user.keyboard('f');
+
+        const dialog = await screen.findByRole('dialog', { name: 'Add filter' });
+        expect(within(dialog).getByRole('combobox', { name: 'Filter key' })).toHaveFocus();
+        expect(await keyOptions()).toEqual(['trace_id', 'release', 'logger', 'user.id']);
+
+        await chooseKey('logger');
+        expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveValue('');
+      });
+
+      it('fills in nothing after Add filter is opened with the pointer from a focused record', async () => {
+        await renderLogs();
+        const user = userEvent.setup();
+        await screen.findByText('payment declined');
+        await user.keyboard('jjf');
+        await screen.findByRole('dialog', { name: 'Add filter' });
+        await user.keyboard('{Escape}{Escape}');
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+        await user.click(screen.getByRole('button', { name: 'Add filter' }));
+
+        expect(await keyOptions()).toEqual(['trace_id', 'release', 'logger', 'user.id']);
+        await chooseKey('logger');
+        expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveValue('');
+      });
+
+      it('types into the search box instead', async () => {
+        await renderLogs();
+        const user = userEvent.setup();
+        await screen.findByText('payment declined');
+
+        await user.click(screen.getByRole('searchbox', { name: 'Search log body' }));
+        await user.keyboard('f');
+
+        expect(screen.getByRole('searchbox', { name: 'Search log body' })).toHaveValue('f');
+        expect(screen.queryByRole('dialog', { name: 'Add filter' })).not.toBeInTheDocument();
+      });
+
+      it('is listed in the shortcuts help', async () => {
+        await renderLogs();
+        const user = userEvent.setup();
+        await screen.findByText('payment declined');
+
+        await user.keyboard('?');
+
+        const dialog = await screen.findByRole('dialog');
+        const group = within(dialog).getByRole('heading', { name: 'Logs' }).parentElement!;
+        expect(within(group).getByText('Add filter').nextElementSibling).toHaveTextContent('f');
+      });
+    });
+
     it('says how values are matched when attribute filters leave nothing', async () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
       await renderLogs();
