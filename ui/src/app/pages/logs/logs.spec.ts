@@ -906,6 +906,13 @@ describe('LogsPage', () => {
       return seen;
     }
 
+    function highlightNextSuggestion(field: string): void {
+      fireEvent.keyDown(screen.getByRole('combobox', { name: field }), {
+        key: 'ArrowDown',
+        keyCode: 40,
+      });
+    }
+
     async function addFilter(key: string, value: string): Promise<void> {
       const user = userEvent.setup();
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
@@ -1099,16 +1106,17 @@ describe('LogsPage', () => {
           ),
         ),
       );
-      const { container } = await renderLogs();
+      await renderLogs();
       const user = userEvent.setup();
       await screen.findAllByText('checkout failed for user');
-      const options = (list: string) =>
-        [...container.querySelectorAll(`#${list} option`)].map(
-          (option) => (option as HTMLOptionElement).value,
-        );
+      const options = async (name: string) =>
+        within(await screen.findByRole('listbox', { name }))
+          .getAllByRole('option')
+          .map((option) => option.textContent?.trim());
 
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
-      expect(options('log-filter-keys')).toEqual([
+      await user.keyboard('{ArrowDown}');
+      expect(await options('Filter key')).toEqual([
         'trace_id',
         'release',
         'server.address',
@@ -1116,8 +1124,158 @@ describe('LogsPage', () => {
         'sentry.sdk.name',
       ]);
 
-      await user.type(screen.getByRole('combobox', { name: 'Filter key' }), 'server.address');
-      expect(options('log-filter-values')).toEqual(['api-1', 'api-2']);
+      await user.keyboard('server.address');
+      await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
+      await user.keyboard('{ArrowDown}');
+      expect(await options('Filter value')).toEqual(['api-1', 'api-2']);
+    });
+
+    it('narrows suggestions to what has been typed, ignoring case and surrounding spaces', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () =>
+          HttpResponse.json(
+            page([{ ...LOG, attributes: { 'user.id': 'u-1', 'server.address': 'api-1' } }]),
+          ),
+        ),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('SERV ');
+
+      const list = await screen.findByRole('listbox', { name: 'Filter key' });
+      expect(
+        within(list)
+          .getAllByRole('option')
+          .map((o) => o.textContent?.trim()),
+      ).toEqual(['server.address']);
+    });
+
+    it('fills the key from a suggestion picked with Enter and moves on to the value', async () => {
+      server.use(
+        http.get(`${BASE}/logs`, () =>
+          HttpResponse.json(page([{ ...LOG, attributes: { 'server.address': 'api-1' } }])),
+        ),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('server');
+      await screen.findByRole('listbox', { name: 'Filter key' });
+      highlightNextSuggestion('Filter key');
+      await user.keyboard('{Enter}');
+
+      await waitFor(() =>
+        expect(screen.getByRole('combobox', { name: 'Filter key' })).toHaveValue('server.address'),
+      );
+      expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveFocus();
+      expect(screen.getByRole('dialog', { name: 'Add filter' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Remove server.address filter' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('adds the value suggestion picked with Enter', async () => {
+      const attrs: string[][] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          attrs.push(new URL(request.url).searchParams.getAll('attr'));
+          return HttpResponse.json(page([{ ...LOG, attributes: { 'server.address': 'api-1' } }]));
+        }),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('server.address{Enter}api');
+      await screen.findByRole('listbox', { name: 'Filter value' });
+      highlightNextSuggestion('Filter value');
+      await user.keyboard('{Enter}');
+
+      await waitFor(() => expect(attrs.at(-1)).toEqual(['server.address=api-1']));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('fills a field from a suggestion clicked with the pointer', async () => {
+      const attrs: string[][] = [];
+      server.use(
+        http.get(`${BASE}/logs`, ({ request }) => {
+          attrs.push(new URL(request.url).searchParams.getAll('attr'));
+          return HttpResponse.json(page([{ ...LOG, attributes: { 'server.address': 'api-1' } }]));
+        }),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('serv');
+      await user.click(await screen.findByRole('option', { name: 'server.address' }));
+      await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
+      await user.keyboard('a');
+      await user.click(await screen.findByRole('option', { name: 'api-1' }));
+      expect(screen.getByRole('dialog', { name: 'Add filter' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Add' }));
+
+      await waitFor(() => expect(attrs.at(-1)).toEqual(['server.address=api-1']));
+    });
+
+    it('trims the typed key and value', async () => {
+      const seen = captureFilterParams();
+      await renderLogs();
+      await screen.findByText('checkout failed for user');
+
+      await addFilter(' user.id ', ' 42 ');
+
+      await waitFor(() => expect(seen.at(-1)?.attr).toEqual(['user.id=42']));
+      expect(screen.getByRole('button', { name: 'Remove user.id filter' })).toBeInTheDocument();
+    });
+
+    it('starts from an empty draft after the builder is dismissed', async () => {
+      captureFilterParams();
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('user.id');
+      await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
+      await user.keyboard('42');
+
+      await user.keyboard('{Escape}{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+
+      expect(await screen.findByRole('combobox', { name: 'Filter key' })).toHaveValue('');
+      expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveValue('');
+    });
+
+    it('opens the builder as a dialog and focuses its key field', async () => {
+      captureFilterParams();
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      const button = screen.getByRole('button', { name: 'Add filter' });
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+
+      await user.click(button);
+
+      const dialog = screen.getByRole('dialog', { name: 'Add filter' });
+      expect(screen.getByRole('button', { name: 'Add filter' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      expect(within(dialog).getByRole('combobox', { name: 'Filter key' })).toHaveFocus();
+      expect(within(dialog).getByRole('combobox', { name: 'Filter value' })).toHaveAttribute(
+        'placeholder',
+        'exact value',
+      );
+      expect(within(dialog).getByRole('button', { name: 'Add' })).toBeDisabled();
     });
 
     it('says how values are matched when attribute filters leave nothing', async () => {
@@ -1196,7 +1354,8 @@ describe('LogsPage', () => {
 
       await addFilter('   ', '42');
       expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
-      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
       await addFilter('user.id', '   ');
       expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
@@ -1568,14 +1727,30 @@ describe('LogsPage', () => {
       expect(screen.queryByRole('combobox', { name: 'Filter key' })).not.toBeInTheDocument();
     });
 
-    it('returns focus to Add filter after Cancel and after adding a filter', async () => {
+    it('closes an open suggestion list before the builder on Escape', async () => {
       await renderLogs();
       const user = userEvent.setup();
       await screen.findByText('payment declined');
-
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
-      await user.click(screen.getByRole('button', { name: 'Cancel' }));
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Add filter' })).toHaveFocus());
+      await user.keyboard('{ArrowDown}');
+      await screen.findByRole('listbox', { name: 'Filter key' });
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+      expect(screen.getByRole('dialog', { name: 'Add filter' })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Filter key' })).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(screen.getByRole('button', { name: 'Add filter' })).toHaveFocus();
+    });
+
+    it('returns focus to Add filter after adding a filter', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('payment declined');
 
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
       await user.type(screen.getByRole('combobox', { name: 'Filter key' }), 'user.id');
