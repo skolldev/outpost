@@ -3,7 +3,9 @@ process.env['TZ'] = HALF_HOUR_OFFSET_ZONE_WITHOUT_DST;
 
 import '@testing-library/jest-dom/vitest';
 import { server } from './src/mocks/node';
-import { beforeAll, afterEach, afterAll } from 'vitest';
+import { beforeAll, afterEach, afterAll, chai } from 'vitest';
+
+chai.config.truncateThreshold = 0;
 
 const doNothingWithoutALayoutEngine = (): void => undefined;
 Element.prototype.scrollIntoView ??= doNothingWithoutALayoutEngine;

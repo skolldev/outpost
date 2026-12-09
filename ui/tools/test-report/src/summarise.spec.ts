@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { summarise, type JsonReport } from './summarise.ts';
+import { consoleByTest, summarise, type JsonReport } from './summarise.ts';
 
 const ROOT = '/repo/ui/';
 
@@ -107,5 +107,66 @@ describe('summarise', () => {
     );
 
     expect(lines).toEqual([]);
+  });
+
+  it('shows what a failing test wrote to the console, and nothing a passing one wrote', () => {
+    const output = [
+      'stdout | src/app/pages/probe.spec.ts > Probe > fails a query',
+      'DUMP <dialog>',
+      '',
+      'line after a blank',
+      '',
+      '\u001b[90mstderr\u001b[39m | src/app/pages/probe.spec.ts > Probe > fails a query',
+      'a warning',
+      '',
+      'stdout | src/app/pages/probe.spec.ts > Probe > passes',
+      'ignored',
+      '',
+      ' ❯  outpost-ui  src/app/pages/probe.spec.ts (2 tests | 1 failed) 7ms',
+    ].join('\n');
+
+    const lines = summarise(
+      report([
+        {
+          name: '/repo/ui/src/app/pages/probe.spec.ts',
+          status: 'failed',
+          message: '',
+          assertionResults: [
+            { fullName: 'Probe passes', status: 'passed', failureMessages: [] },
+            {
+              fullName: 'Probe fails a query',
+              status: 'failed',
+              failureMessages: ['Error: boom\n    at /repo/ui/src/app/pages/probe.spec.ts:8:19'],
+            },
+          ],
+        },
+      ]),
+      ROOT,
+      consoleByTest(output),
+    );
+
+    expect(lines).toEqual([
+      'src/app/pages/probe.spec.ts > Probe fails a query',
+      '  Error: boom',
+      '  at src/app/pages/probe.spec.ts:8:19',
+      '  console:',
+      '    DUMP <dialog>',
+      '    ',
+      '    line after a blank',
+      '    a warning',
+      '',
+    ]);
+  });
+
+  it('keeps a long console line whole and caps how many lines it shows', () => {
+    const long = 'x'.repeat(5000);
+    const many = Array.from({ length: 300 }, (_, i) => `line ${i}`);
+    const output = ['stdout | a.spec.ts > A > fails', long, ...many, ''].join('\n');
+
+    const shown = consoleByTest(output).get('A fails') ?? [];
+
+    expect(shown[0]).toBe(long);
+    expect(shown).toHaveLength(200);
+    expect(shown.at(-1)).toBe('… 102 more console lines in ui/tmp/test.log');
   });
 });

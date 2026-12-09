@@ -17,7 +17,8 @@ Drive tests through Wallaby while iterating: start with
 isn't running this checkout (in a `.claude/worktrees/*` session it never is,
 because it is attached to the main checkout), so run specs from `ui/` with
 `pnpm -s test:report --include <spec>`. It prints one line on success, or
-each failing test with its message and spec line, with the full log in
+each failing test with its message, spec line and whatever it wrote to the
+console, so a `console.log` in a spec is a working probe. The full log is in
 `ui/tmp/test.log`. Without `--include` it runs the whole suite, which you
 also do before a PR. Bare `npx vitest` fails every app spec under `src/`:
 the Angular builder behind `ng test` is their only CLI entry. Specs under
