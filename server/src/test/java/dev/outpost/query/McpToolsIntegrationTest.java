@@ -345,6 +345,18 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
+	void searchLogsExcludesRecordsEqualToAnExcludedAttributeFilter() {
+		assertThat(call("search_logs", Map.of("excluded_attribute_filters", List.of("order.id=4711")))
+			.path("log_records")).isEmpty();
+
+		JsonNode kept = call("search_logs",
+				Map.of("excluded_attribute_filters", List.of("order.id=1", "sentry.environment=staging")));
+		assertThat(kept.path("log_records")).hasSize(2)
+			.allSatisfy(record -> assertThat(record.path("attributes").path("sentry.environment").asString())
+				.isEqualTo("prod"));
+	}
+
+	@Test
 	void searchLogsAnnouncesWhatItWithheld() {
 		assertThat(caveats(call("search_logs", Map.of("levels", List.of("error")))))
 			.anySatisfy(caveat -> assertThat(caveat).contains("Sentry-prefixed attributes")

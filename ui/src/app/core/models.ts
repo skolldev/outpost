@@ -184,6 +184,7 @@ export interface LogFilters {
   trace_id?: string;
   release?: string;
   attr?: string[];
+  attr_not?: string[];
   query?: string;
   from?: string;
   to?: string;

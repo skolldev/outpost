@@ -3,6 +3,7 @@ package dev.outpost.query;
 import dev.outpost.pipeline.ProcessedLog;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 record LogRecordFilter(@Nullable List<Long> project, @Nullable List<String> environment, @Nullable List<String> level,
@@ -11,8 +12,10 @@ record LogRecordFilter(@Nullable List<Long> project, @Nullable List<String> envi
 
 	static LogRecordFilter of(@Nullable List<Long> project, @Nullable List<String> environment,
 			@Nullable List<String> level, @Nullable String traceId, @Nullable String release, @Nullable String text,
-			@Nullable List<String> attr, TimeWindow window) {
-		return new LogRecordFilter(project, environment, level, traceId, release, text, LogAttributeFilter.parse(attr),
+			@Nullable List<String> attr, @Nullable List<String> attrNot, TimeWindow window) {
+		return new LogRecordFilter(project, environment, level, traceId, release, text,
+				Stream.concat(LogAttributeFilter.parse(attr).stream(), LogAttributeFilter.parseExcluded(attrNot).stream())
+					.toList(),
 				window);
 	}
 

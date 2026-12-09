@@ -21,6 +21,7 @@ import { LogRecord } from '../../core/models';
 import {
   FieldFilter,
   isFilterableKey,
+  isRecordField,
   keySuggestions,
   suggestionsMatching,
   valueSuggestions,
@@ -85,6 +86,23 @@ import { filterableEntries } from './record-entries';
               </hlm-autocomplete-content>
             </hlm-autocomplete-search>
           </div>
+          <div role="group" aria-label="Match" class="flex gap-1 self-start">
+            @for (match of matches; track match.op) {
+              <button
+                hlmBtn
+                type="button"
+                size="sm"
+                class="w-9 font-mono"
+                [variant]="draftExcluded() === match.excluded ? 'secondary' : 'ghost'"
+                [attr.aria-pressed]="draftExcluded() === match.excluded"
+                [attr.aria-label]="match.label"
+                [title]="match.label"
+                (click)="draftExcluded.set(match.excluded)"
+              >
+                {{ match.op }}
+              </button>
+            }
+          </div>
           <div class="flex flex-col gap-1.5">
             <label hlmLabel id="log-filter-value-label" for="log-filter-value"
               ><span class="sr-only">Filter value</span><span aria-hidden="true">Value</span></label
@@ -123,6 +141,11 @@ export class LogFilterBuilder {
   readonly isOpen = signal(false);
   readonly draftKey = signal('');
   readonly draftValue = signal('');
+  readonly draftExcluded = signal(false);
+  readonly matches = [
+    { op: '=', label: 'equals', excluded: false },
+    { op: '≠', label: 'does not equal', excluded: true },
+  ];
   private readonly openedFrom = signal<LogRecord | null>(null);
   private readonly openedFromEntries = computed(() => {
     const record = this.openedFrom();
@@ -145,9 +168,14 @@ export class LogFilterBuilder {
   readonly matchingValues = computed(() =>
     suggestionsMatching(this.valueSuggestions(), this.draftValue()),
   );
-  readonly canSubmit = computed(
-    () => isFilterableKey(this.draftKey().trim()) && this.draftValue().trim() !== '',
-  );
+  readonly canSubmit = computed(() => {
+    const key = this.draftKey().trim();
+    return (
+      isFilterableKey(key) &&
+      this.draftValue().trim() !== '' &&
+      !(this.draftExcluded() && isRecordField(key))
+    );
+  });
 
   open(from: LogRecord | null): void {
     this.openedFrom.set(from);
@@ -172,7 +200,11 @@ export class LogFilterBuilder {
 
   submit(): void {
     if (!this.canSubmit()) return;
-    const filter = { key: this.draftKey().trim(), value: this.draftValue().trim() };
+    const filter: FieldFilter = {
+      key: this.draftKey().trim(),
+      value: this.draftValue().trim(),
+      ...(this.draftExcluded() ? { excluded: true } : {}),
+    };
     this.close();
     this.add.emit(filter);
   }
@@ -186,5 +218,6 @@ export class LogFilterBuilder {
     this.openedFrom.set(null);
     this.draftKey.set('');
     this.draftValue.set('');
+    this.draftExcluded.set(false);
   }
 }

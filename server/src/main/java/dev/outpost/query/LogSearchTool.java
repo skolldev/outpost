@@ -66,7 +66,8 @@ public class LogSearchTool {
 					destructiveHint = false, idempotentHint = true, openWorldHint = false),
 			description = """
 					Log Records matching a filter, newest first. Filters are combined with AND. Pass trace_id to \
-					read everything logged during one Trace. Results are paged: pass the returned next_cursor back \
+					read everything logged during one Trace, and excluded_attribute_filters to drop the records whose \
+					attribute equals a value, such as a noisy logger. Results are paged: pass the returned next_cursor back \
 					as cursor for the next page. Any of project_slug, environment and release that every returned \
 					record shared is reported once in `common` and omitted from the records themselves. Read the \
 					`caveats` array. It names the window that was applied, any body or attribute truncation, and \
@@ -88,6 +89,11 @@ public class LogSearchTool {
 			@McpToolParam(required = false, description = "Attribute filters as key=value, or a bare key to match "
 					+ "records that carry it at all. Attribute names are visible on returned records, and a key "
 					+ "named here is returned even when it would otherwise be withheld.") List<String> attribute_filters,
+			@McpToolParam(required = false, description = "Attribute values to exclude, as key=value. A record is "
+					+ "excluded when the attribute equals the value under the same matching as attribute_filters, so "
+					+ "42 excludes both the number and the string. A record without the attribute is kept. Several "
+					+ "exclusions are combined with AND, including several on one key. A key named here is returned "
+					+ "even when it would otherwise be withheld.") List<String> excluded_attribute_filters,
 			@McpToolParam(required = false, description = "Start of the window: an ISO-8601 instant, or an ISO-8601 "
 					+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
 					+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.") String from,
@@ -106,7 +112,7 @@ public class LogSearchTool {
 		int size = ToolSupport.limit(limit, DEFAULT_LIMIT, MAX_LIMIT, "Log Records", caveats);
 
 		SearchQuery search = buildLogSearchQuery(LogRecordFilter.of(projectIds, environments, levels, trace_id, release,
-				query, attribute_filters, window.timeWindow()), cursor);
+				query, attribute_filters, excluded_attribute_filters, window.timeWindow()), cursor);
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
 			Map<String, Object> mapped = new LinkedHashMap<>();
 			mapped.put("id", rs.getObject("id", UUID.class));
@@ -138,6 +144,7 @@ public class LogSearchTool {
 		}
 
 		Set<String> requestedAttributes = requestedAttributes(attribute_filters);
+		requestedAttributes.addAll(requestedAttributes(excluded_attribute_filters));
 		boolean bodyTruncated = false;
 		boolean attributesTruncated = false;
 		boolean attributesWithheld = false;
@@ -199,10 +206,10 @@ public class LogSearchTool {
 	}
 
 	private static Set<String> requestedAttributes(@Nullable List<String> filters) {
-		if (filters == null || filters.isEmpty()) {
-			return Set.of();
-		}
 		Set<String> keys = new LinkedHashSet<>();
+		if (filters == null) {
+			return keys;
+		}
 		for (String filter : filters) {
 			if (filter == null || filter.isBlank()) {
 				continue;

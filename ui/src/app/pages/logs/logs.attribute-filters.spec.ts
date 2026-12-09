@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { fireEvent, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -168,6 +170,26 @@ describe('LogsPage', () => {
       );
       expect(screen.getByRole('button', { name: 'Remove release filter' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Remove trace_id filter' })).toBeInTheDocument();
+    });
+
+    it('drops a release or trace filter when its chip is removed', async () => {
+      const seen = captureFilterParams();
+      await renderLogs({ queryParams: { release: 'shop@1.0.0', trace_id: 'trace-abc' } });
+      const user = userEvent.setup();
+      await waitFor(() =>
+        expect(seen.at(-1)).toEqual({ attr: [], traceId: 'trace-abc', release: 'shop@1.0.0' }),
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Remove release filter' }));
+
+      await waitFor(() =>
+        expect(seen.at(-1)).toEqual({ attr: [], traceId: 'trace-abc', release: null }),
+      );
+      expect(
+        screen.queryByRole('button', { name: 'Remove release filter' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove trace_id filter' })).toBeInTheDocument();
+      expect(TestBed.inject(Router).url).not.toContain('release=');
     });
 
     it('leads from a trace filter back to the trace', async () => {

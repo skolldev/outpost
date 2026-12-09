@@ -73,7 +73,7 @@ class McpToolQueryReuseTest {
 		Instant to = Instant.now();
 		Instant from = to.minus(14, ChronoUnit.DAYS);
 		LogRecordFilter filter = LogRecordFilter.of(List.of(7L), List.of("production"), List.of("error"), null,
-				"shop@1.0.0", "timeout", List.of("order.id=137"), TimeWindow.between(from, to));
+				"shop@1.0.0", "timeout", List.of("order.id=137"), List.of("user.id=42"), TimeWindow.between(from, to));
 
 		assertThat(LogSearchTool.buildLogSearchQuery(filter, null)).isEqualTo(LogController.buildLogQuery(filter, null));
 	}
