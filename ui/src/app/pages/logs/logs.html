@@ -153,9 +153,10 @@
         align="start"
         sideOffset="6"
         [state]="builderOpen() ? 'open' : 'closed'"
+        [attachTo]="addFilterButton"
         (stateChanged)="onBuilderState($event)"
       >
-        <button hlmBtn hlmPopoverTrigger size="sm" variant="ghost">
+        <button #addFilterButton hlmBtn hlmPopoverTrigger size="sm" variant="ghost">
           <ng-icon name="lucidePlus" aria-hidden="true" />
           Add filter
         </button>

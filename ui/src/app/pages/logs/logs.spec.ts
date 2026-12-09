@@ -1384,6 +1384,17 @@ describe('LogsPage', () => {
         expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveValue('payments');
       });
 
+      it('anchors Add filter to its button rather than the middle of the page', async () => {
+        await renderLogs();
+        await screen.findByText('payment declined');
+
+        await userEvent.setup().keyboard('f');
+
+        const dialog = await screen.findByRole('dialog', { name: 'Add filter' });
+        expect(dialog.closest('.cdk-overlay-connected-position-bounding-box')).not.toBeNull();
+        expect(dialog.closest('.cdk-global-overlay-wrapper')).toBeNull();
+      });
+
       it('offers the usual keys and fills in no value without a focused record', async () => {
         await renderLogs();
         const user = userEvent.setup();
