@@ -1,8 +1,11 @@
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { deferred, held } from '../../../mocks/deferred';
+import { fakeGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
 import { PREFERENCES_STORAGE_KEY } from '../../core/preferences';
 import {
@@ -587,6 +590,29 @@ describe('LogsPage', () => {
 
     expect(await screen.findByTitle('Clear the selected time window')).toBeVisible();
     await waitFor(() => expect(windows.at(-1)?.to).toBe('2026-07-01T00:11:00.000Z'));
+  });
+
+  it.each([
+    ['Project', (filters: ReturnType<typeof fakeGlobalFilters>) => filters.project.set([2])],
+    [
+      'Environment',
+      (filters: ReturnType<typeof fakeGlobalFilters>) => filters.environments.set(['staging']),
+    ],
+    ['time range', (filters: ReturnType<typeof fakeGlobalFilters>) => filters.range.set('24h')],
+  ])('clears the selected window when the %s changes', async (_, change) => {
+    const windows = captureLogWindows();
+    const filters = fakeGlobalFilters();
+    await renderLogs({
+      filters,
+      queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:11:00.000Z' },
+    });
+    await waitFor(() => expect(screen.getByTitle('Clear the selected time window')).toBeVisible());
+
+    change(filters);
+
+    await waitFor(() => expect(TestBed.inject(Router).url).not.toContain('window='));
+    expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
+    await waitFor(() => expect(windows.at(-1)?.to).toBeNull());
   });
 
   it('offers no window chip while no window is selected', async () => {

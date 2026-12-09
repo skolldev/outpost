@@ -716,6 +716,19 @@ describe('LogsPage', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('switches live tail off when a link opens a context with live tail on', async () => {
+      const seen = answerContext(page([]), page([TARGET]));
+      await renderLogs({
+        queryParams: { live: 'true', context: 'target', at: AT.toISOString() },
+      });
+
+      await waitFor(() => expect(TestBed.inject(Router).url).not.toContain('live='));
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(screen.queryByRole('switch', { name: 'Live tail' })).not.toBeInTheDocument();
+      expect(FakeEventSource.instances.every((source) => source.closed)).toBe(true);
+      expect(seen).toContainEqual(expect.objectContaining({ order: null, to: iso(1) }));
+    });
+
     it('offers no field filters, since the context view takes only levels and search', async () => {
       answerContext(page([]), page([TARGET]));
       await renderContext();
