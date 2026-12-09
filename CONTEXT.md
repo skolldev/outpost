@@ -180,6 +180,10 @@ _Avoid_: Log (for one occurrence), log entry
 A named value attached to a Span or Log Record that adds operational context, such as an HTTP method, database operation, or cart value.
 _Avoid_: Metadata
 
+**Attribute Filter**:
+A condition on one Attribute of a Log Record: either the Attribute equals a value, or it does not. Equality is exact and reads values as text, so `42` matches the number and the string. A Log Record without the Attribute does not equal any value, so it passes every "does not equal" filter on that key. A key carries either one equality filter or any number of "does not equal" filters, never both. Environment, Project and level are not Attributes and are not filtered this way.
+_Avoid_: Facet, tag filter
+
 ### Uptime Monitoring
 
 **Uptime Monitor**:
