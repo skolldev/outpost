@@ -71,3 +71,18 @@ from; the ADRs it cites hold the reasons.
   in `pages/trace-detail.html`, linked stripe row with `hlmTooltip` in
   `pages/uptime/uptime-stripes.ts`). Chart decisions (bucket grid, empty buckets, time
   axes, the Log Timeline's keyboard brush and text alternative) live in ADR-0035.
+- Pickers and popovers: free text with suggestions is `hlm-autocomplete-search`
+  (bind `[(search)]`); `hlm-combobox` accepts only its listed options. The
+  Logs Add filter popover (#452) shows the pattern, and these spartan
+  behaviours its code works around:
+  - `hlm-popover` puts `role="dialog"` on the CDK pane, where nothing can
+    name it, and has no `role` input. Provide
+    `provideBrnPopoverDefaultOptions({ role: null })` and put
+    `role="dialog"` plus `aria-label` on `hlm-popover-content`.
+  - `hlmAutocompleteList` drops `aria-label`; name the list with
+    `aria-labelledby` pointing at the field's label.
+  - The autocomplete input cancels every Enter, so a surrounding `<form>`
+    never submits; handle `(keydown.enter)` on the field.
+  - In specs, arrow keys move no highlight: CDK key managers read
+    `keyCode`, which user-event never sets. Fire the keydown with
+    `fireEvent.keyDown(input, { key: 'ArrowDown', keyCode: 40 })`.
