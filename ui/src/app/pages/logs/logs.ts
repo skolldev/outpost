@@ -86,11 +86,11 @@ import {
   FieldFilter,
   formatAttr,
   isFilterable,
-  containing,
   isFilterableKey,
   isRecordField,
   isSdkKey,
   keySuggestions,
+  suggestionsMatching,
   parseAttr,
   valueSuggestions,
 } from './attribute-filters';
@@ -450,9 +450,15 @@ export class LogsPage {
   readonly draftValue = signal('');
   readonly keySuggestions = computed(() => keySuggestions(this.logs()));
   readonly valueSuggestions = computed(() => valueSuggestions(this.logs(), this.draftKey().trim()));
-  private readonly draftValueInput = viewChild('valueInput', { read: ElementRef<HTMLElement> });
-  readonly matchingKeys = computed(() => containing(this.keySuggestions(), this.draftKey()));
-  readonly matchingValues = computed(() => containing(this.valueSuggestions(), this.draftValue()));
+  private readonly draftValueField = viewChild('draftValueField', {
+    read: ElementRef<HTMLElement>,
+  });
+  readonly matchingKeys = computed(() =>
+    suggestionsMatching(this.keySuggestions(), this.draftKey()),
+  );
+  readonly matchingValues = computed(() =>
+    suggestionsMatching(this.valueSuggestions(), this.draftValue()),
+  );
   readonly canSubmitDraft = computed(
     () => isFilterableKey(this.draftKey().trim()) && this.draftValue().trim() !== '',
   );
@@ -965,7 +971,7 @@ export class LogsPage {
   }
 
   focusDraftValue(): void {
-    this.draftValueInput()?.nativeElement.querySelector('input')?.focus();
+    this.draftValueField()?.nativeElement.querySelector('input')?.focus();
   }
 
   submitDraft(): void {

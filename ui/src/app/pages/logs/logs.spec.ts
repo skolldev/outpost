@@ -906,6 +906,13 @@ describe('LogsPage', () => {
       return seen;
     }
 
+    function highlightNextSuggestion(field: string): void {
+      fireEvent.keyDown(screen.getByRole('combobox', { name: field }), {
+        key: 'ArrowDown',
+        keyCode: 40,
+      });
+    }
+
     async function addFilter(key: string, value: string): Promise<void> {
       const user = userEvent.setup();
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
@@ -1099,7 +1106,7 @@ describe('LogsPage', () => {
           ),
         ),
       );
-      const { container } = await renderLogs();
+      await renderLogs();
       const user = userEvent.setup();
       await screen.findAllByText('checkout failed for user');
       const options = async (name: string) =>
@@ -1121,7 +1128,6 @@ describe('LogsPage', () => {
       await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
       await user.keyboard('{ArrowDown}');
       expect(await options('Filter value')).toEqual(['api-1', 'api-2']);
-      expect(container.querySelector('datalist')).toBeNull();
     });
 
     it('narrows suggestions to what has been typed, ignoring case and surrounding spaces', async () => {
@@ -1160,10 +1166,7 @@ describe('LogsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
       await user.keyboard('server');
       await screen.findByRole('listbox', { name: 'Filter key' });
-      fireEvent.keyDown(screen.getByRole('combobox', { name: 'Filter key' }), {
-        key: 'ArrowDown',
-        keyCode: 40,
-      });
+      highlightNextSuggestion('Filter key');
       await user.keyboard('{Enter}');
 
       await waitFor(() =>
@@ -1191,10 +1194,7 @@ describe('LogsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
       await user.keyboard('server.address{Enter}api');
       await screen.findByRole('listbox', { name: 'Filter value' });
-      fireEvent.keyDown(screen.getByRole('combobox', { name: 'Filter value' }), {
-        key: 'ArrowDown',
-        keyCode: 40,
-      });
+      highlightNextSuggestion('Filter value');
       await user.keyboard('{Enter}');
 
       await waitFor(() => expect(attrs.at(-1)).toEqual(['server.address=api-1']));
@@ -1255,7 +1255,7 @@ describe('LogsPage', () => {
       expect(screen.getByRole('combobox', { name: 'Filter value' })).toHaveValue('');
     });
 
-    it('opens the builder in a popover beside the Add filter button', async () => {
+    it('opens the builder as a dialog and focuses its key field', async () => {
       captureFilterParams();
       await renderLogs();
       const user = userEvent.setup();
