@@ -79,7 +79,7 @@ import { FieldFilter, formatAttr, isRecordField, parseAttr } from './attribute-f
 import { ClippedText } from './clipped-text';
 import { RELATED_KEYS, RelatedCommand } from './log-related';
 import { LogFilterBuilder } from './log-filter-builder';
-import { LogRecordDetail } from './log-record-detail';
+import { COPY_FEEDBACK_MS, LogRecordDetail } from './log-record-detail';
 
 interface ChartLayout {
   slim: boolean;
@@ -405,6 +405,7 @@ export class LogsPage {
   private readonly scrolledDown = signal(false);
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly announcement = signal('');
+  readonly filterStops = signal<ReadonlyMap<string, string>>(new Map());
   private readonly focusReturn = signal<FocusReturn | null>(null);
 
   private readonly baseFilters = computed<LogFilters>(() => ({
@@ -913,7 +914,16 @@ export class LogsPage {
     afterNextRender(focus, { injector: this.injector });
   }
 
-  addFilter(key: string, value: string): void {
+  announce(message: string): void {
+    this.announcement.set(message);
+    setTimeout(() => this.announcement.set(''), COPY_FEEDBACK_MS);
+  }
+
+  rememberFilterStop(id: string, key: string): void {
+    this.filterStops.update((stops) => new Map(stops).set(id, key));
+  }
+
+  addFilter({ key, value }: FieldFilter): void {
     if (isRecordField(key)) {
       this.url.set({ [key]: value });
       return;

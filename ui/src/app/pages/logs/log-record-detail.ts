@@ -20,7 +20,7 @@ import { detailEntries } from './record-entries';
 
 type CopyOutcome = 'copied' | 'blocked';
 
-const COPY_FEEDBACK_MS = 1500;
+export const COPY_FEEDBACK_MS = 1500;
 
 const COPY_LABELS: Record<CopyOutcome, string> = { copied: 'Copied', blocked: 'Couldn’t copy' };
 
@@ -59,7 +59,7 @@ const COPY_ANNOUNCEMENTS: Record<CopyOutcome, string> = {
               data-attribute-filter
               [tabIndex]="entry.key === filterStop() ? 0 : -1"
               aria-keyshortcuts="ArrowDown ArrowUp Home End"
-              (focus)="rememberedStop.set(entry.key)"
+              (focus)="rememberStop.emit(entry.key)"
               (keydown)="moveFilterFocus($event)"
               [attr.aria-label]="'Filter logs by ' + entry.key + ' = ' + entry.text"
               [title]="'Filter logs by ' + entry.key + ' = ' + entry.text"
@@ -85,10 +85,13 @@ const COPY_ANNOUNCEMENTS: Record<CopyOutcome, string> = {
 export class LogRecordDetail {
   readonly record = input.required<LogRecord>();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   readonly isTarget = input.required<boolean>();
   readonly back = input.required<string | null>();
   readonly clipped = input.required<boolean>();
   readonly filterable = input.required<boolean>();
+  readonly rememberedStop = input.required<string | null>();
+  readonly rememberStop = output<string>();
   readonly filter = output<FieldFilter>();
   readonly announce = output<string>();
 
@@ -100,7 +103,6 @@ export class LogRecordDetail {
   readonly entries = computed(() => detailEntries(this.record()));
   readonly showBody = computed(() => this.clipped() || this.record().body.trim().includes('\n'));
 
-  readonly rememberedStop = signal<string | null>(null);
   readonly filterStop = computed(
     () => this.rememberedStop() ?? this.entries().find((entry) => entry.filterable)?.key,
   );
@@ -138,10 +140,7 @@ export class LogRecordDetail {
   private reportCopy(outcome: CopyOutcome): void {
     this.copyOutcome.set(outcome);
     this.announce.emit(COPY_ANNOUNCEMENTS[outcome]);
-    setTimeout(() => {
-      this.copyOutcome.set(null);
-      this.announce.emit('');
-    }, COPY_FEEDBACK_MS);
+    setTimeout(() => this.copyOutcome.set(null), COPY_FEEDBACK_MS);
   }
 }
 

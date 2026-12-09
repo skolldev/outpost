@@ -739,6 +739,19 @@ describe('LogsPage', () => {
       expect(within(dialog).queryByText('Live tail')).not.toBeInTheDocument();
       expect(within(dialog).getByText('Widen the context')).toBeInTheDocument();
       expect(within(dialog).getByText('Leave context')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Add filter')).not.toBeInTheDocument();
+    });
+
+    it('opens no Add filter on f, since context view takes no filters', async () => {
+      answerContext(page([]), page([TARGET]));
+      await renderContext();
+      await screen.findByRole('navigation', { name: 'Related' });
+      expect(screen.getByRole('searchbox', { name: 'Search log body' })).toBeInTheDocument();
+
+      await userEvent.setup().keyboard('f');
+
+      expect(screen.queryByRole('dialog', { name: 'Add filter' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add filter' })).not.toBeInTheDocument();
     });
 
     it('focuses its search box on /', async () => {

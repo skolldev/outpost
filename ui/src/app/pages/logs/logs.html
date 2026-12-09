@@ -149,7 +149,7 @@
       @if (showWindowChip()) {
         <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
       }
-      <app-log-filter-builder [records]="logs()" (add)="addFilter($event.key, $event.value)" />
+      <app-log-filter-builder [records]="logs()" (add)="addFilter($event)" />
       <p
         id="logs-count"
         role="status"
@@ -525,8 +525,10 @@
                   [back]="backForContextLinks()"
                   [clipped]="rowClip.clipped()"
                   [filterable]="!contextTarget()"
-                  (filter)="addFilter($event.key, $event.value)"
-                  (announce)="announcement.set($event)"
+                  [rememberedStop]="filterStops().get(record.id) ?? null"
+                  (rememberStop)="rememberFilterStop(record.id, $event)"
+                  (filter)="addFilter($event)"
+                  (announce)="announce($event)"
                 />
               </td>
             </tr>

@@ -423,6 +423,18 @@ describe('LogsPage', () => {
       expect(announcement.textContent?.trim()).toBe('');
     });
 
+    it('clears the copy announcement even when the record is collapsed first', async () => {
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+      await user.click(screen.getByRole('button', { name: 'Copy JSON' }));
+      await waitFor(() => expect(announcer()).toHaveTextContent('Copied the log record as JSON.'));
+
+      await user.click(rowToggle('checkout failed for user'));
+
+      await waitFor(() => expect(announcer().textContent?.trim()).toBe(''), { timeout: 2500 });
+    });
+
     it('says so when the browser offers no clipboard', async () => {
       await renderLogs();
       const user = userEvent.setup();

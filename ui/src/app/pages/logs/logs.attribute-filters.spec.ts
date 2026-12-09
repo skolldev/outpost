@@ -11,6 +11,7 @@ import {
   page,
   FakeEventSource,
   renderLogs,
+  rowToggle,
   SECOND,
   setUpLogsPage,
 } from '../../../mocks/logs-page';
@@ -111,6 +112,26 @@ describe('LogsPage', () => {
       await user.tab({ shift: true });
       expect(filter('release')).toHaveFocus();
       expect(filter('release')).toHaveAttribute('aria-keyshortcuts', 'ArrowDown ArrowUp Home End');
+    });
+
+    it('keeps the tab stop where it was when the record is expanded again', async () => {
+      captureFilterParams();
+      await renderLogs();
+      const user = userEvent.setup();
+      await user.click(await screen.findByText('checkout failed for user'));
+      const filter = (key: string) =>
+        screen.getByRole('button', { name: new RegExp(`^Filter logs by ${key} = `) });
+      while (!document.activeElement?.matches('[data-attribute-filter]')) await user.tab();
+      await user.keyboard('{ArrowDown}');
+      expect(filter('release')).toHaveFocus();
+
+      await user.click(rowToggle('checkout failed for user'));
+      await user.click(rowToggle('checkout failed for user'));
+
+      expect(
+        await screen.findByRole('button', { name: /^Filter logs by release = / }),
+      ).toHaveAttribute('tabindex', '0');
+      expect(filter('trace_id')).toHaveAttribute('tabindex', '-1');
     });
 
     it('puts the tab stop on the first filter even when earlier fields have none', async () => {
