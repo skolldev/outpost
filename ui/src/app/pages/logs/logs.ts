@@ -75,7 +75,16 @@ import {
 } from '../../shared/keyboard';
 import { LogTimelineChart, TIMELINE_SHORTCUTS, TimelineWindow } from '../../shared/log-timeline';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
-import { FieldFilter, formatAttr, isRecordField, parseAttr } from './attribute-filters';
+import {
+  equalityWinsPerKey,
+  FieldFilter,
+  formatAttr,
+  isRecordField,
+  parseAttr,
+  parseAttrNot,
+  splitByExclusion,
+  withFilter,
+} from './attribute-filters';
 import { ClippedText } from './clipped-text';
 import { RELATED_KEYS, RelatedCommand } from './log-related';
 import { LogFilterBuilder } from './log-filter-builder';
@@ -145,10 +154,11 @@ interface TraceCoverage {
   total: number;
 }
 
-const ATTR: ParamCodec<FieldFilter[]> = {
-  parse: (raw) => parseAttr(raw),
-  format: (filters) => (filters.length ? formatAttr(filters) : null),
-};
+const formatFilters = (filters: FieldFilter[]) => (filters.length ? formatAttr(filters) : null);
+
+const ATTR: ParamCodec<FieldFilter[]> = { parse: parseAttr, format: formatFilters };
+
+const ATTR_NOT: ParamCodec<FieldFilter[]> = { parse: parseAttrNot, format: formatFilters };
 
 const WINDOW: ParamCodec<TimelineWindow | null> = {
   parse: (raw) => {
@@ -260,6 +270,7 @@ export class LogsPage {
     trace_id: param.string(),
     release: param.string(),
     attr: ATTR,
+    attr_not: ATTR_NOT,
     window: WINDOW,
     live: param.flag(),
     context: param.string(),
@@ -271,7 +282,11 @@ export class LogsPage {
   readonly selectedLevels = this.url.select('level');
   readonly traceId = this.url.select('trace_id');
   readonly release = this.url.select('release');
-  readonly attributeFilters = this.url.select('attr');
+  private readonly equalFilters = this.url.select('attr');
+  private readonly excludedFilters = this.url.select('attr_not');
+  readonly attributeFilters = computed(() =>
+    equalityWinsPerKey(this.equalFilters(), this.excludedFilters()),
+  );
   readonly window = this.url.select('window');
   private readonly locale = inject(LOCALE_ID);
 
@@ -391,7 +406,7 @@ export class LogsPage {
       ...(this.traceId() ? [{ key: 'trace_id', value: this.traceId() }] : []),
       ...(this.release() ? [{ key: 'release', value: this.release() }] : []),
       ...this.attributeFilters(),
-    ].map(({ key, value }) => ({ key, label: key, value })),
+    ].map(attributeChip),
   );
 
   readonly live = this.url.select('live');
@@ -415,7 +430,8 @@ export class LogsPage {
     query: this.search.query(),
     trace_id: this.traceId(),
     release: this.release(),
-    attr: formatAttr(this.attributeFilters()),
+    attr: formatAttr(splitByExclusion(this.attributeFilters()).equal),
+    attr_not: formatAttr(splitByExclusion(this.attributeFilters()).excluded),
   }));
 
   private readonly tracePage = httpResource<LogPage>(() => {
@@ -832,7 +848,7 @@ export class LogsPage {
   }
 
   clearFilters(): void {
-    this.url.set({ level: [], trace_id: '', release: '', attr: [] });
+    this.url.set({ level: [], trace_id: '', release: '', attr: [], attr_not: [] });
   }
 
   showAllEnvironments(): void {
@@ -923,21 +939,27 @@ export class LogsPage {
     this.filterStops.update((stops) => new Map(stops).set(id, key));
   }
 
-  addFilter({ key, value }: FieldFilter): void {
-    if (isRecordField(key)) {
-      this.url.set({ [key]: value });
+  addFilter(filter: FieldFilter): void {
+    if (isRecordField(filter.key)) {
+      this.url.set({ [filter.key]: filter.value });
       return;
     }
-    const others = this.attributeFilters().filter((filter) => filter.key !== key);
-    this.url.set({ attr: [...others, { key, value }] });
+    this.setAttributeFilters(withFilter(this.attributeFilters(), filter));
   }
 
-  removeFilter(key: string): void {
-    if (isRecordField(key)) {
-      this.url.set({ [key]: '' });
+  removeFilter(chipKey: string): void {
+    if (isRecordField(chipKey)) {
+      this.url.set({ [chipKey]: '' });
       return;
     }
-    this.url.set({ attr: this.attributeFilters().filter((filter) => filter.key !== key) });
+    this.setAttributeFilters(
+      this.attributeFilters().filter((filter) => attributeChip(filter).key !== chipKey),
+    );
+  }
+
+  private setAttributeFilters(filters: readonly FieldFilter[]): void {
+    const { equal, excluded } = splitByExclusion(filters);
+    this.url.set({ attr: equal, attr_not: excluded });
   }
 
   toggleExpanded(id: string): void {
@@ -1147,3 +1169,14 @@ const LEVEL_SHORTCUTS: ShortcutGroup = {
   title: 'Levels',
   shortcuts: [...LEVELS.map((level) => LEVEL_KEYS[level]), LOG_KEYS.allLevels],
 };
+
+function attributeChip({ key, value, excluded }: FieldFilter): FilterChip {
+  if (!excluded) return { key, label: key, value };
+  return {
+    key: JSON.stringify(['≠', key, value]),
+    label: key,
+    op: '≠',
+    value,
+    removeLabel: `Remove ${key} ≠ ${value} filter`,
+  };
+}

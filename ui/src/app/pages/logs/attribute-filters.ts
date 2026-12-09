@@ -3,6 +3,7 @@ import { LogRecord } from '../../core/models';
 export interface FieldFilter {
   key: string;
   value: string;
+  excluded?: boolean;
 }
 
 const RECORD_FIELDS = {
@@ -50,8 +51,49 @@ export function parseAttr(raw: readonly string[]): FieldFilter[] {
   return [...byKey].map(([key, value]) => ({ key, value }));
 }
 
+export function parseAttrNot(raw: readonly string[]): FieldFilter[] {
+  const filters: FieldFilter[] = [];
+  for (const entry of raw) {
+    const eq = entry.indexOf('=');
+    if (eq <= 0) continue;
+    const filter = { key: entry.slice(0, eq), value: entry.slice(eq + 1), excluded: true };
+    if (!filters.some((other) => sameFilter(other, filter))) filters.push(filter);
+  }
+  return filters;
+}
+
 export function formatAttr(filters: readonly FieldFilter[]): string[] {
   return filters.map(({ key, value }) => `${key}=${value}`);
+}
+
+export function equalityWinsPerKey(
+  equal: readonly FieldFilter[],
+  excluded: readonly FieldFilter[],
+): FieldFilter[] {
+  const pinned = new Set(equal.map((filter) => filter.key));
+  return [...equal, ...excluded.filter((filter) => !pinned.has(filter.key))];
+}
+
+export function splitByExclusion(filters: readonly FieldFilter[]): {
+  equal: FieldFilter[];
+  excluded: FieldFilter[];
+} {
+  return {
+    equal: filters.filter((filter) => !filter.excluded),
+    excluded: filters.filter((filter) => filter.excluded),
+  };
+}
+
+export function withFilter(filters: readonly FieldFilter[], added: FieldFilter): FieldFilter[] {
+  const excluded = added.excluded === true;
+  const kept = filters.filter(
+    (filter) => filter.key !== added.key || (excluded && filter.excluded === true),
+  );
+  return kept.some((filter) => sameFilter(filter, added)) ? kept : [...kept, added];
+}
+
+function sameFilter(a: FieldFilter, b: FieldFilter): boolean {
+  return a.key === b.key && a.value === b.value;
 }
 
 export function keySuggestions(records: readonly LogRecord[]): string[] {

@@ -9,7 +9,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> candidates) {
+record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> candidates, boolean excluded) {
 
 	private static final Pattern JSON_NUMBER = Pattern.compile("-?(0|[1-9]\\d*)(\\.\\d+)?([eE][+-]?\\d+)?");
 
@@ -17,18 +17,31 @@ record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> can
 
 	private static final int NUMERIC_MAX_FRACTION_DIGITS = 16_383;
 
-	static List<LogAttributeFilter> parse(List<String> attr) {
-		if (attr == null) {
+	static List<LogAttributeFilter> parse(@Nullable List<String> attr) {
+		return parse(attr, false);
+	}
+
+	static List<LogAttributeFilter> parseExcluded(@Nullable List<String> attrNot) {
+		return parse(attrNot, true);
+	}
+
+	private static List<LogAttributeFilter> parse(@Nullable List<String> raw, boolean excluded) {
+		if (raw == null) {
 			return List.of();
 		}
-		return attr.stream().filter(a -> a != null && !a.isBlank()).map(a -> {
+		return raw.stream().filter(a -> a != null && !a.isBlank()).<LogAttributeFilter>mapMulti((a, filters) -> {
 			int eq = a.indexOf('=');
-			return eq < 0 ? of(a, null) : of(a.substring(0, eq), a.substring(eq + 1));
+			if (eq >= 0) {
+				filters.accept(of(a.substring(0, eq), a.substring(eq + 1), excluded));
+			}
+			else if (!excluded) {
+				filters.accept(of(a, null, false));
+			}
 		}).toList();
 	}
 
-	private static LogAttributeFilter of(String key, @Nullable String value) {
-		return new LogAttributeFilter(key, value, value == null ? List.of() : candidates(value));
+	private static LogAttributeFilter of(String key, @Nullable String value, boolean excluded) {
+		return new LogAttributeFilter(key, value, value == null ? List.of() : candidates(value), excluded);
 	}
 
 	void appendSql(StringBuilder sql, List<Object> params) {
@@ -37,7 +50,7 @@ record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> can
 			params.add(key);
 			return;
 		}
-		sql.append(" AND (");
+		sql.append(excluded ? " AND NOT (" : " AND (");
 		for (int i = 0; i < candidates.size(); i++) {
 			sql.append(i == 0 ? "" : " OR ").append("attributes @> ?::jsonb");
 			params.add(JsonNodeFactory.instance.objectNode().set(key, candidates.get(i)).toString());
@@ -50,7 +63,8 @@ record LogAttributeFilter(String key, @Nullable String value, List<JsonNode> can
 		if (value == null) {
 			return attribute != null && !attribute.isNull();
 		}
-		return attribute != null && candidates.stream().anyMatch(candidate -> sameScalar(attribute, candidate));
+		return excluded != (attribute != null
+				&& candidates.stream().anyMatch(candidate -> sameScalar(attribute, candidate)));
 	}
 
 	private static List<JsonNode> candidates(String value) {

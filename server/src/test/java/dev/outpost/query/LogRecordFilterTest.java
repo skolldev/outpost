@@ -76,6 +76,8 @@ class LogRecordFilterTest {
 				"checkout started");
 		assertSelects(filter(null, null, null, null, null, List.of("attempt"), TimeWindow.ALL_TIME),
 				"retrying payment");
+		assertSelects(filter(null, null, null, null, null, List.of(" "), TimeWindow.ALL_TIME), "checkout started",
+				"payment TIMEOUT", "retrying payment", "checkout done");
 	}
 
 	@Test
@@ -100,6 +102,53 @@ class LogRecordFilterTest {
 		assertSelects(filter(null, null, null, null, "C:\\temp", null, TimeWindow.ALL_TIME), "wrote C:\\temp\\report");
 	}
 
+	@Test
+	void anExcludedAttributeValueDropsEveryRecordEqualToItAndKeepsRecordsWithoutTheKey() {
+		List<ProcessedLog> users = List.of(
+				log("user number 42", "prod", "shop@1.0.0", "info", null, 4, attributes("user.id", 42)),
+				log("user string 42", "prod", "shop@1.0.0", "info", null, 5,
+						JsonNodeFactory.instance.objectNode().put("user.id", "42")),
+				log("user number 41", "prod", "shop@1.0.0", "info", null, 6, attributes("user.id", 41)),
+				log("user without id", "prod", "shop@1.0.0", "info", null, 7, attributes("order.id", 42)));
+		store.store(users);
+		records.addAll(users);
+
+		assertSelects(excluding("user ", List.of("user.id=42")), "user number 41", "user without id");
+		assertSelects(excluding("user ", List.of("user.id=42", "user.id=41")), "user without id");
+		assertSelects(excluding("user ", List.of("user.id=43")), "user number 42", "user string 42", "user number 41",
+				"user without id");
+	}
+
+	@Test
+	void anExcludedValueAndAnEqualityOnAnotherKeyCombine() {
+		assertSelects(LogRecordFilter.of(List.of(project), null, null, null, null, null, List.of("order.id=137"),
+				List.of("order.id=138"), TimeWindow.ALL_TIME), "checkout started");
+		assertSelects(LogRecordFilter.of(List.of(project), null, null, TRACE, null, null, null,
+				List.of("attempt=2"), TimeWindow.ALL_TIME), "payment TIMEOUT");
+	}
+
+	@Test
+	void anExclusionWithoutAValueExcludesNothing() {
+		assertSelects(excluding(null, List.of("attempt", "")), "checkout started", "payment TIMEOUT",
+				"retrying payment", "checkout done");
+	}
+
+	@Test
+	void anEmptyKeyIsFilteredLikeAnyOtherKey() {
+		ProcessedLog emptyKey = log("empty key", "prod", "shop@1.0.0", "info", null, 4,
+				JsonNodeFactory.instance.objectNode().put("", "v"));
+		store.store(List.of(emptyKey));
+		records.add(emptyKey);
+
+		assertSelects(filter(null, null, null, null, null, List.of("=v"), TimeWindow.ALL_TIME), "empty key");
+		assertSelects(excluding(null, List.of("=v")), "checkout started", "payment TIMEOUT", "retrying payment",
+				"checkout done");
+	}
+
+	private LogRecordFilter excluding(String text, List<String> attrNot) {
+		return LogRecordFilter.of(List.of(project), null, null, null, null, text, null, attrNot, TimeWindow.ALL_TIME);
+	}
+
 	private void assertSelects(LogRecordFilter filter, String... bodies) {
 		StringBuilder sql = new StringBuilder("SELECT body FROM log_record WHERE 1=1");
 		List<Object> params = new ArrayList<>();
@@ -113,7 +162,7 @@ class LogRecordFilterTest {
 
 	private LogRecordFilter filter(List<String> environment, List<String> level, String traceId, String release,
 			String text, List<String> attr, TimeWindow window) {
-		return LogRecordFilter.of(List.of(project), environment, level, traceId, release, text, attr, window);
+		return LogRecordFilter.of(List.of(project), environment, level, traceId, release, text, attr, null, window);
 	}
 
 	private ProcessedLog log(String body, String environment, String release, String level, String traceId,

@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
-import { lucideListFilter } from '@ng-icons/lucide';
+import { lucideListFilter, lucideMinus } from '@ng-icons/lucide';
 import { HlmButton, buttonVariants } from '@spartan-ng/helm/button';
 import { hlm } from '@spartan-ng/helm/utils';
 
@@ -32,7 +32,7 @@ const COPY_ANNOUNCEMENTS: Record<CopyOutcome, string> = {
 @Component({
   selector: 'app-log-record-detail',
   imports: [LogRelated, NgIconComponent, HlmButton],
-  providers: [provideIcons({ lucideListFilter })],
+  providers: [provideIcons({ lucideListFilter, lucideMinus })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (showBody()) {
@@ -58,7 +58,11 @@ const COPY_ANNOUNCEMENTS: Record<CopyOutcome, string> = {
               [class]="filterButtonClass"
               data-attribute-filter
               [tabIndex]="entry.key === filterStop() ? 0 : -1"
-              aria-keyshortcuts="ArrowDown ArrowUp Home End"
+              [attr.aria-keyshortcuts]="
+                entry.excludable
+                  ? 'ArrowDown ArrowUp Home End ArrowRight'
+                  : 'ArrowDown ArrowUp Home End'
+              "
               (focus)="rememberStop.emit(entry.key)"
               (keydown)="moveFilterFocus($event)"
               [attr.aria-label]="'Filter logs by ' + entry.key + ' = ' + entry.text"
@@ -67,6 +71,24 @@ const COPY_ANNOUNCEMENTS: Record<CopyOutcome, string> = {
             >
               <ng-icon name="lucideListFilter" aria-hidden="true" />
             </button>
+            @if (entry.excludable) {
+              <button
+                type="button"
+                [class]="filterButtonClass"
+                data-attribute-exclude
+                tabindex="-1"
+                aria-keyshortcuts="ArrowLeft"
+                (keydown.arrowLeft)="focusFilterBeside($event)"
+                [attr.aria-label]="'Exclude logs with ' + entry.key + ' = ' + entry.text"
+                [title]="'Exclude logs with ' + entry.key + ' = ' + entry.text"
+                (click)="
+                  filter.emit({ key: entry.key, value: entry.text, excluded: true });
+                  $event.stopPropagation()
+                "
+              >
+                <ng-icon name="lucideMinus" aria-hidden="true" />
+              </button>
+            }
           }
         </dd>
       }
@@ -120,10 +142,23 @@ export class LogRecordDetail {
         'button[data-attribute-filter]',
       ),
     ];
+    if (event.key === 'ArrowRight') {
+      const exclude = button.nextElementSibling;
+      if (!(exclude instanceof HTMLButtonElement) || !exclude.matches('[data-attribute-exclude]'))
+        return;
+      event.preventDefault();
+      exclude.focus();
+      return;
+    }
     const next = filterListIndex(event.key, buttons.indexOf(button), buttons.length);
     if (next === null) return;
     event.preventDefault();
     buttons[next].focus();
+  }
+
+  focusFilterBeside(event: Event): void {
+    event.preventDefault();
+    ((event.currentTarget as HTMLElement).previousElementSibling as HTMLElement).focus();
   }
 
   copyJson(): void {

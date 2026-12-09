@@ -14,7 +14,7 @@ a ticket can predate them.
 - `auth/`: 0020, 0017, 0044, 0040, 0041
 - `notifications/`: 0025
 - `query/` (controllers, MCP Tools, agent API): 0026, 0014, 0015, 0028, 0016,
-  0027, 0039, 0048, 0049
+  0027, 0039, 0048, 0049, 0053
 - `uptime/`: 0029
 - `retention/`: 0030
 

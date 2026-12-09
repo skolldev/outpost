@@ -21,6 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -73,11 +74,25 @@ class LogAttributeFilterIntegrationTest {
 
 	String sessionCookie;
 
-	record Case(List<String> attr, List<String> bodies) {
+	record Case(List<String> attr, List<String> attrNot, List<String> bodies) {
+
+		Case(List<String> attr, List<String> bodies) {
+			this(attr, List.of(), bodies);
+		}
+
+		static Case none() {
+			return new Case(List.of(), List.of(), List.of());
+		}
+
+		static Case excluding(List<String> attrNot, List<String> bodies) {
+			return new Case(List.of(), attrNot, bodies);
+		}
 
 		@Override
 		public String toString() {
-			return String.join(" & ", attr);
+			return String.join(" & ", Stream
+				.concat(attr.stream(), attrNot.stream().map(filter -> filter.replaceFirst("=", " != ")))
+				.toList());
 		}
 	}
 
@@ -90,7 +105,12 @@ class LogAttributeFilterIntegrationTest {
 				new Case(List.of("tags=[\"x\"]"), List.of()), new Case(List.of("nothing=null"), List.of()),
 				new Case(List.of("amount=1e200000"), List.of()), new Case(List.of("amount=1e9999999999"), List.of()),
 				new Case(List.of("amount=3", "enabled=true"), List.of("integer", "double")),
-				new Case(List.of("amount=3", "enabled=true", "user.id=42"), List.of("integer", "double")));
+				new Case(List.of("amount=3", "enabled=true", "user.id=42"), List.of("integer", "double")),
+				Case.excluding(List.of("user.id=42"), List.of("string", "other number")),
+				Case.excluding(List.of("enabled=true"), List.of("string", "other number")),
+				Case.excluding(List.of("amount=3", "amount=30"), List.of()),
+				Case.excluding(List.of("ctx={\"a\":1}"), List.of("integer", "double", "string", "other number")),
+				new Case(List.of("amount=3"), List.of("user.id=42"), List.of("string")));
 	}
 
 	@BeforeAll
@@ -115,19 +135,23 @@ class LogAttributeFilterIntegrationTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("cases")
 	void theHistoryQueryMatchesByText(Case filter) {
-		assertThat(bodies(filter.attr())).containsExactlyInAnyOrderElementsOf(filter.bodies());
+		assertThat(bodies(filter)).containsExactlyInAnyOrderElementsOf(filter.bodies());
 	}
 
 	@Test
 	void theTimelineCountsWhatTheListReturns() {
-		Map<String, Object> timeline = get(uri("/api/internal/logs/timeline", List.of("amount=3"))
-			.queryParam("from", Instant.now().minus(Duration.ofHours(1))));
+		assertThat(counted(new Case(List.of("amount=3"), List.of()))).isEqualTo(3);
+		assertThat(counted(Case.excluding(List.of("user.id=42"), List.of()))).isEqualTo(2);
+	}
+
+	private long counted(Case filter) {
+		Map<String, Object> timeline = get(
+				uri("/api/internal/logs/timeline", filter).queryParam("from", Instant.now().minus(Duration.ofHours(1))));
 		List<Map<String, Map<String, Number>>> buckets = cast(timeline.get("buckets"));
-		long counted = buckets.stream()
+		return buckets.stream()
 			.flatMap(bucket -> bucket.get("counts").values().stream())
 			.mapToLong(Number::longValue)
 			.sum();
-		assertThat(counted).isEqualTo(3);
 	}
 
 	@Test
@@ -137,7 +161,7 @@ class LogAttributeFilterIntegrationTest {
 		List<List<String>> streamed = cases.stream().map(c -> (List<String>) new CopyOnWriteArrayList<String>()).toList();
 		HttpClient client = HttpClient.newHttpClient();
 		for (int i = 0; i < cases.size(); i++) {
-			tail(client, cases.get(i).attr(), streamed.get(i));
+			tail(client, cases.get(i), streamed.get(i));
 		}
 
 		ingest();
@@ -149,7 +173,7 @@ class LogAttributeFilterIntegrationTest {
 		Thread.sleep(500);
 		for (int i = 0; i < cases.size(); i++) {
 			assertThat(streamed.get(i)).as("streamed under %s", cases.get(i))
-				.containsExactlyInAnyOrderElementsOf(bodies(cases.get(i).attr()));
+				.containsExactlyInAnyOrderElementsOf(bodies(cases.get(i)));
 		}
 	}
 
@@ -162,9 +186,9 @@ class LogAttributeFilterIntegrationTest {
 		return true;
 	}
 
-	private void tail(HttpClient client, List<String> attr, List<String> into) throws Exception {
+	private void tail(HttpClient client, Case filter, List<String> into) throws Exception {
 		HttpRequest request = HttpRequest.newBuilder()
-			.uri(uri("/api/internal/logs", attr).queryParam("live", "true").build().encode().toUri())
+			.uri(uri("/api/internal/logs", filter).queryParam("live", "true").build().encode().toUri())
 			.header("Cookie", sessionCookie)
 			.header("Accept", "text/event-stream")
 			.build();
@@ -212,7 +236,7 @@ class LogAttributeFilterIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (bodies(List.of()).size() < RECORDS.size() && Instant.now().isBefore(deadline)) {
+		while (bodies(Case.none()).size() < RECORDS.size() && Instant.now().isBefore(deadline)) {
 			try {
 				Thread.sleep(50);
 			}
@@ -221,17 +245,18 @@ class LogAttributeFilterIntegrationTest {
 				return;
 			}
 		}
-		assertThat(bodies(List.of())).hasSize(RECORDS.size());
+		assertThat(bodies(Case.none())).hasSize(RECORDS.size());
 	}
 
-	private List<String> bodies(List<String> attr) {
-		List<Map<String, Object>> logs = cast(get(uri("/api/internal/logs", attr)).get("logs"));
+	private List<String> bodies(Case filter) {
+		List<Map<String, Object>> logs = cast(get(uri("/api/internal/logs", filter)).get("logs"));
 		return logs.stream().map(row -> (String) row.get("body")).toList();
 	}
 
-	private UriComponentsBuilder uri(String path, List<String> attr) {
+	private UriComponentsBuilder uri(String path, Case filter) {
 		UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(url(path)).queryParam("project", projectId);
-		attr.forEach(filter -> uri.queryParam("attr", filter));
+		filter.attr().forEach(attr -> uri.queryParam("attr", attr));
+		filter.attrNot().forEach(attrNot -> uri.queryParam("attr_not", attrNot));
 		return uri;
 	}
 

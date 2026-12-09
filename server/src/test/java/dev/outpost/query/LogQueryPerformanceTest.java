@@ -194,6 +194,23 @@ class LogQueryPerformanceTest {
 			.isLessThanOrEqualTo(DEEP_PAGE_TOLERANCE * unfiltered);
 	}
 
+	@Test
+	void excludingAnAttributeValueWalksTheTimestampIndexWithinTheUnfilteredCost() {
+		Instant since = windowStart();
+		long unfiltered = boundedLogs(since, null, null).explain(jdbc).logicalIo();
+		String what = "a 14-day log query excluding one attribute value";
+		PlanFacts facts = QueryPlans
+			.logs(null, null, null, null, null, null, null,
+					List.of(seeded.attributeKey() + "=" + seeded.attributeValue()), since, null, null)
+			.explain(jdbc);
+
+		QueryGuard.assertWalksIndex(jdbc, facts, "log_record", List.of("idx_log_ts_id"), what);
+		QueryGuard.assertNoTempFiles(facts, what);
+		assertThat(facts.logicalIo())
+			.as("blocks for %s against the %d an unfiltered page costs%n%s", what, unfiltered, facts.plan())
+			.isLessThanOrEqualTo(DEEP_PAGE_TOLERANCE * unfiltered);
+	}
+
 	private static Instant windowStart() {
 		return QueryGuard.startOfPartitionHolding(Instant.now().minus(WINDOW_DAYS, ChronoUnit.DAYS));
 	}

@@ -82,15 +82,20 @@ public final class QueryPlans {
 
 	public static Built logs(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
-		return Built.of(LogController.buildLogQuery(
-				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, TimeWindow.between(from, to)),
-				cursor));
+		return logs(project, environment, level, traceId, release, query, attr, null, from, to, cursor);
+	}
+
+	public static Built logs(List<Long> project, List<String> environment, List<String> level, String traceId,
+			String release, String query, List<String> attr, List<String> attrNot, Instant from, Instant to,
+			String cursor) {
+		return Built.of(LogController.buildLogQuery(LogRecordFilter.of(project, environment, level, traceId, release,
+				query, attr, attrNot, TimeWindow.between(from, to)), cursor));
 	}
 
 	public static Built logsOldestFirst(List<Long> project, List<String> environment, Instant from, Instant to,
 			String cursor) {
 		return Built.of(LogController.buildLogQuery(
-				LogRecordFilter.of(project, environment, null, null, null, null, null, TimeWindow.between(from, to)), cursor,
+				LogRecordFilter.of(project, environment, null, null, null, null, null, null, TimeWindow.between(from, to)), cursor,
 				LogController.oldestFirstLogPage()));
 	}
 
@@ -101,7 +106,7 @@ public final class QueryPlans {
 	public static Built logTimeline(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to) {
 		return Built.of(LogController.buildTimelineQuery(
-				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, TimeWindow.between(from, to))));
+				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, null, TimeWindow.between(from, to))));
 	}
 
 	public static Duration timelineBucket(Instant from, Instant to) {
@@ -203,7 +208,7 @@ public final class QueryPlans {
 	public static Built searchLogs(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
 		return Built.of(LogSearchTool.buildLogSearchQuery(
-				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, TimeWindow.between(from, to)),
+				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, null, TimeWindow.between(from, to)),
 				cursor));
 	}
 

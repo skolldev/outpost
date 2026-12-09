@@ -51,6 +51,7 @@ public class LogController {
 			@RequestParam(required = false) String release,
 			@RequestParam(required = false) String query,
 			@RequestParam(required = false) List<String> attr,
+			@RequestParam(name = "attr_not", required = false) List<String> attrNot,
 			@RequestParam(required = false) Instant from,
 			@RequestParam(required = false) Instant to,
 			@RequestParam(required = false) String cursor,
@@ -61,7 +62,7 @@ public class LogController {
 			return ResponseEntity.badRequest().body(Map.of("detail", "Order must be asc or desc.", "field", "order"));
 		}
 		SearchQuery search = buildLogQuery(LogRecordFilter.of(project, environment, level, traceId, release, query,
-				attr, TimeWindow.between(from, to)), cursor, keyset);
+				attr, attrNot, TimeWindow.between(from, to)), cursor, keyset);
 
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, i) -> {
 			Map<String, Object> row = new LinkedHashMap<>();
@@ -127,7 +128,8 @@ public class LogController {
 			@RequestParam(required = false) List<String> level,
 			@RequestParam(name = "trace_id", required = false) String traceId,
 			@RequestParam(required = false) String release, @RequestParam(required = false) String query,
-			@RequestParam(required = false) List<String> attr, @RequestParam(required = false) Instant from,
+			@RequestParam(required = false) List<String> attr,
+			@RequestParam(name = "attr_not", required = false) List<String> attrNot, @RequestParam(required = false) Instant from,
 			@RequestParam(required = false) Instant to) {
 
 		Instant upper = to != null ? to : Instant.now();
@@ -140,7 +142,7 @@ public class LogController {
 		Instant gridFrom = TimeBuckets.alignDown(lower, bucket);
 
 		SearchQuery search = buildTimelineQuery(LogRecordFilter.of(project, environment, level, traceId, release, query,
-				attr, TimeWindow.between(lower, upper)));
+				attr, attrNot, TimeWindow.between(lower, upper)));
 		Map<Instant, Map<String, Long>> buckets = new LinkedHashMap<>();
 		jdbc.query(search.sql(), rs -> {
 			buckets.computeIfAbsent(rs.getTimestamp("bucket").toInstant(), start -> new LinkedHashMap<>())
@@ -174,9 +176,10 @@ public class LogController {
 			@RequestParam(name = "trace_id", required = false) String traceId,
 			@RequestParam(required = false) String release,
 			@RequestParam(required = false) String query,
-			@RequestParam(required = false) List<String> attr) {
+			@RequestParam(required = false) List<String> attr,
+			@RequestParam(name = "attr_not", required = false) List<String> attrNot) {
 
-		LogRecordFilter filter = LogRecordFilter.of(project, environment, level, traceId, release, query, attr,
+		LogRecordFilter filter = LogRecordFilter.of(project, environment, level, traceId, release, query, attr, attrNot,
 				TimeWindow.ALL_TIME);
 		return tail.subscribe(filter::matches);
 	}

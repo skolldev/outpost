@@ -5,6 +5,7 @@ export interface DetailEntry {
   key: string;
   text: string;
   filterable: boolean;
+  excludable?: boolean;
   note?: string;
 }
 
@@ -28,11 +29,15 @@ export function detailEntries(record: LogRecord): DetailEntry[] {
     .filter(
       ([key, value]) => !(Object.hasOwn(repeatedFields, key) && value === repeatedFields[key]),
     )
-    .map(([key, value]) => ({
-      key,
-      text: typeof value === 'object' ? JSON.stringify(value) : String(value),
-      filterable: isFilterable(value) && isFilterableKey(key),
-    }));
+    .map(([key, value]) => {
+      const filterable = isFilterable(value) && isFilterableKey(key);
+      return {
+        key,
+        text: typeof value === 'object' ? JSON.stringify(value) : String(value),
+        filterable,
+        excludable: filterable,
+      };
+    });
   return [
     ...fields,
     ...attributes.filter((entry) => !isSdkKey(entry.key)),
