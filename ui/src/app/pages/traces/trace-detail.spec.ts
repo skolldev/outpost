@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
+import { held } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { Project, TraceDetail } from '../../core/models';
@@ -144,11 +145,17 @@ function selectedRows(): HTMLElement[] {
   return screen.getAllByRole('button', { pressed: true });
 }
 
-async function renderTrace(trace: TraceDetail | 'notfound' = TRACE, queryParams: Params = {}) {
+async function renderTrace(
+  trace: TraceDetail | 'notfound' | 'failing' | 'offline' = TRACE,
+  queryParams: Params = {},
+) {
   server.use(
-    http.get(`${BASE}/traces/:id`, () =>
-      trace === 'notfound' ? new HttpResponse(null, { status: 404 }) : HttpResponse.json(trace),
-    ),
+    http.get(`${BASE}/traces/:id`, () => {
+      if (trace === 'notfound') return new HttpResponse(null, { status: 404 });
+      if (trace === 'failing') return new HttpResponse(null, { status: 500 });
+      if (trace === 'offline') return HttpResponse.error();
+      return HttpResponse.json(trace);
+    }),
     http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
   );
   return render(TraceDetailPage, {
@@ -196,6 +203,32 @@ describe('TraceDetailPage', () => {
     expect(issueLink).toHaveAttribute('href', expect.stringContaining('/issues/7'));
     const aside = screen.getByRole('complementary');
     expect(within(aside).getByText('shop-backend')).toBeInTheDocument();
+  });
+
+  describe('an error link in the span detail panel', () => {
+    async function openErrorLink(message: string | null) {
+      await renderTrace({ ...TRACE, errors: [{ ...TRACE.errors[0], message }] });
+      const user = userEvent.setup();
+      await screen.findByText('SELECT * FROM orders');
+      const txnRow = screen
+        .getAllByText('GET /api/checkout')
+        .map((el) => el.closest<HTMLElement>('[role="button"]')!)
+        .find((row) => within(row).queryByText('txn'));
+      await user.click(txnRow!);
+      return screen.findByRole('link', { name: /IllegalStateException/ });
+    }
+
+    it('follows the exception type with its message', async () => {
+      const link = await openErrorLink('order 4711 has no customer');
+
+      expect(link).toHaveTextContent(/^IllegalStateException — order 4711 has no customer$/);
+    });
+
+    it('shows the exception type alone when the error has no message', async () => {
+      const link = await openErrorLink(null);
+
+      expect(link).toHaveTextContent(/^IllegalStateException$/);
+    });
   });
 
   it('links to the pinned error issue with the global filters only', async () => {
@@ -252,6 +285,36 @@ describe('TraceDetailPage', () => {
     await renderTrace('notfound');
 
     expect(await screen.findByText('Trace not found.')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this trace.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('reports a failed load instead of not-found, and loads the trace on Try again', async () => {
+    await renderTrace('failing');
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('Couldn’t load this trace.')).toBeInTheDocument();
+    expect(screen.queryByText('Trace not found.')).not.toBeInTheDocument();
+    const retried = held();
+    server.use(
+      http.get(`${BASE}/traces/:id`, () => retried.answer(() => HttpResponse.json(TRACE))),
+    );
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await retried.requested;
+    expect(await screen.findByText('Loading trace…')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this trace.')).not.toBeInTheDocument();
+    retried.release();
+
+    await retried.answered;
+    expect(await screen.findByRole('heading', { name: '/checkout' })).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this trace.')).not.toBeInTheDocument();
+  });
+
+  it('reports a network failure as a failed load', async () => {
+    await renderTrace('offline');
+
+    expect(await screen.findByText('Couldn’t load this trace.')).toBeInTheDocument();
   });
 
   it('places log markers on the timeline for a trace with no transactions or spans', async () => {
