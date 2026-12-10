@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, LowerCasePipe } from '@angular/common';
+import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -16,7 +17,7 @@ import {
 } from '@spartan-ng/helm/empty';
 
 import { API_BASE } from '../../core/api-base';
-import { GlobalFilters } from '../../core/filters';
+import { environmentPhrase, GlobalFilters, widerRange } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
 import { TraceFilters, TracePage, TraceSummary } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
@@ -32,6 +33,7 @@ const BASE = API_BASE;
   selector: 'app-traces',
   imports: [
     DatePipe,
+    LowerCasePipe,
     FormsModule,
     RouterLink,
     HlmButton,
@@ -106,9 +108,41 @@ export class TracesPage {
 
   readonly showFailed = computed(() => this.failed() && this.traces().length === 0);
 
-  readonly showEmpty = computed(
-    () => this.traces().length === 0 && !this.loading() && !this.failed(),
+  private readonly anyTrace = httpResource<TracePage>(() =>
+    this.traces().length === 0 && !this.loading() && !this.failed()
+      ? {
+          url: `${BASE}/traces`,
+          params: toQueryParams<TraceFilters>({ project: this.filters.project() }),
+        }
+      : undefined,
   );
+
+  readonly neverReceived = computed(
+    () => this.anyTrace.hasValue() && this.anyTrace.value().traces.length === 0,
+  );
+
+  readonly showEmpty = computed(
+    () =>
+      this.traces().length === 0 && !this.loading() && !this.failed() && !this.anyTrace.isLoading(),
+  );
+
+  readonly hasSearch = computed(() => this.search.query().trim() !== '');
+
+  readonly hasFilters = computed(() => this.hasErrors() || this.filterChips().length > 0);
+
+  readonly widenTo = computed(() => widerRange(this.filters.range()));
+
+  readonly emptyTitle = computed(() => {
+    if (this.neverReceived()) return 'No traces yet.';
+    const lead = this.hasErrors() ? 'No traces with errors' : 'No traces';
+    const matched = [
+      ...(this.hasSearch() ? [`“${this.search.query()}”`] : []),
+      ...(this.filterChips().length > 0 ? ['the current filters'] : []),
+    ];
+    const match = matched.length > 0 ? `match ${matched.join(' and ')}` : null;
+    const where = environmentPhrase(this.filters.environments());
+    return `${[lead, match, where, this.filters.rangePhrase()].filter(Boolean).join(' ')}.`;
+  });
 
   readonly filterChips = computed<FilterChip[]>(() => {
     const min = this.minDuration();
@@ -148,6 +182,22 @@ export class TracesPage {
     } else if (key === 'no_op') {
       this.url.set({ no_op: false });
     }
+  }
+
+  clearFilters(): void {
+    this.url.set({
+      has_errors: false,
+      min_duration: undefined,
+      max_duration: undefined,
+      release: '',
+      name: '',
+      op: '',
+      no_op: false,
+    });
+  }
+
+  showAllEnvironments(): void {
+    this.filters.setEnvironments([]);
   }
 
   toggleErrorsOnly(): void {

@@ -9,6 +9,7 @@ import {
   input,
   signal,
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -131,7 +132,7 @@ export class TraceDetailPage {
 
   readonly trace = signal<TraceDetail | null>(null);
   readonly loading = signal(true);
-  readonly notFound = signal(false);
+  readonly problem = signal<'not-found' | 'failed' | null>(null);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly url = urlState({ span: param.string() });
   readonly spanId = this.url.select('span');
@@ -157,9 +158,13 @@ export class TraceDetailPage {
     });
   }
 
+  reload(): void {
+    void this.load(this.traceId());
+  }
+
   private async load(id: string): Promise<void> {
     this.loading.set(true);
-    this.notFound.set(false);
+    this.problem.set(null);
     try {
       const trace = await firstValueFrom(this.api.trace(id));
       const span = this.spanId();
@@ -167,9 +172,9 @@ export class TraceDetailPage {
         this.showResources.set(true);
       }
       this.trace.set(trace);
-    } catch {
+    } catch (error) {
       this.trace.set(null);
-      this.notFound.set(true);
+      this.problem.set(isNotFound(error) ? 'not-found' : 'failed');
     } finally {
       this.loading.set(false);
     }
@@ -522,4 +527,8 @@ function micros(iso: string): number {
 
 function isResourceOp(op: string | null): boolean {
   return op?.startsWith('resource.') ?? false;
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 404;
 }
