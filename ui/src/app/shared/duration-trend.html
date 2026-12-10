@@ -22,7 +22,7 @@
       <div class="relative h-40 w-14 shrink-0">
         @for (line of gridLines(); track line.top) {
           <span
-            class="absolute right-0 -translate-y-1/2 font-mono text-[10px] text-muted-foreground"
+            class="absolute right-0 -translate-y-1/2 font-mono text-xs text-muted-foreground"
             [style.top.%]="line.top"
             >{{ line.text }}</span
           >
@@ -77,7 +77,7 @@
         <div class="relative mt-1 h-4">
           @for (tick of ticks(); track $index) {
             <span
-              class="absolute text-[10px] whitespace-nowrap text-muted-foreground"
+              class="absolute text-xs whitespace-nowrap tabular-nums text-muted-foreground"
               [class.-translate-x-1/2]="tick.align === 'middle'"
               [class.-translate-x-full]="tick.align === 'end'"
               [style.left.%]="tick.left"
