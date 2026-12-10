@@ -108,9 +108,9 @@ public class TransactionSearchTool {
 		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
 		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
 
-		TransactionFilter group = TransactionFilter.of(List.of(projectId), environments, release, window)
+		TransactionFilter groupFilter = TransactionFilter.of(List.of(projectId), environments, release, window)
 			.inGroup(name, groupOp);
-		SearchQuery search = buildTransactionSearchQuery(group, sortedBy, size + 1);
+		SearchQuery search = buildTransactionSearchQuery(groupFilter, sortedBy, size + 1);
 		List<TransactionPayload> rows = jdbc.query(search.sql(),
 				(rs, row) -> new TransactionPayload(rs.getObject("id", UUID.class).toString(),
 						rs.getString("trace_id"), rs.getString("environment"), rs.getString("release"),
@@ -129,7 +129,7 @@ public class TransactionSearchTool {
 					+ "is matched exactly: name and op must be character-for-character what performance_overview "
 					+ "reported, and op must be supplied whenever the group reports one.");
 		}
-		SearchQuery errors = buildErrorCountQuery(group);
+		SearchQuery errors = buildErrorCountQuery(groupFilter);
 		long withErrors = jdbc.queryForObject(errors.sql(), Long.class, errors.params().toArray());
 		caveats.add("transactions_with_errors counts every Transaction in the group and window, not only those "
 				+ "returned, whose Trace recorded at least one error event, from any Project and at any time. It "

@@ -22,8 +22,8 @@ public class PerformanceOverviewTool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionGroupPayload(@Nullable String project_slug, String name, @Nullable String op,
-			long transactions_received, String last_seen, double total_ms, double avg_ms, double max_ms, double p50_ms, double p95_ms,
-			double p99_ms) {
+			long transactions_received, String last_seen, double total_ms, double avg_ms, double max_ms, double p50_ms,
+			double p95_ms, double p99_ms) {
 	}
 
 	private static final Map<String, String> SORTS = sorts();
@@ -65,8 +65,8 @@ public class PerformanceOverviewTool {
 					or a job. Answers "what is slow"; it does not answer "what is broken", which is find_issues. To \
 					see the Transactions behind one group, including Trace IDs for get_trace and how many of them \
 					belong to a Trace that recorded an error, call find_transactions with the group's name and op. \
-					last_seen is the start of the group's most recent Transaction in the window. You must read the `caveats` array before drawing \
-					a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
+					last_seen is the start of the group's most recent Transaction in the window. You must read the \
+					`caveats` array before drawing a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
 					sample whenever a Project's SDK samples traces.""")
 	public PerformanceOverviewResult performanceOverview(
 			@McpToolParam(required = false,

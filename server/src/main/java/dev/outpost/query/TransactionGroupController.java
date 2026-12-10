@@ -53,7 +53,6 @@ public class TransactionGroupController {
 			double totalMs, double avgMs, double maxMs, double p50Ms, double p95Ms, double p99Ms) {
 	}
 
-
 	public record Leaderboard(Instant from, Instant to, boolean rangeClamped, long distinctGroups, boolean truncated,
 			List<TransactionGroup> groups) {
 	}
@@ -95,8 +94,8 @@ public class TransactionGroupController {
 			Array percentiles = rs.getArray("percentiles");
 			Double[] p = (Double[]) percentiles.getArray();
 			return new TransactionGroup(rs.getLong("project_id"), rs.getString("name"), rs.getString("op"),
-					rs.getLong("txn_count"), rs.getTimestamp("last_seen").toInstant(), rs.getDouble("total_ms"), rs.getDouble("avg_ms"),
-					rs.getDouble("max_ms"), p[0], p[1], p[2]);
+					rs.getLong("txn_count"), rs.getTimestamp("last_seen").toInstant(), rs.getDouble("total_ms"),
+					rs.getDouble("avg_ms"), rs.getDouble("max_ms"), p[0], p[1], p[2]);
 		}).list();
 
 		boolean truncated = groups.size() > MAX_GROUPS;
@@ -132,8 +131,8 @@ public class TransactionGroupController {
 				return null;
 			}
 			Double[] p = (Double[]) rs.getArray("percentiles").getArray();
-			return new TransactionGroup(project, name, resolvedOp, count, rs.getTimestamp("last_seen").toInstant(), rs.getDouble("total_ms"), rs.getDouble("avg_ms"),
-					rs.getDouble("max_ms"), p[0], p[1], p[2]);
+			return new TransactionGroup(project, name, resolvedOp, count, rs.getTimestamp("last_seen").toInstant(),
+					rs.getDouble("total_ms"), rs.getDouble("avg_ms"), rs.getDouble("max_ms"), p[0], p[1], p[2]);
 		}).optional();
 
 		return group

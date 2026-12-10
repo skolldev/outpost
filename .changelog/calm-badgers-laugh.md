@@ -2,4 +2,4 @@
 type: added
 ---
 
-Coding agents now read the same error count and last-run time through the find_transactions and performance_overview tools.
+Coding agents now get each Transaction Group's last-seen time from performance_overview, and how many of its Transactions had errors in their Trace from find_transactions.
