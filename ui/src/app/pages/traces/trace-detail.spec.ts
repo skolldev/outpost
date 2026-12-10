@@ -142,7 +142,11 @@ const RESOURCE_SPAN = {
 };
 
 function selectedRows(): HTMLElement[] {
-  return screen.getAllByRole('button', { pressed: true });
+  return screen.getAllByRole('row', { selected: true });
+}
+
+function spanRow(name: RegExp): HTMLElement {
+  return within(screen.getByRole('treegrid', { name: 'Spans' })).getByRole('row', { name });
 }
 
 async function renderTrace(
@@ -310,11 +314,7 @@ describe('TraceDetailPage', () => {
     const user = userEvent.setup();
 
     await screen.findByText('SELECT * FROM orders');
-    const txnRow = screen
-      .getAllByText('GET /api/checkout')
-      .map((el) => el.closest<HTMLElement>('[role="button"]')!)
-      .find((row) => within(row).queryByText('txn'));
-    await user.click(txnRow!);
+    await user.click(spanRow(/^Transaction GET \/api\/checkout/));
 
     const issueLink = await screen.findByRole('link', { name: /IllegalStateException/ });
     expect(issueLink).toHaveAttribute('href', expect.stringContaining('/issues/7'));
@@ -327,11 +327,7 @@ describe('TraceDetailPage', () => {
       await renderTrace({ ...TRACE, errors: [{ ...TRACE.errors[0], message }] });
       const user = userEvent.setup();
       await screen.findByText('SELECT * FROM orders');
-      const txnRow = screen
-        .getAllByText('GET /api/checkout')
-        .map((el) => el.closest<HTMLElement>('[role="button"]')!)
-        .find((row) => within(row).queryByText('txn'));
-      await user.click(txnRow!);
+      await user.click(spanRow(/^Transaction GET \/api\/checkout/));
       return screen.findByRole('link', { name: /IllegalStateException/ });
     }
 
@@ -358,11 +354,7 @@ describe('TraceDetailPage', () => {
     const user = userEvent.setup();
 
     await screen.findByText('SELECT * FROM orders');
-    const txnRow = screen
-      .getAllByText('GET /api/checkout')
-      .map((el) => el.closest<HTMLElement>('[role="button"]')!)
-      .find((row) => within(row).queryByText('txn'));
-    await user.click(txnRow!);
+    await user.click(spanRow(/^Transaction GET \/api\/checkout/));
 
     const issueLink = await screen.findByRole('link', { name: /IllegalStateException/ });
     expect(issueLink).toHaveAttribute('href', '/issues/7?project=2&environment=prod');
@@ -510,7 +502,7 @@ describe('TraceDetailPage', () => {
       expect(
         await screen.findByText(/isn’t among the spans received for this trace/),
       ).toHaveTextContent('Span never-arrived isn’t among the spans received for this trace.');
-      expect(screen.queryByRole('button', { pressed: true })).not.toBeInTheDocument();
+      expect(screen.queryByRole('row', { selected: true })).not.toBeInTheDocument();
       expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
     });
 
@@ -520,7 +512,7 @@ describe('TraceDetailPage', () => {
       const router = TestBed.inject(Router);
 
       await user.click(
-        (await screen.findByText('SELECT * FROM orders')).closest<HTMLElement>('[role="button"]')!,
+        (await screen.findByText('SELECT * FROM orders')).closest<HTMLElement>('[role="row"]')!,
       );
       await waitFor(() => expect(router.url).toBe('/?project=2&span=be-db'));
 
@@ -779,6 +771,141 @@ describe('TraceDetailPage', () => {
 
       await screen.findByText('SELECT * FROM orders');
       expect(tickLabels()).toEqual(['0', '1h', '2h']);
+    });
+  });
+
+  describe('the waterfall as a tree', () => {
+    async function renderTree(queryParams: Params = {}) {
+      await renderTrace(TRACE, queryParams);
+      await screen.findByRole('treegrid', { name: 'Spans' });
+      return userEvent.setup();
+    }
+
+    it('exposes each span as a row at its depth, with its expanded state', async () => {
+      await renderTree();
+
+      const rows = within(screen.getByRole('treegrid', { name: 'Spans' })).getAllByRole('row');
+      expect(rows.map((row) => row.getAttribute('aria-level'))).toEqual(['1', '2', '3', '4']);
+      expect(spanRow(/^Transaction \/checkout/)).toHaveAttribute('aria-expanded', 'true');
+      expect(spanRow(/SELECT \* FROM orders/)).not.toHaveAttribute('aria-expanded');
+    });
+
+    it('names the errors on a span in words', async () => {
+      await renderTree();
+
+      expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveAccessibleName(
+        expect.stringContaining('1 error'),
+      );
+      expect(spanRow(/SELECT \* FROM orders/)).not.toHaveAccessibleName(
+        expect.stringContaining('error'),
+      );
+    });
+
+    it('puts one row in the tab order and moves through the rows with the arrow keys', async () => {
+      const user = await renderTree();
+      const root = spanRow(/^Transaction \/checkout/);
+      expect(
+        within(screen.getByRole('treegrid'))
+          .getAllByRole('row')
+          .filter((row) => row.tabIndex === 0),
+      ).toEqual([root]);
+
+      root.focus();
+      await user.keyboard('{ArrowDown}');
+      expect(spanRow(/^GET \/api\/checkout/)).toHaveFocus();
+      await user.keyboard('{End}');
+      expect(spanRow(/SELECT \* FROM orders/)).toHaveFocus();
+      await user.keyboard('{ArrowDown}');
+      expect(spanRow(/SELECT \* FROM orders/)).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
+      expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveFocus();
+      await user.keyboard('{Home}');
+      expect(root).toHaveFocus();
+      expect(root.tabIndex).toBe(0);
+    });
+
+    it('collapses and expands with the left and right arrows', async () => {
+      const user = await renderTree();
+      const fetch = spanRow(/^GET \/api\/checkout/);
+
+      fetch.focus();
+      await user.keyboard('{ArrowLeft}');
+      expect(fetch).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('SELECT * FROM orders')).not.toBeInTheDocument();
+      expect(fetch).toHaveFocus();
+
+      await user.keyboard('{ArrowLeft}');
+      expect(spanRow(/^Transaction \/checkout/)).toHaveFocus();
+
+      await user.keyboard('{ArrowDown}{ArrowRight}');
+      expect(fetch).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByText('SELECT * FROM orders')).toBeInTheDocument();
+
+      await user.keyboard('{ArrowRight}');
+      expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveFocus();
+    });
+
+    it('collapses a span from its chevron', async () => {
+      const user = await renderTree();
+      const fetch = spanRow(/^GET \/api\/checkout/);
+
+      await user.click(fetch.querySelector('ng-icon')!);
+
+      expect(fetch).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByText('SELECT * FROM orders')).not.toBeInTheDocument();
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    });
+
+    it('opens the span details with Enter and closes them with Escape, back on the row', async () => {
+      const user = await renderTree({ project: '2' });
+      const router = TestBed.inject(Router);
+      const db = spanRow(/SELECT \* FROM orders/);
+
+      db.focus();
+      await user.keyboard('{Enter}');
+      const aside = await screen.findByRole('complementary', { name: 'SELECT * FROM orders' });
+      expect(aside).toBeInTheDocument();
+      await waitFor(() => expect(router.url).toBe('/?project=2&span=be-db'));
+      expect(db).toHaveAttribute('aria-selected', 'true');
+
+      within(aside).getByRole('button', { name: 'Close' }).focus();
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => expect(router.url).toBe('/?project=2'));
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      await waitFor(() => expect(spanRow(/SELECT \* FROM orders/)).toHaveFocus());
+    });
+
+    it('returns focus to the row when the details are closed with their button', async () => {
+      const user = await renderTree({ span: 'be-db' });
+
+      await user.click(
+        within(await screen.findByRole('complementary')).getByRole('button', { name: 'Close' }),
+      );
+
+      await waitFor(() => expect(spanRow(/SELECT \* FROM orders/)).toHaveFocus());
+    });
+
+    it('says whether the logs are shown on their toggle', async () => {
+      const user = await renderTree();
+      const toggle = screen.getByRole('button', { name: /Logs \(1\)/ });
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      await user.click(toggle);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(
+        screen.queryByRole('button', { name: 'Log: handling checkout' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('lists the waterfall shortcuts on ?', async () => {
+      const user = await renderTree();
+
+      await user.keyboard('?');
+
+      const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      expect(within(dialog).getByText('Collapse, or go to the parent span')).toBeInTheDocument();
     });
   });
 });

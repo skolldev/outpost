@@ -43,6 +43,7 @@ export function ariaKeys(shortcut: Shortcut): string {
 }
 
 const KEY_LABELS: Partial<Record<string, string>> = {
+  ' ': 'Space',
   ArrowDown: '↓',
   ArrowUp: '↑',
   Escape: 'Esc',

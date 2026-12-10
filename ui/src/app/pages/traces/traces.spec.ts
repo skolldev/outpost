@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -50,8 +51,34 @@ async function renderTraces(
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)));
   return render(TracesPage, {
     providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
-    ...startAt(queryParams, [{ path: '', children: [] }]),
+    ...startAt(queryParams, [
+      { path: '', children: [] },
+      { path: 'traces/:id', children: [] },
+    ]),
   });
+}
+
+const SECOND: TraceSummary = {
+  ...TRACE,
+  id: 'txn-2',
+  trace_id: 'trace-def',
+  name: '/cart',
+  error_count: 0,
+};
+
+async function renderTwoTraces(queryParams: Record<string, string> = {}) {
+  server.use(http.get(`${BASE}/traces`, () => HttpResponse.json(page([TRACE, SECOND]))));
+  await renderTraces(queryParams);
+  await screen.findByRole('link', { name: '/checkout' });
+  return userEvent.setup();
+}
+
+function traceLink(name: string): HTMLElement {
+  return screen.getByRole('link', { name });
+}
+
+function currentUrl(): string {
+  return TestBed.inject(Router).url;
 }
 
 describe('TracesPage', () => {
@@ -489,6 +516,102 @@ describe('TracesPage', () => {
 
       await waitFor(() => expect(seen.at(-1)).toBeNull());
       expect(seen).toContain('v2');
+    });
+  });
+
+  describe('keyboard and screen reader access', () => {
+    it('links each trace name to its trace, keeping the page filters', async () => {
+      await renderTwoTraces({ has_errors: 'true' });
+
+      expect(traceLink('/checkout')).toHaveAttribute('href', '/traces/trace-abc?has_errors=true');
+    });
+
+    it('names the project and says when a trace has no errors', async () => {
+      await renderTwoTraces();
+
+      const [, second] = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+      expect(within(second).getByRole('img', { name: 'shop-frontend' })).toBeInTheDocument();
+      expect(within(second).getByText('None')).toBeInTheDocument();
+    });
+
+    it('steps down and up the rows with j and k, stopping at the ends', async () => {
+      const user = await renderTwoTraces();
+
+      await user.keyboard('j');
+      expect(traceLink('/checkout')).toHaveFocus();
+      await user.keyboard('jj');
+      expect(traceLink('/cart')).toHaveFocus();
+      await user.keyboard('kk');
+      expect(traceLink('/checkout')).toHaveFocus();
+    });
+
+    it('starts from the last row when k is pressed first', async () => {
+      const user = await renderTwoTraces();
+
+      await user.keyboard('k');
+
+      expect(traceLink('/cart')).toHaveFocus();
+    });
+
+    it('moves with the arrow keys once a row has focus', async () => {
+      const user = await renderTwoTraces();
+
+      await user.keyboard('{ArrowDown}');
+      expect(document.body).toHaveFocus();
+
+      await user.keyboard('j{ArrowDown}');
+      expect(traceLink('/cart')).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
+      expect(traceLink('/checkout')).toHaveFocus();
+    });
+
+    it('opens the focused trace with Enter', async () => {
+      const user = await renderTwoTraces({ has_errors: 'true' });
+
+      await user.keyboard('jj{Enter}');
+
+      await waitFor(() => expect(currentUrl()).toBe('/traces/trace-def?has_errors=true'));
+    });
+
+    it('opens a trace from a click anywhere on its row', async () => {
+      const user = await renderTwoTraces();
+
+      const [firstOp] = within(screen.getByRole('table')).getAllByText('pageload', {
+        selector: 'td',
+      });
+      await user.click(firstOp);
+
+      await waitFor(() => expect(currentUrl()).toBe('/traces/trace-abc'));
+    });
+
+    it('focuses the search with / and moves to the first trace with ↓', async () => {
+      const user = await renderTwoTraces();
+      const search = screen.getByRole('searchbox', { name: 'Search traces' });
+
+      await user.keyboard('/');
+      expect(search).toHaveFocus();
+      await user.keyboard('jk');
+      expect(search).toHaveValue('jk');
+
+      await user.keyboard('{ArrowDown}');
+      expect(traceLink('/checkout')).toHaveFocus();
+    });
+
+    it('leaves shortcuts held with a modifier to the browser', async () => {
+      const user = await renderTwoTraces();
+
+      await user.keyboard('{Control>}j{/Control}{Meta>}/{/Meta}');
+
+      expect(document.body).toHaveFocus();
+    });
+
+    it('lists the shortcuts on ?', async () => {
+      const user = await renderTwoTraces();
+
+      await user.keyboard('?');
+
+      const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      expect(within(dialog).getByText('Open the trace')).toBeInTheDocument();
     });
   });
 });
