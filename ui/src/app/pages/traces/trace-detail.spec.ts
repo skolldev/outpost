@@ -363,4 +363,143 @@ describe('TraceDetailPage', () => {
       expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
     });
   });
+  describe('context row', () => {
+    it('shows the environment of the trace once', async () => {
+      await renderTrace();
+
+      await screen.findByText('SELECT * FROM orders');
+      const badges = document.querySelectorAll('[data-environment]');
+      expect([...badges].map((badge) => badge.textContent?.trim())).toEqual(['prod']);
+    });
+
+    it('links each release to its Release page, scoped to its project', async () => {
+      await renderTrace(TRACE, { environment: 'prod' });
+
+      const related = await screen.findByRole('navigation', { name: 'Related' });
+      expect(within(related).getByRole('link', { name: /fe@1\.0\.0/ })).toHaveAttribute(
+        'href',
+        '/releases?environment=prod&project=1&release=fe@1.0.0',
+      );
+      expect(within(related).getByRole('link', { name: /be@1\.0\.0/ })).toHaveAttribute(
+        'href',
+        '/releases?environment=prod&project=2&release=be@1.0.0',
+      );
+    });
+
+    it('lists a release shared by two transactions of one project once', async () => {
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: [
+          TRACE.transactions[0],
+          { ...TRACE.transactions[1], project_id: 1, release: 'fe@1.0.0' },
+        ],
+      };
+      await renderTrace(trace);
+
+      const related = await screen.findByRole('navigation', { name: 'Related' });
+      expect(within(related).getAllByRole('link', { name: /Release/ })).toHaveLength(1);
+    });
+
+    it('omits a release for transactions that carry none', async () => {
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: TRACE.transactions.map((txn) => ({ ...txn, release: null })),
+      };
+      await renderTrace(trace);
+
+      const related = await screen.findByRole('navigation', { name: 'Related' });
+      expect(within(related).queryByRole('link', { name: /Release/ })).not.toBeInTheDocument();
+    });
+
+    it("links to the trace's log records on the Logs page", async () => {
+      await renderTrace(TRACE, { project: '1' });
+
+      const related = await screen.findByRole('navigation', { name: 'Related' });
+      expect(within(related).getByRole('link', { name: 'View 1 log →' })).toHaveAttribute(
+        'href',
+        '/logs?trace_id=trace-abc&range=all',
+      );
+    });
+
+    it('counts several log records in the link', async () => {
+      const trace: TraceDetail = {
+        ...TRACE,
+        logs: [TRACE.logs[0], { ...TRACE.logs[0], id: 'log-2' }],
+      };
+      await renderTrace(trace);
+
+      expect(await screen.findByRole('link', { name: 'View 2 logs →' })).toBeInTheDocument();
+    });
+
+    it('says when no log records arrived for the trace', async () => {
+      await renderTrace({ ...TRACE, logs: [] });
+
+      expect(await screen.findByText('No log records arrived for this trace.')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /View \d+ log/ })).not.toBeInTheDocument();
+    });
+  });
+
+  it("opens a log marker's record in context on the Logs page", async () => {
+    await renderTrace(TRACE, { project: '2' });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Log: handling checkout' }));
+
+    expect(await screen.findByRole('link', { name: 'Open in Logs →' })).toHaveAttribute(
+      'href',
+      '/logs?environment=prod&context=log-1&at=2026-07-01T00:00:00.200Z',
+    );
+  });
+
+  describe('time axis', () => {
+    function tickLabels(): string[] {
+      const axis = document.querySelector('[data-time-axis]')!;
+      return [...axis.querySelectorAll('[data-tick]')].map((tick) => tick.textContent!.trim());
+    }
+
+    it('marks the waterfall in even steps from the trace start', async () => {
+      await renderTrace();
+
+      await screen.findByText('SELECT * FROM orders');
+      expect(tickLabels()).toEqual(['0', '100ms', '200ms', '300ms', '400ms']);
+    });
+
+    it('places each tick at its share of the trace duration', async () => {
+      await renderTrace();
+
+      await screen.findByText('SELECT * FROM orders');
+      const lefts = [...document.querySelectorAll<HTMLElement>('[data-time-axis] [data-tick]')].map(
+        (tick) => tick.style.left,
+      );
+      expect(lefts).toEqual(['0%', '20%', '40%', '60%', '80%']);
+    });
+
+    it('keeps to at most five ticks and leaves no label at the very end', async () => {
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: [
+          { ...TRACE.transactions[0], end_ts: '2026-07-01T00:00:01.000Z', duration_ms: 1000 },
+          TRACE.transactions[1],
+        ],
+      };
+      await renderTrace(trace);
+
+      await screen.findByText('SELECT * FROM orders');
+      expect(tickLabels()).toEqual(['0', '200ms', '400ms', '600ms', '800ms']);
+    });
+
+    it('steps in whole seconds for a long trace', async () => {
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: [
+          { ...TRACE.transactions[0], end_ts: '2026-07-01T00:00:09.000Z', duration_ms: 9000 },
+          TRACE.transactions[1],
+        ],
+      };
+      await renderTrace(trace);
+
+      await screen.findByText('SELECT * FROM orders');
+      expect(tickLabels()).toEqual(['0', '2.00s', '4.00s', '6.00s', '8.00s']);
+    });
+  });
 });

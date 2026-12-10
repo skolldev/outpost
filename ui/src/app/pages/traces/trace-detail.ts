@@ -9,7 +9,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmBadge } from '@spartan-ng/helm/badge';
@@ -19,7 +19,8 @@ import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 
 import { Api } from '../../core/api';
 import { GlobalFilters } from '../../core/filters';
-import { TraceDetail, TraceError, TraceSpan, TraceTransaction } from '../../core/models';
+import { logContextParams, traceLogsParams } from '../../core/log-context';
+import { LogRecord, TraceDetail, TraceError, TraceSpan, TraceTransaction } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { param, urlState } from '../../core/url-state';
 import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
@@ -53,7 +54,27 @@ interface LogMarker {
   level: string;
   body: string;
   timestamp: string;
+  record: LogRecord;
 }
+
+export interface TraceRelease {
+  projectId: number;
+  version: string;
+  params: Params;
+}
+
+export interface AxisTick {
+  left: number;
+  text: string;
+}
+
+const AXIS_STEPS_MS = [1, 2, 5]
+  .flatMap((base) =>
+    [0.001, 0.01, 0.1, 1, 10, 100, 1000, 10_000, 100_000, 1_000_000].map((scale) => base * scale),
+  )
+  .sort((a, b) => a - b);
+const MAX_AXIS_TICKS = 5;
+const AXIS_LABEL_ROOM_PCT = 92;
 
 @Component({
   selector: 'app-trace-detail',
@@ -288,8 +309,49 @@ export class TraceDetailPage {
       level: logRecord.level,
       body: logRecord.body,
       timestamp: logRecord.timestamp,
+      record: logRecord,
     }));
   });
+
+  readonly environments = computed<string[]>(() => [
+    ...new Set(this.trace()?.transactions.map((txn) => txn.environment) ?? []),
+  ]);
+
+  readonly releases = computed<TraceRelease[]>(() => {
+    const byKey = new Map<string, TraceRelease>();
+    for (const txn of this.trace()?.transactions ?? []) {
+      if (!txn.release) continue;
+      const key = `${txn.project_id}:${txn.release}`;
+      if (byKey.has(key)) continue;
+      byKey.set(key, {
+        projectId: txn.project_id,
+        version: txn.release,
+        params: this.filters.linkParams({ project: [txn.project_id], release: txn.release }),
+      });
+    }
+    return [...byKey.values()];
+  });
+
+  readonly traceLogsLink = computed<Params>(() => traceLogsParams(this.traceId()));
+
+  readonly axisTicks = computed<AxisTick[]>(() => {
+    const total = this.totalMs();
+    const step =
+      AXIS_STEPS_MS.find((candidate) => total / candidate <= MAX_AXIS_TICKS) ??
+      Math.ceil(total / MAX_AXIS_TICKS);
+    const ticks: AxisTick[] = [];
+    for (let index = 0; index * step <= total; index++) {
+      const at = index * step;
+      const left = (at / total) * 100;
+      if (left > AXIS_LABEL_ROOM_PCT) break;
+      ticks.push({ left, text: at === 0 ? '0' : formatDuration(at) });
+    }
+    return ticks;
+  });
+
+  logRecordLink(record: LogRecord): Params {
+    return this.filters.linkParams(logContextParams(record));
+  }
 
   readonly errorCount = computed(() => this.trace()?.errors.length ?? 0);
   readonly logCount = computed(() => this.trace()?.logs.length ?? 0);
