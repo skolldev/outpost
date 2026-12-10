@@ -36,8 +36,8 @@
     </h1>
     <span class="font-mono text-xs text-muted-foreground">{{ t.trace_id }}</span>
     <div class="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
-      <span>{{ formatDuration(totalMs()) }}</span>
-      <span>{{ rows().length }} spans</span>
+      <span class="tabular-nums" [title]="durationTitle()">{{ durationLabel() }}</span>
+      <span class="tabular-nums">{{ spanCountLabel() }}</span>
       @if (errorCount() > 0) {
         <span
           hlmBadge

@@ -181,6 +181,86 @@ describe('TraceDetailPage', () => {
     expect(await screen.findByText('1 error')).toBeInTheDocument();
   });
 
+  describe('the header numbers, which match the Traces list', () => {
+    it('show the root transaction’s received duration and the spans received, not the transactions', async () => {
+      await renderTrace();
+
+      expect(
+        await screen.findByTitle('Duration received for the root transaction, /checkout.'),
+      ).toHaveTextContent(/^500ms$/);
+      expect(screen.getByText('2 spans')).toBeInTheDocument();
+    });
+
+    it('label the root and the window when telemetry outside the root widens the timeline', async () => {
+      await renderTrace({
+        ...TRACE,
+        logs: [
+          ...TRACE.logs,
+          { ...TRACE.logs[0], id: 'log-late', timestamp: '2026-07-01T00:00:01.700Z' },
+        ],
+      });
+
+      expect(await screen.findByText('500ms root · 1.70s window')).toHaveAttribute(
+        'title',
+        'Duration received for the root transaction, /checkout. Window: from the first to the last transaction, span, error or log record received for this trace.',
+      );
+    });
+
+    it('take the root from a parentless transaction before an earlier child, then the earliest', async () => {
+      const child = {
+        ...TRACE.transactions[1],
+        start_ts: '2026-06-30T23:59:59.000Z',
+        duration_ms: 50,
+      };
+      const laterRoot = {
+        ...TRACE.transactions[0],
+        id: 'txn-later',
+        span_id: 'later-root',
+        name: '/later',
+        start_ts: '2026-07-01T00:00:00.100Z',
+        duration_ms: 100,
+      };
+      await renderTrace({ ...TRACE, transactions: [child, laterRoot, TRACE.transactions[0]] });
+
+      expect(await screen.findByText(/^500ms root/)).toHaveAttribute(
+        'title',
+        expect.stringMatching(/^Duration received for the root transaction, \/checkout\./),
+      );
+    });
+
+    it('breaks a tie between roots that start together by id, as the list does', async () => {
+      const twin = {
+        ...TRACE.transactions[0],
+        id: 'txn-aa',
+        span_id: 'twin-root',
+        name: '/twin',
+        duration_ms: 400,
+      };
+      await renderTrace({ ...TRACE, transactions: [TRACE.transactions[0], twin] });
+
+      expect(await screen.findByText('400ms root · 500ms window')).toBeInTheDocument();
+    });
+
+    it('report only the window when no transaction was received', async () => {
+      await renderTrace({ ...TRACE, transactions: [], spans: [TRACE.spans[0]] });
+
+      expect(await screen.findByText('270ms window')).toHaveAttribute(
+        'title',
+        'Window: from the first to the last transaction, span, error or log record received for this trace.',
+      );
+      expect(screen.getByText('1 span')).toBeInTheDocument();
+    });
+
+    it('count hidden resource spans and drop the note once they are shown', async () => {
+      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN] });
+      const user = userEvent.setup();
+
+      expect(await screen.findByText('3 spans (1 hidden)')).toBeInTheDocument();
+      await user.click(screen.getByRole('switch', { name: 'Hide resource spans' }));
+      expect(await screen.findByText('3 spans')).toBeInTheDocument();
+    });
+  });
+
   it('opens the span detail panel with a link to the pinned error issue', async () => {
     await renderTrace();
     const user = userEvent.setup();

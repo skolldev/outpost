@@ -291,6 +291,40 @@ export class TraceDetailPage {
     }));
   });
 
+  readonly rootTransaction = computed<TraceTransaction | null>(() => {
+    const transactions = this.trace()?.transactions ?? [];
+    return [...transactions].sort(listRepresentativeFirst)[0] ?? null;
+  });
+
+  private readonly windowIsWiderThanRoot = computed(() => {
+    const root = this.rootTransaction();
+    return !root || formatDuration(root.duration_ms) !== formatDuration(this.totalMs());
+  });
+
+  readonly durationLabel = computed(() => {
+    const root = this.rootTransaction();
+    const drawn = `${formatDuration(this.totalMs())} window`;
+    if (!root) return drawn;
+    const received = formatDuration(root.duration_ms);
+    return this.windowIsWiderThanRoot() ? `${received} root · ${drawn}` : received;
+  });
+
+  readonly durationTitle = computed(() => {
+    const root = this.rootTransaction();
+    const rootPart = root ? `Duration received for the root transaction, ${root.name}.` : '';
+    const windowPart = this.windowIsWiderThanRoot()
+      ? 'Window: from the first to the last transaction, span, error or log record received for this trace.'
+      : '';
+    return [rootPart, windowPart].filter(Boolean).join(' ');
+  });
+
+  readonly spanCountLabel = computed(() => {
+    const count = this.trace()?.spans.length ?? 0;
+    const spans = `${count} ${count === 1 ? 'span' : 'spans'}`;
+    const hidden = this.showResources() ? 0 : this.resourceSpanCount();
+    return hidden > 0 ? `${spans} (${hidden} hidden)` : spans;
+  });
+
   readonly errorCount = computed(() => this.trace()?.errors.length ?? 0);
   readonly logCount = computed(() => this.trace()?.logs.length ?? 0);
 
@@ -363,6 +397,14 @@ const HIDDEN_DATA_KEYS = new Set<string>([
 
 function ms(iso: string): number {
   return new Date(iso).getTime();
+}
+
+function listRepresentativeFirst(a: TraceTransaction, b: TraceTransaction): number {
+  const parentless = Number(b.parent_span_id === null) - Number(a.parent_span_id === null);
+  if (parentless !== 0) return parentless;
+  const started = ms(a.start_ts) - ms(b.start_ts);
+  if (started !== 0) return started;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 function isResourceOp(op: string | null): boolean {
