@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
 import { held } from '../../../mocks/deferred';
-import { provideGlobalFilters } from '../../../mocks/global-filters';
+import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
 import { Project, TracePage, TraceSummary } from '../../core/models';
@@ -43,10 +43,13 @@ function page(traces: TraceSummary[], next: string | null = null): TracePage {
   return { traces, next_cursor: next };
 }
 
-async function renderTraces(queryParams: Record<string, string> = {}) {
+async function renderTraces(
+  queryParams: Record<string, string> = {},
+  filters = fakeGlobalFilters(),
+) {
   server.use(http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)));
   return render(TracesPage, {
-    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters()],
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
     ...startAt(queryParams, [{ path: '', children: [] }]),
   });
 }
@@ -68,11 +71,137 @@ describe('TracesPage', () => {
     expect(await screen.findByText('shop-frontend')).toBeInTheDocument();
   });
 
-  it('shows the empty state when no traces match', async () => {
-    server.use(http.get(`${BASE}/traces`, () => HttpResponse.json(page([]))));
-    await renderTraces();
+  describe('when no traces are shown', () => {
+    const onlyUnfiltered = () =>
+      http.get(`${BASE}/traces`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        return HttpResponse.json(page(params.size === 0 ? [TRACE] : []));
+      });
 
-    expect(await screen.findByText(/No traces match the current filters/)).toBeInTheDocument();
+    it('gives tracing setup advice when no trace was ever received', async () => {
+      server.use(http.get(`${BASE}/traces`, () => HttpResponse.json(page([]))));
+      await renderTraces();
+
+      expect(await screen.findByRole('heading', { name: 'No traces yet.' })).toBeInTheDocument();
+      expect(screen.getByText(/Enable tracing in the SDK/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Widen to/ })).not.toBeInTheDocument();
+    });
+
+    it('names a search that matched nothing, and clears it', async () => {
+      server.use(onlyUnfiltered());
+      await renderTraces({ query: 'zzzznomatch' }, fakeGlobalFilters({ range: 'all' }));
+      const user = userEvent.setup();
+
+      expect(
+        await screen.findByRole('heading', { name: 'No traces match “zzzznomatch”.' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/ignoring case/)).toBeInTheDocument();
+      expect(screen.queryByText(/Enable tracing in the SDK/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Widen to/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Clear search' }));
+
+      expect(await screen.findByText('/checkout')).toBeInTheDocument();
+    });
+
+    it('names the filters, environments and range that matched nothing, and clears the filters', async () => {
+      server.use(onlyUnfiltered());
+      await renderTraces(
+        { has_errors: 'true', release: 'shop-frontend@2.0.0' },
+        fakeGlobalFilters({ environments: ['prod'], range: '24h' }),
+      );
+      const user = userEvent.setup();
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No traces with errors match the current filters in prod in the last 24 hours.',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Enable tracing in the SDK/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/ignoring case/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Show all environments' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Widen to last 7 days' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+      await waitFor(() =>
+        expect(
+          screen.getByRole('heading', { name: 'No traces in prod in the last 24 hours.' }),
+        ).toBeInTheDocument(),
+      );
+      expect(screen.getByRole('switch', { name: 'Only traces with errors' })).not.toBeChecked();
+    });
+
+    it('says only “with errors” when that toggle alone matched nothing', async () => {
+      server.use(onlyUnfiltered());
+      await renderTraces({ has_errors: 'true' }, fakeGlobalFilters({ range: 'all' }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'No traces with errors.' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    });
+
+    it('gives setup advice when the selected projects never received a trace', async () => {
+      server.use(
+        http.get(`${BASE}/traces`, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          return HttpResponse.json(page(params.size === 0 ? [TRACE] : []));
+        }),
+      );
+      await renderTraces({}, fakeGlobalFilters({ project: [1] }));
+
+      expect(await screen.findByRole('heading', { name: 'No traces yet.' })).toBeInTheDocument();
+    });
+
+    it('treats a search of only spaces as no search', async () => {
+      server.use(onlyUnfiltered());
+      await renderTraces({ query: '  ' }, fakeGlobalFilters({ range: 'all' }));
+
+      expect(await screen.findByRole('heading', { name: 'No traces.' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/ignoring case/)).not.toBeInTheDocument();
+    });
+
+    it('offers Clear filters for a filter chip alone', async () => {
+      server.use(onlyUnfiltered());
+      await renderTraces({ release: 'shop-frontend@2.0.0' }, fakeGlobalFilters({ range: 'all' }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'No traces match the current filters.' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    });
+
+    it('names a search and filters that matched nothing together', async () => {
+      server.use(onlyUnfiltered());
+      await renderTraces(
+        { query: 'cart', release: 'shop-frontend@2.0.0' },
+        fakeGlobalFilters({ range: 'all' }),
+      );
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No traces match “cart” and the current filters.',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    });
+
+    it('shows every environment and widens the range from the empty state', async () => {
+      const filters = fakeGlobalFilters({ environments: ['prod'], range: '24h' });
+      server.use(onlyUnfiltered());
+      await renderTraces({}, filters);
+      const user = userEvent.setup();
+
+      await user.click(await screen.findByRole('button', { name: 'Widen to last 7 days' }));
+      expect(filters.setRange).toHaveBeenCalledWith('7d');
+      await user.click(screen.getByRole('button', { name: 'Show all environments' }));
+      expect(filters.setEnvironments).toHaveBeenCalledWith([]);
+      expect(await screen.findByText('/checkout')).toBeInTheDocument();
+    });
   });
 
   it('reports a failed list instead of saying no traces match, and loads it on Try again', async () => {
@@ -91,7 +220,7 @@ describe('TracesPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Couldn’t load traces.' }),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/No traces match/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No traces/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     await retried.requested;
@@ -100,7 +229,7 @@ describe('TracesPage', () => {
         screen.queryByRole('heading', { name: 'Couldn’t load traces.' }),
       ).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText(/No traces match/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No traces/)).not.toBeInTheDocument();
     retried.release();
 
     await retried.answered;

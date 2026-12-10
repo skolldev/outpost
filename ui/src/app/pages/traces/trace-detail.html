@@ -2,23 +2,28 @@
   <div class="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
     <hlm-spinner class="size-4" /> Loading trace…
   </div>
-} @else if (notFound()) {
+} @else if (problem(); as problem) {
   <div class="rounded-lg border border-border p-8 text-center">
-    <p class="text-foreground">Trace not found.</p>
-    <p class="mt-1 text-sm text-muted-foreground">
-      No transaction has arrived for
-      <code class="rounded bg-muted px-1 font-mono">{{ traceId() }}</code> yet.
-    </p>
-    <a
-      hlmBtn
-      variant="outline"
-      size="sm"
-      class="mt-4"
-      routerLink="/traces"
-      queryParamsHandling="merge"
-    >
-      ← Back to traces
-    </a>
+    @if (problem === 'not-found') {
+      <p class="text-foreground">Trace not found.</p>
+      <p class="mt-1 text-sm text-muted-foreground">
+        No transaction has arrived for
+        <code class="rounded bg-muted px-1 font-mono">{{ traceId() }}</code> yet.
+      </p>
+    } @else {
+      <p class="text-foreground">Couldn’t load this trace.</p>
+      <p class="mt-1 text-sm text-muted-foreground">
+        Outpost didn’t respond as expected. Try again in a moment.
+      </p>
+    }
+    <div class="mt-4 flex justify-center gap-2">
+      @if (problem === 'failed') {
+        <button hlmBtn size="sm" (click)="reload()">Try again</button>
+      }
+      <a hlmBtn variant="outline" size="sm" routerLink="/traces" queryParamsHandling="merge">
+        ← Back to traces
+      </a>
+    </div>
   </div>
 } @else if (trace(); as t) {
   <div class="mb-2 flex flex-wrap items-center gap-3">
@@ -185,7 +190,9 @@
                   class="absolute top-0 size-2 -translate-x-full rotate-45"
                   [style.left.%]="row.endPct"
                   [style.background-color]="'var(--level-error)'"
-                  [title]="(error.exception_type ?? 'error') + ': ' + (error.message ?? '')"
+                  [title]="
+                    (error.exception_type ?? 'error') + (error.message ? ': ' + error.message : '')
+                  "
                 ></span>
               }
             </div>
@@ -305,7 +312,9 @@
                 <span [style.color]="'var(--level-error)'">{{
                   error.exception_type ?? 'Error'
                 }}</span>
-                <span class="text-muted-foreground"> — {{ error.message }}</span>
+                @if (error.message) {
+                  <span class="text-muted-foreground"> — {{ error.message }}</span>
+                }
               </a>
             }
           </div>
