@@ -876,6 +876,31 @@ describe('TraceDetailPage', () => {
       await waitFor(() => expect(spanRow(/SELECT \* FROM orders/)).toHaveFocus());
     });
 
+    it('closes the details with Escape when nothing has focus', async () => {
+      const user = await renderTree({ span: 'be-db' });
+      await screen.findByRole('complementary');
+      (document.activeElement as HTMLElement | null)?.blur();
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument());
+      await waitFor(() => expect(spanRow(/SELECT \* FROM orders/)).toHaveFocus());
+    });
+
+    it('returns focus to the nearest shown parent when the open span is folded away', async () => {
+      const user = await renderTree({ span: 'be-db' });
+      await screen.findByRole('complementary');
+      const fetch = spanRow(/^GET \/api\/checkout/);
+
+      fetch.focus();
+      await user.keyboard('{ArrowLeft}');
+      expect(screen.getByRole('complementary')).toBeInTheDocument();
+      await user.keyboard('{ArrowUp}{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument());
+      await waitFor(() => expect(fetch).toHaveFocus());
+    });
+
     it('returns focus to the row when the details are closed with their button', async () => {
       const user = await renderTree({ span: 'be-db' });
 

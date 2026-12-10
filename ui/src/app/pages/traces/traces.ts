@@ -38,6 +38,7 @@ import {
   ShortcutGroup,
   ariaKeys,
   commandFor,
+  isLetterKey,
   isPageShortcut,
   matches,
 } from '../../shared/keyboard';
@@ -263,7 +264,7 @@ export class TracesPage {
         return () => this.shortcutsOpen.set(true);
       case 'nextTrace':
       case 'previousTrace':
-        return key.length === 1 || this.focusedRow() >= 0
+        return isLetterKey(key) || this.focusedRow() >= 0
           ? () => this.focusRow(command === 'nextTrace' ? 1 : -1)
           : null;
       default:

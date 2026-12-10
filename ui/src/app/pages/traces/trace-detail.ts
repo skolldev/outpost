@@ -135,7 +135,6 @@ const LAST_TICK_MAX_LEFT_PCT = 90;
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex min-h-0 flex-1 flex-col',
-    '(keydown.escape)': 'onEscape($event)',
     '(document:keydown)': 'onDocumentKeydown($event)',
   },
   templateUrl: './trace-detail.html',
@@ -515,17 +514,23 @@ export class TraceDetailPage {
     this.focusRowAfterRender(row.key);
   }
 
-  onEscape(event: Event): void {
-    if (!this.selected() || this.shortcutsOpen()) return;
-    event.preventDefault();
-    this.closePanel();
-  }
-
   onDocumentKeydown(event: KeyboardEvent): void {
     if (!isPageShortcut(event) || this.shortcutsOpen()) return;
-    if (commandFor(event.key, { help: TREE_KEYS.help }) !== 'help') return;
-    event.preventDefault();
-    this.shortcutsOpen.set(true);
+    const command = commandFor(event.key, { help: TREE_KEYS.help, close: TREE_KEYS.close });
+    if (command === 'help') {
+      event.preventDefault();
+      this.shortcutsOpen.set(true);
+    } else if (command === 'close' && this.selected() && this.escapeReachesPanel(event.target)) {
+      event.preventDefault();
+      this.closePanel();
+    }
+  }
+
+  private escapeReachesPanel(target: EventTarget | null): boolean {
+    return (
+      target === document.body ||
+      (target instanceof Node && this.host.nativeElement.contains(target))
+    );
   }
 
   onRowKeydown(event: KeyboardEvent, row: WaterfallRow): void {
@@ -582,11 +587,23 @@ export class TraceDetailPage {
   private focusRowAfterRender(key: string): void {
     afterNextRender(
       () => {
-        const target = this.rowElement(key) ? key : this.focusKey();
+        const target = this.nearestVisibleRow(key) ?? this.focusKey();
         if (target) this.focusRow(target);
       },
       { injector: this.injector },
     );
+  }
+
+  private nearestVisibleRow(key: string): string | null {
+    const byKey = new Map(this.rows().map((row) => [row.key, row]));
+    for (
+      let row = byKey.get(key);
+      row;
+      row = row.parentKey ? byKey.get(row.parentKey) : undefined
+    ) {
+      if (this.rowElement(row.key)) return row.key;
+    }
+    return null;
   }
 
   private rowElement(key: string): HTMLElement | null {

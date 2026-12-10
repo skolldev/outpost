@@ -30,6 +30,10 @@ export function commandFor<C extends string>(
   return commands.find((command) => matches(table[command], key)) ?? null;
 }
 
+export function isLetterKey(key: string): boolean {
+  return key.length === 1;
+}
+
 export function keyLabel(key: string): string {
   return KEY_LABELS[key] ?? key;
 }
