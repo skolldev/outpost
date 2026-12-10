@@ -499,7 +499,63 @@ describe('TraceDetailPage', () => {
       await renderTrace(trace);
 
       await screen.findByText('SELECT * FROM orders');
-      expect(tickLabels()).toEqual(['0', '2.00s', '4.00s', '6.00s', '8.00s']);
+      expect(tickLabels()).toEqual(['0', '2s', '4s', '6s', '8s']);
+    });
+    it('steps in minutes for a trace longer than a few minutes', async () => {
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: [
+          { ...TRACE.transactions[0], end_ts: '2026-07-01T00:12:00.000Z', duration_ms: 720_000 },
+          TRACE.transactions[1],
+        ],
+      };
+      await renderTrace(trace);
+
+      await screen.findByText('SELECT * FROM orders');
+      expect(tickLabels()).toEqual(['0', '5m', '10m']);
+    });
+
+    it('marks only the start of a trace that took no measurable time', async () => {
+      const at = '2026-07-01T00:00:00.000Z';
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: [{ ...TRACE.transactions[0], start_ts: at, end_ts: at, duration_ms: 0 }],
+        spans: [],
+        errors: [],
+        logs: [],
+      };
+      await renderTrace(trace);
+
+      await screen.findAllByText('/checkout');
+      expect(tickLabels()).toEqual(['0']);
+    });
+
+    it('labels fractional seconds without trailing zeros', async () => {
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: [
+          { ...TRACE.transactions[0], end_ts: '2026-07-01T00:00:02.400Z', duration_ms: 2400 },
+          TRACE.transactions[1],
+        ],
+      };
+      await renderTrace(trace);
+
+      await screen.findByText('SELECT * FROM orders');
+      expect(tickLabels()).toEqual(['0', '500ms', '1s', '1.5s', '2s']);
+    });
+
+    it('steps in hours for a trace that ran for hours', async () => {
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: [
+          { ...TRACE.transactions[0], end_ts: '2026-07-01T03:00:00.000Z', duration_ms: 10_800_000 },
+          TRACE.transactions[1],
+        ],
+      };
+      await renderTrace(trace);
+
+      await screen.findByText('SELECT * FROM orders');
+      expect(tickLabels()).toEqual(['0', '1h', '2h']);
     });
   });
 });

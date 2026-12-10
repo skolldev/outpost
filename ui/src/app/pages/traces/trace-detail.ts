@@ -57,24 +57,50 @@ interface LogMarker {
   record: LogRecord;
 }
 
-export interface TraceRelease {
+interface TraceRelease {
   projectId: number;
   version: string;
   params: Params;
 }
 
-export interface AxisTick {
+interface AxisTick {
   left: number;
   text: string;
 }
 
-const AXIS_STEPS_MS = [1, 2, 5]
-  .flatMap((base) =>
-    [0.001, 0.01, 0.1, 1, 10, 100, 1000, 10_000, 100_000, 1_000_000].map((scale) => base * scale),
-  )
-  .sort((a, b) => a - b);
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const AXIS_STEPS_MS = [
+  1,
+  2,
+  5,
+  10,
+  20,
+  50,
+  100,
+  200,
+  500,
+  SECOND_MS,
+  2 * SECOND_MS,
+  5 * SECOND_MS,
+  10 * SECOND_MS,
+  15 * SECOND_MS,
+  30 * SECOND_MS,
+  MINUTE_MS,
+  2 * MINUTE_MS,
+  5 * MINUTE_MS,
+  10 * MINUTE_MS,
+  15 * MINUTE_MS,
+  30 * MINUTE_MS,
+  HOUR_MS,
+  2 * HOUR_MS,
+  6 * HOUR_MS,
+  12 * HOUR_MS,
+  24 * HOUR_MS,
+];
 const MAX_AXIS_TICKS = 5;
-const AXIS_LABEL_ROOM_PCT = 92;
+const LAST_TICK_MAX_LEFT_PCT = 90;
 
 @Component({
   selector: 'app-trace-detail',
@@ -313,7 +339,7 @@ export class TraceDetailPage {
     }));
   });
 
-  readonly environments = computed<string[]>(() => [
+  readonly environmentNames = computed<string[]>(() => [
     ...new Set(this.trace()?.transactions.map((txn) => txn.environment) ?? []),
   ]);
 
@@ -338,13 +364,13 @@ export class TraceDetailPage {
     const total = this.totalMs();
     const step =
       AXIS_STEPS_MS.find((candidate) => total / candidate <= MAX_AXIS_TICKS) ??
-      Math.ceil(total / MAX_AXIS_TICKS);
+      Math.ceil(total / MAX_AXIS_TICKS / (24 * HOUR_MS)) * 24 * HOUR_MS;
     const ticks: AxisTick[] = [];
     for (let index = 0; index * step <= total; index++) {
       const at = index * step;
       const left = (at / total) * 100;
-      if (left > AXIS_LABEL_ROOM_PCT) break;
-      ticks.push({ left, text: at === 0 ? '0' : formatDuration(at) });
+      if (left > LAST_TICK_MAX_LEFT_PCT) break;
+      ticks.push({ left, text: axisLabel(at) });
     }
     return ticks;
   });
@@ -422,6 +448,14 @@ const HIDDEN_DATA_KEYS = new Set<string>([
   'http.request.domain_lookup_end',
   'http.request.secure_connection_start',
 ]);
+
+function axisLabel(at: number): string {
+  if (at === 0) return '0';
+  if (at < SECOND_MS) return `${at}ms`;
+  if (at < MINUTE_MS) return `${+(at / SECOND_MS).toFixed(1)}s`;
+  if (at < HOUR_MS) return `${+(at / MINUTE_MS).toFixed(1)}m`;
+  return `${+(at / HOUR_MS).toFixed(1)}h`;
+}
 
 function ms(iso: string): number {
   return new Date(iso).getTime();

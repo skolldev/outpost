@@ -52,33 +52,35 @@
     </div>
   </div>
 
-  <nav
-    aria-label="Related"
-    class="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm [&_a]:rounded-sm [&_a]:text-primary [&_a]:underline-offset-4 [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-3 [&_a]:focus-visible:ring-ring/50"
-  >
-    @for (environment of environments(); track environment) {
+  <div class="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+    @for (environment of environmentNames(); track environment) {
       <span hlmBadge variant="outline" class="self-center" data-environment>{{ environment }}</span>
     }
-    <span
-      aria-hidden="true"
-      class="mr-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-      [class.ml-2]="environments().length > 0"
-      >Related</span
+    <nav
+      aria-label="Related"
+      class="contents [&_a]:rounded-sm [&_a]:text-primary [&_a]:underline-offset-4 [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-3 [&_a]:focus-visible:ring-ring/50"
     >
-    @for (release of releases(); track release.projectId + ':' + release.version) {
-      <a routerLink="/releases" [queryParams]="release.params"
-        >Release <span class="font-mono text-xs">{{ release.version }}</span>{{ ' →' }}</a
+      <span
+        aria-hidden="true"
+        class="mr-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+        [class.ml-2]="environmentNames().length > 0"
+        >Related</span
       >
-      <span aria-hidden="true" class="text-muted-foreground">·</span>
-    }
-    @if (logCount() > 0) {
-      <a routerLink="/logs" [queryParams]="traceLogsLink()"
-        >View {{ logCount() }} {{ logCount() === 1 ? 'log' : 'logs' }}{{ ' →' }}</a
-      >
-    } @else {
-      <span class="text-xs text-muted-foreground">No log records arrived for this trace.</span>
-    }
-  </nav>
+      @for (release of releases(); track release.projectId + ':' + release.version) {
+        <a routerLink="/releases" [queryParams]="release.params"
+          >Release <span class="font-mono text-xs">{{ release.version }}</span>{{ ' →' }}</a
+        >
+        <span aria-hidden="true" class="text-muted-foreground">·</span>
+      }
+      @if (logCount() > 0) {
+        <a routerLink="/logs" [queryParams]="traceLogsLink()"
+          >View {{ logCount() }} {{ logCount() === 1 ? 'log' : 'logs' }}{{ ' →' }}</a
+        >
+      } @else {
+        <span class="text-xs text-muted-foreground">No log records arrived for this trace.</span>
+      }
+    </nav>
+  </div>
 
   @if (missingSpan(); as span) {
     <p class="mb-3 text-sm text-muted-foreground">
@@ -112,7 +114,7 @@
           @for (tick of axisTicks(); track tick.left) {
             <span
               data-tick
-              class="absolute top-0 border-l border-muted-foreground/60 pl-1 leading-4 whitespace-nowrap"
+              class="absolute top-0 border-l border-border pl-1 leading-4 whitespace-nowrap"
               [style.left.%]="tick.left"
               >{{ tick.text }}</span
             >
