@@ -301,6 +301,27 @@ describe('LogsPage', () => {
       await waitFor(() => expect(countStatus()).toHaveTextContent(/^1 log record$/));
     });
 
+    it('shows no count while the list loads after the chart failed', async () => {
+      const list = held();
+      const chartFailed = held();
+      server.use(
+        http.get(`${BASE}/logs`, () => list.answer(() => HttpResponse.json(page([LOG])))),
+        http.get(`${BASE}/logs/timeline`, () => {
+          chartFailed.release();
+          return chartFailed.answer(() => new HttpResponse(null, { status: 500 }));
+        }),
+      );
+      await renderLogs();
+      await list.requested;
+      await chartFailed.answered;
+
+      expect(countStatus()).toHaveTextContent(/^$/);
+      list.release();
+
+      await list.answered;
+      expect(countStatus()).toHaveTextContent(/^1 log record$/);
+    });
+
     it('counts a window that starts exactly where the chart starts', async () => {
       server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG, SECOND], 'c-2'))));
       await renderLogs({
