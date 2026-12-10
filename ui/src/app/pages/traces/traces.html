@@ -94,11 +94,11 @@
       >
         <tr hlmTr>
           <th hlmTh>Root transaction</th>
-          <th hlmTh class="hidden w-24 lg:table-cell">Op</th>
+          <th hlmTh class="hidden w-24 xl:table-cell">Op</th>
           <th hlmTh class="w-24 text-right">Duration</th>
           <th hlmTh class="w-20 text-right">Spans</th>
           <th hlmTh class="w-24 text-center">Errors</th>
-          <th hlmTh class="hidden w-52 lg:table-cell">Release</th>
+          <th hlmTh class="hidden w-52 xl:table-cell">Release</th>
           <th hlmTh class="w-24">When</th>
         </tr>
       </thead>
@@ -129,7 +129,7 @@
                 <span hlmBadge variant="outline">{{ trace.environment }}</span>
               </div>
             </td>
-            <td hlmTd class="hidden font-mono text-xs text-muted-foreground lg:table-cell">
+            <td hlmTd class="hidden font-mono text-xs text-muted-foreground xl:table-cell">
               {{ trace.op }}
             </td>
             <td hlmTd class="text-right font-mono text-xs">
@@ -146,7 +146,7 @@
                 <span class="sr-only">None</span>
               }
             </td>
-            <td hlmTd class="hidden max-w-52 lg:table-cell">
+            <td hlmTd class="hidden max-w-52 xl:table-cell">
               @if (trace.release) {
                 <span
                   class="block truncate font-mono text-xs text-muted-foreground"
