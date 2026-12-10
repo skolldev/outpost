@@ -67,10 +67,15 @@ export interface WaterfallRow {
 export interface ErrorMarker {
   error: TraceError;
   leftPct: number;
-  left: string;
-  targetLeft: string;
+  markerLeft: string;
+  hitAreaLeft: string;
   offsetMs: number;
   label: string;
+}
+
+interface TimeWindow {
+  start: number;
+  total: number;
 }
 
 interface LogMarker {
@@ -329,7 +334,7 @@ export class TraceDetailPage {
       const leftPct = total > 0 ? (offset / total) * 100 : 0;
       const widthPct = total > 0 ? Math.max(0.5, (duration / total) * 100) : 100;
       const errors = errorsBySpan.get(node.spanId) ?? [];
-      const errorMarkers = errors.map((error) => errorMarker(error, start, total, true));
+      const errorMarkers = errors.map((error) => errorMarker(error, { start, total }));
       rows.push({
         key: node.spanId,
         kind: node.kind,
@@ -397,15 +402,11 @@ export class TraceDetailPage {
   readonly logMarkers = computed<LogMarker[]>(() => {
     const t = this.trace();
     if (!t) return [];
-    const { start } = this.window();
-    const total = this.totalMs();
+    const window = this.timeWindow();
     return t.logs.map((logRecord) => ({
       id: logRecord.id,
-      leftPct:
-        total > 0
-          ? Math.min(100, Math.max(0, ((ms(logRecord.timestamp) - start) / total) * 100))
-          : 0,
-      offsetMs: ms(logRecord.timestamp) - start,
+      leftPct: windowPct(ms(logRecord.timestamp) - window.start, window),
+      offsetMs: ms(logRecord.timestamp) - window.start,
       level: logRecord.level,
       body: logRecord.body,
       timestamp: logRecord.timestamp,
@@ -421,17 +422,51 @@ export class TraceDetailPage {
     ]);
   });
 
+  private readonly timeWindow = computed<TimeWindow>(() => ({
+    start: this.window().start,
+    total: this.totalMs(),
+  }));
+
   readonly unlinkedErrors = computed<ErrorMarker[]>(() => {
     const t = this.trace();
     if (!t) return [];
-    const { start } = this.window();
-    const total = this.totalMs();
+    const window = this.timeWindow();
     const received = this.receivedSpanIds();
+    const drawn = new Set(this.rows().map((row) => row.key));
     return t.errors
-      .filter((error) => !error.span_id || !received.has(error.span_id))
-      .map((error) => errorMarker(error, start, total, false))
+      .filter((error) => !error.span_id || !drawn.has(error.span_id))
+      .map((error) => errorMarker(error, window, unlinkedReason(error.span_id, received)))
       .sort((a, b) => a.offsetMs - b.offsetMs);
   });
+
+  readonly unlinkedErrorsTitle = computed(() => {
+    const received = this.receivedSpanIds();
+    const onHiddenSpan = this.unlinkedErrors().some(
+      (marker) => marker.error.span_id !== null && received.has(marker.error.span_id),
+    );
+    return onHiddenSpan ? 'Errors not on a shown span' : 'Errors not linked to a span';
+  });
+
+  readonly activeUnlinkedError = signal(0);
+
+  readonly unlinkedFocusIndex = computed(() =>
+    Math.min(this.activeUnlinkedError(), this.unlinkedErrors().length - 1),
+  );
+
+  onUnlinkedErrorKeydown(event: KeyboardEvent, index: number): void {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const last = this.unlinkedErrors().length - 1;
+    const target = {
+      ArrowRight: Math.min(index + 1, last),
+      ArrowLeft: Math.max(index - 1, 0),
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    this.activeUnlinkedError.set(target);
+    this.host.nativeElement.querySelectorAll<HTMLElement>('[data-unlinked-error]')[target]?.focus();
+  }
 
   private readonly rootTransaction = computed<TraceTransaction | null>(() => {
     const transactions = this.trace()?.transactions ?? [];
@@ -526,8 +561,12 @@ export class TraceDetailPage {
 
   readonly missingSpan = computed<string | null>(() => {
     const key = this.spanId();
-    if (!key || !this.trace()) return null;
-    return this.receivedSpanIds().has(key) ? null : key;
+    const t = this.trace();
+    if (!key || !t) return null;
+    const received =
+      t.transactions.some((txn) => txn.span_id === key) ||
+      t.spans.some((span) => span.span_id === key);
+    return received ? null : key;
   });
 
   select(row: WaterfallRow): void {
@@ -731,26 +770,30 @@ function axisLabel(at: number): string {
 }
 
 const ERROR_MARKER_WIDTH = '0.5rem';
-const ERROR_TARGET_WIDTH = '1rem';
+const ERROR_HIT_AREA_WIDTH = '1.5rem';
 
-function errorMarker(
-  error: TraceError,
-  start: number,
-  total: number,
-  linked: boolean,
-): ErrorMarker {
-  const offsetMs = ms(error.timestamp) - start;
-  const leftPct = total > 0 ? Math.min(100, Math.max(0, (offsetMs / total) * 100)) : 0;
-  const unreceivedSpan =
-    linked || error.span_id === null ? '' : `, on span ${error.span_id}, which wasn’t received`;
+function errorMarker(error: TraceError, window: TimeWindow, note = ''): ErrorMarker {
+  const offsetMs = ms(error.timestamp) - window.start;
+  const leftPct = windowPct(offsetMs, window);
   return {
     error,
     leftPct,
-    left: centredWithin(leftPct, ERROR_MARKER_WIDTH),
-    targetLeft: centredWithin(leftPct, ERROR_TARGET_WIDTH),
+    markerLeft: centredWithin(leftPct, ERROR_MARKER_WIDTH),
+    hitAreaLeft: centredWithin(leftPct, ERROR_HIT_AREA_WIDTH),
     offsetMs,
-    label: `${errorTitle(error)} at +${formatDuration(offsetMs)}${unreceivedSpan}`,
+    label: `${errorTitle(error)} at +${formatDuration(offsetMs)}${note}`,
   };
+}
+
+function unlinkedReason(spanId: string | null, received: ReadonlySet<string>): string {
+  if (spanId === null) return '';
+  return received.has(spanId)
+    ? `, on resource span ${spanId}, hidden with resource spans`
+    : `, on span ${spanId}, which wasn’t received`;
+}
+
+function windowPct(offsetMs: number, window: TimeWindow): number {
+  return window.total > 0 ? Math.min(100, Math.max(0, (offsetMs / window.total) * 100)) : 0;
 }
 
 function centredWithin(leftPct: number, width: string): string {
@@ -763,7 +806,6 @@ function errorTitle(error: TraceError): string {
 }
 
 function errorSummary(markers: ErrorMarker[]): string {
-  if (markers.length === 0) return '';
   const count = `${markers.length} ${markers.length === 1 ? 'error' : 'errors'}`;
   return `${count}: ${markers.map((marker) => marker.label).join('; ')}`;
 }

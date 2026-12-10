@@ -224,7 +224,7 @@
                   aria-hidden="true"
                   data-error-marker
                   class="absolute top-0 size-2 rotate-45"
-                  [style.left]="marker.left"
+                  [style.left]="marker.markerLeft"
                   [style.background-color]="'var(--level-error)'"
                   [title]="marker.label"
                 ></span>
@@ -237,26 +237,29 @@
       @if (unlinkedErrors().length > 0) {
         <section
           aria-labelledby="trace-unlinked-errors-title"
-          data-unlinked-errors
-          class="flex items-center gap-2 border-t border-border py-1.5 pr-3"
+          class="flex items-center gap-2 border-t border-border py-1 pr-3"
         >
           <h2
             id="trace-unlinked-errors-title"
             class="w-[min(24rem,40%)] shrink-0 pl-3 text-xs text-muted-foreground"
           >
-            Errors not linked to a span ({{ unlinkedErrors().length }})
+            {{ unlinkedErrorsTitle() }} ({{ unlinkedErrors().length }})
           </h2>
-          <ul aria-labelledby="trace-unlinked-errors-title" class="relative h-5 min-w-0 flex-1">
-            @for (marker of unlinkedErrors(); track marker.error.id) {
+          <ul class="relative h-6 min-w-0 flex-1">
+            @for (marker of unlinkedErrors(); track marker.error.id; let index = $index) {
               <li>
                 <a
                   data-error-marker
-                  class="absolute top-0.5 flex size-4 items-center justify-center rounded-sm outline-ring hover:bg-muted focus-visible:outline-2"
-                  [style.left]="marker.targetLeft"
+                  data-unlinked-error
+                  class="absolute top-0 flex size-6 items-center justify-center rounded-sm outline-ring -outline-offset-2 hover:bg-muted focus-visible:outline-2"
+                  [style.left]="marker.hitAreaLeft"
                   [routerLink]="['/issues', marker.error.issue_id]"
                   [queryParams]="filters.linkParams()"
+                  [attr.tabindex]="index === unlinkedFocusIndex() ? 0 : -1"
                   [attr.aria-label]="marker.label"
                   [title]="marker.label"
+                  (focus)="activeUnlinkedError.set(index)"
+                  (keydown)="onUnlinkedErrorKeydown($event, index)"
                   ><span
                     aria-hidden="true"
                     class="size-2 rotate-45"
