@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-On Trace detail below 1280px wide, the span details panel now floats over the waterfall, so span names keep their room.
+With span details open on a laptop-sized window, Trace detail now gives span names more room.
