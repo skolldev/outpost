@@ -9,13 +9,15 @@ import { LogFilters, LogPage, LogRecord } from '../../core/models';
 import { toQueryParams } from '../../core/query-params';
 import { valueOr } from '../../core/value-or';
 import { TimelineWindow } from '../../shared/log-timeline';
-import { LogContext } from './log-context-view';
+import { ContextHalf, LogContext } from './log-context-view';
 import { LogVolume } from './log-volume';
 
 export interface TraceCoverage {
   shown: number;
   total: number;
 }
+
+type PagedSource = Omit<ContextHalf, 'rows'>;
 
 export interface LogResults {
   readonly logs: WritableSignal<LogRecord[]>;
@@ -41,7 +43,7 @@ export function logResults(options: {
   filters: Signal<LogFilters>;
   traceId: Signal<string>;
   context: LogContext;
-  volume: Pick<LogVolume, 'loading' | 'total'>;
+  volume: () => Pick<LogVolume, 'loading' | 'total'>;
   query: Signal<string>;
   filtered: Signal<boolean>;
   window: Signal<TimelineWindow | null>;
@@ -70,19 +72,18 @@ export function logResults(options: {
     items: (page) => page.logs,
   });
 
-  const shown = <T>(inside: Signal<T>, outside: Signal<T>) =>
-    computed(() => (inContext() ? inside() : outside()));
-  const loading = shown(context.older.loading, list.loading);
-  const nextCursor = shown(context.older.nextCursor, list.nextCursor);
-  const failed = shown(context.older.failed, list.failed);
-  const failure = shown(context.older.failure, list.failure);
+  const source = computed<PagedSource>(() => (inContext() ? context.older : list));
+  const loading = computed(() => source().loading());
+  const nextCursor = computed(() => source().nextCursor());
+  const failed = computed(() => source().failed());
+  const failure = computed(() => source().failure());
 
   const leavingContext = linkedSignal<{ inContext: boolean; loading: boolean }, boolean>({
     source: () => ({ inContext: inContext(), loading: list.loading() }),
     computation: (now, before) => now.inContext || (!!before?.value && now.loading),
   });
   const olderRows = computed(() => (leavingContext() ? context.older.rows() : list.items()));
-  const rows = shown(context.rows, olderRows);
+  const rows = computed(() => (inContext() ? context.rows() : olderRows()));
 
   const showFailed = computed(() => failed() && rows().length === 0);
   const showEmpty = computed(
@@ -94,8 +95,9 @@ export function logResults(options: {
 
   const count = computed<string | null>(() => {
     if (live() || showFailed()) return null;
-    if (volume.loading()) return null;
-    const total = volume.total();
+    const chart = volume();
+    if (chart.loading()) return null;
+    const total = chart.total();
     if (total !== null) return recordCount(total);
     if (loading()) return null;
     const loaded = list.items().length;
@@ -151,7 +153,7 @@ export function logResults(options: {
     emptyTitle,
     endOfResults: computed(() => context.endOfResults() ?? sentence('No older log records')),
     announcement: computed(() => (showEmpty() ? emptyTitle() : '')),
-    loadMore: () => (inContext() ? context.older.loadMore() : list.loadMore()),
-    retry: () => (inContext() ? context.older.retry() : list.retry()),
+    loadMore: () => source().loadMore(),
+    retry: () => source().retry(),
   };
 }

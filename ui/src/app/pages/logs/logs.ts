@@ -229,6 +229,31 @@ export class LogsPage {
     () => this.selectedLevels().length > 0 || this.filterChips().length > 0,
   );
 
+  readonly results = logResults({
+    live: this.live,
+    filters: this.listFilters,
+    traceId: this.traceId,
+    context: this.context,
+    volume: () => this.volume,
+    query: this.search.query,
+    filtered: this.hasFilters,
+    window: this.window,
+  });
+
+  private readonly paused = computed<LivePause | null>(() => {
+    if (this.scrolledDown()) return 'scrolled-down';
+    return this.results.rows().some((record) => this.expanded().has(record.id))
+      ? 'record-open'
+      : null;
+  });
+
+  readonly tail = liveTail({
+    enabled: this.live,
+    filters: this.baseFilters,
+    paused: this.paused,
+    rows: this.results.logs,
+  });
+
   readonly isNarrowed = computed(
     () =>
       this.hasSearch() ||
@@ -248,31 +273,6 @@ export class LogsPage {
   });
 
   readonly showWindowChip = computed(() => !this.live() && !!this.window());
-
-  readonly results = logResults({
-    live: this.live,
-    filters: this.listFilters,
-    traceId: this.traceId,
-    context: this.context,
-    volume: this.volume,
-    query: this.search.query,
-    filtered: this.hasFilters,
-    window: this.window,
-  });
-
-  private readonly paused = computed<LivePause | null>(() => {
-    if (this.scrolledDown()) return 'scrolled-down';
-    return this.results.rows().some((record) => this.expanded().has(record.id))
-      ? 'record-open'
-      : null;
-  });
-
-  readonly tail = liveTail({
-    enabled: this.live,
-    filters: this.baseFilters,
-    paused: this.paused,
-    rows: this.results.logs,
-  });
 
   readonly keyboard = logKeyboard({
     host: this.host.nativeElement,
