@@ -198,6 +198,19 @@ class RetrievalBenchmark {
 	}
 
 	@Test
+	void logAttributeSuggestions() throws Exception {
+		assumeSelected(LOGS);
+		Instant from = uiWindowStart();
+		measure(LOGS, "attribute keys, 14d", "/logs/attribute-keys?from=" + encode(from.toString()), "keys",
+				ANY_SIZE, QueryPlans.logAttributeKeys(null, from));
+		measure(LOGS, "attribute values, 14d", "/logs/attribute-values?key=logger.name&from=" + encode(from.toString()),
+				"values", ANY_SIZE, QueryPlans.logAttributeValues("logger.name", null, null, from));
+		measure(LOGS, "attribute values, 14d, project=", "/logs/attribute-values?key=logger.name&project="
+				+ seeded.projectId() + "&from=" + encode(from.toString()), "values", ANY_SIZE,
+				QueryPlans.logAttributeValues("logger.name", List.of(seeded.projectId()), null, from));
+	}
+
+	@Test
 	void logDeepPagination() throws Exception {
 		assumeSelected(LOGS);
 		CursorWalk walk = walk("/logs", "logs", DEEP_LOG_PAGE);

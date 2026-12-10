@@ -212,7 +212,7 @@ export class LogsPage {
     from: this.filters.from(),
   }));
 
-  private readonly listFilters = computed<LogFilters>(() => {
+  protected readonly listFilters = computed<LogFilters>(() => {
     const selection = this.window();
     return {
       ...this.baseFilters(),

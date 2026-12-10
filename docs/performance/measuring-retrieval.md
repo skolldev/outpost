@@ -32,7 +32,7 @@ gets quoted as a capacity claim.
 | Guard | Question |
 | --- | --- |
 | `IssueQueryPerformanceTest` | The issue list and its four per-page-load queries |
-| `LogQueryPerformanceTest` | The log stream: ordering, trace lookup, pruning, attribute filters |
+| `LogQueryPerformanceTest` | The log stream: ordering, trace lookup, pruning, attribute filters; attribute suggestions read only the key catalog, and the value sample stops at 10 000 rows at any range |
 | `ReleaseQueryPerformanceTest` | The releases page: what it reads, and what its cost scales with |
 | `TraceSearchPerformanceTest` | The 350x correlated-subquery regression, still locked out |
 | `TraceSearchOrderingPerformanceTest` | Trace search: a page walks Transactions newest-first and never sorts every Trace in range |
@@ -420,6 +420,22 @@ not for an unfiltered one.
 
 ¹ Measured before ADR-0018 made attribute equality a containment the GIN index
 serves, and not re-run since; the guard tier's rows are the current ones.
+
+Attribute suggestions (ADR-0054), measured 2026-12-10 on the same 5 000 010 log records,
+`-Pbench.scenario=logs`. The other log rows of that run landed within ~10 % of the table above.
+
+| Scenario | p50 | p99 | Blocks (hit + read) | Temp |
+| --- | --: | --: | --: | --: |
+| Attribute keys, 14d | 10 ms | 17 ms | 47 | 0 |
+| Attribute values (`logger.name`), 14d | 22 ms | 32 ms | 70 558 | 0 |
+| Attribute values (`logger.name`), 14d, `project=` | 21 ms | 31 ms | 70 608 | 0 |
+
+The key lookup reads only `log_attribute_key` and never touches `log_record`. The value sample
+walks 10 000 records newest-first and stops there whatever the range. Its block count is
+inflated twice over. The block total double-counts up the plan tree, as the note under
+The CI guards explains, and the sample's CTE sits several levels deep. And the seeder writes records in random time order, so
+each sampled record lands on its own heap block. Ingest appends in time order, so a real heap
+should hold many sampled records per block; that has not been measured.
 
 Issue-list saturation ladder, same dataset:
 

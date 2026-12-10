@@ -177,6 +177,34 @@ export interface LogTimeline {
   buckets: LogTimelineBucket[];
 }
 
+export interface LogAttributeKey {
+  key: string;
+  count: number;
+}
+
+export interface LogAttributeKeys {
+  keys: LogAttributeKey[];
+}
+
+export interface LogAttributeValue {
+  value: string;
+  count: number;
+}
+
+export interface LogAttributeValues {
+  values: LogAttributeValue[];
+  sampled_records: number;
+}
+
+export interface LogAttributeKeyFilters {
+  project?: number[];
+  from?: string;
+}
+
+export type LogSuggestionFilters = Omit<LogFilters, 'cursor' | 'order'>;
+
+export type LogAttributeValueFilters = LogSuggestionFilters & { key: string };
+
 export interface LogFilters {
   project?: number[];
   environment?: string[];

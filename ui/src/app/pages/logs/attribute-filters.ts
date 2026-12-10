@@ -13,11 +13,7 @@ const RECORD_FIELDS = {
 
 export type RecordField = keyof typeof RECORD_FIELDS;
 
-const SDK_ALIASES_OF_RECORD_FIELDS = new Set([
-  'sentry.environment',
-  'sentry.release',
-  'sentry.trace.parent_span_id',
-]);
+export const RECORD_FIELD_KEYS = Object.keys(RECORD_FIELDS) as RecordField[];
 
 const SDK_PREFIX = 'sentry.';
 
@@ -94,22 +90,6 @@ export function withFilter(filters: readonly FieldFilter[], added: FieldFilter):
 
 function sameFilter(a: FieldFilter, b: FieldFilter): boolean {
   return a.key === b.key && a.value === b.value;
-}
-
-export function keySuggestions(records: readonly LogRecord[]): string[] {
-  const counts = new Map<string, number>();
-  for (const record of records) {
-    for (const [key, value] of Object.entries(record.attributes)) {
-      if (SDK_ALIASES_OF_RECORD_FIELDS.has(key) || !isFilterable(value)) continue;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  }
-  const keys = byFrequency(counts);
-  return [
-    ...Object.keys(RECORD_FIELDS),
-    ...keys.filter((key) => !isSdkKey(key)),
-    ...keys.filter(isSdkKey),
-  ];
 }
 
 export function valueSuggestions(records: readonly LogRecord[], key: string): string[] {

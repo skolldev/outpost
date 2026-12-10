@@ -38,7 +38,7 @@ class LogStoreTest {
 	private final ObjectMapper mapper = new ObjectMapper();
 
 	private final LogStore store = new LogStore(jdbc, transactionManager(), partitions, tail, mapper,
-			new IngestMetrics(new SimpleMeterRegistry()), new TelemetryOrigins(jdbc));
+			new IngestMetrics(new SimpleMeterRegistry()), new TelemetryOrigins(jdbc), new AttributeKeyCatalog(jdbc));
 
 	@Test
 	void upsertsTheEnvironmentAndReleaseOncePerBatch() {

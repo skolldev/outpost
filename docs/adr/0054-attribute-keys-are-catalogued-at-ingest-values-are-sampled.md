@@ -1,0 +1,27 @@
+# Attribute keys are catalogued at ingest; values are sampled
+
+The Logs page's Add filter used to suggest [[Attribute]] keys and values only from the ~100 [[Log Record]]s already loaded (ADR-0018). That meant no suggestions on an empty page and none for keys found elsewhere in the range. Nothing on the server listed keys. `idx_log_attributes` (GIN `jsonb_ops`) answers containment and existence, not "which keys exist here". The server now answers both questions, at `GET /api/internal/logs/attribute-keys` and `/attribute-values`. Agents get the same answers through the `list_log_attributes` Tool and the Agent API.
+
+## Decisions
+
+- **Keys come from an [[Attribute Key Catalog]] kept at ingest.** `log_attribute_key` holds one row per Project and key, with a last seen time and a record count. After each stored batch, `AttributeKeyCatalog` upserts the batch's keys in one statement. It moves `last_seen` forward only and adds to the count. The count is a plain counter with no decay, so it ranks keys by how often they have ever been carried, not by how often they appear in the window.
+- **A key is suggested when it was last seen at or after the range's start.** Keys that retention has aged out drop away by themselves. All time starts at the oldest `log_record` partition. Several Projects' keys are combined by summing their counts. Ordering stays as ADR-0018 set it: the Project's own keys by count, then `sentry.*`. `sentry.environment`, `sentry.release` and `sentry.trace.parent_span_id` restate first-class fields and are left out, and so is any key containing `=`, which `attr` cannot carry. Only keys carried with a string, number or boolean are catalogued, because no filter can match anything else.
+- **The catalog is updated after the batch commits, outside its transaction.** A hot key such as `logger.name` is written by every batch. Inside the insert's transaction its row lock would serialize the ingest workers for as long as each insert ran. Rows are written in `(project_id, key)` order, so concurrent batches cannot deadlock. A failed update is logged and skipped. The catalog is rough by design, and losing a batch's keys is better than losing its records.
+- **The migration fills the catalog from existing `log_record` rows.** Outpost has a single installation, so a one-off scan at upgrade is acceptable. A background backfill would have needed a lifecycle component, progress tracking and a second write path, all to save one scan.
+- **Values come from the newest 10,000 matching Log Records.** The page's filters apply (range, Projects, Environments, level, search text, trace, release and every other chip, `≠` included). Filters on the key being edited are dropped, on the server, so the UI and the Tool cannot disagree about it. Values are read as text, the way ADR-0018 matches them, so the number 42 and the string `"42"` count as one value. The top 50 by frequency are returned, along with how many records were sampled.
+
+## Considered options
+
+- **`jsonb_object_keys` over the window.** Exact and needs no new table, but it reads every record in the range. At 5M Log Records a 14-day window is most of the table, and the Logs page asks every time Add filter opens. No index helps, because GIN `jsonb_ops` indexes keys for lookup, not for enumeration.
+- **Keys sampled like values.** Cheap, but a key carried by one record in ten thousand rarely appears, and those rare keys are the ones a person can't remember. Values are different: by the time you pick a key you are usually after a common value, and you can still type a rare one.
+- **Only records carrying the key in the value sample.** Finds values for rare keys, but costs a walk of the whole window when the key is rare, because no index is ordered by time and by key. The sample reads a fixed number of records whatever the key, so its cost does not depend on the data.
+- **Updating the catalog inside the insert transaction.** Exact counts, at the price of a lock that serializes ingest on hot keys. Rejected above.
+
+## Consequences
+
+- **The catalog has no cap.** An SDK that puts ids into key names grows the table by one row per key. The listing returns the 500 keys carried by the most records and says so when it cuts.
+- **Counts can overshoot.** A batch replayed after a crash re-adds its counts even though `ON CONFLICT DO NOTHING` dropped its records. A count only ranks, so this is harmless.
+- **Ingest pays no measurable throughput for it.** `logEnvelopeStepLoad` stored the same records per second with and without the catalog, and allocated about 2–3 % more per envelope (`docs/performance/measuring-ingest.md`).
+- **Deleting a Project deletes its catalog rows** (a foreign key with `ON DELETE CASCADE`), unlike the partitioned telemetry tables.
+- **A rare key may get no values** when none of the newest 10,000 matching records carry it. The Tool says how many records it read. The page simply offers nothing, and typing a value still works.
+- **The sample's cost depends on how scattered the records are on disk.** `LogQueryPerformanceTest` guards the shape: the sample reads at most 10,000 `log_record` rows through the timestamp, Project or attribute index, at any range width. Block counts at 5M are in `docs/performance/measuring-retrieval.md`. The benchmark's seeder writes records in random time order, which puts each sampled record on its own block. Ingest appends in time order, so a real heap should read fewer, but that is unmeasured. Revisit the 10,000 if the sample shows up as slow on a real installation.

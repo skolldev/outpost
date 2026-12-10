@@ -432,6 +432,22 @@ more spans than the budget is still processed whole. Only then is it stored as t
 txn with its first spans, with the rest as separate span rows. Its size is bounded
 by the 20 MiB envelope limit, not by `max-batch-rows`.
 
+## The attribute key catalog, measured 2026-12-10
+
+ADR-0054 adds one upsert into `log_attribute_key` after every stored log batch. `logEnvelopeStepLoad`
+on the same machine, alternating a checkout without it (before) and with it (after), two runs each:
+
+| Run | stored/s at 640/s | store p99 ms | store max ms | alloc KB/env |
+| --- | --: | --: | --: | --: |
+| before | 41 709 | 268 | 285 | 916 |
+| after | 40 799 | 285 | 293 | 937 |
+| before | 41 039 | 268 | 282 | 914 |
+| after | 42 146 | 260 | 267 | 937 |
+
+Throughput and store latency at the knee overlap run to run. Below the knee every step stores
+what it is offered in both. The one consistent difference is allocation, about 2 % more per
+envelope (the per-batch tally and the JSON it sends), and 3 % at the lower steps.
+
 ## The release rollup, measured 2026-08-02
 
 #127 moved the issue-list `release=` filter off `event` and onto an

@@ -6,8 +6,10 @@ import { http, HttpResponse } from 'msw';
 
 import { fakeGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
-import { LogRecord } from '../../core/models';
+import { held } from '../../../mocks/deferred';
+import { LogAttributeKeys, LogAttributeValues, LogRecord } from '../../core/models';
 import {
+  answerSuggestions,
   BASE,
   LOG,
   page,
@@ -47,6 +49,13 @@ describe('LogsPage', () => {
         key: 'ArrowDown',
         keyCode: 40,
       });
+    }
+
+    async function options(name: string): Promise<(string | undefined)[]> {
+      const listbox = await screen.findByRole('listbox', { name });
+      return (await within(listbox).findAllByRole('option')).map((option) =>
+        option.textContent?.trim(),
+      );
     }
 
     async function addFilter(key: string, value: string): Promise<void> {
@@ -193,6 +202,7 @@ describe('LogsPage', () => {
     });
 
     it('leads from a trace filter back to the trace', async () => {
+      captureFilterParams();
       await renderLogs({
         queryParams: { trace_id: 'trace-abc' },
         filters: fakeGlobalFilters({ environments: ['prod'], range: 'all' }),
@@ -257,41 +267,17 @@ describe('LogsPage', () => {
       expect(params.getAll('attr')).toEqual(['user.id=42']);
     });
 
-    it('suggests keys and values from the loaded records', async () => {
-      server.use(
-        http.get(`${BASE}/logs`, () =>
-          HttpResponse.json(
-            page([
-              {
-                ...LOG,
-                id: 'a',
-                attributes: {
-                  'user.id': 'u-1',
-                  'server.address': 'api-1',
-                  'sentry.sdk.name': 'sentry.javascript.angular',
-                  'sentry.release': 'shop@1.0.0',
-                },
-              },
-              {
-                ...LOG,
-                id: 'b',
-                attributes: {
-                  'server.address': 'api-2',
-                  'sentry.environment': 'prod',
-                  ctx: { nested: true },
-                },
-              },
-            ]),
-          ),
-        ),
-      );
-      await renderLogs();
+    it('suggests the keys and values the server reports, even on an empty page', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([]))));
+      const requests = answerSuggestions(['server.address', 'user.id', 'sentry.sdk.name'], {
+        'server.address': ['api-1', 'api-2'],
+      });
+      await renderLogs({
+        filters: fakeGlobalFilters({ project: [1], from: '2026-06-17T00:00:00.000Z' }),
+        queryParams: { level: 'error', attr: 'region=eu', attr_not: 'user.id=7' },
+      });
       const user = userEvent.setup();
-      await screen.findAllByText('checkout failed for user');
-      const options = async (name: string) =>
-        within(await screen.findByRole('listbox', { name }))
-          .getAllByRole('option')
-          .map((option) => option.textContent?.trim());
+      await screen.findAllByText(/No log records/);
 
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
       await user.keyboard('{ArrowDown}');
@@ -307,6 +293,171 @@ describe('LogsPage', () => {
       await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
       await user.keyboard('{ArrowDown}');
       expect(await options('Filter value')).toEqual(['api-1', 'api-2']);
+
+      const keys = requests.keys.at(-1)!;
+      expect(keys.getAll('project')).toEqual(['1']);
+      expect(keys.get('from')).toBe('2026-06-17T00:00:00.000Z');
+      expect([...keys.keys()].sort()).toEqual(['from', 'project']);
+      const values = requests.values.at(-1)!;
+      expect(values.get('key')).toBe('server.address');
+      expect(values.getAll('level')).toEqual(['error']);
+      expect(values.getAll('attr')).toEqual(['region=eu']);
+      expect(values.getAll('attr_not')).toEqual(['user.id=7']);
+      expect(values.getAll('project')).toEqual(['1']);
+      expect(values.get('from')).toBe('2026-06-17T00:00:00.000Z');
+      expect(values.has('cursor')).toBe(false);
+    });
+
+    it('asks for the values of a key once typing pauses, not on every keystroke', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      const requests = answerSuggestions(['server.address'], { 'server.address': ['api-1'] });
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('server.address');
+      await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
+      await user.keyboard('{ArrowDown}');
+      expect(await options('Filter value')).toEqual(['api-1']);
+
+      expect(requests.values.map((params) => params.get('key'))).toEqual(['server.address']);
+    });
+
+    it('says suggestions are loading while the server answers', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      const keys = held();
+      server.use(
+        http.get(`${BASE}/logs/attribute-keys`, () =>
+          keys.answer(() =>
+            HttpResponse.json<LogAttributeKeys>({ keys: [{ key: 'user.id', count: 1 }] }),
+          ),
+        ),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('{ArrowDown}');
+      await keys.requested;
+      expect(await screen.findByText('Loading keys…')).toBeInTheDocument();
+
+      keys.release();
+      await keys.answered;
+      expect(await options('Filter key')).toEqual(['trace_id', 'release', 'user.id']);
+      expect(screen.queryByText('Loading keys…')).not.toBeInTheDocument();
+    });
+
+    it('says values are loading while the server answers, and only for keys it asks about', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      answerSuggestions(['server.address']);
+      const values = held();
+      let asked = 0;
+      server.use(
+        http.get(`${BASE}/logs/attribute-values`, () => {
+          asked++;
+          return values.answer(() =>
+            HttpResponse.json<LogAttributeValues>({
+              values: [{ value: 'api-1', count: 1 }],
+              sampled_records: 1,
+            }),
+          );
+        }),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      const key = screen.getByRole('combobox', { name: 'Filter key' });
+      await user.keyboard('{ArrowDown}');
+      await options('Filter key');
+      expect(screen.queryByText('Loading values…')).not.toBeInTheDocument();
+
+      const value = screen.getByRole('combobox', { name: 'Filter value' });
+      const openValues = async () => {
+        await user.click(value);
+        await user.keyboard('{ArrowDown}');
+      };
+      await user.type(key, 'server.address ');
+      await openValues();
+      expect(await screen.findByText('Loading values…')).toBeInTheDocument();
+      expect(asked).toBe(0);
+      await values.requested;
+      values.release();
+      await values.answered;
+      expect(await options('Filter value')).toEqual(['api-1']);
+      expect(screen.queryByText('Loading values…')).not.toBeInTheDocument();
+
+      for (const typed of ['release', 'a=b']) {
+        await user.clear(key);
+        await user.type(key, typed);
+        await openValues();
+        expect(screen.queryByText('Loading values…')).not.toBeInTheDocument();
+      }
+    });
+
+    it('asks for keys only once Add filter is opened', async () => {
+      const requests = answerSuggestions(['user.id']);
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      expect(requests.keys).toHaveLength(0);
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+
+      await waitFor(() => expect(requests.keys).toHaveLength(1));
+    });
+
+    it('suggests the release and trace values of the loaded records', async () => {
+      const requests = answerSuggestions([]);
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('release');
+      await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
+      await user.keyboard('{ArrowDown}');
+
+      expect(await options('Filter value')).toEqual(['shop@1.0.0']);
+      expect(requests.values).toHaveLength(0);
+    });
+
+    it('drops the previous key’s values as soon as the key changes', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      answerSuggestions(['server.address', 'user.id'], { 'server.address': ['api-1'] });
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      const key = screen.getByRole('combobox', { name: 'Filter key' });
+      await user.type(key, 'server.address');
+      await user.click(screen.getByRole('combobox', { name: 'Filter value' }));
+      await user.keyboard('{ArrowDown}');
+      await options('Filter value');
+
+      await user.clear(key);
+      await user.type(key, 'user.id');
+
+      expect(screen.queryByRole('option', { name: 'api-1' })).not.toBeInTheDocument();
+    });
+
+    it('keeps suggesting the record fields when key suggestions fail to load', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))));
+      server.use(
+        http.get(`${BASE}/logs/attribute-keys`, () => new HttpResponse(null, { status: 500 })),
+      );
+      await renderLogs();
+      const user = userEvent.setup();
+      await screen.findByText('checkout failed for user');
+
+      await user.click(screen.getByRole('button', { name: 'Add filter' }));
+      await user.keyboard('{ArrowDown}');
+
+      expect(await options('Filter key')).toEqual(['trace_id', 'release']);
     });
 
     it('narrows suggestions to what has been typed, ignoring case and surrounding spaces', async () => {
@@ -317,6 +468,7 @@ describe('LogsPage', () => {
           ),
         ),
       );
+      answerSuggestions(['user.id', 'server.address']);
       await renderLogs();
       const user = userEvent.setup();
       await screen.findByText('checkout failed for user');
@@ -338,6 +490,7 @@ describe('LogsPage', () => {
           HttpResponse.json(page([{ ...LOG, attributes: { 'server.address': 'api-1' } }])),
         ),
       );
+      answerSuggestions(['server.address']);
       await renderLogs();
       const user = userEvent.setup();
       await screen.findByText('checkout failed for user');
@@ -366,13 +519,14 @@ describe('LogsPage', () => {
           return HttpResponse.json(page([{ ...LOG, attributes: { 'server.address': 'api-1' } }]));
         }),
       );
+      answerSuggestions(['server.address'], { 'server.address': ['api-1'] });
       await renderLogs();
       const user = userEvent.setup();
       await screen.findByText('checkout failed for user');
 
       await user.click(screen.getByRole('button', { name: 'Add filter' }));
       await user.keyboard('server.address{Enter}api');
-      await screen.findByRole('listbox', { name: 'Filter value' });
+      await screen.findByRole('option', { name: 'api-1' });
       highlightNextSuggestion('Filter value');
       await user.keyboard('{Enter}');
 
@@ -388,6 +542,7 @@ describe('LogsPage', () => {
           return HttpResponse.json(page([{ ...LOG, attributes: { 'server.address': 'api-1' } }]));
         }),
       );
+      answerSuggestions(['server.address'], { 'server.address': ['api-1'] });
       await renderLogs();
       const user = userEvent.setup();
       await screen.findByText('checkout failed for user');
@@ -483,6 +638,7 @@ describe('LogsPage', () => {
 
       beforeEach(() => {
         server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([CHECKOUT, PAYMENT]))));
+        answerSuggestions(['logger', 'user.id']);
       });
 
       it('lists the focused record’s keys first and fills in its value for the chosen key', async () => {

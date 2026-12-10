@@ -10,6 +10,8 @@ import { FakeGlobalFilters, provideGlobalFilters } from './global-filters';
 import { startAt } from './initial-route';
 import { server } from './node';
 import {
+  LogAttributeKeys,
+  LogAttributeValues,
   LogPage,
   LogRecord,
   LogTimeline,
@@ -265,6 +267,36 @@ export function hrefParams(link: HTMLElement): URLSearchParams {
   return new URL(link.getAttribute('href')!, 'http://outpost.test').searchParams;
 }
 
+export interface SuggestionRequests {
+  readonly keys: URLSearchParams[];
+  readonly values: URLSearchParams[];
+}
+
+export function answerSuggestions(
+  keys: readonly string[],
+  values: Readonly<Record<string, readonly string[]>> = {},
+): SuggestionRequests {
+  const requests: SuggestionRequests = { keys: [], values: [] };
+  server.use(
+    http.get(`${BASE}/logs/attribute-keys`, ({ request }) => {
+      requests.keys.push(new URL(request.url).searchParams);
+      return HttpResponse.json<LogAttributeKeys>({
+        keys: keys.map((key, i) => ({ key, count: keys.length - i })),
+      });
+    }),
+    http.get(`${BASE}/logs/attribute-values`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      requests.values.push(params);
+      const answered = values[params.get('key') ?? ''] ?? [];
+      return HttpResponse.json<LogAttributeValues>({
+        values: answered.map((value, i) => ({ value, count: answered.length - i })),
+        sampled_records: 100,
+      });
+    }),
+  );
+  return requests;
+}
+
 export function setUpLogsPage(): void {
   const realEventSource = globalThis.EventSource;
 
@@ -276,6 +308,7 @@ export function setUpLogsPage(): void {
       http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])),
     );
     answerTrace(traceWith([]));
+    answerSuggestions([]);
   });
 
   afterEach(() => {
