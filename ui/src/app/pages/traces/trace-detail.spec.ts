@@ -325,7 +325,7 @@ describe('TraceDetailPage', () => {
       const user = userEvent.setup();
 
       expect(await screen.findByText('3 spans (1 hidden)')).toBeInTheDocument();
-      await user.click(screen.getByRole('switch', { name: 'Hide resource spans' }));
+      await user.click(screen.getByRole('switch', { name: /^Hide resource spans/ }));
       expect(await screen.findByText('3 spans')).toBeInTheDocument();
     });
   });
