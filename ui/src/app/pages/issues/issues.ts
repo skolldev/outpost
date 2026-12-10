@@ -158,7 +158,10 @@ export class IssuesPage {
   readonly failed = this.list.failed;
 
   readonly statusPending = this.statusChanges.pending;
-  private readonly removed = new Map<number, { readonly row: Issue; readonly index: number }>();
+  private readonly removed = linkedSignal<unknown, Map<number, RemovedRow>>({
+    source: () => this.request(),
+    computation: () => new Map(),
+  });
 
   readonly selected = linkedSignal<unknown, ReadonlySet<number>>({
     source: () => this.request(),
@@ -307,23 +310,23 @@ export class IssuesPage {
     const reinserted: number[] = [];
     let focusLost = false;
     const byOriginalPlace = [...updated].sort(
-      (a, b) => (this.removed.get(a.id)?.index ?? 0) - (this.removed.get(b.id)?.index ?? 0),
+      (a, b) => (this.removed().get(a.id)?.index ?? 0) - (this.removed().get(b.id)?.index ?? 0),
     );
     for (const issue of byOriginalPlace) {
       const index = rows.findIndex((row) => row.id === issue.id);
       if (index >= 0 && belongs(issue)) {
         rows[index] = withState(rows[index], issue);
       } else if (index >= 0) {
-        this.removed.set(issue.id, {
+        this.removed().set(issue.id, {
           row: rows[index],
           index: original.findIndex((row) => row.id === issue.id),
         });
         rows.splice(index, 1);
         focusLost ||= issue.id === focusedId;
       } else if (belongs(issue)) {
-        const gone = this.removed.get(issue.id);
+        const gone = this.removed().get(issue.id);
         if (!gone) continue;
-        this.removed.delete(issue.id);
+        this.removed().delete(issue.id);
         rows.splice(Math.min(gone.index, rows.length), 0, withState(gone.row, issue));
         reinserted.push(issue.id);
       }
@@ -561,6 +564,11 @@ const LIST_SHORTCUTS: readonly ShortcutGroup[] = [
 interface TriagePlan {
   readonly issues: readonly Issue[];
   readonly target: IssueState;
+}
+
+interface RemovedRow {
+  readonly row: Issue;
+  readonly index: number;
 }
 
 function resolvePlan(issues: readonly Issue[]): TriagePlan | null {
