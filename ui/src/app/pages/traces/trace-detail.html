@@ -41,8 +41,8 @@
     </h1>
     <span class="font-mono text-xs text-muted-foreground">{{ t.trace_id }}</span>
     <div class="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
-      <span>{{ formatDuration(totalMs()) }}</span>
-      <span>{{ rows().length }} spans</span>
+      <span class="tabular-nums" [title]="durationTitle()">{{ durationLabel() }}</span>
+      <span class="tabular-nums">{{ spanCountLabel() }}</span>
       @if (errorCount() > 0) {
         <span
           hlmBadge
@@ -148,7 +148,7 @@
                 [style.background-color]="row.color"
               ></span>
               @if (row.kind === 'transaction') {
-                <span hlmBadge variant="outline" class="shrink-0 text-[10px] uppercase">txn</span>
+                <span hlmBadge variant="outline" class="shrink-0">txn</span>
               }
               <span class="truncate text-xs text-foreground" [title]="row.title">{{
                 row.title
@@ -172,14 +172,14 @@
               ></div>
               @if (row.endPct > 88) {
                 <span
-                  class="pointer-events-none absolute top-0.5 mr-0.5 whitespace-nowrap rounded-sm bg-card/80 px-1 text-[10px] leading-4 text-foreground"
+                  class="pointer-events-none absolute top-0.5 mr-0.5 whitespace-nowrap rounded-sm bg-card/80 px-1 text-xs leading-4 tabular-nums text-foreground"
                   [style.right]="'calc(' + (100 - row.endPct) + '%)'"
                 >
                   {{ formatDuration(row.durationMs) }}
                 </span>
               } @else {
                 <span
-                  class="pointer-events-none absolute top-0.5 whitespace-nowrap pl-1 text-[10px] leading-4 text-muted-foreground"
+                  class="pointer-events-none absolute top-0.5 whitespace-nowrap pl-1 text-xs leading-4 tabular-nums text-muted-foreground"
                   [style.left.%]="row.endPct"
                 >
                   {{ formatDuration(row.durationMs) }}
@@ -239,7 +239,9 @@
                       <p class="font-mono text-xs break-words whitespace-pre-wrap text-foreground">
                         {{ marker.body }}
                       </p>
-                      <p class="text-[10px] text-muted-foreground">{{ marker.timestamp }}</p>
+                      <p class="text-xs tabular-nums text-muted-foreground">
+                        {{ marker.timestamp }}
+                      </p>
                       <a
                         routerLink="/logs"
                         [queryParams]="logRecordLink(marker.record)"
