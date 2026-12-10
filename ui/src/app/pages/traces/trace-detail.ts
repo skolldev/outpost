@@ -21,6 +21,7 @@ import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
 import { HlmSwitch } from '@spartan-ng/helm/switch';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
+import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
 import { Api } from '../../core/api';
 import { GlobalFilters } from '../../core/filters';
@@ -94,6 +95,23 @@ interface TraceRelease {
   params: Params;
 }
 
+interface ErrorTarget {
+  error: TraceError;
+  row: WaterfallRow;
+}
+
+interface TraceIssue {
+  issueId: number;
+  label: string;
+  params: Params;
+}
+
+export interface DataEntry {
+  key: string;
+  value: string;
+  link: { commands: unknown[]; params: Params } | null;
+}
+
 interface AxisTick {
   left: number;
   text: string;
@@ -142,6 +160,7 @@ const LAST_TICK_MAX_LEFT_PCT = 90;
     HlmSpinner,
     HlmSwitch,
     HlmPopoverImports,
+    HlmDropdownMenuImports,
     LevelBadge,
     NgIconComponent,
     ProjectLegend,
@@ -213,6 +232,10 @@ export class TraceDetailPage {
         this.showResources.set(true);
       }
       this.trace.set(trace);
+      const firstError = this.errorTargets()[0];
+      if (!span && firstError) {
+        this.url.set({ span: firstError.row.key }, { replaceUrl: true });
+      }
     } catch (error) {
       this.trace.set(null);
       this.problem.set(isNotFound(error) ? 'not-found' : 'failed');
@@ -552,6 +575,23 @@ export class TraceDetailPage {
   }
 
   readonly errorCount = computed(() => this.trace()?.errors.length ?? 0);
+
+  readonly errorTargets = computed<ErrorTarget[]>(() =>
+    this.rows().flatMap((row) => row.errors.map((error) => ({ error, row }))),
+  );
+
+  readonly errorIssues = computed<TraceIssue[]>(() => {
+    const byIssue = new Map<number, TraceIssue>();
+    for (const { error } of this.errorTargets()) {
+      if (byIssue.has(error.issue_id)) continue;
+      byIssue.set(error.issue_id, {
+        issueId: error.issue_id,
+        label: error.exception_type ?? error.message ?? `#${error.issue_id}`,
+        params: this.filters.linkParams({ event: error.id }),
+      });
+    }
+    return [...byIssue.values()];
+  });
   readonly logCount = computed(() => this.trace()?.logs.length ?? 0);
 
   readonly selected = computed<WaterfallRow | null>(() => {
@@ -584,12 +624,44 @@ export class TraceDetailPage {
     this.focusRowAfterRender(row.key);
   }
 
+  goToError(key: string): void {
+    this.expandAncestors(key);
+    this.url.set({ span: key });
+    this.focusRowAfterRender(key);
+  }
+
+  goToNextError(): void {
+    const targets = this.errorTargets();
+    if (targets.length === 0) return;
+    const rows = this.rows();
+    const current = this.activeKey() ?? this.selected()?.key;
+    const index = rows.findIndex((row) => row.key === current);
+    const next = targets.find((target) => rows.indexOf(target.row) > index) ?? targets[0];
+    this.goToError(next.row.key);
+  }
+
+  private expandAncestors(key: string): void {
+    const byKey = new Map(this.rows().map((row) => [row.key, row]));
+    const next = new Set(this.collapsed());
+    for (let parent = byKey.get(key)?.parentKey; parent; parent = byKey.get(parent)?.parentKey) {
+      next.delete(parent);
+    }
+    if (next.size !== this.collapsed().size) this.collapsed.set(next);
+  }
+
   onDocumentKeydown(event: KeyboardEvent): void {
     if (!isPageShortcut(event) || this.shortcutsOpen()) return;
-    const command = commandFor(event.key, { help: TREE_KEYS.help, close: TREE_KEYS.close });
+    const command = commandFor(event.key, {
+      help: TREE_KEYS.help,
+      close: TREE_KEYS.close,
+      nextError: TREE_KEYS.nextError,
+    });
     if (command === 'help') {
       event.preventDefault();
       this.shortcutsOpen.set(true);
+    } else if (command === 'nextError' && this.errorTargets().length > 0) {
+      event.preventDefault();
+      this.goToNextError();
     } else if (command === 'close' && this.selected() && this.escapeReachesPanel(event.target)) {
       event.preventDefault();
       this.closePanel();
@@ -698,7 +770,7 @@ export class TraceDetailPage {
     return LEVEL_COLOR[resolveLevel(level)];
   }
 
-  dataEntries(row: WaterfallRow): [string, string][] {
+  dataEntries(row: WaterfallRow): DataEntry[] {
     const raw = (row.span?.data ?? row.transaction?.data ?? {}) as Record<string, unknown>;
     const flat: Record<string, unknown> = { ...raw };
     if (raw['data'] && typeof raw['data'] === 'object' && !Array.isArray(raw['data'])) {
@@ -708,7 +780,36 @@ export class TraceDetailPage {
     return Object.entries(flat)
       .filter(([key]) => !HIDDEN_DATA_KEYS.has(key) && key !== 'spans')
       .filter(([, value]) => value !== null && typeof value !== 'object')
-      .map(([key, value]) => [key, String(value)]);
+      .map(([key, value]) => {
+        const text = String(value);
+        return { key, value: text, link: this.dataLink(key, text, row) };
+      });
+  }
+
+  private dataLink(key: string, value: string, row: WaterfallRow): DataEntry['link'] {
+    switch (key) {
+      case 'release':
+        return {
+          commands: ['/releases'],
+          params: this.filters.linkParams({ project: [row.projectId], release: value }),
+        };
+      case 'transaction':
+        return { commands: ['/traces'], params: this.filters.linkParams({ name: value }) };
+      case 'event_id': {
+        const id = value.replaceAll('-', '').toLowerCase();
+        const error = this.trace()?.errors.find(
+          (candidate) => candidate.id.replaceAll('-', '').toLowerCase() === id,
+        );
+        return error
+          ? {
+              commands: ['/issues', error.issue_id],
+              params: this.filters.linkParams({ event: error.id }),
+            }
+          : null;
+      }
+      default:
+        return null;
+    }
   }
 }
 
@@ -721,6 +822,7 @@ const TREE_KEYS = {
   collapse: { keys: ['ArrowLeft'], action: 'Collapse, or go to the parent span' },
   open: { keys: ['Enter', ' '], action: 'Open the span details' },
   close: { keys: ['Escape'], action: 'Close the span details' },
+  nextError: { keys: ['e'], action: 'Go to the next span with an error' },
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 
@@ -738,6 +840,7 @@ const TREE_SHORTCUTS: readonly ShortcutGroup[] = [
       TREE_KEYS.collapse,
       TREE_KEYS.open,
       TREE_KEYS.close,
+      TREE_KEYS.nextError,
     ],
   },
   { title: 'Help', shortcuts: [TREE_KEYS.help] },

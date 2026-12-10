@@ -196,9 +196,7 @@
               >Related</span
             >
             @if (event.trace_id) {
-              <a [routerLink]="['/traces', event.trace_id]" [queryParams]="filters.linkParams()"
-                >Trace →</a
-              >
+              <a [routerLink]="['/traces', event.trace_id]" [queryParams]="traceLink()">Trace →</a>
               <span aria-hidden="true" class="text-muted-foreground">·</span>
             }
             @if (logScope(); as scope) {

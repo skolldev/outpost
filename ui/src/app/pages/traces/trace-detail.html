@@ -51,10 +51,47 @@
     <div class="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
       <span class="tabular-nums" [title]="durationTitle()">{{ durationLabel() }}</span>
       <span class="tabular-nums">{{ spanCountLabel() }}</span>
-      @if (errorCount() > 0) {
-        <span hlmBadge variant="error">
-          {{ errorCount() }} {{ errorCount() === 1 ? 'error' : 'errors' }}
-        </span>
+      @if (errorTargets().length === 1) {
+        <button
+          type="button"
+          hlmBadge
+          variant="error"
+          class="cursor-pointer outline-none hover:bg-[color-mix(in_oklch,var(--level-error)_15%,var(--level-error-bg))]"
+          [attr.aria-keyshortcuts]="ariaKeys(keys.nextError)"
+          title="Go to the span with the error (E)"
+          (click)="goToError(errorTargets()[0].row.key)"
+        >
+          1 error
+        </button>
+      } @else if (errorTargets().length > 1) {
+        <button
+          type="button"
+          hlmBadge
+          variant="error"
+          class="cursor-pointer outline-none hover:bg-[color-mix(in_oklch,var(--level-error)_15%,var(--level-error-bg))]"
+          [attr.aria-keyshortcuts]="ariaKeys(keys.nextError)"
+          [hlmDropdownMenuTrigger]="errorMenu"
+        >
+          {{ errorTargets().length }} errors <span aria-hidden="true">▾</span>
+        </button>
+        <ng-template #errorMenu>
+          <hlm-dropdown-menu class="w-80 max-w-[90vw]">
+            @for (target of errorTargets(); track target.error.id) {
+              <button
+                hlmDropdownMenuItem
+                class="flex-col items-start gap-0 text-left"
+                (triggered)="goToError(target.row.key)"
+              >
+                <span class="w-full truncate text-[var(--level-error)]">{{
+                  target.error.exception_type ?? 'Error'
+                }}</span>&ngsp;
+                <span class="w-full truncate text-xs text-muted-foreground">{{
+                  target.row.title
+                }}</span>
+              </button>
+            }
+          </hlm-dropdown-menu>
+        </ng-template>
       }
     </div>
   </div>
@@ -73,6 +110,15 @@
         [class.ml-2]="environmentNames().length > 0"
         >Related</span
       >
+      @for (issue of errorIssues(); track issue.issueId) {
+        <a [routerLink]="['/issues', issue.issueId]" [queryParams]="issue.params"
+          >Issue
+          <span class="inline-block max-w-64 truncate align-bottom font-mono text-xs">{{
+            issue.label
+          }}</span>{{ ' →' }}</a
+        >
+        <span aria-hidden="true" class="text-muted-foreground">·</span>
+      }
       @for (release of releases(); track release.projectId + ':' + release.version) {
         <a routerLink="/releases" [queryParams]="release.params"
           >Release <span class="font-mono text-xs">{{ release.version }}</span>{{ ' →' }}</a
@@ -387,7 +433,7 @@
             @for (error of row.errors; track error.id) {
               <a
                 [routerLink]="['/issues', error.issue_id]"
-                [queryParams]="filters.linkParams()"
+                [queryParams]="filters.linkParams({ event: error.id })"
                 class="mb-1 block rounded border border-border px-2 py-1 text-xs hover:bg-muted/50"
               >
                 <span [style.color]="'var(--level-error)'">{{
@@ -405,9 +451,18 @@
           <div class="mt-4">
             <h3 class="mb-1 text-xs font-semibold text-foreground">Data</h3>
             <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-              @for (entry of dataEntries(row); track entry[0]) {
-                <span class="text-muted-foreground">{{ entry[0] }}</span>
-                <span class="break-all text-foreground">{{ entry[1] }}</span>
+              @for (entry of dataEntries(row); track entry.key) {
+                <span class="text-muted-foreground">{{ entry.key }}</span>
+                @if (entry.link; as link) {
+                  <a
+                    class="break-all rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    [routerLink]="link.commands"
+                    [queryParams]="link.params"
+                    >{{ entry.value }}</a
+                  >
+                } @else {
+                  <span class="break-all text-foreground">{{ entry.value }}</span>
+                }
               }
             </div>
           </div>
