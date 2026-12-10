@@ -6,15 +6,12 @@ import {
   ElementRef,
   inject,
   Injector,
-  linkedSignal,
   afterNextRender,
-  LOCALE_ID,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { httpResource } from '@angular/common/http';
-import { DatePipe, formatNumber, LowerCasePipe } from '@angular/common';
+import { DatePipe, LowerCasePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
@@ -39,14 +36,10 @@ import {
   HlmEmptyContent,
 } from '@spartan-ng/helm/empty';
 
-import { API_BASE } from '../../core/api-base';
-import { valueOr } from '../../core/value-or';
-import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters';
+import { GlobalFilters, widerRange } from '../../core/filters';
 import { traceLogsParams } from '../../core/log-context';
-import { keysetList } from '../../core/keyset-list';
-import { LogFilters, LogPage, LogRecord } from '../../core/models';
+import { LogFilters } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
-import { toQueryParams } from '../../core/query-params';
 import { Session } from '../../core/session';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
@@ -73,14 +66,8 @@ import { LivePause, liveTail } from './live-tail';
 import { LOG_KEYS, logKeyboard, ROW_TOGGLE } from './log-keyboard';
 import { LEVEL_KEYS, LOG_LEVELS, LogLevel } from './log-levels';
 import { COPY_FEEDBACK_MS, LogRecordDetail } from './log-record-detail';
+import { logResults } from './log-results';
 import { logVolume, WINDOW_PARAM } from './log-volume';
-
-const BASE = API_BASE;
-
-interface TraceCoverage {
-  shown: number;
-  total: number;
-}
 
 const formatFilters = (filters: FieldFilter[]) => (filters.length ? formatAttr(filters) : null);
 
@@ -182,7 +169,6 @@ export class LogsPage {
     equalityWinsPerKey(this.equalFilters(), this.excludedFilters()),
   );
   readonly window = this.url.select('window');
-  private readonly locale = inject(LOCALE_ID);
   readonly search = urlSearch();
 
   readonly context = logContext({
@@ -221,120 +207,52 @@ export class LogsPage {
     attr_not: formatAttr(splitByExclusion(this.attributeFilters()).excluded),
   }));
 
-  private readonly tracePage = httpResource<LogPage>(() => {
-    const traceId = this.traceId();
-    if (!traceId || this.live() || this.context.target()) return undefined;
-    return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>({ trace_id: traceId }) };
-  });
-
-  private readonly wholeTracePage = valueOr(this.tracePage, undefined);
-
-  private readonly traceTotal = computed(() => {
-    const page = this.wholeTracePage();
-    return page && !page.next_cursor ? page.logs.length : null;
-  });
-
   private readonly timelineFilters = computed<LogFilters>(() => ({
     ...this.baseFilters(),
     from: this.filters.from(),
   }));
 
-  private readonly list = keysetList<LogPage, LogRecord>({
-    request: () => {
-      if (this.live() || this.context.target()) return undefined;
-      return { url: `${BASE}/logs`, params: toQueryParams<LogFilters>(this.currentFilters()) };
-    },
-    items: (page) => page.logs,
-  });
-
-  readonly traceCoverage = computed<TraceCoverage | null>(() => {
-    const total = this.traceTotal();
-    const listComplete = !this.loading() && !this.failed() && !this.nextCursor();
-    if (total === null || !listComplete) return null;
-    const shown = this.logs().length;
-    return shown < total ? { shown, total } : null;
+  private readonly listFilters = computed<LogFilters>(() => {
+    const selection = this.window();
+    return {
+      ...this.baseFilters(),
+      from: selection ? selection.from : this.filters.from(),
+      to: selection ? selection.to : undefined,
+    };
   });
 
   readonly traceLogsParams = traceLogsParams;
-
-  readonly logs = this.list.items;
-  readonly loading = computed(() =>
-    this.context.target() ? this.context.older.loading() : this.list.loading(),
-  );
-  readonly nextCursor = computed(() =>
-    this.context.target() ? this.context.older.nextCursor() : this.list.nextCursor(),
-  );
-  readonly failed = computed(() =>
-    this.context.target() ? this.context.older.failed() : this.list.failed(),
-  );
-  private readonly leavingContext = linkedSignal<{ inContext: boolean; loading: boolean }, boolean>(
-    {
-      source: () => ({ inContext: !!this.context.target(), loading: this.list.loading() }),
-      computation: (now, before) => now.inContext || (!!before?.value && now.loading),
-    },
-  );
-
-  readonly olderRows = computed(() =>
-    this.leavingContext() ? this.context.older.rows() : this.logs(),
-  );
-
-  readonly rows = computed(() => (this.context.target() ? this.context.rows() : this.olderRows()));
-
-  readonly showFailed = computed(() => this.failed() && this.rows().length === 0);
-
-  readonly showEmpty = computed(
-    () =>
-      this.rows().length === 0 &&
-      !this.loading() &&
-      !this.live() &&
-      !this.failed() &&
-      !this.context.target(),
-  );
-
-  readonly count = computed<string | null>(() => {
-    if (this.live() || this.showFailed()) return null;
-    if (this.volume.loading()) return null;
-    const total = this.volume.total();
-    if (total !== null) return this.recordCount(total);
-    if (this.loading()) return null;
-    const shown = this.logs().length;
-    if (this.nextCursor()) return `${formatNumber(shown, this.locale)}+ log records`;
-    return this.recordCount(shown);
-  });
-
-  private recordCount(count: number): string {
-    return count === 1 ? '1 log record' : `${formatNumber(count, this.locale)} log records`;
-  }
-
-  readonly failureDetail = computed(() => {
-    const failure = this.context.target() ? this.context.older.failure() : this.list.failure();
-    switch (failure?.kind) {
-      case 'http':
-        return `The Outpost server answered the log search with HTTP ${failure.status}. Try again in a moment.`;
-      case 'unreadable':
-        return 'The Outpost server’s answer to the log search couldn’t be read. Try again in a moment.';
-      default:
-        return 'The Outpost server sent no response to the log search. Check your connection, then try again.';
-    }
-  });
-
-  private readonly paused = computed<LivePause | null>(() => {
-    if (this.scrolledDown()) return 'scrolled-down';
-    return this.rows().some((record) => this.expanded().has(record.id)) ? 'record-open' : null;
-  });
-
-  readonly tail = liveTail({
-    enabled: this.live,
-    filters: this.baseFilters,
-    paused: this.paused,
-    rows: this.list.items,
-  });
 
   readonly hasSearch = computed(() => this.search.query().trim() !== '');
 
   readonly hasFilters = computed(
     () => this.selectedLevels().length > 0 || this.filterChips().length > 0,
   );
+
+  readonly results = logResults({
+    live: this.live,
+    filters: this.listFilters,
+    traceId: this.traceId,
+    context: this.context,
+    volume: () => this.volume,
+    query: this.search.query,
+    filtered: this.hasFilters,
+    window: this.window,
+  });
+
+  private readonly paused = computed<LivePause | null>(() => {
+    if (this.scrolledDown()) return 'scrolled-down';
+    return this.results.rows().some((record) => this.expanded().has(record.id))
+      ? 'record-open'
+      : null;
+  });
+
+  readonly tail = liveTail({
+    enabled: this.live,
+    filters: this.baseFilters,
+    paused: this.paused,
+    rows: this.results.logs,
+  });
 
   readonly isNarrowed = computed(
     () =>
@@ -361,36 +279,13 @@ export class LogsPage {
     searchBox: this.searchBox,
     filterBuilder: this.filterBuilder,
     context: this.context,
-    rows: this.rows,
-    loading: this.loading,
+    rows: this.results.rows,
+    loading: this.results.loading,
     showChart: this.volume.visible,
     toggleLevel: (level) => this.toggleLevel(level),
     showAllLevels: () => this.showAllLevels(),
     toggleLive: () => this.toggleLive(),
   });
-
-  private readonly scopePhrase = computed(() => {
-    const matched = [
-      ...(this.hasSearch() ? [`“${this.search.query()}”`] : []),
-      ...(this.hasFilters() ? ['the current filters'] : []),
-    ];
-    const match = matched.length > 0 ? `match ${matched.join(' and ')}` : null;
-    const where = environmentPhrase(this.filters.environments());
-    const when = this.window() ? 'in the selected time window' : this.filters.rangePhrase();
-    return [match, where, when].filter(Boolean).join(' ');
-  });
-
-  readonly endOfResults = computed(
-    () =>
-      this.context.endOfResults() ??
-      `${['No older log records', this.scopePhrase()].filter(Boolean).join(' ')}.`,
-  );
-
-  readonly emptyTitle = computed(
-    () => `${['No log records', this.scopePhrase()].filter(Boolean).join(' ')}.`,
-  );
-
-  readonly resultAnnouncement = computed(() => (this.showEmpty() ? this.emptyTitle() : ''));
 
   constructor() {
     let expandedFor: string | null = null;
@@ -405,27 +300,8 @@ export class LogsPage {
     });
   }
 
-  private currentFilters(): LogFilters {
-    const selection = this.window();
-    return {
-      ...this.baseFilters(),
-      from: selection ? selection.from : this.filters.from(),
-      to: selection ? selection.to : undefined,
-    };
-  }
-
   selectWindow(selection: TimelineWindow | null): void {
     this.url.set({ window: selection });
-  }
-
-  loadMore(): void {
-    if (this.context.target()) this.context.older.loadMore();
-    else this.list.loadMore();
-  }
-
-  retry(): void {
-    if (this.context.target()) this.context.older.retry();
-    else this.list.retry();
   }
 
   clearFilters(): void {

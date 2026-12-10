@@ -1,6 +1,6 @@
 <h1 class="sr-only">Logs</h1>
 <p role="status" class="sr-only">{{ announcement() }}</p>
-<p id="logs-result-announcement" role="status" class="sr-only">{{ resultAnnouncement() }}</p>
+<p id="logs-result-announcement" role="status" class="sr-only">{{ results.announcement() }}</p>
 @if (context.target()) {
   <app-log-context-bar
     [label]="context.label()"
@@ -88,14 +88,14 @@
       @if (showWindowChip()) {
         <app-filter-chips [chips]="volume.windowChip()" (remove)="selectWindow(null)" />
       }
-      <app-log-filter-builder [records]="rows()" (add)="addFilter($event)" />
+      <app-log-filter-builder [records]="results.rows()" (add)="addFilter($event)" />
       <p
         id="logs-count"
         role="status"
         class="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
       >
         @if (!live()) {
-          {{ count() }}
+          {{ results.count() }}
         }
       </p>
     }
@@ -160,7 +160,7 @@
   <p class="-mt-1 mb-3 text-sm text-muted-foreground">{{ notice }}</p>
 }
 
-@if (!live() && traceCoverage(); as coverage) {
+@if (!live() && results.traceCoverage(); as coverage) {
   <p class="mb-2 text-sm text-muted-foreground" data-trace-coverage>
     {{ coverage.shown.toLocaleString() }} of this trace’s {{ coverage.total.toLocaleString() }} log
     {{ coverage.total === 1 ? 'record matches' : 'records match' }} your filters.
@@ -209,22 +209,28 @@
   </div>
 }
 
-@if (showFailed()) {
+@if (results.showFailed()) {
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
       <h2 hlmEmptyTitle>Couldn’t load log records.</h2>
-      <p hlmEmptyDescription>{{ failureDetail() }}</p>
+      <p hlmEmptyDescription>{{ results.failureDetail() }}</p>
     </div>
     <div hlmEmptyContent>
-      <button hlmBtn size="sm" variant="outline" [disabled]="loading()" (click)="retry()">
+      <button
+        hlmBtn
+        size="sm"
+        variant="outline"
+        [disabled]="results.loading()"
+        (click)="results.retry()"
+      >
         Try again
       </button>
     </div>
   </div>
-} @else if (showEmpty()) {
+} @else if (results.showEmpty()) {
   <div hlmEmpty class="flex-none rounded-lg border border-border">
     <div hlmEmptyHeader>
-      <h2 hlmEmptyTitle>{{ emptyTitle() }}</h2>
+      <h2 hlmEmptyTitle>{{ results.emptyTitle() }}</h2>
       @if (isNarrowed()) {
         @if (hasSearch()) {
           <p hlmEmptyDescription>Search finds text anywhere in the log body, ignoring case.</p>
@@ -363,7 +369,7 @@
             </td>
           </tr>
         }
-        @for (record of rows(); track record.id) {
+        @for (record of results.rows(); track record.id) {
           @let isTarget = record.id === context.target()?.id;
           @let open = expanded().has(record.id);
           @if (live() && record.id === tail.boundary()) {
@@ -485,21 +491,33 @@
       <p class="p-3 text-center text-xs text-muted-foreground">
         Newest records on top. Live tail keeps the latest {{ tail.buffer }}.
       </p>
-    } @else if (nextCursor()) {
+    } @else if (results.nextCursor()) {
       <div class="p-4 text-center">
-        <button hlmBtn variant="outline" size="sm" [disabled]="loading()" (click)="loadMore()">
+        <button
+          hlmBtn
+          variant="outline"
+          size="sm"
+          [disabled]="results.loading()"
+          (click)="results.loadMore()"
+        >
           {{ context.target() ? 'Load older' : 'Load more' }}
         </button>
       </div>
-    } @else if (failed()) {
+    } @else if (results.failed()) {
       <div class="flex items-center justify-center gap-3 p-4 text-sm text-muted-foreground">
         <p>Couldn’t load more log records.</p>
-        <button hlmBtn variant="outline" size="sm" [disabled]="loading()" (click)="retry()">
+        <button
+          hlmBtn
+          variant="outline"
+          size="sm"
+          [disabled]="results.loading()"
+          (click)="results.retry()"
+        >
           Try again
         </button>
       </div>
-    } @else if (olderRows().length > 0 && !loading()) {
-      <p class="p-3 text-center text-xs text-muted-foreground">{{ endOfResults() }}</p>
+    } @else if (results.olderRows().length > 0 && !results.loading()) {
+      <p class="p-3 text-center text-xs text-muted-foreground">{{ results.endOfResults() }}</p>
     }
   </div>
 }
