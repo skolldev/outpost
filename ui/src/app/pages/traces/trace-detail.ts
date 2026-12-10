@@ -58,8 +58,24 @@ export interface WaterfallRow {
   endPct: number;
   color: string;
   errors: TraceError[];
+  errorMarkers: ErrorMarker[];
+  errorSummary: string;
   transaction?: TraceTransaction;
   span?: TraceSpan;
+}
+
+export interface ErrorMarker {
+  error: TraceError;
+  leftPct: number;
+  markerLeft: string;
+  hitAreaLeft: string;
+  offsetMs: number;
+  label: string;
+}
+
+interface TimeWindow {
+  start: number;
+  total: number;
 }
 
 interface LogMarker {
@@ -305,11 +321,10 @@ export class TraceDetailPage {
 
     const errorsBySpan = new Map<string, TraceError[]>();
     for (const error of t.errors) {
-      const key = error.span_id && byId.has(error.span_id) ? error.span_id : roots[0]?.spanId;
-      if (!key) continue;
-      const list = errorsBySpan.get(key) ?? [];
+      if (!error.span_id || !byId.has(error.span_id)) continue;
+      const list = errorsBySpan.get(error.span_id) ?? [];
       list.push(error);
-      errorsBySpan.set(key, list);
+      errorsBySpan.set(error.span_id, list);
     }
 
     const rows: WaterfallRow[] = [];
@@ -318,6 +333,8 @@ export class TraceDetailPage {
       const offset = node.startMs - start;
       const leftPct = total > 0 ? (offset / total) * 100 : 0;
       const widthPct = total > 0 ? Math.max(0.5, (duration / total) * 100) : 100;
+      const errors = errorsBySpan.get(node.spanId) ?? [];
+      const errorMarkers = errors.map((error) => errorMarker(error, { start, total }));
       rows.push({
         key: node.spanId,
         kind: node.kind,
@@ -335,7 +352,9 @@ export class TraceDetailPage {
         widthPct,
         endPct: Math.min(100, leftPct + widthPct),
         color: projectColor(node.projectId),
-        errors: errorsBySpan.get(node.spanId) ?? [],
+        errors,
+        errorMarkers,
+        errorSummary: errorSummary(errorMarkers),
         transaction: node.transaction,
         span: node.span,
       });
@@ -383,21 +402,71 @@ export class TraceDetailPage {
   readonly logMarkers = computed<LogMarker[]>(() => {
     const t = this.trace();
     if (!t) return [];
-    const { start } = this.window();
-    const total = this.totalMs();
+    const window = this.timeWindow();
     return t.logs.map((logRecord) => ({
       id: logRecord.id,
-      leftPct:
-        total > 0
-          ? Math.min(100, Math.max(0, ((ms(logRecord.timestamp) - start) / total) * 100))
-          : 0,
-      offsetMs: ms(logRecord.timestamp) - start,
+      leftPct: windowPct(ms(logRecord.timestamp) - window.start, window),
+      offsetMs: ms(logRecord.timestamp) - window.start,
       level: logRecord.level,
       body: logRecord.body,
       timestamp: logRecord.timestamp,
       record: logRecord,
     }));
   });
+
+  private readonly receivedSpanIds = computed<ReadonlySet<string>>(() => {
+    const t = this.trace();
+    return new Set([
+      ...(t?.transactions.map((txn) => txn.span_id) ?? []),
+      ...(t?.spans.map((span) => span.span_id) ?? []),
+    ]);
+  });
+
+  private readonly timeWindow = computed<TimeWindow>(() => ({
+    start: this.window().start,
+    total: this.totalMs(),
+  }));
+
+  readonly unlinkedErrors = computed<ErrorMarker[]>(() => {
+    const t = this.trace();
+    if (!t) return [];
+    const window = this.timeWindow();
+    const received = this.receivedSpanIds();
+    const drawn = new Set(this.rows().map((row) => row.key));
+    return t.errors
+      .filter((error) => !error.span_id || !drawn.has(error.span_id))
+      .map((error) => errorMarker(error, window, unlinkedReason(error.span_id, received)))
+      .sort((a, b) => a.offsetMs - b.offsetMs);
+  });
+
+  readonly unlinkedErrorsTitle = computed(() => {
+    const received = this.receivedSpanIds();
+    const onHiddenSpan = this.unlinkedErrors().some(
+      (marker) => marker.error.span_id !== null && received.has(marker.error.span_id),
+    );
+    return onHiddenSpan ? 'Errors not on a shown span' : 'Errors not linked to a span';
+  });
+
+  readonly activeUnlinkedError = signal(0);
+
+  readonly unlinkedFocusIndex = computed(() =>
+    Math.min(this.activeUnlinkedError(), this.unlinkedErrors().length - 1),
+  );
+
+  onUnlinkedErrorKeydown(event: KeyboardEvent, index: number): void {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const last = this.unlinkedErrors().length - 1;
+    const target = {
+      ArrowRight: Math.min(index + 1, last),
+      ArrowLeft: Math.max(index - 1, 0),
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    this.activeUnlinkedError.set(target);
+    this.host.nativeElement.querySelectorAll<HTMLElement>('[data-unlinked-error]')[target]?.focus();
+  }
 
   private readonly rootTransaction = computed<TraceTransaction | null>(() => {
     const transactions = this.trace()?.transactions ?? [];
@@ -698,6 +767,47 @@ function axisLabel(at: number): string {
   if (at < MINUTE_MS) return `${+(at / SECOND_MS).toFixed(1)}s`;
   if (at < HOUR_MS) return `${+(at / MINUTE_MS).toFixed(1)}m`;
   return `${+(at / HOUR_MS).toFixed(1)}h`;
+}
+
+const ERROR_MARKER_WIDTH = '0.5rem';
+const ERROR_HIT_AREA_WIDTH = '1.5rem';
+
+function errorMarker(error: TraceError, window: TimeWindow, note = ''): ErrorMarker {
+  const offsetMs = ms(error.timestamp) - window.start;
+  const leftPct = windowPct(offsetMs, window);
+  return {
+    error,
+    leftPct,
+    markerLeft: centredWithin(leftPct, ERROR_MARKER_WIDTH),
+    hitAreaLeft: centredWithin(leftPct, ERROR_HIT_AREA_WIDTH),
+    offsetMs,
+    label: `${errorTitle(error)} at +${formatDuration(offsetMs)}${note}`,
+  };
+}
+
+function unlinkedReason(spanId: string | null, received: ReadonlySet<string>): string {
+  if (spanId === null) return '';
+  return received.has(spanId)
+    ? `, on resource span ${spanId}, hidden with resource spans`
+    : `, on span ${spanId}, which wasn’t received`;
+}
+
+function windowPct(offsetMs: number, window: TimeWindow): number {
+  return window.total > 0 ? Math.min(100, Math.max(0, (offsetMs / window.total) * 100)) : 0;
+}
+
+function centredWithin(leftPct: number, width: string): string {
+  return `clamp(0px, calc(${leftPct}% - ${width} / 2), calc(100% - ${width}))`;
+}
+
+function errorTitle(error: TraceError): string {
+  const type = error.exception_type ?? 'Error';
+  return error.message ? `${type}: ${error.message}` : type;
+}
+
+function errorSummary(markers: ErrorMarker[]): string {
+  const count = `${markers.length} ${markers.length === 1 ? 'error' : 'errors'}`;
+  return `${count}: ${markers.map((marker) => marker.label).join('; ')}`;
 }
 
 function ms(iso: string): number {

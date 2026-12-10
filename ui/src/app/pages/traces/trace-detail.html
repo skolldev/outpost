@@ -192,10 +192,7 @@
                   [title]="row.errors.length + ' error(s) on this span'"
                   >⚠</span
                 >
-                <span class="sr-only"
-                  >, {{ row.errors.length }}
-                  {{ row.errors.length === 1 ? 'error' : 'errors' }}</span
-                >
+                <span class="sr-only">, {{ row.errorSummary }}</span>
               }
             </div>
             <div role="gridcell" class="relative h-5 min-w-0 flex-1">
@@ -216,27 +213,64 @@
                 </span>
               } @else {
                 <span
-                  class="pointer-events-none absolute top-0.5 whitespace-nowrap pl-1 text-xs leading-4 tabular-nums text-muted-foreground"
+                  class="pointer-events-none absolute top-0.5 whitespace-nowrap pl-2 text-xs leading-4 tabular-nums text-muted-foreground"
                   [style.left.%]="row.endPct"
                 >
                   {{ formatDuration(row.durationMs) }}
                 </span>
               }
-              @for (error of row.errors; track error.id) {
+              @for (marker of row.errorMarkers; track marker.error.id) {
                 <span
                   aria-hidden="true"
-                  class="absolute top-0 size-2 -translate-x-full rotate-45"
-                  [style.left.%]="row.endPct"
+                  data-error-marker
+                  class="absolute top-0 size-2 rotate-45"
+                  [style.left]="marker.markerLeft"
                   [style.background-color]="'var(--level-error)'"
-                  [title]="
-                    (error.exception_type ?? 'error') + (error.message ? ': ' + error.message : '')
-                  "
+                  [title]="marker.label"
                 ></span>
               }
             </div>
           </div>
         }
       </div>
+
+      @if (unlinkedErrors().length > 0) {
+        <section
+          aria-labelledby="trace-unlinked-errors-title"
+          class="flex items-center gap-2 border-t border-border py-1 pr-3"
+        >
+          <h2
+            id="trace-unlinked-errors-title"
+            class="w-[min(24rem,40%)] shrink-0 pl-3 text-xs text-muted-foreground"
+          >
+            {{ unlinkedErrorsTitle() }} ({{ unlinkedErrors().length }})
+          </h2>
+          <ul class="relative h-6 min-w-0 flex-1">
+            @for (marker of unlinkedErrors(); track marker.error.id; let index = $index) {
+              <li>
+                <a
+                  data-error-marker
+                  data-unlinked-error
+                  class="absolute top-0 flex size-6 items-center justify-center rounded-sm outline-ring -outline-offset-2 hover:bg-muted focus-visible:outline-2"
+                  [style.left]="marker.hitAreaLeft"
+                  [routerLink]="['/issues', marker.error.issue_id]"
+                  [queryParams]="filters.linkParams()"
+                  [attr.tabindex]="index === unlinkedFocusIndex() ? 0 : -1"
+                  [attr.aria-label]="marker.label"
+                  [title]="marker.label"
+                  (focus)="activeUnlinkedError.set(index)"
+                  (keydown)="onUnlinkedErrorKeydown($event, index)"
+                  ><span
+                    aria-hidden="true"
+                    class="size-2 rotate-45"
+                    [style.background-color]="'var(--level-error)'"
+                  ></span
+                ></a>
+              </li>
+            }
+          </ul>
+        </section>
+      }
 
       @if (logCount() > 0) {
         <div class="border-t border-border">
