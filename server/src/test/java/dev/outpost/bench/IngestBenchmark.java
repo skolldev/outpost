@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.ingest.IngestQueue;
 import dev.outpost.support.EnvelopeFactory;
+import dev.outpost.support.IngestDrain;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -20,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -283,23 +283,7 @@ class IngestBenchmark {
 	}
 
 	private void awaitDrain(Duration timeout) throws InterruptedException {
-		awaitIdle(queue::outstanding, timeout);
-	}
-
-	static void awaitIdle(IntSupplier outstanding, Duration timeout) throws InterruptedException {
-		long deadline = System.nanoTime() + timeout.toNanos();
-		while (true) {
-			int remaining = outstanding.getAsInt();
-			if (remaining == 0) {
-				return;
-			}
-			long nanosLeft = deadline - System.nanoTime();
-			if (nanosLeft <= 0) {
-				throw new AssertionError(remaining + (remaining == 1 ? " item" : " items")
-						+ " still queued or in flight after " + timeout);
-			}
-			Thread.sleep(Math.min(200, Math.max(1, Duration.ofNanos(nanosLeft).toMillis())));
-		}
+		IngestDrain.awaitIdle(queue::outstanding, timeout);
 	}
 
 	private void clearTelemetry() {

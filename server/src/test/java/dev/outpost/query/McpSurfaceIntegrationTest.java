@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
+import dev.outpost.ingest.IngestQueue;
 import dev.outpost.support.ApiTokenRows;
+import dev.outpost.support.IngestDrain;
 import dev.outpost.support.McpTestClient;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -48,6 +50,9 @@ class McpSurfaceIntegrationTest {
 
 	@Autowired
 	ObjectMapper mapper;
+
+	@Autowired
+	IngestQueue ingestQueue;
 
 	McpTestClient client;
 
@@ -540,24 +545,14 @@ class McpSurfaceIntegrationTest {
 	}
 
 	private long awaitIssue() {
-		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (Instant.now().isBefore(deadline)) {
-			List<Long> ids = jdbc.sql("SELECT id FROM issue ORDER BY id").query(Long.class).list();
-			if (!ids.isEmpty()) {
-				return ids.get(0);
-			}
-			sleep();
-		}
-		throw new AssertionError("no issue was created within 10s");
-	}
-
-	private void sleep() {
 		try {
-			Thread.sleep(100);
+			IngestDrain.awaitIdle(ingestQueue::outstanding, Duration.ofSeconds(10));
 		}
 		catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
+			throw new AssertionError("interrupted while waiting for ingest to drain", e);
 		}
+		return jdbc.sql("SELECT id FROM issue ORDER BY id").query(Long.class).list().getFirst();
 	}
 
 	private String hexId() {
