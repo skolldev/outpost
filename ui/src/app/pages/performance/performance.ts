@@ -48,6 +48,7 @@ import {
   matches,
 } from '../../shared/keyboard';
 import { ProjectLegend } from '../../shared/project-legend';
+import { RowLinks } from '../../shared/row-links';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { RangeClampNotice } from './range-clamp-notice';
 import {
@@ -112,7 +113,10 @@ export class PerformancePage {
   readonly shortcuts = LIST_SHORTCUTS;
   readonly shortcutsOpen = signal(false);
 
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly rows = new RowLinks(
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement,
+    'a[data-group-link]',
+  );
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
 
   private readonly url = urlState({
@@ -196,22 +200,13 @@ export class PerformancePage {
     this.url.set({ release: (event.target as HTMLSelectElement).value });
   }
 
-  openFromRow(event: MouseEvent): void {
-    const target = event.target as Element;
-    if (target.closest('a, button')) return;
-    if (window.getSelection()?.toString()) return;
-    (event.currentTarget as Element)
-      .querySelector<HTMLAnchorElement>('a[data-group-link]')
-      ?.click();
-  }
-
   onKeydown(event: KeyboardEvent): void {
     if (
       event.target === this.searchBox()?.nativeElement &&
       matches(LIST_KEYS.fromSearch, event.key)
     ) {
       event.preventDefault();
-      this.focusRow(1);
+      this.rows.step(1);
       return;
     }
     if (!isPageShortcut(event) || this.shortcutsOpen()) return;
@@ -230,33 +225,12 @@ export class PerformancePage {
         return () => this.shortcutsOpen.set(true);
       case 'nextGroup':
       case 'previousGroup':
-        return isLetterKey(key) || this.focusedRow() >= 0
-          ? () => this.focusRow(command === 'nextGroup' ? 1 : -1)
+        return isLetterKey(key) || this.rows.hasFocus()
+          ? () => this.rows.step(command === 'nextGroup' ? 1 : -1)
           : null;
       default:
         return null;
     }
-  }
-
-  private rowLinks(): HTMLAnchorElement[] {
-    return [...this.host.nativeElement.querySelectorAll<HTMLAnchorElement>('a[data-group-link]')];
-  }
-
-  private focusedRow(): number {
-    return this.rowLinks().indexOf(document.activeElement as HTMLAnchorElement);
-  }
-
-  private focusRow(step: 1 | -1): void {
-    const links = this.rowLinks();
-    if (links.length === 0) return;
-    const current = this.focusedRow();
-    const next =
-      current < 0
-        ? step > 0
-          ? 0
-          : links.length - 1
-        : Math.min(Math.max(current + step, 0), links.length - 1);
-    links[next].focus();
   }
 }
 
