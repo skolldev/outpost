@@ -105,6 +105,12 @@
         Hide resource spans ({{ resourceSpanCount() }})
       </span>
     }
+    <app-shortcuts-help
+      [class.ml-auto]="resourceSpanCount() === 0"
+      size="icon-xs"
+      [groups]="shortcuts"
+      [(open)]="shortcutsOpen"
+    />
   </div>
 
   <div class="flex min-h-0 flex-1 gap-4">
@@ -126,44 +132,71 @@
           }
         </div>
       </div>
-      <div class="divide-y divide-border/60">
-        @for (row of rows(); track row.key) {
+      <div role="treegrid" aria-label="Spans" class="divide-y divide-border/60">
+        @for (row of visibleRows(); track row.key) {
           <div
-            class="flex cursor-pointer items-center gap-2 py-1.5 pr-3 hover:bg-muted/50"
+            role="row"
+            class="flex cursor-pointer items-center gap-2 py-1.5 pr-3 outline-ring -outline-offset-2 hover:bg-muted/50 focus-visible:outline-2"
             [class.bg-muted]="selected()?.key === row.key"
-            [attr.aria-pressed]="selected()?.key === row.key"
+            [attr.aria-level]="row.depth + 1"
+            [attr.aria-expanded]="row.hasChildren ? !collapsed().has(row.key) : null"
+            [attr.aria-selected]="selected()?.key === row.key"
             [attr.data-span-id]="row.key"
-            tabindex="0"
-            role="button"
+            [attr.tabindex]="row.key === focusKey() ? 0 : -1"
             (click)="select(row)"
-            (keydown.enter)="select(row)"
-            (keydown.space)="select(row); $event.preventDefault()"
+            (focus)="activeKey.set(row.key)"
+            (keydown)="onRowKeydown($event, row)"
           >
             <div
+              role="gridcell"
               class="flex w-72 shrink-0 items-center gap-1.5"
-              [style.padding-left.px]="8 + row.depth * 14"
+              [style.padding-left.px]="4 + row.depth * 14"
             >
+              @if (row.hasChildren) {
+                <span
+                  aria-hidden="true"
+                  class="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                  (click)="toggleCollapsed(row); $event.stopPropagation()"
+                >
+                  <ng-icon
+                    name="lucideChevronRight"
+                    size="12"
+                    class="transition-transform"
+                    [class.rotate-90]="!collapsed().has(row.key)"
+                  />
+                </span>
+              } @else {
+                <span aria-hidden="true" class="size-4 shrink-0"></span>
+              }
               <span
+                aria-hidden="true"
                 class="inline-block size-2 shrink-0 rounded-full"
                 [style.background-color]="row.color"
               ></span>
               @if (row.kind === 'transaction') {
-                <span hlmBadge variant="outline" class="shrink-0">txn</span>
+                <span hlmBadge variant="outline" aria-hidden="true" class="shrink-0">txn</span>
+                <span class="sr-only">Transaction</span>&ngsp;
               }
               <span class="truncate text-xs text-foreground" [title]="row.title">{{
                 row.title
               }}</span>
               @if (row.errors.length > 0) {
                 <span
+                  aria-hidden="true"
                   class="shrink-0 text-xs"
                   [style.color]="'var(--level-error)'"
                   [title]="row.errors.length + ' error(s) on this span'"
                   >⚠</span
                 >
+                <span class="sr-only"
+                  >, {{ row.errors.length }}
+                  {{ row.errors.length === 1 ? 'error' : 'errors' }}</span
+                >
               }
             </div>
-            <div class="relative h-5 min-w-0 flex-1">
+            <div role="gridcell" class="relative h-5 min-w-0 flex-1">
               <div
+                aria-hidden="true"
                 class="absolute top-0.5 flex h-4 items-center rounded-sm"
                 [style.left.%]="row.leftPct"
                 [style.width.%]="row.widthPct"
@@ -187,6 +220,7 @@
               }
               @for (error of row.errors; track error.id) {
                 <span
+                  aria-hidden="true"
                   class="absolute top-0 size-2 -translate-x-full rotate-45"
                   [style.left.%]="row.endPct"
                   [style.background-color]="'var(--level-error)'"
@@ -203,14 +237,17 @@
       @if (logCount() > 0) {
         <div class="border-t border-border">
           <button
-            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted/50"
+            type="button"
+            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs text-muted-foreground outline-ring -outline-offset-2 hover:bg-muted/50 focus-visible:outline-2"
+            [attr.aria-controls]="showLogs() ? 'trace-log-markers' : null"
+            [attr.aria-expanded]="showLogs()"
             (click)="toggleLogs()"
           >
-            <span>{{ showLogs() ? '▾' : '▸' }}</span>
+            <span aria-hidden="true">{{ showLogs() ? '▾' : '▸' }}</span>
             Logs ({{ logCount() }})
           </button>
           @if (showLogs()) {
-            <div class="flex items-center gap-2 px-3 pb-2">
+            <div id="trace-log-markers" class="flex items-center gap-2 px-3 pb-2">
               <div class="w-72 shrink-0"></div>
               <div class="relative h-6 min-w-0 flex-1">
                 @for (marker of logMarkers(); track marker.id) {
@@ -260,15 +297,17 @@
 
     @if (selected(); as row) {
       <aside
+        aria-labelledby="span-panel-title"
         class="max-h-full w-96 shrink-0 self-start overflow-y-auto rounded-lg border border-border p-4 text-sm"
       >
         <div class="mb-3 flex items-start justify-between gap-2">
-          <h2 class="font-semibold text-foreground">{{ row.title }}</h2>
+          <h2 id="span-panel-title" class="font-semibold text-foreground">{{ row.title }}</h2>
           <button
             type="button"
             class="text-muted-foreground hover:text-foreground"
             aria-label="Close"
-            (click)="select(row)"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.close)"
+            (click)="closePanel()"
           >
             <span aria-hidden="true">✕</span>
           </button>

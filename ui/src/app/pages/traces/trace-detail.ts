@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
@@ -6,11 +7,14 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   input,
   signal,
 } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
+import { NgIconComponent, provideIcons } from '@ng-icons/core';
+import { lucideChevronRight } from '@ng-icons/lucide';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmBadge } from '@spartan-ng/helm/badge';
@@ -24,8 +28,16 @@ import { logContextParams, traceLogsParams } from '../../core/log-context';
 import { LogRecord, TraceDetail, TraceError, TraceSpan, TraceTransaction } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { param, urlState } from '../../core/url-state';
+import {
+  Shortcut,
+  ShortcutGroup,
+  ariaKeys,
+  commandFor,
+  isPageShortcut,
+} from '../../shared/keyboard';
 import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLegend } from '../../shared/project-legend';
+import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { formatDuration, projectColor } from '../../shared/ui';
 
 export interface WaterfallRow {
@@ -37,6 +49,8 @@ export interface WaterfallRow {
   op: string | null;
   status: string | null;
   depth: number;
+  parentKey: string | null;
+  hasChildren: boolean;
   startMs: number;
   durationMs: number;
   leftPct: number;
@@ -113,10 +127,16 @@ const LAST_TICK_MAX_LEFT_PCT = 90;
     HlmSwitch,
     HlmPopoverImports,
     LevelBadge,
+    NgIconComponent,
     ProjectLegend,
+    ShortcutsHelp,
   ],
+  providers: [provideIcons({ lucideChevronRight })],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex min-h-0 flex-1 flex-col' },
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col',
+    '(document:keydown)': 'onDocumentKeydown($event)',
+  },
   templateUrl: './trace-detail.html',
 })
 export class TraceDetailPage {
@@ -128,11 +148,16 @@ export class TraceDetailPage {
 
   readonly formatDuration = formatDuration;
   readonly projectColor = projectColor;
+  readonly ariaKeys = ariaKeys;
+  readonly keys = TREE_KEYS;
+  readonly shortcuts = TREE_SHORTCUTS;
+  readonly shortcutsOpen = signal(false);
 
   readonly trace = signal<TraceDetail | null>(null);
   readonly loading = signal(true);
   readonly problem = signal<'not-found' | 'failed' | null>(null);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly url = urlState({ span: param.string() });
   readonly spanId = this.url.select('span');
   readonly showLogs = signal(true);
@@ -287,7 +312,7 @@ export class TraceDetailPage {
     }
 
     const rows: WaterfallRow[] = [];
-    const walk = (node: Node, depth: number): void => {
+    const walk = (node: Node, depth: number, parentKey: string | null): void => {
       const duration = Math.max(0, node.endMs - node.startMs);
       const offset = node.startMs - start;
       const leftPct = total > 0 ? (offset / total) * 100 : 0;
@@ -301,6 +326,8 @@ export class TraceDetailPage {
         op: node.op,
         status: node.status,
         depth,
+        parentKey,
+        hasChildren: node.children.length > 0,
         startMs: offset,
         durationMs: duration,
         leftPct,
@@ -313,10 +340,37 @@ export class TraceDetailPage {
       });
       node.children
         .sort((a, b) => a.startMs - b.startMs)
-        .forEach((child) => walk(child, depth + 1));
+        .forEach((child) => walk(child, depth + 1, node.spanId));
     };
-    roots.sort((a, b) => a.startMs - b.startMs).forEach((root) => walk(root, 0));
+    roots.sort((a, b) => a.startMs - b.startMs).forEach((root) => walk(root, 0, null));
     return rows;
+  });
+
+  readonly collapsed = signal<ReadonlySet<string>>(new Set());
+
+  readonly visibleRows = computed<WaterfallRow[]>(() => {
+    const collapsed = this.collapsed();
+    const visible: WaterfallRow[] = [];
+    let hiddenBelowDepth: number | null = null;
+    for (const row of this.rows()) {
+      if (hiddenBelowDepth !== null && row.depth > hiddenBelowDepth) continue;
+      hiddenBelowDepth = collapsed.has(row.key) ? row.depth : null;
+      visible.push(row);
+    }
+    return visible;
+  });
+
+  readonly activeKey = signal<string | null>(null);
+
+  readonly focusKey = computed<string | null>(() => {
+    const visible = this.visibleRows();
+    const isVisible = (key: string | null | undefined) =>
+      key != null && visible.some((row) => row.key === key);
+    const active = this.activeKey();
+    if (isVisible(active)) return active;
+    const selected = this.selected()?.key;
+    if (isVisible(selected)) return selected!;
+    return visible[0]?.key ?? null;
   });
 
   readonly projectIds = computed(() => {
@@ -449,6 +503,115 @@ export class TraceDetailPage {
     this.url.set({ span: this.selected()?.key === row.key ? '' : row.key });
   }
 
+  toggleCollapsed(row: WaterfallRow): void {
+    this.setCollapsed(row, !this.collapsed().has(row.key));
+  }
+
+  closePanel(): void {
+    const row = this.selected();
+    if (!row) return;
+    this.url.set({ span: '' });
+    this.focusRowAfterRender(row.key);
+  }
+
+  onDocumentKeydown(event: KeyboardEvent): void {
+    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
+    const command = commandFor(event.key, { help: TREE_KEYS.help, close: TREE_KEYS.close });
+    if (command === 'help') {
+      event.preventDefault();
+      this.shortcutsOpen.set(true);
+    } else if (command === 'close' && this.selected() && this.escapeReachesPanel(event.target)) {
+      event.preventDefault();
+      this.closePanel();
+    }
+  }
+
+  private escapeReachesPanel(target: EventTarget | null): boolean {
+    return (
+      target === document.body ||
+      (target instanceof Node && this.host.nativeElement.contains(target))
+    );
+  }
+
+  onRowKeydown(event: KeyboardEvent, row: WaterfallRow): void {
+    if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    const command = commandFor(event.key, TREE_KEYS);
+    const action = command && this.treeAction(command, row);
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+
+  private treeAction(command: TreeCommand, row: WaterfallRow): (() => void) | null {
+    const visible = this.visibleRows();
+    const index = visible.findIndex((candidate) => candidate.key === row.key);
+    const expanded = row.hasChildren && !this.collapsed().has(row.key);
+    switch (command) {
+      case 'next':
+        return () => this.focusRow(visible[Math.min(index + 1, visible.length - 1)].key);
+      case 'previous':
+        return () => this.focusRow(visible[Math.max(index - 1, 0)].key);
+      case 'first':
+        return () => this.focusRow(visible[0].key);
+      case 'last':
+        return () => this.focusRow(visible[visible.length - 1].key);
+      case 'expand':
+        if (!row.hasChildren) return null;
+        return expanded
+          ? () => this.focusRow(visible[index + 1].key)
+          : () => this.setCollapsed(row, false);
+      case 'collapse':
+        if (expanded) return () => this.setCollapsed(row, true);
+        return row.parentKey ? () => this.focusRow(row.parentKey!) : null;
+      case 'open':
+        return () => this.url.set({ span: row.key });
+      default:
+        return null;
+    }
+  }
+
+  private setCollapsed(row: WaterfallRow, collapse: boolean): void {
+    const next = new Set(this.collapsed());
+    if (collapse) next.add(row.key);
+    else next.delete(row.key);
+    this.collapsed.set(next);
+  }
+
+  private focusRow(key: string): void {
+    this.activeKey.set(key);
+    this.rowElement(key)?.focus();
+  }
+
+  private focusRowAfterRender(key: string): void {
+    afterNextRender(
+      () => {
+        const target = this.nearestVisibleRow(key) ?? this.focusKey();
+        if (target) this.focusRow(target);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private nearestVisibleRow(key: string): string | null {
+    const byKey = new Map(this.rows().map((row) => [row.key, row]));
+    for (
+      let row = byKey.get(key);
+      row;
+      row = row.parentKey ? byKey.get(row.parentKey) : undefined
+    ) {
+      if (this.rowElement(row.key)) return row.key;
+    }
+    return null;
+  }
+
+  private rowElement(key: string): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(
+      `[role="row"][data-span-id="${CSS.escape(key)}"]`,
+    );
+  }
+
   toggleLogs(): void {
     this.showLogs.set(!this.showLogs());
   }
@@ -478,6 +641,37 @@ export class TraceDetailPage {
       .map(([key, value]) => [key, String(value)]);
   }
 }
+
+const TREE_KEYS = {
+  next: { keys: ['ArrowDown'], action: 'Next span' },
+  previous: { keys: ['ArrowUp'], action: 'Previous span' },
+  first: { keys: ['Home'], action: 'First span' },
+  last: { keys: ['End'], action: 'Last span' },
+  expand: { keys: ['ArrowRight'], action: 'Expand, or go to the first child span' },
+  collapse: { keys: ['ArrowLeft'], action: 'Collapse, or go to the parent span' },
+  open: { keys: ['Enter', ' '], action: 'Open the span details' },
+  close: { keys: ['Escape'], action: 'Close the span details' },
+  help: HELP_SHORTCUT,
+} as const satisfies Record<string, Shortcut>;
+
+type TreeCommand = keyof typeof TREE_KEYS;
+
+const TREE_SHORTCUTS: readonly ShortcutGroup[] = [
+  {
+    title: 'Span waterfall',
+    shortcuts: [
+      TREE_KEYS.next,
+      TREE_KEYS.previous,
+      TREE_KEYS.first,
+      TREE_KEYS.last,
+      TREE_KEYS.expand,
+      TREE_KEYS.collapse,
+      TREE_KEYS.open,
+      TREE_KEYS.close,
+    ],
+  },
+  { title: 'Help', shortcuts: [TREE_KEYS.help] },
+];
 
 const HIDDEN_DATA_KEYS = new Set<string>([
   'sentry.op',
