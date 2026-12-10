@@ -3,7 +3,6 @@ import {
   Component,
   computed,
   effect,
-  afterRenderEffect,
   ElementRef,
   inject,
   Injector,
@@ -55,17 +54,9 @@ import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
-import {
-  Shortcut,
-  ShortcutGroup,
-  ariaKeys,
-  commandFor,
-  isPageShortcut,
-  keyLabel,
-  matches,
-} from '../../shared/keyboard';
-import { LogTimelineChart, TIMELINE_SHORTCUTS, TimelineWindow } from '../../shared/log-timeline';
-import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
+import { ariaKeys, keyLabel } from '../../shared/keyboard';
+import { LogTimelineChart, TimelineWindow } from '../../shared/log-timeline';
+import { ShortcutsHelp } from '../../shared/shortcuts-help';
 import {
   equalityWinsPerKey,
   FieldFilter,
@@ -77,11 +68,12 @@ import {
   withFilter,
 } from './attribute-filters';
 import { ClippedText } from './clipped-text';
-import { CONTEXT_KEYS, logContext } from './log-context-view';
+import { logContext } from './log-context-view';
 import { LogContextBar } from './log-context-bar';
-import { RELATED_KEYS, RelatedCommand } from './log-related';
 import { LogFilterBuilder } from './log-filter-builder';
 import { LivePause, liveTail } from './live-tail';
+import { LOG_KEYS, logKeyboard, ROW_TOGGLE } from './log-keyboard';
+import { LEVEL_KEYS, LOG_LEVELS, LogLevel } from './log-levels';
 import { COPY_FEEDBACK_MS, LogRecordDetail } from './log-record-detail';
 
 interface ChartLayout {
@@ -113,8 +105,6 @@ const CHART_LAYOUTS: Record<'full' | 'slim', ChartLayout> = {
 };
 
 const BASE = API_BASE;
-
-type FocusReturn = { kind: 'record'; id: string } | { kind: 'results'; from: Element };
 
 const MINUTE_MS = 60_000;
 const SECOND_MS = 1000;
@@ -180,7 +170,10 @@ const WINDOW: ParamCodec<TimelineWindow | null> = {
     }),
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
+  host: {
+    class: 'flex min-h-0 flex-1 flex-col',
+    '(document:keydown)': 'keyboard.onKeydown($event)',
+  },
   templateUrl: './logs.html',
 })
 export class LogsPage {
@@ -191,7 +184,7 @@ export class LogsPage {
   private readonly projects = inject(ProjectsStore);
   private readonly preferences = inject(Preferences);
 
-  readonly levelKeys = LEVELS.map((level) => ({
+  readonly levelKeys = LOG_LEVELS.map((level) => ({
     level,
     shortcut: LEVEL_KEYS[level],
     color: LEVEL_COLOR[resolveLevel(level)],
@@ -203,23 +196,6 @@ export class LogsPage {
   );
   readonly columnCount = computed(() => (this.showProject() ? 5 : 4));
 
-  readonly shortcutsOpen = signal(false);
-  readonly shortcuts = computed<readonly ShortcutGroup[]>(() => {
-    const contextGroup = this.context.shortcuts();
-    const inContext = !!contextGroup;
-    return [
-      {
-        title: 'Logs',
-        shortcuts: inContext
-          ? [...RECORD_SHORTCUTS, ...SEARCH_SHORTCUTS]
-          : [...RECORD_SHORTCUTS, LOG_KEYS.addFilter, ...SEARCH_SHORTCUTS, LOG_KEYS.liveTail],
-      },
-      LEVEL_SHORTCUTS,
-      ...(contextGroup ? [contextGroup] : []),
-      ...(this.showChart() ? [TIMELINE_SHORTCUTS] : []),
-      { title: 'Help', shortcuts: [LOG_KEYS.help] },
-    ];
-  });
   readonly keys = LOG_KEYS;
   readonly ariaKeys = ariaKeys;
   readonly keyLabel = keyLabel;
@@ -303,7 +279,6 @@ export class LogsPage {
   readonly expanded = signal<ReadonlySet<string>>(new Set());
   readonly announcement = signal('');
   readonly filterStops = signal<ReadonlyMap<string, string>>(new Map());
-  private readonly focusReturn = signal<FocusReturn | null>(null);
 
   private readonly baseFilters = computed<LogFilters>(() => ({
     project: this.filters.project(),
@@ -498,6 +473,19 @@ export class LogsPage {
 
   readonly showWindowChip = computed(() => !this.live() && !!this.window());
 
+  readonly keyboard = logKeyboard({
+    host: this.host.nativeElement,
+    searchBox: this.searchBox,
+    filterBuilder: this.filterBuilder,
+    context: this.context,
+    rows: this.rows,
+    loading: this.loading,
+    showChart: this.showChart,
+    toggleLevel: (level) => this.toggleLevel(level),
+    showAllLevels: () => this.showAllLevels(),
+    toggleLive: () => this.toggleLive(),
+  });
+
   toggleChartSize(): void {
     this.preferences.setLogChart(this.chartDisplay() === 'slim' ? 'full' : 'slim');
   }
@@ -535,17 +523,6 @@ export class LogsPage {
         if (expandedFor !== id) this.expanded.set(new Set([id]));
         expandedFor = id;
       });
-    });
-
-    afterRenderEffect(() => {
-      const pending = this.focusReturn();
-      if (!pending || this.loading() || this.context.newer.loading()) return;
-      const left = pending.kind === 'record' ? !this.context.target() : !pending.from.isConnected;
-      if (!left) return;
-      this.focusReturn.set(null);
-      const active = document.activeElement;
-      if (active && active !== document.body) return;
-      this.focusResults(pending.kind === 'record' ? pending.id : null);
     });
 
     let lastScope: string | null = null;
@@ -610,14 +587,14 @@ export class LogsPage {
     const container = this.tableContainer()?.nativeElement;
     if (container) container.scrollTop = 0;
     this.scrolledDown.set(false);
-    this.afterRender(() => this.rowToggles()[0]?.focus());
+    this.keyboard.focusFirstRecord();
   }
 
   onTableScroll(event: Event): void {
     this.scrolledDown.set((event.target as HTMLElement).scrollTop > 1);
   }
 
-  toggleLevel(level: string): void {
+  toggleLevel(level: LogLevel): void {
     const levels = this.selectedLevels().includes(level)
       ? this.selectedLevels().filter((l) => l !== level)
       : [...this.selectedLevels(), level];
@@ -675,193 +652,11 @@ export class LogsPage {
   toggleFromRow(event: MouseEvent): void {
     if ((event.target as Element).closest('a, button')) return;
     if (window.getSelection()?.toString()) return;
-    const toggle = (event.currentTarget as Element).querySelector<HTMLButtonElement>(
-      'button[data-log-toggle]',
-    );
+    const toggle = (event.currentTarget as Element).querySelector<HTMLButtonElement>(ROW_TOGGLE);
     toggle?.focus();
     toggle?.click();
   }
-
-  onKeydown(event: KeyboardEvent): void {
-    if (
-      event.target === this.searchBox()?.nativeElement &&
-      matches(LOG_KEYS.fromSearch, event.key)
-    ) {
-      event.preventDefault();
-      this.focusRow(1);
-      return;
-    }
-    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
-    const command = commandFor(event.key, LOG_KEYS) ?? commandFor(event.key, LEVEL_KEYS);
-    const action = command && this.actionFor(command, event.key);
-    if (!action) return;
-    event.preventDefault();
-    action();
-  }
-
-  private actionFor(command: LogCommand | Level, key: string): (() => void) | null {
-    if (isLevel(command)) return () => this.toggleLevel(command);
-    switch (command) {
-      case 'search': {
-        const box = this.searchBox()?.nativeElement;
-        return box ? () => box.focus() : null;
-      }
-      case 'help':
-        return () => this.shortcutsOpen.set(true);
-      case 'nextRecord':
-      case 'previousRecord':
-        return isLetterKey(key) || this.focusedRow() >= 0
-          ? () => this.focusRow(command === 'nextRecord' ? 1 : -1)
-          : null;
-      case 'allLevels':
-        return () => this.showAllLevels();
-      case 'addFilter': {
-        const builder = this.filterBuilder();
-        return !builder || builder.isOpen() ? null : () => builder.open(this.focusedRecord());
-      }
-      case 'liveTail':
-        return this.context.target() ? null : () => this.toggleLive();
-      case 'toggle': {
-        const toggle = this.rowToggles()[this.focusedRow()];
-        return toggle ? () => toggle.click() : null;
-      }
-      case 'openTrace':
-      case 'openContext':
-      case 'openIssue':
-        return this.follow(this.relatedLink(command));
-      case 'widenContext':
-        return this.follow(this.contextControl('a[data-widen-context]'));
-      case 'leaveContext':
-        return this.follow(this.contextControl('a[data-leave-context]'));
-      default:
-        return null;
-    }
-  }
-
-  returnFocusToTarget(event: MouseEvent): void {
-    const target = this.context.target();
-    const opensElsewhere = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
-    if (target && !opensElsewhere) this.focusReturn.set({ kind: 'record', id: target.id });
-  }
-
-  focusResultsAfter(event: Event): void {
-    this.focusReturn.set({ kind: 'results', from: event.currentTarget as Element });
-  }
-
-  private focusResults(recordId: string | null): void {
-    const toggles = this.rowToggles();
-    const toggle = toggles.find((t) => t.dataset['recordId'] === recordId) ?? toggles[0];
-    (toggle ?? this.searchBox()?.nativeElement)?.focus();
-  }
-
-  private follow(link: HTMLElement | null | undefined): (() => void) | null {
-    return link ? () => link.click() : null;
-  }
-
-  private contextControl(selector: string): HTMLElement | null {
-    return this.context.target() ? this.host.nativeElement.querySelector(selector) : null;
-  }
-
-  private relatedLink(command: RelatedCommand): HTMLElement | null | undefined {
-    return this.currentDetail()?.querySelector<HTMLElement>(
-      `a[data-related-shortcut="${command}"]`,
-    );
-  }
-
-  private currentDetail(): HTMLElement | null {
-    const active = document.activeElement;
-    const host = this.host.nativeElement;
-    if (active instanceof HTMLButtonElement && active.matches('button[data-log-toggle]')) {
-      const detailId = active.getAttribute('aria-controls');
-      return detailId ? host.querySelector(`[id="${detailId}"]`) : null;
-    }
-    const focusedDetail = active?.closest<HTMLElement>('tr[data-log-detail]');
-    if (focusedDetail && host.contains(focusedDetail)) return focusedDetail;
-    const details = host.querySelectorAll<HTMLElement>('tr[data-log-detail]');
-    return details.length === 1 ? details[0] : null;
-  }
-
-  private rowToggles(): HTMLButtonElement[] {
-    return [
-      ...this.host.nativeElement.querySelectorAll<HTMLButtonElement>('button[data-log-toggle]'),
-    ];
-  }
-
-  private focusedRecord(): LogRecord | null {
-    const id = this.rowToggles()[this.focusedRow()]?.dataset['recordId'];
-    return this.rows().find((record) => record.id === id) ?? null;
-  }
-
-  private focusedRow(): number {
-    return this.rowToggles().indexOf(document.activeElement as HTMLButtonElement);
-  }
-
-  private focusRow(step: 1 | -1): void {
-    const toggles = this.rowToggles();
-    if (toggles.length === 0) return;
-    const current = this.focusedRow();
-    const next =
-      current < 0
-        ? step > 0
-          ? 0
-          : toggles.length - 1
-        : Math.min(Math.max(current + step, 0), toggles.length - 1);
-    toggles[next].focus();
-  }
 }
-
-function isLetterKey(key: string): boolean {
-  return key.length === 1;
-}
-
-const LEVEL_KEYS = {
-  trace: { keys: ['1'], action: 'Show or hide trace' },
-  debug: { keys: ['2'], action: 'Show or hide debug' },
-  info: { keys: ['3'], action: 'Show or hide info' },
-  warn: { keys: ['4'], action: 'Show or hide warn' },
-  error: { keys: ['5'], action: 'Show or hide error' },
-  fatal: { keys: ['6'], action: 'Show or hide fatal' },
-} as const satisfies Record<string, Shortcut>;
-
-type Level = keyof typeof LEVEL_KEYS;
-
-const LEVELS = Object.keys(LEVEL_KEYS) as Level[];
-
-function isLevel(command: string): command is Level {
-  return Object.hasOwn(LEVEL_KEYS, command);
-}
-
-const LOG_KEYS = {
-  nextRecord: { keys: ['j', 'ArrowDown'], action: 'Next log record' },
-  previousRecord: { keys: ['k', 'ArrowUp'], action: 'Previous log record' },
-  toggle: { keys: ['Enter', 'o'], action: 'Expand or collapse the log record' },
-  search: { keys: ['/'], action: 'Search' },
-  fromSearch: { keys: ['ArrowDown'], action: 'From search to the first log record' },
-  allLevels: { keys: ['0'], action: 'All levels' },
-  liveTail: { keys: ['l'], action: 'Turn live tail on or off' },
-  addFilter: { keys: ['f'], action: 'Add filter' },
-  ...RELATED_KEYS,
-  ...CONTEXT_KEYS,
-  help: HELP_SHORTCUT,
-} as const satisfies Record<string, Shortcut>;
-
-type LogCommand = keyof typeof LOG_KEYS;
-
-const RECORD_SHORTCUTS: readonly Shortcut[] = [
-  LOG_KEYS.nextRecord,
-  LOG_KEYS.previousRecord,
-  LOG_KEYS.toggle,
-  LOG_KEYS.openTrace,
-  LOG_KEYS.openContext,
-  LOG_KEYS.openIssue,
-];
-
-const SEARCH_SHORTCUTS: readonly Shortcut[] = [LOG_KEYS.search, LOG_KEYS.fromSearch];
-
-const LEVEL_SHORTCUTS: ShortcutGroup = {
-  title: 'Levels',
-  shortcuts: [...LEVELS.map((level) => LEVEL_KEYS[level]), LOG_KEYS.allLevels],
-};
 
 function attributeChip({ key, value, excluded }: FieldFilter): FilterChip {
   if (!excluded) return { key, label: key, value };
