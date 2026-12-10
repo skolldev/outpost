@@ -7,7 +7,7 @@ import { http, HttpResponse } from 'msw';
 
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
-import { Project, TraceDetail } from '../../core/models';
+import { Project, TraceDetail, TraceTransaction } from '../../core/models';
 import { LEVEL_COLOR } from '../../shared/level-badge';
 import { TraceDetailPage } from './trace-detail';
 
@@ -206,59 +206,69 @@ describe('TraceDetailPage', () => {
       );
     });
 
-    it('take the root from a parentless transaction before an earlier child, then the earliest', async () => {
-      const child = {
-        ...TRACE.transactions[1],
-        start_ts: '2026-06-30T23:59:59.000Z',
-        duration_ms: 50,
-      };
-      const laterRoot = {
-        ...TRACE.transactions[0],
-        id: 'txn-later',
-        span_id: 'later-root',
-        name: '/later',
-        start_ts: '2026-07-01T00:00:00.100Z',
-        duration_ms: 100,
-      };
-      await renderTrace({ ...TRACE, transactions: [child, laterRoot, TRACE.transactions[0]] });
-
-      expect(await screen.findByText(/^500ms root/)).toHaveAttribute(
-        'title',
-        expect.stringMatching(/^Duration received for the root transaction, \/checkout\./),
-      );
+    const transaction = (
+      id: string,
+      name: string,
+      start_ts: string,
+      duration_ms: number,
+      parent_span_id: string | null = null,
+    ): TraceTransaction => ({
+      ...TRACE.transactions[0],
+      id,
+      span_id: `${id}-span`,
+      parent_span_id,
+      name,
+      start_ts,
+      duration_ms,
     });
 
-    it('breaks a tie between roots that start together by id, as the list does', async () => {
-      const twin = {
-        ...TRACE.transactions[0],
-        id: 'txn-aa',
-        span_id: 'twin-root',
-        name: '/twin',
-        duration_ms: 400,
-      };
-      await renderTrace({ ...TRACE, transactions: [TRACE.transactions[0], twin] });
+    describe.each([
+      {
+        rule: 'a parentless transaction before an earlier child',
+        root: transaction('txn-root', '/root', '2026-07-01T00:00:00.000Z', 300),
+        other: transaction('txn-child', '/child', '2026-06-30T23:59:59.000Z', 400, 'elsewhere'),
+      },
+      {
+        rule: 'the earliest of two parentless transactions',
+        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000Z', 300),
+        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.100Z', 400),
+      },
+      {
+        rule: 'the lower id when two start together',
+        root: transaction('txn-aa', '/root', '2026-07-01T00:00:00.000Z', 300),
+        other: transaction('txn-zz', '/twin', '2026-07-01T00:00:00.000Z', 400),
+      },
+      {
+        rule: 'the lower id when two start on the same whole second',
+        root: transaction('txn-aa', '/root', '2026-07-01T00:00:00Z', 300),
+        other: transaction('txn-zz', '/twin', '2026-07-01T00:00:00Z', 400),
+      },
+      {
+        rule: 'the earlier microsecond within one millisecond',
+        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000100Z', 300),
+        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.000900Z', 400),
+      },
+      {
+        rule: 'a sub-millisecond start before a later millisecond',
+        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000900Z', 300),
+        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.100000Z', 400),
+      },
+      {
+        rule: 'the earlier start across a second boundary',
+        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.900Z', 300),
+        other: transaction('txn-aa', '/later', '2026-07-01T00:00:01.100Z', 400),
+      },
+    ])('take as root $rule, as the list does', ({ root, other }) => {
+      it.each([
+        ['root first', [root, other]],
+        ['root last', [other, root]],
+      ])('with the %s', async (_, transactions) => {
+        await renderTrace({ ...TRACE, transactions });
 
-      expect(await screen.findByText('400ms root · 500ms window')).toBeInTheDocument();
-    });
-
-    it('orders roots that start in the same millisecond by their microseconds, as the list does', async () => {
-      const first = {
-        ...TRACE.transactions[0],
-        id: 'txn-zz',
-        span_id: 'first-root',
-        start_ts: '2026-07-01T00:00:00.000100Z',
-        duration_ms: 300,
-      };
-      const second = {
-        ...TRACE.transactions[0],
-        id: 'txn-aa',
-        span_id: 'second-root',
-        start_ts: '2026-07-01T00:00:00.000900Z',
-        duration_ms: 400,
-      };
-      await renderTrace({ ...TRACE, transactions: [second, first] });
-
-      expect(await screen.findByText('300ms root · 500ms window')).toBeInTheDocument();
+        expect(
+          await screen.findByTitle(/^Duration received for the root transaction, \/root\./),
+        ).toHaveTextContent(/^300ms/);
+      });
     });
 
     it('report only the window when no transaction was received', async () => {

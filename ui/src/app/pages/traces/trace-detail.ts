@@ -293,7 +293,10 @@ export class TraceDetailPage {
 
   private readonly rootTransaction = computed<TraceTransaction | null>(() => {
     const transactions = this.trace()?.transactions ?? [];
-    return [...transactions].sort(listRepresentativeFirst)[0] ?? null;
+    return transactions.reduce<TraceTransaction | null>(
+      (root, txn) => (root === null || outranks(txn, root) ? txn : root),
+      null,
+    );
   });
 
   private readonly formattedDurations = computed(() => {
@@ -405,12 +408,13 @@ function ms(iso: string): number {
   return new Date(iso).getTime();
 }
 
-function listRepresentativeFirst(a: TraceTransaction, b: TraceTransaction): number {
-  const parentless = Number(b.parent_span_id === null) - Number(a.parent_span_id === null);
-  if (parentless !== 0) return parentless;
-  const started = micros(a.start_ts) - micros(b.start_ts);
-  if (started !== 0) return started;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+function outranks(a: TraceTransaction, b: TraceTransaction): boolean {
+  const aIsParentless = a.parent_span_id === null;
+  if (aIsParentless !== (b.parent_span_id === null)) return aIsParentless;
+  const aStart = micros(a.start_ts);
+  const bStart = micros(b.start_ts);
+  if (aStart !== bStart) return aStart < bStart;
+  return a.id < b.id;
 }
 
 function micros(iso: string): number {
