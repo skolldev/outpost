@@ -22,8 +22,8 @@ public class PerformanceOverviewTool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionGroupPayload(@Nullable String project_slug, String name, @Nullable String op,
-			long transactions_received, double total_ms, double avg_ms, double max_ms, double p50_ms, double p95_ms,
-			double p99_ms) {
+			long transactions_received, String last_seen, double total_ms, double avg_ms, double max_ms, double p50_ms,
+			double p95_ms, double p99_ms) {
 	}
 
 	private static final Map<String, String> SORTS = sorts();
@@ -63,9 +63,10 @@ public class PerformanceOverviewTool {
 					Transaction Groups ranked by duration, worst first. A Transaction Group is the recurring \
 					activity that Transactions sharing a Project, name and op are instances of, typically a route \
 					or a job. Answers "what is slow"; it does not answer "what is broken", which is find_issues. To \
-					see the Transactions behind one group, including Trace IDs for get_trace, call \
-					find_transactions with the group's name and op. You must read the `caveats` array before drawing \
-					a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
+					see the Transactions behind one group, including Trace IDs for get_trace and how many of them \
+					belong to a Trace that recorded an error, call find_transactions with the group's name and op. \
+					last_seen is the start of the group's most recent Transaction in the window. You must read the \
+					`caveats` array before drawing a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
 					sample whenever a Project's SDK samples traces.""")
 	public PerformanceOverviewResult performanceOverview(
 			@McpToolParam(required = false,
@@ -105,8 +106,8 @@ public class PerformanceOverviewTool {
 			Array percentiles = rs.getArray("percentiles");
 			Double[] p = (Double[]) percentiles.getArray();
 			return new TransactionGroupPayload(projects.slug(rs.getLong("project_id")), rs.getString("name"),
-					rs.getString("op"), rs.getLong("txn_count"), rs.getDouble("total_ms"), rs.getDouble("avg_ms"),
-					rs.getDouble("max_ms"), p[0], p[1], p[2]);
+					rs.getString("op"), rs.getLong("txn_count"), rs.getTimestamp("last_seen").toInstant().toString(),
+					rs.getDouble("total_ms"), rs.getDouble("avg_ms"), rs.getDouble("max_ms"), p[0], p[1], p[2]);
 		}, search.params().toArray());
 
 		boolean more = groups.size() > size;

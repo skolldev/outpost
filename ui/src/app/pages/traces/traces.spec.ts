@@ -696,4 +696,64 @@ describe('TracesPage', () => {
       expect(currentUrl()).toBe(before);
     });
   });
+
+  describe('the lead into Performance', () => {
+    function performanceLink(name: string): URL {
+      const href = screen.getByRole('link', { name }).getAttribute('href') ?? '';
+      return new URL(href, 'http://localhost');
+    }
+
+    it('offers the list grouped by transaction, carrying the search and Release', async () => {
+      await renderTwoTraces({ query: 'check', release: 'shop@2', has_errors: 'true' });
+
+      const link = performanceLink('Group by transaction');
+
+      expect(link.pathname).toBe('/performance');
+      expect(link.searchParams.get('query')).toBe('check');
+      expect(link.searchParams.get('release')).toBe('shop@2');
+      expect(link.searchParams.get('has_errors')).toBeNull();
+    });
+
+    it('opens the Transaction Group once the list is narrowed to one', async () => {
+      await renderTwoTraces({ name: '/checkout', op: 'pageload', min_duration: '300' });
+
+      const link = performanceLink('Open Transaction Group');
+
+      expect(link.pathname).toBe('/performance/group');
+      expect(link.searchParams.get('group_project')).toBe('1');
+      expect(link.searchParams.get('name')).toBe('/checkout');
+      expect(link.searchParams.get('op')).toBe('pageload');
+      expect(link.searchParams.get('min_duration')).toBeNull();
+    });
+
+    it('opens the group with no op when the list is narrowed to Traces without one', async () => {
+      await renderTwoTraces({ name: '/checkout', no_op: 'true' });
+
+      const link = performanceLink('Open Transaction Group');
+
+      expect(link.searchParams.get('name')).toBe('/checkout');
+      expect(link.searchParams.get('op')).toBeNull();
+    });
+
+    it('searches the groups by name when no op picks one group out', async () => {
+      await renderTwoTraces({ name: '/checkout' });
+
+      const link = performanceLink('Group by transaction');
+
+      expect(link.pathname).toBe('/performance');
+      expect(link.searchParams.get('query')).toBe('/checkout');
+    });
+
+    it('cannot name one group while the Traces span more than one Project', async () => {
+      server.use(
+        http.get(`${BASE}/traces`, () =>
+          HttpResponse.json(page([TRACE, { ...SECOND, project_id: 2 }])),
+        ),
+      );
+      await renderTraces({ name: '/checkout', op: 'pageload' });
+      await screen.findByRole('link', { name: '/cart' });
+
+      expect(performanceLink('Group by transaction').pathname).toBe('/performance');
+    });
+  });
 });

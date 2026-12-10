@@ -376,6 +376,7 @@ export interface TransactionGroup {
   name: string;
   op: string | null;
   count: number;
+  last_seen: string;
   total_ms: number;
   avg_ms: number;
   max_ms: number;
@@ -422,6 +423,7 @@ export interface TransactionGroupDetail {
   to: string;
   range_clamped: boolean;
   group: TransactionGroup;
+  transactions_with_errors: number;
   trend: TransactionGroupTrend;
 }
 

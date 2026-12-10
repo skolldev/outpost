@@ -1,10 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 import { HlmInput } from '@spartan-ng/helm/input';
+import { HlmKbd } from '@spartan-ng/helm/kbd';
 import { HlmNativeSelect, HlmNativeSelectOption } from '@spartan-ng/helm/native-select';
 import { HlmTableImports } from '@spartan-ng/helm/table';
 import {
@@ -28,9 +38,26 @@ import { ProjectsStore } from '../../core/projects';
 import { valueOr } from '../../core/value-or';
 import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
+import {
+  Shortcut,
+  ShortcutGroup,
+  ariaKeys,
+  commandFor,
+  isLetterKey,
+  isPageShortcut,
+  matches,
+} from '../../shared/keyboard';
 import { ProjectLegend } from '../../shared/project-legend';
+import { RowLinks } from '../../shared/row-links';
+import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { RangeClampNotice } from './range-clamp-notice';
-import { formatDuration, formatTotalDuration, projectColor } from '../../shared/ui';
+import {
+  formatDuration,
+  formatTotalDuration,
+  FULL_TIMESTAMP,
+  projectColor,
+  timeAgo,
+} from '../../shared/ui';
 
 const BASE = API_BASE;
 
@@ -48,6 +75,7 @@ const DEFAULT_SORT: TransactionGroupSort = 'total_ms';
 @Component({
   selector: 'app-performance',
   imports: [
+    DatePipe,
     FormsModule,
     RouterLink,
     HlmBadge,
@@ -55,6 +83,7 @@ const DEFAULT_SORT: TransactionGroupSort = 'total_ms';
     HlmAlertTitle,
     HlmAlertDescription,
     HlmInput,
+    HlmKbd,
     HlmNativeSelect,
     HlmNativeSelectOption,
     HlmTableImports,
@@ -64,9 +93,10 @@ const DEFAULT_SORT: TransactionGroupSort = 'total_ms';
     HlmEmptyDescription,
     ProjectLegend,
     RangeClampNotice,
+    ShortcutsHelp,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex min-h-0 flex-1 flex-col' },
+  host: { class: 'flex min-h-0 flex-1 flex-col', '(document:keydown)': 'onKeydown($event)' },
   templateUrl: './performance.html',
 })
 export class PerformancePage {
@@ -76,6 +106,18 @@ export class PerformancePage {
   readonly formatDuration = formatDuration;
   readonly projectColor = projectColor;
   readonly sorts = SORTS;
+  readonly timeAgo = timeAgo;
+  readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
+  readonly ariaKeys = ariaKeys;
+  readonly keys = LIST_KEYS;
+  readonly shortcuts = LIST_SHORTCUTS;
+  readonly shortcutsOpen = signal(false);
+
+  readonly rows = new RowLinks(
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement,
+    'a[data-group-link]',
+  );
+  private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
 
   private readonly url = urlState({
     sort: param.oneOf(
@@ -157,4 +199,62 @@ export class PerformancePage {
   onReleaseChange(event: Event): void {
     this.url.set({ release: (event.target as HTMLSelectElement).value });
   }
+
+  onKeydown(event: KeyboardEvent): void {
+    if (
+      event.target === this.searchBox()?.nativeElement &&
+      matches(LIST_KEYS.fromSearch, event.key)
+    ) {
+      event.preventDefault();
+      this.rows.step(1);
+      return;
+    }
+    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
+    const command = commandFor(event.key, LIST_KEYS);
+    const action = command && this.actionFor(command, event.key);
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+
+  private actionFor(command: ListCommand, key: string): (() => void) | null {
+    switch (command) {
+      case 'search':
+        return () => this.searchBox()?.nativeElement.focus();
+      case 'help':
+        return () => this.shortcutsOpen.set(true);
+      case 'nextGroup':
+      case 'previousGroup':
+        return isLetterKey(key) || this.rows.hasFocus()
+          ? () => this.rows.step(command === 'nextGroup' ? 1 : -1)
+          : null;
+      default:
+        return null;
+    }
+  }
 }
+
+const LIST_KEYS = {
+  nextGroup: { keys: ['j', 'ArrowDown'], action: 'Next Transaction Group' },
+  previousGroup: { keys: ['k', 'ArrowUp'], action: 'Previous Transaction Group' },
+  open: { keys: ['Enter'], action: 'Open the Transaction Group' },
+  search: { keys: ['/'], action: 'Search' },
+  fromSearch: { keys: ['ArrowDown'], action: 'From search to the first Transaction Group' },
+  help: HELP_SHORTCUT,
+} as const satisfies Record<string, Shortcut>;
+
+type ListCommand = keyof typeof LIST_KEYS;
+
+const LIST_SHORTCUTS: readonly ShortcutGroup[] = [
+  {
+    title: 'Performance',
+    shortcuts: [
+      LIST_KEYS.nextGroup,
+      LIST_KEYS.previousGroup,
+      LIST_KEYS.open,
+      LIST_KEYS.search,
+      LIST_KEYS.fromSearch,
+    ],
+  },
+  { title: 'Help', shortcuts: [LIST_KEYS.help] },
+];

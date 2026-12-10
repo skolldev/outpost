@@ -92,6 +92,7 @@ class TransactionGroupIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		jdbc.sql("DELETE FROM txn").update();
+		jdbc.sql("DELETE FROM event").update();
 		jdbc.sql("DELETE FROM project").update();
 		jdbc.sql("DELETE FROM app_user WHERE email <> 'admin@test.local'").update();
 		project = jdbc.sql("INSERT INTO project (slug, name) VALUES ('shop', 'Shop') RETURNING id")
@@ -101,6 +102,7 @@ class TransactionGroupIntegrationTest {
 			.query(Long.class)
 			.single();
 		partitions.ensurePartition(PartitionManager.TXN, ANCHOR);
+		partitions.ensurePartition(PartitionManager.EVENT, ANCHOR);
 
 		for (int i = 1; i <= 10; i++) {
 			seed(project, CHECKOUT, "http.server", "production", i * 100.0);
@@ -344,6 +346,7 @@ class TransactionGroupIntegrationTest {
 	@Test
 	void exactlyOneHundredGroupsIsNotTruncated() {
 		jdbc.sql("DELETE FROM txn").update();
+		jdbc.sql("DELETE FROM event").update();
 		seedWideProject(100);
 
 		Map<String, Object> body = leaderboard("&project=" + project);
@@ -363,6 +366,51 @@ class TransactionGroupIntegrationTest {
 		assertThat(group).containsAllEntriesOf(row);
 		assertThat(group).containsEntry("count", 10).containsEntry("total_ms", 5500.0);
 		assertThat(ms(group, "p95_ms")).isCloseTo(955.0, TOLERANCE);
+	}
+
+	@Test
+	void theDetailViewCountsTheTransactionsWhoseTraceRecordedAnError() {
+		List<String> checkout = traceIds(CHECKOUT, "http.server");
+		recordError(checkout.get(0));
+		recordError(checkout.get(0));
+		recordError(checkout.get(1));
+		recordError(traceIds(CHECKOUT, "navigation").get(0));
+
+		Map<String, Object> body = detailBody("&project=" + project + "&name=" + encode(CHECKOUT)
+				+ "&op=http.server&environment=production");
+
+		assertThat(body).containsEntry("transactions_with_errors", 2);
+	}
+
+	@Test
+	void aGroupWhoseTracesRecordedNoErrorReportsNone() {
+		recordError(traceIds(CHECKOUT, "http.server").get(0));
+
+		Map<String, Object> body = detailBody("&project=" + project + "&name=" + encode("GET /api/cart"));
+
+		assertThat(body).containsEntry("transactions_with_errors", 0);
+	}
+
+	@Test
+	void anErrorSentByAnotherProjectInTheSameTraceCounts() {
+		recordError(traceIds(CHECKOUT, "http.server").get(0), otherProject);
+
+		Map<String, Object> body = detailBody("&project=" + project + "&name=" + encode(CHECKOUT)
+				+ "&op=http.server&environment=production");
+
+		assertThat(body).containsEntry("transactions_with_errors", 1);
+	}
+
+	@Test
+	void eachGroupReportsTheStartOfItsMostRecentTransaction() {
+		seedTrendFixture();
+		Instant latest = TREND_ANCHOR.plus(20, ChronoUnit.MINUTES);
+
+		Map<String, Object> row = groups("&environment=" + TREND_FIXTURE).get(0);
+
+		assertThat(row).containsEntry("name", TRENDING);
+		assertThat(Instant.parse((String) row.get("last_seen"))).isEqualTo(latest);
+		assertThat(Instant.parse((String) detail(trendKey()).get("last_seen"))).isEqualTo(latest);
 	}
 
 	@Test
@@ -675,6 +723,30 @@ class TransactionGroupIntegrationTest {
 			.param(java.sql.Timestamp.from(start))
 			.param(java.sql.Timestamp.from(start.plusMillis((long) durationMs)))
 			.param(durationMs)
+			.update();
+	}
+
+	private List<String> traceIds(String name, String op) {
+		return jdbc.sql("SELECT trace_id FROM txn WHERE name = ? AND op = ? ORDER BY duration_ms, id")
+			.param(name)
+			.param(op)
+			.query(String.class)
+			.list();
+	}
+
+	private void recordError(String traceId) {
+		recordError(traceId, project);
+	}
+
+	private void recordError(String traceId, long projectId) {
+		jdbc.sql("""
+				INSERT INTO event (id, project_id, issue_id, environment, "timestamp", trace_id, level, data)
+				VALUES (?, ?, 1, 'production', ?, ?, 'error', '{}'::jsonb)
+				""")
+			.param(UUID.randomUUID())
+			.param(projectId)
+			.param(java.sql.Timestamp.from(ANCHOR))
+			.param(traceId)
 			.update();
 	}
 

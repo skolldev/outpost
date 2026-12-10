@@ -17,7 +17,8 @@ public class TransactionSearchTool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionSearchResult(String from, String to, boolean range_clamped, String project_slug,
-			String name, @Nullable String op, String sorted_by, List<TransactionPayload> transactions,
+			String name, @Nullable String op, long transactions_with_errors, String sorted_by,
+			List<TransactionPayload> transactions,
 			boolean more_transactions_matched, List<String> caveats) {
 	}
 
@@ -107,9 +108,9 @@ public class TransactionSearchTool {
 		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
 		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
 
-		SearchQuery search = buildTransactionSearchQuery(
-				TransactionFilter.of(List.of(projectId), environments, release, window).inGroup(name, groupOp),
-				sortedBy, size + 1);
+		TransactionFilter groupFilter = TransactionFilter.of(List.of(projectId), environments, release, window)
+			.inGroup(name, groupOp);
+		SearchQuery search = buildTransactionSearchQuery(groupFilter, sortedBy, size + 1);
 		List<TransactionPayload> rows = jdbc.query(search.sql(),
 				(rs, row) -> new TransactionPayload(rs.getObject("id", UUID.class).toString(),
 						rs.getString("trace_id"), rs.getString("environment"), rs.getString("release"),
@@ -128,11 +129,17 @@ public class TransactionSearchTool {
 					+ "is matched exactly: name and op must be character-for-character what performance_overview "
 					+ "reported, and op must be supplied whenever the group reports one.");
 		}
+		SearchQuery errors = buildErrorCountQuery(groupFilter);
+		long withErrors = jdbc.queryForObject(errors.sql(), Long.class, errors.params().toArray());
+		caveats.add("transactions_with_errors counts every Transaction in the group and window, not only those "
+				+ "returned, whose Trace recorded at least one error event, from any Project and at any time. It "
+				+ "is not the Transaction's own status. Divide by performance_overview's transactions_received "
+				+ "for the same filters to get a rate; get_trace shows a Trace's errors.");
 		caveats.add("These are the Transactions Outpost received, not the requests served. Sentry SDKs sample "
 				+ "traces and Outpost stores no sample rate, so the slowest received Transaction is not "
 				+ "necessarily the slowest request served.");
 		return new TransactionSearchResult(window.from().toString(), window.to().toString(), window.clamped(),
-				project_slug, name, groupOp, sortedBy, transactions, more, caveats);
+				project_slug, name, groupOp, withErrors, sortedBy, transactions, more, caveats);
 	}
 
 	static SearchQuery buildTransactionSearchQuery(TransactionFilter filter, String sort, int limit) {
@@ -144,6 +151,10 @@ public class TransactionSearchTool {
 		sql.append(" ORDER BY ").append(SORTS.get(sort)).append(" LIMIT ?");
 		params.add(limit);
 		return new SearchQuery(sql.toString(), params);
+	}
+
+	static SearchQuery buildErrorCountQuery(TransactionFilter filter) {
+		return TransactionGroupController.buildErrorQuery(filter);
 	}
 
 	static List<String> sortKeys() {

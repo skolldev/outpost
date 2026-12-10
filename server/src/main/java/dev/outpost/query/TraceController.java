@@ -27,7 +27,7 @@ public class TraceController {
 
 	private static final int NEWEST_CANDIDATES = 2_000;
 
-	private static final String TRACE_OF_T_HAS_ERRORS = "EXISTS (SELECT 1 FROM event e WHERE e.trace_id = t.trace_id)";
+	static final String TRACE_OF_T_HAS_ERRORS = "EXISTS (SELECT 1 FROM event e WHERE e.trace_id = t.trace_id)";
 
 	private static final String REPRESENTATIVE_COLUMNS = """
 			t.id, t.project_id, t.environment, t.release, t.trace_id, t.name, t.op, \

@@ -61,11 +61,14 @@
         } @else {
           <span class="text-xs">no op</span>
         }
+        <span class="text-xs" [title]="group.last_seen | date: FULL_TIMESTAMP"
+          >Last seen {{ timeAgo(group.last_seen) }}</span
+        >
       </p>
     </div>
   </div>
 
-  <dl class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+  <dl class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
     @for (statistic of statistics(); track statistic.label) {
       <div class="rounded-lg border border-border bg-card px-3 py-2">
         <dt class="text-xs text-muted-foreground">{{ statistic.label }}</dt>
@@ -84,6 +87,9 @@
     <p class="mt-1 mb-3 text-sm text-muted-foreground">
       These statistics say this Transaction Group is slow; a span waterfall says why. Diff a slow
       Trace against a typical one to find what differs.
+      @if (transactionsWithErrors() > 0) {
+        A Trace with errors leads to the Issues it raised.
+      }
     </p>
     <div class="flex flex-wrap items-center gap-3">
       <a hlmBtn size="sm" routerLink="/traces" [queryParams]="slowTracesParams()">
@@ -98,6 +104,17 @@
       >
         Typical Traces ({{ formatDuration(group.p50_ms) }}–{{ formatDuration(group.p95_ms) }})
       </a>
+      @if (transactionsWithErrors() > 0) {
+        <a
+          hlmBtn
+          variant="outline"
+          size="sm"
+          routerLink="/traces"
+          [queryParams]="errorTracesParams()"
+        >
+          Traces with errors ({{ transactionsWithErrors().toLocaleString() }})
+        </a>
+      }
     </div>
   </div>
 }

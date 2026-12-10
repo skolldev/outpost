@@ -151,6 +151,11 @@ public final class QueryPlans {
 		return Built.of(TransactionGroupController.buildDetailQuery(group(project, name, op, environment, release, from, to)));
 	}
 
+	public static Built transactionGroupErrors(long project, String name, String op, List<String> environment,
+			String release, Instant from, Instant to) {
+		return Built.of(TransactionGroupController.buildErrorQuery(group(project, name, op, environment, release, from, to)));
+	}
+
 	public static Built transactionGroupTrend(long project, String name, String op, List<String> environment,
 			String release, Instant from, Instant to) {
 		return Built.of(TransactionGroupController.buildTrendQuery(group(project, name, op, environment, release, from, to)));
@@ -249,6 +254,10 @@ public final class QueryPlans {
 			String release, String sort, Instant from, Instant to, int limit) {
 		return Built.of(TransactionSearchTool
 			.buildTransactionSearchQuery(group(project, name, op, environment, release, from, to), sort, limit));
+	}
+
+	public static Built findTransactionsErrors(long project, String name, String op, Instant from, Instant to) {
+		return Built.of(TransactionSearchTool.buildErrorCountQuery(group(project, name, op, null, null, from, to)));
 	}
 
 	public static List<String> findTransactionsSorts() {

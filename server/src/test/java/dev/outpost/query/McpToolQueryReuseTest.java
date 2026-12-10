@@ -105,6 +105,17 @@ class McpToolQueryReuseTest {
 	}
 
 	@Test
+	void findTransactionsCountsErrorsWithTheGroupDetailsOwnStatement() {
+		Instant to = Instant.now();
+		TransactionFilter filter = TransactionFilter
+			.of(List.of(7L), List.of("production"), "shop@1.0.0", TimeWindow.between(to.minus(7, ChronoUnit.DAYS), to))
+			.inGroup("GET /api/checkout", "http.server");
+
+		assertThat(TransactionSearchTool.buildErrorCountQuery(filter))
+			.isEqualTo(TransactionGroupController.buildErrorQuery(filter));
+	}
+
+	@Test
 	void theUptimeReadIsNotDeclaredTwice() throws IOException {
 		Path controller = Path.of("src/main/java/dev/outpost/uptime/UptimeController.java");
 		assertThat(controller).as("the uptime controller is not where this test expects it").isRegularFile();

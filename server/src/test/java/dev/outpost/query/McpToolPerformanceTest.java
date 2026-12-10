@@ -33,6 +33,8 @@ class McpToolPerformanceTest {
 
 	private static final long MAX_PERFORMANCE_BLOCKS = 2_000;
 
+	private static final long MAX_GROUP_ERROR_BLOCKS = TransactionGroupPerformanceTest.MAX_ERROR_BLOCKS;
+
 	private static final long MAX_UPTIME_LAST_CHECK_BLOCKS = 1_300;
 
 	@Autowired
@@ -197,6 +199,21 @@ class McpToolPerformanceTest {
 			QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
 			QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.TXN, window.from(), what);
 		}
+	}
+
+	@Test
+	void findTransactionsCountsErrorsWithinTheGroupDetailsCeiling() {
+		TimeWindow window = QueryPlans.performanceWindow(from, to);
+		PlanFacts facts = QueryPlans
+			.findTransactionsErrors(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
+					TelemetrySeeder.KNOWN_TRANSACTION_OP, window.from(), window.to())
+			.explain(jdbc);
+		String what = "find_transactions error count";
+
+		QueryGuard.assertUnderCeiling(facts, MAX_GROUP_ERROR_BLOCKS, what);
+		QueryGuard.assertNoTempFiles(facts, what);
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+		QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.TXN, window.from(), what);
 	}
 
 	@Test
