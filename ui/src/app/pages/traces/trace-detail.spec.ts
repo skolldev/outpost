@@ -931,6 +931,125 @@ describe('TraceDetailPage', () => {
 
       const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
       expect(within(dialog).getByText('Collapse, or go to the parent span')).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Span waterfall' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Help' })).toBeInTheDocument();
+      expect(within(dialog).getByText('Show these shortcuts')).toBeInTheDocument();
+      const open = within(dialog).getByText('Open the span details').parentElement!;
+      expect(within(open).getByText('Enter')).toBeInTheDocument();
+      expect(within(open).getByText('Space')).toBeInTheDocument();
+    });
+
+    function tabStops(): HTMLElement[] {
+      return within(screen.getByRole('treegrid'))
+        .getAllByRole('row')
+        .filter((row) => row.tabIndex === 0);
+    }
+
+    it('moves the tab stop with the focused row', async () => {
+      const user = await renderTree();
+
+      spanRow(/^Transaction \/checkout/).focus();
+      await user.keyboard('{ArrowDown}');
+
+      expect(tabStops()).toEqual([spanRow(/^GET \/api\/checkout/)]);
+    });
+
+    it('makes the open span the tab stop', async () => {
+      await renderTree({ span: 'be-db' });
+
+      expect(tabStops()).toEqual([spanRow(/SELECT \* FROM orders/)]);
+    });
+
+    it('falls back to the first row as tab stop when the focused row is hidden', async () => {
+      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN] });
+      const user = userEvent.setup();
+      await screen.findByRole('treegrid');
+      await user.click(screen.getByRole('switch', { name: /resource/i }));
+      spanRow(/\/assets\/main\.js/).focus();
+
+      await user.click(screen.getByRole('switch', { name: /resource/i }));
+
+      await waitFor(() => expect(screen.queryByText('/assets/main.js')).not.toBeInTheDocument());
+      expect(tabStops()).toEqual([spanRow(/^Transaction \/checkout/)]);
+    });
+
+    it('leaves keys held with a modifier, and unbound keys, to the browser', async () => {
+      const user = await renderTree({ span: 'be-db' });
+      await screen.findByRole('complementary');
+      const fetch = spanRow(/^GET \/api\/checkout/);
+
+      fetch.focus();
+      await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+      await user.keyboard('{Control>}{End}{/Control}');
+      await user.keyboard('{Meta>}{ArrowDown}{/Meta}');
+      expect(fetch).toHaveAttribute('aria-expanded', 'true');
+      expect(fetch).toHaveFocus();
+
+      fetch.blur();
+      await user.keyboard('{Control>}{Escape}{/Control}{Meta>}?{/Meta}x');
+      await TestBed.inject(Router).navigateByUrl(TestBed.inject(Router).url);
+      expect(TestBed.inject(Router).url).toBe('/?span=be-db');
+      expect(screen.getByRole('complementary')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).not.toBeInTheDocument();
+    });
+
+    it('leaves Escape pressed outside the page to whatever has focus there', async () => {
+      const user = await renderTree({ span: 'be-db' });
+      await screen.findByRole('complementary');
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      outside.focus();
+
+      await user.keyboard('{Escape}');
+
+      outside.remove();
+      await TestBed.inject(Router).navigateByUrl(TestBed.inject(Router).url);
+      expect(TestBed.inject(Router).url).toBe('/?span=be-db');
+      expect(screen.getByRole('complementary')).toBeInTheDocument();
+    });
+
+    it('orders root spans by start and keeps a collapsed span’s later siblings', async () => {
+      const lateRoot = {
+        ...TRACE.transactions[0],
+        id: 'txn-late',
+        span_id: 'late-root',
+        name: '/late',
+        start_ts: '2026-07-01T00:00:00.400Z',
+        end_ts: '2026-07-01T00:00:00.450Z',
+      };
+      const sibling = {
+        ...TRACE.spans[0],
+        id: 'span-sibling',
+        span_id: 'fe-sibling',
+        description: 'render cart',
+        op: 'ui.render',
+        start_ts: '2026-07-01T00:00:00.330Z',
+        end_ts: '2026-07-01T00:00:00.340Z',
+      };
+      await renderTrace({
+        ...TRACE,
+        transactions: [lateRoot, ...TRACE.transactions],
+        spans: [...TRACE.spans, sibling],
+      });
+      const user = userEvent.setup();
+      await screen.findByRole('treegrid');
+      const names = () =>
+        within(screen.getByRole('treegrid'))
+          .getAllByRole('row')
+          .map((row) => row.getAttribute('data-span-id'));
+      expect(names()).toEqual([
+        'fe-root',
+        'fe-fetch',
+        'be-root',
+        'be-db',
+        'fe-sibling',
+        'late-root',
+      ]);
+
+      spanRow(/^GET \/api\/checkout/).focus();
+      await user.keyboard('{ArrowLeft}');
+
+      expect(names()).toEqual(['fe-root', 'fe-fetch', 'fe-sibling', 'late-root']);
     });
   });
 });

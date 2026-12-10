@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { render, screen, waitFor, within } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -612,6 +612,34 @@ describe('TracesPage', () => {
 
       const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
       expect(within(dialog).getByText('Open the trace')).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Traces list' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Help' })).toBeInTheDocument();
+      expect(within(dialog).getByText('Show these shortcuts')).toBeInTheDocument();
+    });
+
+    it('leaves a modified click on a trace name to the browser', async () => {
+      const user = await renderTwoTraces();
+      const before = currentUrl();
+
+      await user.keyboard('{Meta>}');
+      await user.click(traceLink('/checkout'));
+      await user.keyboard('{/Meta}');
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(currentUrl()).toBe(before);
+    });
+
+    it('stays on the list when a click ends a text selection in a row', async () => {
+      await renderTwoTraces();
+      const before = currentUrl();
+      const [op] = within(screen.getByRole('table')).getAllByText('pageload', { selector: 'td' });
+      window.getSelection()?.selectAllChildren(op);
+
+      fireEvent.click(op);
+      await new Promise((resolve) => setTimeout(resolve));
+
+      window.getSelection()?.removeAllRanges();
+      expect(currentUrl()).toBe(before);
     });
   });
 });
