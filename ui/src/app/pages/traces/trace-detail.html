@@ -26,7 +26,7 @@
     </div>
   </div>
 } @else if (trace(); as t) {
-  <div class="mb-4 flex flex-wrap items-center gap-3">
+  <div class="mb-2 flex flex-wrap items-center gap-3">
     <a
       hlmBtn
       variant="ghost"
@@ -57,6 +57,36 @@
     </div>
   </div>
 
+  <div class="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+    @for (environment of environmentNames(); track environment) {
+      <span hlmBadge variant="outline" class="self-center" data-environment>{{ environment }}</span>
+    }
+    <nav
+      aria-label="Related"
+      class="contents [&_a]:rounded-sm [&_a]:text-primary [&_a]:underline-offset-4 [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-3 [&_a]:focus-visible:ring-ring/50"
+    >
+      <span
+        aria-hidden="true"
+        class="mr-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+        [class.ml-2]="environmentNames().length > 0"
+        >Related</span
+      >
+      @for (release of releases(); track release.projectId + ':' + release.version) {
+        <a routerLink="/releases" [queryParams]="release.params"
+          >Release <span class="font-mono text-xs">{{ release.version }}</span>{{ ' →' }}</a
+        >
+        <span aria-hidden="true" class="text-muted-foreground">·</span>
+      }
+      @if (logCount() > 0) {
+        <a routerLink="/logs" [queryParams]="traceLogsLink()"
+          >View {{ logCount() }} {{ logCount() === 1 ? 'log' : 'logs' }}{{ ' →' }}</a
+        >
+      } @else {
+        <span class="text-xs text-muted-foreground">No log records arrived for this trace.</span>
+      }
+    </nav>
+  </div>
+
   @if (missingSpan(); as span) {
     <p class="mb-3 text-sm text-muted-foreground">
       Span <code class="rounded bg-muted px-1 font-mono text-xs">{{ span }}</code> isn’t among the
@@ -79,6 +109,23 @@
 
   <div class="flex min-h-0 flex-1 gap-4">
     <div class="min-w-0 flex-1 overflow-x-auto overflow-y-auto rounded-lg border border-border">
+      <div
+        aria-hidden="true"
+        data-time-axis
+        class="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-muted pr-3 text-xs text-muted-foreground tabular-nums"
+      >
+        <div class="w-72 shrink-0 py-1.5 pl-2">Span</div>
+        <div class="relative h-4 min-w-0 flex-1">
+          @for (tick of axisTicks(); track tick.left) {
+            <span
+              data-tick
+              class="absolute top-0 border-l border-border pl-1 leading-4 whitespace-nowrap"
+              [style.left.%]="tick.left"
+              >{{ tick.text }}</span
+            >
+          }
+        </div>
+      </div>
       <div class="divide-y divide-border/60">
         @for (row of rows(); track row.key) {
           <div
@@ -193,6 +240,12 @@
                         {{ marker.body }}
                       </p>
                       <p class="text-[10px] text-muted-foreground">{{ marker.timestamp }}</p>
+                      <a
+                        routerLink="/logs"
+                        [queryParams]="logRecordLink(marker.record)"
+                        class="self-start rounded-sm text-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                        >Open in Logs{{ ' →' }}</a
+                      >
                     </hlm-popover-content>
                   </hlm-popover>
                 }
