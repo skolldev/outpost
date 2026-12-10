@@ -362,6 +362,7 @@ describe('LogsPage', () => {
 
       await reloaded.requested;
       await waitFor(() => expect(liveStatus().textContent?.trim()).toBe(''));
+      await waitFor(() => expect(countStatus().textContent?.trim()).toBe(''));
       reloaded.release();
       await reloaded.answered;
       await waitFor(() => expect(countStatus()).toHaveTextContent(/^2 log records$/));
