@@ -86,7 +86,7 @@
         >
       }
       @if (showWindowChip()) {
-        <app-filter-chips [chips]="windowChip()" (remove)="selectWindow(null)" />
+        <app-filter-chips [chips]="volume.windowChip()" (remove)="selectWindow(null)" />
       }
       <app-log-filter-builder [records]="rows()" (add)="addFilter($event)" />
       <p
@@ -173,11 +173,11 @@
   </p>
 }
 
-@if (!live() && showChart()) {
-  @let layout = chartLayout();
+@if (!live() && volume.visible()) {
+  @let layout = volume.layout();
   <div
     data-log-chart
-    [attr.data-display]="chartDisplay()"
+    [attr.data-display]="volume.display()"
     class="mb-3 rounded-lg border border-border bg-card"
     [class]="layout.card"
   >
@@ -192,7 +192,7 @@
           class="text-muted-foreground hover:text-foreground"
           [attr.aria-label]="layout.toggleLabel"
           [title]="layout.toggleLabel"
-          (click)="toggleChartSize()"
+          (click)="volume.toggleSize()"
         >
           <ng-icon [name]="layout.toggleIcon" aria-hidden="true" />
         </button>
@@ -202,7 +202,7 @@
       [class.min-w-0]="layout.slim"
       [class.flex-1]="layout.slim"
       [slim]="layout.slim"
-      [data]="timelineData()"
+      [data]="volume.data()"
       [window]="window()"
       (windowChange)="selectWindow($event)"
     />

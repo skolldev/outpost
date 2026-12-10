@@ -14,7 +14,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { httpResource } from '@angular/common/http';
-import { DatePipe, formatDate, formatNumber, LowerCasePipe } from '@angular/common';
+import { DatePipe, formatNumber, LowerCasePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
@@ -40,13 +40,11 @@ import {
 } from '@spartan-ng/helm/empty';
 
 import { API_BASE } from '../../core/api-base';
-import { latestValue } from '../../core/latest-value';
 import { valueOr } from '../../core/value-or';
 import { GlobalFilters, environmentPhrase, widerRange } from '../../core/filters';
 import { traceLogsParams } from '../../core/log-context';
 import { keysetList } from '../../core/keyset-list';
-import { LogFilters, LogPage, LogRecord, LogTimeline } from '../../core/models';
-import { Preferences } from '../../core/preferences';
+import { LogFilters, LogPage, LogRecord } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
 import { Session } from '../../core/session';
@@ -75,39 +73,9 @@ import { LivePause, liveTail } from './live-tail';
 import { LOG_KEYS, logKeyboard, ROW_TOGGLE } from './log-keyboard';
 import { LEVEL_KEYS, LOG_LEVELS, LogLevel } from './log-levels';
 import { COPY_FEEDBACK_MS, LogRecordDetail } from './log-record-detail';
-
-interface ChartLayout {
-  slim: boolean;
-  card: string;
-  header: string;
-  title: string;
-  toggleLabel: string;
-  toggleIcon: string;
-}
-
-const CHART_LAYOUTS: Record<'full' | 'slim', ChartLayout> = {
-  full: {
-    slim: false,
-    card: 'px-3 pt-1.5 pb-2',
-    header: 'mb-1 flex items-center gap-2',
-    title: '',
-    toggleLabel: 'Collapse the volume chart to a strip',
-    toggleIcon: 'lucideChevronsDownUp',
-  },
-  slim: {
-    slim: true,
-    card: 'flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5',
-    header: 'contents',
-    title: 'shrink-0 max-sm:sr-only',
-    toggleLabel: 'Expand the volume chart',
-    toggleIcon: 'lucideChevronsUpDown',
-  },
-};
+import { logVolume, WINDOW_PARAM } from './log-volume';
 
 const BASE = API_BASE;
-
-const MINUTE_MS = 60_000;
-const SECOND_MS = 1000;
 
 interface TraceCoverage {
   shown: number;
@@ -119,17 +87,6 @@ const formatFilters = (filters: FieldFilter[]) => (filters.length ? formatAttr(f
 const ATTR: ParamCodec<FieldFilter[]> = { parse: parseAttr, format: formatFilters };
 
 const ATTR_NOT: ParamCodec<FieldFilter[]> = { parse: parseAttrNot, format: formatFilters };
-
-const WINDOW: ParamCodec<TimelineWindow | null> = {
-  parse: (raw) => {
-    const [from, to] = (raw[0] ?? '').split('..');
-    if (!from || !to) return null;
-    const bounds = [Date.parse(from), Date.parse(to)];
-    if (bounds.some(Number.isNaN) || bounds[0] >= bounds[1]) return null;
-    return { from, to };
-  },
-  format: (selection) => (selection ? `${selection.from}..${selection.to}` : null),
-};
 
 @Component({
   selector: 'app-logs',
@@ -182,7 +139,6 @@ export class LogsPage {
   readonly filters = inject(GlobalFilters);
   readonly session = inject(Session);
   private readonly projects = inject(ProjectsStore);
-  private readonly preferences = inject(Preferences);
 
   readonly levelKeys = LOG_LEVELS.map((level) => ({
     level,
@@ -209,7 +165,7 @@ export class LogsPage {
     release: param.string(),
     attr: ATTR,
     attr_not: ATTR_NOT,
-    window: WINDOW,
+    window: WINDOW_PARAM,
     live: param.flag(),
     context: param.string(),
     at: param.string(),
@@ -227,32 +183,6 @@ export class LogsPage {
   );
   readonly window = this.url.select('window');
   private readonly locale = inject(LOCALE_ID);
-
-  readonly windowLabel = computed(() => {
-    const selection = this.window();
-    if (!selection) return null;
-    const from = Date.parse(selection.from);
-    const to = Date.parse(selection.to);
-    const time = to - from < MINUTE_MS ? 'HH:mm:ss.SSS' : 'HH:mm:ss';
-    const sameDay = formatDate(from, 'yMMdd', this.locale) === formatDate(to, 'yMMdd', this.locale);
-    return `${formatDate(from, `MMM d, ${time}`, this.locale)} – ${formatDate(
-      to,
-      sameDay ? time : `MMM d, ${time}`,
-      this.locale,
-    )}`;
-  });
-  readonly windowChip = computed<FilterChip[]>(() => {
-    const label = this.windowLabel();
-    return label
-      ? [
-          {
-            key: 'window',
-            value: label,
-            removeLabel: 'Clear the selected time window',
-          },
-        ]
-      : [];
-  });
   readonly search = urlSearch();
 
   readonly context = logContext({
@@ -317,14 +247,6 @@ export class LogsPage {
     items: (page) => page.logs,
   });
 
-  private readonly timeline = httpResource<LogTimeline>(() =>
-    this.live() || this.context.target() || this.traceId()
-      ? undefined
-      : { url: `${BASE}/logs/timeline`, params: toQueryParams<LogFilters>(this.timelineFilters()) },
-  );
-
-  readonly timelineData = latestValue(this.timeline);
-
   readonly traceCoverage = computed<TraceCoverage | null>(() => {
     const total = this.traceTotal();
     const listComplete = !this.loading() && !this.failed() && !this.nextCursor();
@@ -369,32 +291,10 @@ export class LogsPage {
       !this.context.target(),
   );
 
-  private readonly chartExpected = computed(
-    () => !this.live() && !this.context.target() && !this.traceId(),
-  );
-
-  private readonly chartTotal = computed(() => {
-    const data = this.timelineData();
-    if (!data || !this.chartExpected()) return null;
-    const bucketMs = data.bucket_seconds * SECOND_MS;
-    const origin = Date.parse(data.from);
-    const selection = this.window();
-    const from = selection ? Date.parse(selection.from) : origin;
-    const to = selection ? Date.parse(selection.to) : Infinity;
-    const onGrid = (ms: number) => ms >= origin && (ms - origin) % bucketMs === 0;
-    if (selection && !(onGrid(from) && onGrid(to))) return null;
-    return data.buckets
-      .filter((bucket) => {
-        const start = Date.parse(bucket.start);
-        return start >= from && start < to;
-      })
-      .reduce((sum, bucket) => sum + Object.values(bucket.counts).reduce((a, n) => a + n, 0), 0);
-  });
-
   readonly count = computed<string | null>(() => {
     if (this.live() || this.showFailed()) return null;
-    if (this.chartExpected() && this.timeline.isLoading()) return null;
-    const total = this.chartTotal();
+    if (this.volume.loading()) return null;
+    const total = this.volume.total();
     if (total !== null) return this.recordCount(total);
     if (this.loading()) return null;
     const shown = this.logs().length;
@@ -446,30 +346,13 @@ export class LogsPage {
 
   readonly widenTo = computed(() => (this.window() ? null : widerRange(this.filters.range())));
 
-  readonly noVolume = computed(() => {
-    const data = this.timelineData();
-    return (
-      !!data &&
-      data.buckets.every((bucket) => Object.values(bucket.counts).every((count) => count === 0))
-    );
+  readonly volume = logVolume({
+    enabled: computed(() => !this.live() && !this.context.target() && !this.traceId()),
+    filters: this.timelineFilters,
+    window: this.window,
+    clearWindow: () => this.url.set({ window: null }),
+    narrowed: this.isNarrowed,
   });
-
-  private readonly emptyUnnarrowedRange = computed(() => this.noVolume() && !this.isNarrowed());
-
-  readonly chartDisplay = this.preferences.logChart;
-
-  readonly chartLayout = computed(
-    () => CHART_LAYOUTS[this.chartDisplay() === 'slim' ? 'slim' : 'full'],
-  );
-
-  readonly showChart = computed(
-    () =>
-      !this.live() &&
-      !this.context.target() &&
-      !this.traceId() &&
-      !this.emptyUnnarrowedRange() &&
-      this.chartDisplay() !== 'hidden',
-  );
 
   readonly showWindowChip = computed(() => !this.live() && !!this.window());
 
@@ -480,15 +363,11 @@ export class LogsPage {
     context: this.context,
     rows: this.rows,
     loading: this.loading,
-    showChart: this.showChart,
+    showChart: this.volume.visible,
     toggleLevel: (level) => this.toggleLevel(level),
     showAllLevels: () => this.showAllLevels(),
     toggleLive: () => this.toggleLive(),
   });
-
-  toggleChartSize(): void {
-    this.preferences.setLogChart(this.chartDisplay() === 'slim' ? 'full' : 'slim');
-  }
 
   private readonly scopePhrase = computed(() => {
     const matched = [
@@ -523,20 +402,6 @@ export class LogsPage {
         if (expandedFor !== id) this.expanded.set(new Set([id]));
         expandedFor = id;
       });
-    });
-
-    let lastScope: string | null = null;
-    effect(() => {
-      const scope = JSON.stringify([
-        this.filters.project(),
-        this.filters.environments(),
-        this.filters.range(),
-      ]);
-      const changed = lastScope !== null && lastScope !== scope;
-      lastScope = scope;
-      if (changed && untracked(() => this.window())) {
-        untracked(() => this.url.set({ window: null }));
-      }
     });
   }
 
