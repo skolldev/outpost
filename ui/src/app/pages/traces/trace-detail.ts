@@ -80,6 +80,7 @@ export class TraceDetailPage {
 
   readonly formatDuration = formatDuration;
   readonly projectColor = projectColor;
+  readonly leaveSpan = { span: null };
 
   readonly trace = signal<TraceDetail | null>(null);
   readonly loading = signal(true);

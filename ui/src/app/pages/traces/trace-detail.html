@@ -15,6 +15,7 @@
       size="sm"
       class="mt-4"
       routerLink="/traces"
+      [queryParams]="leaveSpan"
       queryParamsHandling="merge"
     >
       ← Back to traces
@@ -27,6 +28,7 @@
       variant="ghost"
       size="sm"
       routerLink="/traces"
+      [queryParams]="leaveSpan"
       queryParamsHandling="merge"
       class="text-muted-foreground"
       >← Traces</a
@@ -39,13 +41,7 @@
       <span>{{ formatDuration(totalMs()) }}</span>
       <span>{{ rows().length }} spans</span>
       @if (errorCount() > 0) {
-        <span
-          hlmBadge
-          variant="outline"
-          [style.background-color]="'var(--level-error-bg)'"
-          [style.color]="'var(--level-error)'"
-          [style.border-color]="'color-mix(in oklch, var(--level-error) 30%, transparent)'"
-        >
+        <span hlmBadge variant="error">
           {{ errorCount() }} {{ errorCount() === 1 ? 'error' : 'errors' }}
         </span>
       }
@@ -63,11 +59,13 @@
     @if (resourceSpanCount() > 0) {
       <span class="ml-auto flex items-center gap-2">
         <hlm-switch
+          inputId="trace-hide-resources"
           [checked]="!showResources()"
           (checkedChange)="toggleResources()"
-          aria-label="Hide resource spans"
         />
-        Hide resource spans ({{ resourceSpanCount() }})
+        <label for="trace-hide-resources" class="cursor-pointer"
+          >Hide resource spans ({{ resourceSpanCount() }})</label
+        >
       </span>
     }
   </div>
@@ -88,7 +86,7 @@
             (keydown.space)="select(row); $event.preventDefault()"
           >
             <div
-              class="flex w-72 shrink-0 items-center gap-1.5"
+              class="flex w-[min(24rem,40%)] shrink-0 items-center gap-1.5"
               [style.padding-left.px]="8 + row.depth * 14"
             >
               <span
@@ -157,7 +155,7 @@
           </button>
           @if (showLogs()) {
             <div class="flex items-center gap-2 px-3 pb-2">
-              <div class="w-72 shrink-0"></div>
+              <div class="w-[min(24rem,40%)] shrink-0"></div>
               <div class="relative h-6 min-w-0 flex-1">
                 @for (marker of logMarkers(); track marker.id) {
                   <hlm-popover sideOffset="6" align="center">
@@ -198,7 +196,7 @@
 
     @if (selected(); as row) {
       <aside
-        class="max-h-full w-96 shrink-0 self-start overflow-y-auto rounded-lg border border-border p-4 text-sm"
+        class="max-h-full w-80 shrink-0 self-start xl:w-96 overflow-y-auto rounded-lg border border-border p-4 text-sm"
       >
         <div class="mb-3 flex items-start justify-between gap-2">
           <h2 class="font-semibold text-foreground">{{ row.title }}</h2>

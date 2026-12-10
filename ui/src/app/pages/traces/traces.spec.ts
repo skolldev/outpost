@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -133,6 +133,60 @@ describe('TracesPage', () => {
     expect(await screen.findByText('/cart')).toBeInTheDocument();
     expect(screen.getByText('/checkout')).toBeInTheDocument();
     expect(screen.queryByText('Couldn’t load more traces.')).not.toBeInTheDocument();
+  });
+
+  it('names the page and its search box for assistive technology', async () => {
+    server.use(http.get(`${BASE}/traces`, () => HttpResponse.json(page([TRACE]))));
+    await renderTraces();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Traces' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search traces' })).toBeInTheDocument();
+  });
+
+  it('shows each trace’s release, a relative start time with the full time on hover, and its error count', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-01T03:00:00Z'));
+    try {
+      server.use(
+        http.get(`${BASE}/traces`, () =>
+          HttpResponse.json(
+            page([TRACE, { ...TRACE, id: 'txn-2', name: '/cart', release: null, error_count: 0 }]),
+          ),
+        ),
+      );
+      await renderTraces();
+
+      const row = (await screen.findByText('/checkout')).closest('tr')!;
+      expect(within(row).getByText('shop-frontend@1.0.0')).toHaveAttribute(
+        'title',
+        'shop-frontend@1.0.0',
+      );
+      expect(within(row).getByText('3h ago')).toHaveAttribute('title', 'Jul 1, 2026, 05:30:00');
+      expect(within(row).getByText('2')).toHaveAttribute('data-variant', 'error');
+
+      const bare = screen.getByText('/cart').closest('tr')!;
+      expect(within(bare).getAllByText('—')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('turns on the errors-only filter from its label text', async () => {
+    const seen: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/traces`, ({ request }) => {
+        seen.push(new URL(request.url).searchParams.get('has_errors'));
+        return HttpResponse.json(page([TRACE]));
+      }),
+    );
+    await renderTraces();
+    const user = userEvent.setup();
+    await screen.findByText('/checkout');
+
+    await user.click(screen.getByText('With errors only'));
+
+    await waitFor(() => expect(seen).toContain('true'));
+    expect(screen.getByRole('switch', { name: 'With errors only' })).toBeChecked();
   });
 
   it('reloads with has_errors when the toggle is switched on', async () => {

@@ -178,7 +178,39 @@ describe('TraceDetailPage', () => {
   it('shows the error count for the trace', async () => {
     await renderTrace();
 
-    expect(await screen.findByText('1 error')).toBeInTheDocument();
+    expect(await screen.findByText('1 error')).toHaveAttribute('data-variant', 'error');
+  });
+
+  it('leads back to the list with the filters but without the selected span', async () => {
+    await renderTrace(TRACE, { project: '2', span: 'be-db' });
+
+    await screen.findByRole('complementary');
+    expect(screen.getByRole('link', { name: '← Traces' })).toHaveAttribute(
+      'href',
+      '/traces?project=2',
+    );
+  });
+
+  it('leads back to the list without the span when the trace is not found', async () => {
+    await renderTrace('notfound', { project: '2', span: 'be-db' });
+
+    expect(await screen.findByRole('link', { name: '← Back to traces' })).toHaveAttribute(
+      'href',
+      '/traces?project=2',
+    );
+  });
+
+  it('hides resource spans from the toggle’s label text', async () => {
+    await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN] });
+    const user = userEvent.setup();
+
+    await screen.findByText('SELECT * FROM orders');
+    expect(screen.queryByText('/assets/main.js')).not.toBeInTheDocument();
+
+    await user.click(screen.getByText('Hide resource spans (1)'));
+
+    expect(await screen.findByText('/assets/main.js')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Hide resource spans (1)' })).not.toBeChecked();
   });
 
   it('opens the span detail panel with a link to the pinned error issue', async () => {

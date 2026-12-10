@@ -24,7 +24,7 @@ import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { ProjectLegend } from '../../shared/project-legend';
-import { formatDuration, projectColor } from '../../shared/ui';
+import { formatDuration, FULL_TIMESTAMP, projectColor, timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
 
@@ -57,6 +57,8 @@ export class TracesPage {
 
   readonly formatDuration = formatDuration;
   readonly projectColor = projectColor;
+  readonly timeAgo = timeAgo;
+  readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
 
   private readonly url = urlState({
     has_errors: param.flag(),
