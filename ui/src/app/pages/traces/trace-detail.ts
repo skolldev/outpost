@@ -8,6 +8,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  DestroyRef,
   input,
   LOCALE_ID,
   signal,
@@ -40,10 +41,10 @@ import {
   commandFor,
   isPageShortcut,
 } from '../../shared/keyboard';
-import { Level, LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
+import { Level, LEVEL_COLOR, LevelBadge, mostSevere, resolveLevel } from '../../shared/level-badge';
 import { ProjectLegend } from '../../shared/project-legend';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
-import { formatDuration, projectColor } from '../../shared/ui';
+import { formatDuration, PRECISE_TIMESTAMP, projectColor } from '../../shared/ui';
 
 export interface WaterfallRow {
   key: string;
@@ -96,7 +97,7 @@ interface LogMarker {
   id: string;
   leftPct: number;
   nearEnd: boolean;
-  level: string;
+  level: Level;
   label: string;
   entries: LogEntry[];
 }
@@ -122,7 +123,7 @@ interface IssueLink {
 interface DataEntry {
   key: string;
   value: string;
-  title: string | null;
+  raw: string | null;
   link: { commands: unknown[]; params: Params } | null;
 }
 
@@ -207,7 +208,9 @@ export class TraceDetailPage {
   readonly shortcuts = TREE_SHORTCUTS;
   readonly shortcutsOpen = signal(false);
   readonly traceIdCopied = signal(false);
-  readonly logTimestamp = LOG_TIMESTAMP;
+  private copiedReset: ReturnType<typeof setTimeout> | undefined;
+  readonly preciseTimestamp = PRECISE_TIMESTAMP;
+  readonly panelAnnouncement = signal('');
 
   readonly trace = signal<TraceDetail | null>(null);
   readonly loading = signal(true);
@@ -228,6 +231,16 @@ export class TraceDetailPage {
       const id = this.traceId();
       void this.load(id);
     });
+
+    let panelWasOpen = false;
+    effect(() => {
+      const row = this.selected();
+      if (!row) this.panelAnnouncement.set('');
+      else if (!panelWasOpen) this.panelAnnouncement.set(`Details: ${row.title}`);
+      panelWasOpen = row !== null;
+    });
+
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.copiedReset));
 
     afterRenderEffect(() => {
       const key = this.selected()?.key;
@@ -470,7 +483,7 @@ export class TraceDetailPage {
       id: grouped[0].id,
       leftPct,
       nearEnd: leftPct > LOG_MARKER_FLIP_PCT,
-      level: mostSevere(grouped.map((entry) => entry.level)),
+      level: mostSevere(grouped.map((entry) => resolveLevel(entry.level))),
       label: logMarkerLabel(grouped),
       entries: grouped,
     }));
@@ -652,11 +665,6 @@ export class TraceDetailPage {
     return key ? (this.rows().find((row) => row.key === key) ?? null) : null;
   });
 
-  readonly panelAnnouncement = computed(() => {
-    const row = this.selected();
-    return row ? `Details: ${row.title}` : '';
-  });
-
   readonly missingSpan = computed<string | null>(() => {
     const key = this.spanId();
     const t = this.trace();
@@ -811,7 +819,8 @@ export class TraceDetailPage {
     navigator.clipboard.writeText(id).then(
       () => {
         this.traceIdCopied.set(true);
-        setTimeout(() => this.traceIdCopied.set(false), COPIED_FEEDBACK_MS);
+        clearTimeout(this.copiedReset);
+        this.copiedReset = setTimeout(() => this.traceIdCopied.set(false), COPIED_FEEDBACK_MS);
       },
       () => this.feedback.error('Couldn’t copy the trace ID.'),
     );
@@ -880,8 +889,8 @@ export class TraceDetailPage {
         const text = String(value);
         const when = EPOCH_DATA_KEYS.has(key) ? epochMs(value) : null;
         return when === null
-          ? { key, value: text, title: null, link: this.dataLink(key, text, row) }
-          : { key, value: formatDate(when, LOG_TIMESTAMP, this.locale), title: text, link: null };
+          ? { key, value: text, raw: null, link: this.dataLink(key, text, row) }
+          : { key, value: formatDate(when, PRECISE_TIMESTAMP, this.locale), raw: text, link: null };
       });
   }
 
@@ -944,28 +953,12 @@ const TREE_SHORTCUTS: readonly ShortcutGroup[] = [
 ];
 
 const EPOCH_DATA_KEYS = new Set<string>(['timestamp', 'start_timestamp']);
-const LOG_TIMESTAMP = 'MMM d, y, HH:mm:ss.SSS';
 const LOG_CLUSTER_PCT = 1.5;
 const LOG_MARKER_FLIP_PCT = 95;
 const COPIED_FEEDBACK_MS = 1500;
-const LEVEL_SEVERITY: readonly Level[] = [
-  'fatal',
-  'error',
-  'warn',
-  'info',
-  'debug',
-  'trace',
-  'muted',
-];
-
-function mostSevere(levels: string[]): string {
-  return levels.reduce((worst, level) =>
-    LEVEL_SEVERITY.indexOf(resolveLevel(level)) < LEVEL_SEVERITY.indexOf(resolveLevel(worst))
-      ? level
-      : worst,
-  );
-}
-
+const EPOCH_SECONDS_FROM = 1e9;
+const EPOCH_MILLIS_FROM = 1e11;
+const EPOCH_MILLIS_UNTIL = 1e14;
 function logMarkerLabel(entries: LogEntry[]): string {
   if (entries.length === 1) return `Log: ${entries[0].body}`;
   const first = formatDuration(entries[0].offsetMs);
@@ -975,12 +968,11 @@ function logMarkerLabel(entries: LogEntry[]): string {
 }
 
 function epochMs(value: unknown): number | null {
-  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return n < EPOCH_SECONDS_LIMIT ? n * SECOND_MS : n;
+  const n = Number(value);
+  if (n >= EPOCH_SECONDS_FROM && n < EPOCH_MILLIS_FROM) return n * SECOND_MS;
+  if (n >= EPOCH_MILLIS_FROM && n < EPOCH_MILLIS_UNTIL) return n;
+  return null;
 }
-
-const EPOCH_SECONDS_LIMIT = 1e11;
 
 const HIDDEN_DATA_KEYS = new Set<string>([
   'sentry.op',

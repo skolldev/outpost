@@ -10,6 +10,7 @@ import { held } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { Project, TraceDetail, TraceTransaction } from '../../core/models';
+import { Feedback } from '../../core/feedback';
 import { LEVEL_COLOR } from '../../shared/level-badge';
 import { TraceDetailPage } from './trace-detail';
 
@@ -190,12 +191,14 @@ describe('TraceDetailPage', () => {
   });
 
   it('names the browser tab after the trace’s first transaction', async () => {
+    document.title = 'Outpost';
     await renderTrace();
+    await screen.findByRole('treegrid', { name: 'Spans' });
 
-    await waitFor(() => expect(document.title).toBe('/checkout · Trace · Outpost'));
+    expect(document.title).toBe('/checkout · Trace · Outpost');
   });
 
-  it('copies the trace ID in one action', async () => {
+  it('copies the trace ID in one action, then offers the copy again', async () => {
     await renderTrace();
     const user = userEvent.setup();
 
@@ -203,6 +206,33 @@ describe('TraceDetailPage', () => {
 
     expect(await navigator.clipboard.readText()).toBe('trace-abc');
     expect(screen.getByRole('button', { name: 'Trace ID copied' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Copy trace ID' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps showing the copy for its full time after a second copy', async () => {
+    await renderTrace();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Copy trace ID' }));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await user.click(screen.getByRole('button', { name: 'Trace ID copied' }));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    expect(screen.getByRole('button', { name: 'Trace ID copied' })).toBeInTheDocument();
+  });
+
+  it('says so when the trace ID could not be copied', async () => {
+    await renderTrace();
+    const user = userEvent.setup();
+    const error = vi.spyOn(TestBed.inject(Feedback), 'error').mockImplementation(() => undefined);
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+
+    await user.click(await screen.findByRole('button', { name: 'Copy trace ID' }));
+
+    await waitFor(() => expect(error).toHaveBeenCalledWith('Couldn’t copy the trace ID.'));
+    expect(screen.getByRole('button', { name: 'Copy trace ID' })).toBeInTheDocument();
   });
 
   it('labels the span details in words, timing the start from the trace start', async () => {
@@ -276,6 +306,30 @@ describe('TraceDetailPage', () => {
     const start = screen.getByRole('button', { name: 'Log: handling checkout' });
     expect(start.style.left).toBe('0%');
     expect(start).not.toHaveClass('flex-row-reverse');
+  });
+
+  it('colours a group of log records by its most severe record, wherever it sits', async () => {
+    await renderTrace({
+      ...TRACE,
+      logs: [
+        { ...TRACE.logs[0], id: 'log-a', level: 'error', timestamp: '2026-07-01T00:00:00.200Z' },
+        { ...TRACE.logs[0], id: 'log-b', level: 'info', timestamp: '2026-07-01T00:00:00.201Z' },
+      ],
+    });
+
+    const cluster = await screen.findByRole('button', { name: /^2 log records/ });
+    expect(cluster.querySelector('span')!.getAttribute('style')).toContain(LEVEL_COLOR.error);
+  });
+
+  it('names a group of log records at one moment by that moment', async () => {
+    await renderTrace({
+      ...TRACE,
+      logs: [TRACE.logs[0], { ...TRACE.logs[0], id: 'log-2', body: 'again' }],
+    });
+
+    expect(
+      await screen.findByRole('button', { name: '2 log records at +200ms' }),
+    ).toBeInTheDocument();
   });
 
   it('shows a log record’s time in the popover as a local time', async () => {
@@ -1211,7 +1265,8 @@ describe('TraceDetailPage', () => {
       const user = await renderTree({ span: 'fe-root' });
       await screen.findByRole('complementary', { name: '/checkout' });
       const location = TestBed.inject(Location);
-      const historyLength = window.history.length;
+      const go = vi.spyOn(location, 'go');
+      const replaceState = vi.spyOn(location, 'replaceState');
 
       spanRow(/^Transaction \/checkout/).focus();
       await user.keyboard('{ArrowDown}');
@@ -1219,7 +1274,8 @@ describe('TraceDetailPage', () => {
       expect(await screen.findByRole('complementary', { name: 'GET /api/checkout' })).toBeVisible();
       expect(spanRow(/^GET \/api\/checkout/)).toHaveAttribute('aria-selected', 'true');
       await waitFor(() => expect(location.path()).toBe('/?span=fe-fetch'));
-      expect(window.history.length).toBe(historyLength);
+      expect(go).not.toHaveBeenCalled();
+      expect(replaceState).toHaveBeenCalledWith('/?span=fe-fetch', '', expect.anything());
       await user.keyboard('{End}');
       expect(
         await screen.findByRole('complementary', { name: 'SELECT * FROM orders' }),
@@ -1235,6 +1291,40 @@ describe('TraceDetailPage', () => {
       expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveFocus();
       expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    });
+
+    it('announces the details once as they open, not again as the selection moves', async () => {
+      const user = await renderTree({ span: 'fe-root' });
+      const status = screen.getByRole('status');
+      await waitFor(() => expect(status).toHaveTextContent('Details: /checkout'));
+
+      spanRow(/^Transaction \/checkout/).focus();
+      await user.keyboard('{ArrowDown}');
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+
+      expect(status).toHaveTextContent('Details: /checkout');
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(status).toHaveTextContent(/^$/));
+    });
+
+    it('keeps the announcement region on the page while the trace loads', async () => {
+      const response = held();
+      server.use(
+        http.get(`${BASE}/traces/:id`, () => response.answer(() => HttpResponse.json(NO_ERRORS))),
+        http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
+      );
+      await render(TraceDetailPage, {
+        providers: [provideHttpClient(), provideRouter([])],
+        ...startAt({ span: 'be-db' }, [{ path: '', children: [] }]),
+        inputs: { traceId: 'trace-abc' },
+      });
+      await response.requested;
+      const status = screen.getByText('', { selector: 'p[role="status"]' });
+      expect(status).toHaveTextContent(/^$/);
+
+      response.release();
+
+      await waitFor(() => expect(status).toHaveTextContent('Details: SELECT * FROM orders'));
     });
 
     it('announces the details when they open', async () => {
@@ -1264,6 +1354,26 @@ describe('TraceDetailPage', () => {
 
     it('focuses the first row when a trace without errors opens', async () => {
       await renderTree();
+
+      await waitFor(() => expect(spanRow(/^Transaction \/checkout/)).toHaveFocus());
+    });
+
+    it('focuses the first row when the trace opens with focus on the main area', async () => {
+      const main = document.createElement('main');
+      main.tabIndex = -1;
+      document.body.append(main);
+      main.focus();
+      try {
+        await renderTree();
+
+        await waitFor(() => expect(spanRow(/^Transaction \/checkout/)).toHaveFocus());
+      } finally {
+        main.remove();
+      }
+    });
+
+    it('focuses the first row when the span in the link was not received', async () => {
+      await renderTree({ span: 'no-such-span' });
 
       await waitFor(() => expect(spanRow(/^Transaction \/checkout/)).toHaveFocus());
     });
@@ -2017,11 +2127,24 @@ describe('TraceDetailPage', () => {
       expect(panel.getByText('1782864000')).not.toHaveAttribute('title');
     });
 
-    it('leaves a timestamp that is no epoch as it is', async () => {
-      const panel = await renderData({ timestamp: 'yesterday', start_timestamp: 0 });
+    it('reads epoch seconds from 2001 on and epoch milliseconds from 1973 on', async () => {
+      const panel = await renderData({ timestamp: 1e9, start_timestamp: 1e11 });
+
+      expect(panel.getByText('Sep 9, 2001, 07:16:40.000')).toHaveAttribute('title', '1000000000');
+      expect(panel.getByText('Mar 3, 1973, 15:16:40.000')).toHaveAttribute('title', '100000000000');
+    });
+
+    it('leaves a timestamp below epoch seconds from 2001 as it is', async () => {
+      const panel = await renderData({ timestamp: 'yesterday', start_timestamp: 999999999 });
 
       expect(panel.getByText('yesterday')).not.toHaveAttribute('title');
-      expect(panel.getByText('0')).not.toHaveAttribute('title');
+      expect(panel.getByText('999999999')).not.toHaveAttribute('title');
+    });
+
+    it('leaves a timestamp finer than milliseconds as it is', async () => {
+      const panel = await renderData({ timestamp: 1e14 });
+
+      expect(panel.getByText('100000000000000')).not.toHaveAttribute('title');
     });
 
     it('shows a scalar data value as it is', async () => {

@@ -2,4 +2,4 @@
 type: changed
 ---
 
-The selected span in a trace is now marked with a blue bar, so it stands out in dark mode too.
+The selected span in a trace now has a blue bar on its left edge.

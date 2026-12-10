@@ -1,7 +1,28 @@
 import { render, screen } from '@testing-library/angular';
 import { describe, expect, it } from 'vitest';
 
-import { LevelBadge, resolveLevel } from './level-badge';
+import { Level, LevelBadge, mostSevere, resolveLevel } from './level-badge';
+
+describe('mostSevere', () => {
+  it('picks the level that outranks the other, in either order', () => {
+    const pairs: [Level, Level][] = [
+      ['fatal', 'error'],
+      ['error', 'warn'],
+      ['warn', 'info'],
+      ['info', 'debug'],
+      ['debug', 'trace'],
+      ['trace', 'muted'],
+    ];
+    for (const [higher, lower] of pairs) {
+      expect(mostSevere([higher, lower])).toBe(higher);
+      expect(mostSevere([lower, higher])).toBe(higher);
+    }
+  });
+
+  it('keeps a single level as it is', () => {
+    expect(mostSevere(['muted'])).toBe('muted');
+  });
+});
 
 describe('resolveLevel', () => {
   it('maps aliases onto canonical levels', () => {

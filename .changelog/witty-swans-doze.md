@@ -2,4 +2,4 @@
 type: changed
 ---
 
-In a trace, moving through the spans with the arrow keys now moves the open span details along with them.
+The open span details in a trace now follow the span you move to with the arrow keys.

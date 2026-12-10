@@ -673,11 +673,12 @@ describe('TracesPage', () => {
       await user.click(search);
       await user.keyboard('cart');
       await waitFor(() => expect(currentUrl()).toBe('/?query=cart'));
-      await user.keyboard('{Escape}');
+      expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(false);
 
-      expect(search).toHaveValue('');
+      await waitFor(() => expect(search).toHaveValue(''));
       await waitFor(() => expect(currentUrl()).toBe('/'));
       expect(search).toHaveFocus();
+      expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(true);
     });
 
     it('lists Escape for clearing the search among the shortcuts', async () => {

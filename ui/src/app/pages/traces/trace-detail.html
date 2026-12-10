@@ -1,3 +1,4 @@
+<p role="status" class="sr-only">{{ panelAnnouncement() }}</p>
 @if (loading()) {
   <div class="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
     <hlm-spinner class="size-4" /> Loading trace…
@@ -184,7 +185,6 @@
     />
   </div>
 
-  <p role="status" class="sr-only">{{ panelAnnouncement() }}</p>
   <div class="flex min-h-0 flex-1 gap-4">
     <div
       class="@container min-w-0 flex-1 overflow-x-auto overflow-y-auto rounded-lg border border-border"
@@ -410,7 +410,7 @@
                               [textContent]="entry.body"
                             ></p>
                             <p class="text-xs tabular-nums text-muted-foreground">
-                              {{ entry.timestamp | date: logTimestamp }}
+                              {{ entry.timestamp | date: preciseTimestamp }}
                             </p>
                             <a
                               routerLink="/logs"
@@ -514,8 +514,8 @@
                 } @else {
                   <span
                     class="break-all text-foreground"
-                    [class.tabular-nums]="entry.title !== null"
-                    [attr.title]="entry.title"
+                    [class.tabular-nums]="entry.raw !== null"
+                    [attr.title]="entry.raw"
                     >{{ entry.value }}</span
                   >
                 }

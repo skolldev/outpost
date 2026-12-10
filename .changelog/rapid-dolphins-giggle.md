@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Span bars in a trace no longer look muddy in dark mode.
+Span bars in a trace are now more opaque in dark mode.
