@@ -118,13 +118,15 @@
   </div>
 
   <div class="flex min-h-0 flex-1 gap-4">
-    <div class="min-w-0 flex-1 overflow-x-auto overflow-y-auto rounded-lg border border-border">
+    <div
+      class="@container min-w-0 flex-1 overflow-x-auto overflow-y-auto rounded-lg border border-border"
+    >
       <div
         aria-hidden="true"
         data-time-axis
         class="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-muted pr-3 text-xs text-muted-foreground tabular-nums"
       >
-        <div class="w-[min(24rem,40%)] shrink-0 py-1.5 pl-2">Span</div>
+        <div class="w-[min(24rem,40%)] @max-3xl:w-[55%] shrink-0 py-1.5 pl-2">Span</div>
         <div class="relative h-4 min-w-0 flex-1">
           @for (tick of axisTicks(); track tick.left) {
             <span
@@ -140,7 +142,7 @@
         @for (row of visibleRows(); track row.key) {
           <div
             role="row"
-            class="flex cursor-pointer items-center gap-2 py-1.5 pr-3 outline-ring -outline-offset-2 hover:bg-muted/50 focus-visible:outline-2"
+            class="group flex cursor-pointer items-center gap-2 py-1.5 pr-3 outline-ring -outline-offset-2 hover:bg-muted/50 focus-visible:outline-2"
             [class.bg-muted]="selected()?.key === row.key"
             [attr.aria-level]="row.depth + 1"
             [attr.aria-expanded]="row.hasChildren ? !collapsed().has(row.key) : null"
@@ -153,7 +155,7 @@
           >
             <div
               role="gridcell"
-              class="flex w-[min(24rem,40%)] shrink-0 items-center gap-1.5"
+              class="flex w-[min(24rem,40%)] @max-3xl:w-[55%] shrink-0 items-center gap-1.5"
               [style.padding-left.px]="4 + row.depth * 14"
             >
               @if (row.hasChildren) {
@@ -181,9 +183,11 @@
                 <span hlmBadge variant="outline" aria-hidden="true" class="shrink-0">txn</span>
                 <span class="sr-only">Transaction</span>&ngsp;
               }
-              <span class="truncate text-xs text-foreground" [title]="row.title">{{
-                row.title
-              }}</span>
+              <span
+                class="truncate text-xs text-foreground group-focus-visible:whitespace-normal group-focus-visible:wrap-anywhere"
+                [title]="row.title"
+                >{{ row.title }}</span
+              >
               @if (row.errors.length > 0) {
                 <span
                   aria-hidden="true"
@@ -286,7 +290,7 @@
           </button>
           @if (showLogs()) {
             <div id="trace-log-markers" class="flex items-center gap-2 px-3 pb-2">
-              <div class="w-[min(24rem,40%)] shrink-0"></div>
+              <div class="w-[min(24rem,40%)] @max-3xl:w-[55%] shrink-0"></div>
               <div class="relative h-6 min-w-0 flex-1">
                 @for (marker of logMarkers(); track marker.id) {
                   <hlm-popover sideOffset="6" align="center">
