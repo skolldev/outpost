@@ -291,37 +291,43 @@ export class TraceDetailPage {
     }));
   });
 
-  readonly rootTransaction = computed<TraceTransaction | null>(() => {
+  private readonly rootTransaction = computed<TraceTransaction | null>(() => {
     const transactions = this.trace()?.transactions ?? [];
     return [...transactions].sort(listRepresentativeFirst)[0] ?? null;
   });
 
-  private readonly windowIsWiderThanRoot = computed(() => {
+  private readonly formattedDurations = computed(() => {
     const root = this.rootTransaction();
-    return !root || formatDuration(root.duration_ms) !== formatDuration(this.totalMs());
+    const window = formatDuration(this.totalMs());
+    const received = root ? formatDuration(root.duration_ms) : null;
+    return { root, received, window, windowDiffers: received !== window };
   });
 
   readonly durationLabel = computed(() => {
-    const root = this.rootTransaction();
-    const drawn = `${formatDuration(this.totalMs())} window`;
-    if (!root) return drawn;
-    const received = formatDuration(root.duration_ms);
-    return this.windowIsWiderThanRoot() ? `${received} root · ${drawn}` : received;
+    const { received, window, windowDiffers } = this.formattedDurations();
+    const windowLabel = `${window} window`;
+    if (received === null) return windowLabel;
+    return windowDiffers ? `${received} root · ${windowLabel}` : received;
   });
 
   readonly durationTitle = computed(() => {
-    const root = this.rootTransaction();
+    const { root, windowDiffers } = this.formattedDurations();
     const rootPart = root ? `Duration received for the root transaction, ${root.name}.` : '';
-    const windowPart = this.windowIsWiderThanRoot()
+    const windowPart = windowDiffers
       ? 'Window: from the first to the last transaction, span, error or log record received for this trace.'
       : '';
     return [rootPart, windowPart].filter(Boolean).join(' ');
   });
 
   readonly spanCountLabel = computed(() => {
-    const count = this.trace()?.spans.length ?? 0;
+    const t = this.trace();
+    const count = t?.spans.length ?? 0;
     const spans = `${count} ${count === 1 ? 'span' : 'spans'}`;
-    const hidden = this.showResources() ? 0 : this.resourceSpanCount();
+    if (!t || this.showResources()) return spans;
+    const drawnAsTransactions = new Set(t.transactions.map((txn) => txn.span_id));
+    const hidden = t.spans.filter(
+      (span) => isResourceOp(span.op) && !drawnAsTransactions.has(span.span_id),
+    ).length;
     return hidden > 0 ? `${spans} (${hidden} hidden)` : spans;
   });
 
@@ -402,9 +408,15 @@ function ms(iso: string): number {
 function listRepresentativeFirst(a: TraceTransaction, b: TraceTransaction): number {
   const parentless = Number(b.parent_span_id === null) - Number(a.parent_span_id === null);
   if (parentless !== 0) return parentless;
-  const started = ms(a.start_ts) - ms(b.start_ts);
+  const started = micros(a.start_ts) - micros(b.start_ts);
   if (started !== 0) return started;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+function micros(iso: string): number {
+  const fraction = /\.(\d+)Z$/.exec(iso)?.[1] ?? '';
+  const belowMillis = Number(fraction.padEnd(6, '0').slice(3, 6));
+  return ms(iso) * 1000 + belowMillis;
 }
 
 function isResourceOp(op: string | null): boolean {

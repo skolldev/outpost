@@ -241,6 +241,26 @@ describe('TraceDetailPage', () => {
       expect(await screen.findByText('400ms root · 500ms window')).toBeInTheDocument();
     });
 
+    it('orders roots that start in the same millisecond by their microseconds, as the list does', async () => {
+      const first = {
+        ...TRACE.transactions[0],
+        id: 'txn-zz',
+        span_id: 'first-root',
+        start_ts: '2026-07-01T00:00:00.000100Z',
+        duration_ms: 300,
+      };
+      const second = {
+        ...TRACE.transactions[0],
+        id: 'txn-aa',
+        span_id: 'second-root',
+        start_ts: '2026-07-01T00:00:00.000900Z',
+        duration_ms: 400,
+      };
+      await renderTrace({ ...TRACE, transactions: [second, first] });
+
+      expect(await screen.findByText('300ms root · 500ms window')).toBeInTheDocument();
+    });
+
     it('report only the window when no transaction was received', async () => {
       await renderTrace({ ...TRACE, transactions: [], spans: [TRACE.spans[0]] });
 
@@ -249,6 +269,13 @@ describe('TraceDetailPage', () => {
         'Window: from the first to the last transaction, span, error or log record received for this trace.',
       );
       expect(screen.getByText('1 span')).toBeInTheDocument();
+    });
+
+    it('leave out of the hidden count a resource span drawn as its transaction', async () => {
+      const sameAsTransaction = { ...RESOURCE_SPAN, id: 'span-dup', span_id: 'be-root' };
+      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN, sameAsTransaction] });
+
+      expect(await screen.findByText('4 spans (1 hidden)')).toBeInTheDocument();
     });
 
     it('count hidden resource spans and drop the note once they are shown', async () => {
