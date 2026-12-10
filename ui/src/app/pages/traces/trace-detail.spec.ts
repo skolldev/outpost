@@ -997,20 +997,28 @@ describe('TraceDetailPage', () => {
     });
 
     it('keeps one unlinked error in the tab order when the lane shrinks', async () => {
-      await renderTrace({
-        ...TRACE,
-        spans: [...TRACE.spans, RESOURCE_SPAN],
-        errors: [
-          { ...TRACE.errors[0], id: 'evt-a', span_id: null, timestamp: '2026-07-01T00:00:00.100Z' },
-          { ...TRACE.errors[0], id: 'evt-b', span_id: 'fe-res' },
-          {
-            ...TRACE.errors[0],
-            id: 'evt-c',
-            span_id: 'fe-res',
-            timestamp: '2026-07-01T00:00:00.300Z',
-          },
-        ],
-      });
+      await renderTrace(
+        {
+          ...TRACE,
+          spans: [...TRACE.spans, RESOURCE_SPAN],
+          errors: [
+            {
+              ...TRACE.errors[0],
+              id: 'evt-a',
+              span_id: null,
+              timestamp: '2026-07-01T00:00:00.100Z',
+            },
+            { ...TRACE.errors[0], id: 'evt-b', span_id: 'fe-res' },
+            {
+              ...TRACE.errors[0],
+              id: 'evt-c',
+              span_id: 'fe-res',
+              timestamp: '2026-07-01T00:00:00.300Z',
+            },
+          ],
+        },
+        { span: 'fe-fetch' },
+      );
       const user = userEvent.setup();
       const lane = await screen.findByRole('region', { name: 'Errors not on a shown span (3)' });
       within(lane).getAllByRole('link')[0].focus();
@@ -1025,11 +1033,14 @@ describe('TraceDetailPage', () => {
     });
 
     it('lists an error on a hidden resource span in the lane until resource spans are shown', async () => {
-      await renderTrace({
-        ...TRACE,
-        spans: [...TRACE.spans, RESOURCE_SPAN],
-        errors: [{ ...TRACE.errors[0], span_id: 'fe-res' }],
-      });
+      await renderTrace(
+        {
+          ...TRACE,
+          spans: [...TRACE.spans, RESOURCE_SPAN],
+          errors: [{ ...TRACE.errors[0], span_id: 'fe-res' }],
+        },
+        { span: 'fe-fetch' },
+      );
       const user = userEvent.setup();
 
       const lane = await screen.findByRole('region', { name: 'Errors not on a shown span (1)' });
