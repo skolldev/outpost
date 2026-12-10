@@ -340,6 +340,49 @@ export class TraceDetailPage {
     }));
   });
 
+  private readonly rootTransaction = computed<TraceTransaction | null>(() => {
+    const transactions = this.trace()?.transactions ?? [];
+    return transactions.reduce<TraceTransaction | null>(
+      (root, txn) => (root === null || outranks(txn, root) ? txn : root),
+      null,
+    );
+  });
+
+  private readonly formattedDurations = computed(() => {
+    const root = this.rootTransaction();
+    const window = formatDuration(this.totalMs());
+    const received = root ? formatDuration(root.duration_ms) : null;
+    return { root, received, window, windowDiffers: received !== window };
+  });
+
+  readonly durationLabel = computed(() => {
+    const { received, window, windowDiffers } = this.formattedDurations();
+    const windowLabel = `${window} window`;
+    if (received === null) return windowLabel;
+    return windowDiffers ? `${received} root · ${windowLabel}` : received;
+  });
+
+  readonly durationTitle = computed(() => {
+    const { root, windowDiffers } = this.formattedDurations();
+    const rootPart = root ? `Duration received for the root transaction, ${root.name}.` : '';
+    const windowPart = windowDiffers
+      ? 'Window: from the first to the last transaction, span, error or log record received for this trace.'
+      : '';
+    return [rootPart, windowPart].filter(Boolean).join(' ');
+  });
+
+  readonly spanCountLabel = computed(() => {
+    const t = this.trace();
+    const count = t?.spans.length ?? 0;
+    const spans = `${count} ${count === 1 ? 'span' : 'spans'}`;
+    if (!t || this.showResources()) return spans;
+    const drawnAsTransactions = new Set(t.transactions.map((txn) => txn.span_id));
+    const hidden = t.spans.filter(
+      (span) => isResourceOp(span.op) && !drawnAsTransactions.has(span.span_id),
+    ).length;
+    return hidden > 0 ? `${spans} (${hidden} hidden)` : spans;
+  });
+
   readonly environmentNames = computed<string[]>(() => [
     ...new Set(this.trace()?.transactions.map((txn) => txn.environment) ?? []),
   ]);
@@ -460,6 +503,21 @@ function axisLabel(at: number): string {
 
 function ms(iso: string): number {
   return new Date(iso).getTime();
+}
+
+function outranks(a: TraceTransaction, b: TraceTransaction): boolean {
+  const aIsParentless = a.parent_span_id === null;
+  if (aIsParentless !== (b.parent_span_id === null)) return aIsParentless;
+  const aStart = micros(a.start_ts);
+  const bStart = micros(b.start_ts);
+  if (aStart !== bStart) return aStart < bStart;
+  return a.id < b.id;
+}
+
+function micros(iso: string): number {
+  const fraction = /\.(\d+)Z$/.exec(iso)?.[1] ?? '';
+  const belowMillis = Number(fraction.padEnd(6, '0').slice(3, 6));
+  return ms(iso) * 1000 + belowMillis;
 }
 
 function isResourceOp(op: string | null): boolean {

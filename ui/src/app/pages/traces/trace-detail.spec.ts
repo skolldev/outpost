@@ -7,7 +7,7 @@ import { http, HttpResponse } from 'msw';
 
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
-import { Project, TraceDetail } from '../../core/models';
+import { Project, TraceDetail, TraceTransaction } from '../../core/models';
 import { LEVEL_COLOR } from '../../shared/level-badge';
 import { TraceDetailPage } from './trace-detail';
 
@@ -211,6 +211,123 @@ describe('TraceDetailPage', () => {
 
     expect(await screen.findByText('/assets/main.js')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Hide resource spans (1)' })).not.toBeChecked();
+  });
+
+  describe('the header numbers, which match the Traces list', () => {
+    it('show the root transaction’s received duration and the spans received, not the transactions', async () => {
+      await renderTrace();
+
+      expect(
+        await screen.findByTitle('Duration received for the root transaction, /checkout.'),
+      ).toHaveTextContent(/^500ms$/);
+      expect(screen.getByText('2 spans')).toBeInTheDocument();
+    });
+
+    it('label the root and the window when telemetry outside the root widens the timeline', async () => {
+      await renderTrace({
+        ...TRACE,
+        logs: [
+          ...TRACE.logs,
+          { ...TRACE.logs[0], id: 'log-late', timestamp: '2026-07-01T00:00:01.700Z' },
+        ],
+      });
+
+      expect(await screen.findByText('500ms root · 1.70s window')).toHaveAttribute(
+        'title',
+        'Duration received for the root transaction, /checkout. Window: from the first to the last transaction, span, error or log record received for this trace.',
+      );
+    });
+
+    const transaction = (
+      id: string,
+      name: string,
+      start_ts: string,
+      duration_ms: number,
+      parent_span_id: string | null = null,
+    ): TraceTransaction => ({
+      ...TRACE.transactions[0],
+      id,
+      span_id: `${id}-span`,
+      parent_span_id,
+      name,
+      start_ts,
+      duration_ms,
+    });
+
+    describe.each([
+      {
+        rule: 'a parentless transaction before an earlier child',
+        root: transaction('txn-root', '/root', '2026-07-01T00:00:00.000Z', 300),
+        other: transaction('txn-child', '/child', '2026-06-30T23:59:59.000Z', 400, 'elsewhere'),
+      },
+      {
+        rule: 'the earliest of two parentless transactions',
+        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000Z', 300),
+        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.100Z', 400),
+      },
+      {
+        rule: 'the lower id when two start together',
+        root: transaction('txn-aa', '/root', '2026-07-01T00:00:00.000Z', 300),
+        other: transaction('txn-zz', '/twin', '2026-07-01T00:00:00.000Z', 400),
+      },
+      {
+        rule: 'the lower id when two start on the same whole second',
+        root: transaction('txn-aa', '/root', '2026-07-01T00:00:00Z', 300),
+        other: transaction('txn-zz', '/twin', '2026-07-01T00:00:00Z', 400),
+      },
+      {
+        rule: 'the earlier microsecond within one millisecond',
+        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000100Z', 300),
+        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.000900Z', 400),
+      },
+      {
+        rule: 'a sub-millisecond start before a later millisecond',
+        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000900Z', 300),
+        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.100000Z', 400),
+      },
+      {
+        rule: 'the earlier start across a second boundary',
+        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.900Z', 300),
+        other: transaction('txn-aa', '/later', '2026-07-01T00:00:01.100Z', 400),
+      },
+    ])('take as root $rule, as the list does', ({ root, other }) => {
+      it.each([
+        ['root first', [root, other]],
+        ['root last', [other, root]],
+      ])('with the %s', async (_, transactions) => {
+        await renderTrace({ ...TRACE, transactions });
+
+        expect(
+          await screen.findByTitle(/^Duration received for the root transaction, \/root\./),
+        ).toHaveTextContent(/^300ms/);
+      });
+    });
+
+    it('report only the window when no transaction was received', async () => {
+      await renderTrace({ ...TRACE, transactions: [], spans: [TRACE.spans[0]] });
+
+      expect(await screen.findByText('270ms window')).toHaveAttribute(
+        'title',
+        'Window: from the first to the last transaction, span, error or log record received for this trace.',
+      );
+      expect(screen.getByText('1 span')).toBeInTheDocument();
+    });
+
+    it('leave out of the hidden count a resource span drawn as its transaction', async () => {
+      const sameAsTransaction = { ...RESOURCE_SPAN, id: 'span-dup', span_id: 'be-root' };
+      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN, sameAsTransaction] });
+
+      expect(await screen.findByText('4 spans (1 hidden)')).toBeInTheDocument();
+    });
+
+    it('count hidden resource spans and drop the note once they are shown', async () => {
+      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN] });
+      const user = userEvent.setup();
+
+      expect(await screen.findByText('3 spans (1 hidden)')).toBeInTheDocument();
+      await user.click(screen.getByRole('switch', { name: 'Hide resource spans' }));
+      expect(await screen.findByText('3 spans')).toBeInTheDocument();
+    });
   });
 
   it('opens the span detail panel with a link to the pinned error issue', async () => {
