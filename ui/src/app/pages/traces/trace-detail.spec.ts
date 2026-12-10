@@ -439,6 +439,17 @@ describe('TraceDetailPage', () => {
     });
   });
 
+  it('places a log marker at its offset and shows that offset in its popover', async () => {
+    await renderTrace();
+    const user = userEvent.setup();
+
+    const marker = await screen.findByRole('button', { name: 'Log: handling checkout' });
+    expect(marker.style.left).toBe('40%');
+    await user.click(marker);
+
+    expect(await screen.findByText('+200ms')).toBeInTheDocument();
+  });
+
   it("opens a log marker's record in context on the Logs page", async () => {
     await renderTrace(TRACE, { project: '2' });
     const user = userEvent.setup();
@@ -542,6 +553,38 @@ describe('TraceDetailPage', () => {
 
       await screen.findByText('SELECT * FROM orders');
       expect(tickLabels()).toEqual(['0', '500ms', '1s', '1.5s', '2s']);
+    });
+
+    it.each([
+      [20_000, ['0', '5s', '10s', '15s']],
+      [40_000, ['0', '10s', '20s', '30s']],
+      [60_000, ['0', '15s', '30s', '45s']],
+      [100_000, ['0', '30s', '1m', '1.5m']],
+      [480_000, ['0', '2m', '4m', '6m']],
+      [2_400_000, ['0', '10m', '20m', '30m']],
+      [3_600_000, ['0', '15m', '30m', '45m']],
+      [7_200_000, ['0', '30m', '1h', '1.5h']],
+      [28_800_000, ['0', '2h', '4h', '6h']],
+      [43_200_000, ['0', '6h']],
+      [172_800_000, ['0', '12h', '24h', '36h']],
+      [604_800_000, ['0', '48h', '96h', '144h']],
+    ])('picks a round step for a %i ms trace', async (durationMs, labels) => {
+      const start = Date.parse(TRACE.transactions[0].start_ts);
+      const trace: TraceDetail = {
+        ...TRACE,
+        transactions: [
+          {
+            ...TRACE.transactions[0],
+            end_ts: new Date(start + durationMs).toISOString(),
+            duration_ms: durationMs,
+          },
+          TRACE.transactions[1],
+        ],
+      };
+      await renderTrace(trace);
+
+      await screen.findByText('SELECT * FROM orders');
+      expect(tickLabels()).toEqual(labels);
     });
 
     it('steps in hours for a trace that ran for hours', async () => {
