@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.4.0 — 2026-12-10
+
+### Added
+
+- Agents can now list the attribute keys and values log records carry, with the new list_log_attributes tool.
+- Logs now has a Context view of the log records 30 sec either side of a record, from every Project in its Environment, with level toggles and search. A log record opened from an Issue opens there.
+- Logs can now hide records whose attribute has a given value, such as logger ≠ HikariPool-1. Records without that attribute stay in the list.
+- Logs now work from the keyboard, listed under ?, such as j and k to move between log records, 1 to 6 to show or hide levels, f to add a filter and l for live tail, and screen readers read each record as you move.
+- A new Preferences page in the account menu sets the Logs volume chart to full, a slim strip or hidden. Preferences are saved in this browser only.
+- Logs now shows each log record's Project when more than one Project is in view.
+- An expanded log record on Logs now links to its Trace, its Release and the Issues with errors in the same Trace.
+- The Logs volume chart now has a time axis that ends at now, marks stretches with no records, and can select a time window from the keyboard.
+
+### Changed
+
+- Empty states across Outpost, such as on Issues and Traces, now have a solid border instead of a dashed one.
+- The Issues Status toggles now mark the picked status with the same blue outline as the Logs Level toggles.
+- Add filter on Logs now opens a panel that suggests attribute keys and values from the selected time range, starting with the focused log record's.
+- Logs now shows how many log records match your filters, such as 2,431 log records, in place of 100+, and says when the list reaches the oldest one.
+- Expanded log records now list each field once, put sentry.* attributes last, and wrap the body between words.
+- The Logs Level toggles now show each level's colour from the volume chart, mark the picked level clearly, and include an All toggle.
+- Live tail on Logs now holds new records while you scroll down or read one, shows whether it is connected and when the last record arrived, and no longer clears the selected time window.
+- “Logs in this trace” now shows every log record in the Trace, whatever filters you had set, and links back to the Trace.
+
+### Fixed
+
+- Undoing a resolve or mute on Issues no longer puts the issue back into a list you have since searched or filtered differently.
+- When Logs finds nothing or fails to load, it now says why, such as which filter matched nothing or the HTTP status, instead of showing SDK setup steps.
+- Trace and debug levels no longer share a colour, and in dark mode Fatal is now a deeper red than Error.
+- Logs no longer loses its list of records on short windows or at 200% zoom, and below 1024px wide it shows the volume chart slim and leaves out the Environment column.
+- The Logs volume chart no longer counts records from before the time range, stays visible when nothing matches, and names debug and trace records separately.
+
 ## 0.3.0 — 2026-12-07
 
 ### Added
