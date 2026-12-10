@@ -44,7 +44,7 @@ import {
 } from '../../shared/keyboard';
 import { ProjectLegend } from '../../shared/project-legend';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
-import { formatDuration, projectColor } from '../../shared/ui';
+import { formatDuration, FULL_TIMESTAMP, projectColor, timeAgo } from '../../shared/ui';
 
 const BASE = API_BASE;
 
@@ -80,6 +80,8 @@ export class TracesPage {
 
   readonly formatDuration = formatDuration;
   readonly projectColor = projectColor;
+  readonly timeAgo = timeAgo;
+  readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
   readonly ariaKeys = ariaKeys;
   readonly keys = LIST_KEYS;
   readonly shortcuts = LIST_SHORTCUTS;

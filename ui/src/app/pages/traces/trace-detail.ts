@@ -148,6 +148,7 @@ export class TraceDetailPage {
 
   readonly formatDuration = formatDuration;
   readonly projectColor = projectColor;
+  readonly withoutSpan = { span: null };
   readonly ariaKeys = ariaKeys;
   readonly keys = TREE_KEYS;
   readonly shortcuts = TREE_SHORTCUTS;
