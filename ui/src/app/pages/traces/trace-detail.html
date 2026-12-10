@@ -51,47 +51,53 @@
     <div class="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
       <span class="tabular-nums" [title]="durationTitle()">{{ durationLabel() }}</span>
       <span class="tabular-nums">{{ spanCountLabel() }}</span>
-      @if (errorTargets().length === 1) {
-        <button
-          type="button"
-          hlmBadge
-          variant="error"
-          class="cursor-pointer outline-none hover:bg-[color-mix(in_oklch,var(--level-error)_15%,var(--level-error-bg))]"
-          [attr.aria-keyshortcuts]="ariaKeys(keys.nextError)"
-          title="Go to the span with the error (E)"
-          (click)="goToError(errorTargets()[0].row.key)"
-        >
-          1 error
-        </button>
-      } @else if (errorTargets().length > 1) {
-        <button
-          type="button"
-          hlmBadge
-          variant="error"
-          class="cursor-pointer outline-none hover:bg-[color-mix(in_oklch,var(--level-error)_15%,var(--level-error-bg))]"
-          [attr.aria-keyshortcuts]="ariaKeys(keys.nextError)"
-          [hlmDropdownMenuTrigger]="errorMenu"
-        >
-          {{ errorTargets().length }} errors <span aria-hidden="true">▾</span>
-        </button>
-        <ng-template #errorMenu>
-          <hlm-dropdown-menu class="w-80 max-w-[90vw]">
-            @for (target of errorTargets(); track target.error.id) {
-              <button
-                hlmDropdownMenuItem
-                class="flex-col items-start gap-0 text-left"
-                (triggered)="goToError(target.row.key)"
-              >
-                <span class="w-full truncate text-[var(--level-error)]">{{
-                  target.error.exception_type ?? 'Error'
-                }}</span>&ngsp;
-                <span class="w-full truncate text-xs text-muted-foreground">{{
-                  target.row.title
-                }}</span>
-              </button>
-            }
-          </hlm-dropdown-menu>
-        </ng-template>
+      @if (errorCount() > 0) {
+        @let errorLabel = errorCount() + (errorCount() === 1 ? ' error' : ' errors');
+        @if (errorTargets().length === 0) {
+          <span hlmBadge variant="error">{{ errorLabel }}</span>
+        } @else if (errorTargets().length === 1) {
+          <button
+            type="button"
+            hlmBadge
+            variant="error"
+            class="cursor-pointer underline-offset-2 outline-none hover:underline"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.nextError)"
+            title="Go to the span with the error"
+            (click)="goToErrorSpan(errorTargets()[0].spanKey)"
+          >
+            {{ errorLabel }}
+          </button>
+        } @else {
+          <button
+            type="button"
+            hlmBadge
+            variant="error"
+            class="cursor-pointer underline-offset-2 outline-none hover:underline"
+            [attr.aria-keyshortcuts]="ariaKeys(keys.nextError)"
+            title="Choose an error to go to its span"
+            [hlmDropdownMenuTrigger]="errorMenu"
+          >
+            {{ errorLabel }} <span aria-hidden="true">▾</span>
+          </button>
+          <ng-template #errorMenu>
+            <hlm-dropdown-menu class="w-80 max-w-[90vw]">
+              @for (target of errorTargets(); track target.error.id) {
+                <button
+                  hlmDropdownMenuItem
+                  class="flex-col items-start gap-0 text-left"
+                  (triggered)="goToErrorSpan(target.spanKey)"
+                >
+                  <span class="w-full truncate text-[var(--level-error)]">{{
+                    target.error.exception_type ?? 'Error'
+                  }}</span>&ngsp;
+                  <span class="w-full truncate text-xs text-muted-foreground">{{
+                    target.spanTitle
+                  }}</span>
+                </button>
+              }
+            </hlm-dropdown-menu>
+          </ng-template>
+        }
       }
     </div>
   </div>
@@ -110,7 +116,7 @@
         [class.ml-2]="environmentNames().length > 0"
         >Related</span
       >
-      @for (issue of errorIssues(); track issue.issueId) {
+      @for (issue of issueLinks(); track issue.issueId) {
         <a [routerLink]="['/issues', issue.issueId]" [queryParams]="issue.params"
           >Issue
           <span class="inline-block max-w-64 truncate align-bottom font-mono text-xs">{{

@@ -584,9 +584,14 @@ export class IssueDetailPage {
     return this.releaseParams(event.project_id, event.release);
   });
 
-  readonly traceLink = computed<Params>(() => {
+  private readonly eventSpanId = computed<string | null>(() => {
     const span = this.event()?.data.contexts?.['trace']?.['span_id'];
-    return this.filters.linkParams(typeof span === 'string' && span ? { span } : undefined);
+    return typeof span === 'string' && span ? span : null;
+  });
+
+  readonly traceLink = computed<Params>(() => {
+    const span = this.eventSpanId();
+    return this.filters.linkParams(span ? { span } : undefined);
   });
 
   releaseParams(projectId: number, release: string): Params {

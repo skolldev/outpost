@@ -1,4 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { Params, provideRouter, Router } from '@angular/router';
 import { render, screen, waitFor, within } from '@testing-library/angular';
@@ -1496,6 +1497,78 @@ describe('TraceDetailPage', () => {
       ]);
     });
 
+    it('opens on the earliest error, wherever it sits in the waterfall', async () => {
+      await renderTrace({
+        ...TWO_ERRORS,
+        errors: [
+          TWO_ERRORS.errors[0],
+          { ...TWO_ERRORS.errors[1], timestamp: '2026-07-01T00:00:00.130Z' },
+        ],
+      });
+
+      expect(
+        await screen.findByRole('complementary', { name: 'SELECT * FROM orders' }),
+      ).toBeInTheDocument();
+    });
+
+    it('reveals a hidden resource span to open on the error received on it', async () => {
+      await renderTrace({
+        ...TRACE,
+        spans: [...TRACE.spans, RESOURCE_SPAN],
+        errors: [{ ...TRACE.errors[0], span_id: 'fe-res' }],
+      });
+
+      expect(
+        await screen.findByRole('complementary', { name: '/assets/main.js' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: /Hide resource spans/ })).not.toBeChecked();
+    });
+
+    it('goes to a hidden resource span with an error on e', async () => {
+      await renderTrace(
+        {
+          ...TWO_ERRORS,
+          spans: [...TRACE.spans, RESOURCE_SPAN],
+          errors: [TRACE.errors[0], { ...TWO_ERRORS.errors[1], span_id: 'fe-res' }],
+        },
+        { span: 'be-root' },
+      );
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+      expect(screen.queryByText('/assets/main.js')).not.toBeInTheDocument();
+
+      await user.keyboard('e');
+
+      await waitFor(() => expect(spanRow(/\/assets\/main\.js/)).toHaveFocus());
+      expect(selectedSpan()).toBe('fe-res');
+    });
+
+    it('counts errors that no received span carries, without a way to them', async () => {
+      await renderTrace({ ...TRACE, transactions: [], spans: [] });
+
+      const badge = await screen.findByText('1 error');
+      expect(badge.tagName).toBe('SPAN');
+      expect(screen.queryByRole('button', { name: /error/ })).not.toBeInTheDocument();
+      const related = screen.getByRole('navigation', { name: 'Related' });
+      expect(within(related).getByRole('link', { name: /^Issue/ })).toHaveAttribute(
+        'href',
+        '/issues/7?event=evt-1',
+      );
+    });
+
+    it('leaves e to the open error menu', async () => {
+      await renderTrace(TWO_ERRORS);
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+      await user.click(screen.getByRole('button', { name: /^2 errors/ }));
+      await screen.findAllByRole('menuitem');
+
+      await user.keyboard('e');
+
+      expect(selectedSpan()).toBe('be-root');
+      expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    });
+
     it('lists an Issue with several errors in the trace once', async () => {
       await renderTrace({
         ...TWO_ERRORS,
@@ -1503,7 +1576,166 @@ describe('TraceDetailPage', () => {
       });
 
       const related = await screen.findByRole('navigation', { name: 'Related' });
-      expect(within(related).getAllByRole('link', { name: /^Issue/ })).toHaveLength(1);
+      const links = within(related).getAllByRole('link', { name: /^Issue/ });
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute('href', '/issues/7?event=evt-1');
+    });
+
+    it('names an Issue by its id when its error has no type or message', async () => {
+      await renderTrace({
+        ...TRACE,
+        errors: [{ ...TRACE.errors[0], exception_type: null, message: null }],
+      });
+
+      const related = await screen.findByRole('navigation', { name: 'Related' });
+      expect(within(related).getByRole('link', { name: /^Issue/ })).toHaveTextContent(
+        /^Issue\s*#7\s*→$/,
+      );
+    });
+
+    it('opens on the first error without adding a history entry', async () => {
+      const response = held();
+      server.use(
+        http.get(`${BASE}/traces/:id`, () => response.answer(() => HttpResponse.json(TRACE))),
+        http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
+      );
+      await render(TraceDetailPage, {
+        providers: [provideHttpClient(), provideRouter([])],
+        ...startAt({}, [{ path: '', children: [] }]),
+        inputs: { traceId: 'trace-abc' },
+      });
+      const location = TestBed.inject(Location);
+      const go = vi.spyOn(location, 'go');
+      const replaceState = vi.spyOn(location, 'replaceState');
+
+      response.release();
+      await response.answered;
+
+      await waitFor(() =>
+        expect(replaceState).toHaveBeenCalledWith('/?span=be-root', '', expect.anything()),
+      );
+      expect(go).not.toHaveBeenCalled();
+    });
+
+    it('names a span in the menu by the transaction drawn for it', async () => {
+      await renderTrace({
+        ...TWO_ERRORS,
+        spans: [
+          ...TRACE.spans,
+          { ...TRACE.spans[1], id: 'span-dup', span_id: 'be-root', description: 'dup span' },
+        ],
+      });
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+
+      await user.click(screen.getByRole('button', { name: /^2 errors/ }));
+
+      expect((await screen.findAllByRole('menuitem'))[0]).toHaveTextContent(
+        'IllegalStateException GET /api/checkout',
+      );
+    });
+
+    it('opens on no span for an error that names none', async () => {
+      await renderTrace({ ...TRACE, errors: [{ ...TRACE.errors[0], span_id: null }] });
+
+      await screen.findByRole('treegrid', { name: 'Spans' });
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      expect(selectedSpan()).toBeNull();
+      expect(screen.getByText('1 error').tagName).toBe('SPAN');
+    });
+
+    it('goes to the first error on e when the open span was not received', async () => {
+      await renderTrace(TWO_ERRORS, { span: 'missing' });
+      const user = userEvent.setup();
+      await screen.findByRole('treegrid', { name: 'Spans' });
+
+      await user.keyboard('e');
+
+      expect(
+        await screen.findByRole('complementary', { name: 'GET /api/checkout' }),
+      ).toBeInTheDocument();
+      expect(selectedSpan()).toBe('be-root');
+    });
+
+    it('goes to the error received next in time on e', async () => {
+      await renderTrace(
+        {
+          ...TRACE,
+          errors: [
+            {
+              ...TRACE.errors[0],
+              id: 'evt-a',
+              span_id: 'fe-fetch',
+              timestamp: '2026-07-01T00:00:00.060Z',
+            },
+            {
+              ...TRACE.errors[0],
+              id: 'evt-b',
+              span_id: 'be-root',
+              timestamp: '2026-07-01T00:00:00.110Z',
+            },
+            {
+              ...TRACE.errors[0],
+              id: 'evt-c',
+              span_id: 'be-db',
+              timestamp: '2026-07-01T00:00:00.130Z',
+            },
+          ],
+        },
+        { span: 'be-root' },
+      );
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+
+      await user.keyboard('e');
+
+      await waitFor(() => expect(selectedSpan()).toBe('be-db'));
+    });
+
+    it('skips the open span’s later errors on e', async () => {
+      await renderTrace({
+        ...TRACE,
+        errors: [
+          { ...TRACE.errors[0], id: 'evt-1', timestamp: '2026-07-01T00:00:00.250Z' },
+          { ...TRACE.errors[0], id: 'evt-3', timestamp: '2026-07-01T00:00:00.255Z' },
+          {
+            ...TRACE.errors[0],
+            id: 'evt-2',
+            span_id: 'be-db',
+            timestamp: '2026-07-01T00:00:00.270Z',
+          },
+        ],
+      });
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+
+      await user.keyboard('e');
+
+      await waitFor(() => expect(selectedSpan()).toBe('be-db'));
+    });
+
+    it('leaves Escape and unbound keys to their own job in a trace with errors', async () => {
+      await renderTrace(TRACE, { span: 'fe-fetch' });
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+
+      await user.keyboard('x');
+      expect(selectedSpan()).toBe('fe-fetch');
+
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument());
+      expect(selectedSpan()).toBeNull();
+    });
+
+    it('ignores e while the trace is not found', async () => {
+      await renderTrace('notfound', { span: 'x' });
+      const user = userEvent.setup();
+      await screen.findByText('Trace not found.');
+
+      await user.keyboard('e');
+
+      expect(TestBed.inject(Router).url).toBe('/?span=x');
+      expect(screen.getByText('Trace not found.')).toBeInTheDocument();
     });
   });
 
@@ -1559,6 +1791,40 @@ describe('TraceDetailPage', () => {
       expect(panel.getByText('f00d').tagName).toBe('SPAN');
       expect(panel.getByText('GET').tagName).toBe('SPAN');
       expect(panel.queryByRole('link', { name: 'f00d' })).not.toBeInTheDocument();
+    });
+
+    function dataKeys(panel: ReturnType<typeof within>): string[] {
+      const grid = panel.getByRole('heading', { name: 'Data' }).nextElementSibling!;
+      return [...grid.children]
+        .filter((_, index) => index % 2 === 0)
+        .map((cell) => cell.textContent!.trim());
+    }
+
+    it('lifts the keys of a nested data object into the list', async () => {
+      const panel = await renderData({ data: { 'http.status_code': 200 } });
+
+      expect(dataKeys(panel)).toEqual(['http.status_code']);
+      expect(panel.getByText('200')).toBeInTheDocument();
+    });
+
+    it('shows a scalar data value as it is', async () => {
+      const panel = await renderData({ data: 'raw' });
+
+      expect(dataKeys(panel)).toEqual(['data']);
+      expect(panel.getByText('raw')).toBeInTheDocument();
+    });
+
+    it('leaves out a data array, hidden keys, spans, nulls and objects', async () => {
+      const panel = await renderData({
+        data: [1],
+        'sentry.origin': 'auto',
+        spans: 3,
+        gone: null,
+        obj: { a: 1 },
+        kept: 'v',
+      });
+
+      expect(dataKeys(panel)).toEqual(['kept']);
     });
   });
 });

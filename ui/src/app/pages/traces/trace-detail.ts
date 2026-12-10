@@ -97,16 +97,17 @@ interface TraceRelease {
 
 interface ErrorTarget {
   error: TraceError;
-  row: WaterfallRow;
+  spanKey: string;
+  spanTitle: string;
 }
 
-interface TraceIssue {
+interface IssueLink {
   issueId: number;
   label: string;
   params: Params;
 }
 
-export interface DataEntry {
+interface DataEntry {
   key: string;
   value: string;
   link: { commands: unknown[]; params: Params } | null;
@@ -234,7 +235,8 @@ export class TraceDetailPage {
       this.trace.set(trace);
       const firstError = this.errorTargets()[0];
       if (!span && firstError) {
-        this.url.set({ span: firstError.row.key }, { replaceUrl: true });
+        this.revealSpan(firstError.spanKey);
+        this.url.set({ span: firstError.spanKey }, { replaceUrl: true });
       }
     } catch (error) {
       this.trace.set(null);
@@ -547,7 +549,7 @@ export class TraceDetailPage {
       byKey.set(key, {
         projectId: txn.project_id,
         version: txn.release,
-        params: this.filters.linkParams({ project: [txn.project_id], release: txn.release }),
+        params: this.releaseParams(txn.project_id, txn.release),
       });
     }
     return [...byKey.values()];
@@ -576,13 +578,27 @@ export class TraceDetailPage {
 
   readonly errorCount = computed(() => this.trace()?.errors.length ?? 0);
 
-  readonly errorTargets = computed<ErrorTarget[]>(() =>
-    this.rows().flatMap((row) => row.errors.map((error) => ({ error, row }))),
-  );
+  readonly errorTargets = computed<ErrorTarget[]>(() => {
+    const t = this.trace();
+    if (!t) return [];
+    const titles = new Map<string, string>();
+    for (const txn of t.transactions) titles.set(txn.span_id, txn.name);
+    for (const span of t.spans) {
+      if (!titles.has(span.span_id)) {
+        titles.set(span.span_id, span.description ?? span.op ?? span.span_id);
+      }
+    }
+    return [...t.errors]
+      .sort((a, b) => ms(a.timestamp) - ms(b.timestamp))
+      .flatMap((error) => {
+        const spanTitle = error.span_id ? titles.get(error.span_id) : undefined;
+        return spanTitle ? [{ error, spanKey: error.span_id!, spanTitle }] : [];
+      });
+  });
 
-  readonly errorIssues = computed<TraceIssue[]>(() => {
-    const byIssue = new Map<number, TraceIssue>();
-    for (const { error } of this.errorTargets()) {
+  readonly issueLinks = computed<IssueLink[]>(() => {
+    const byIssue = new Map<number, IssueLink>();
+    for (const error of this.trace()?.errors ?? []) {
       if (byIssue.has(error.issue_id)) continue;
       byIssue.set(error.issue_id, {
         issueId: error.issue_id,
@@ -624,20 +640,29 @@ export class TraceDetailPage {
     this.focusRowAfterRender(row.key);
   }
 
-  goToError(key: string): void {
+  goToErrorSpan(key: string): void {
+    this.revealSpan(key);
     this.expandAncestors(key);
     this.url.set({ span: key });
     this.focusRowAfterRender(key);
   }
 
-  goToNextError(): void {
+  goToNextErrorSpan(): void {
     const targets = this.errorTargets();
     if (targets.length === 0) return;
-    const rows = this.rows();
     const current = this.activeKey() ?? this.selected()?.key;
-    const index = rows.findIndex((row) => row.key === current);
-    const next = targets.find((target) => rows.indexOf(target.row) > index) ?? targets[0];
-    this.goToError(next.row.key);
+    const index = targets.findIndex((target) => target.spanKey === current);
+    const isOther = (target: ErrorTarget) => target.spanKey !== current;
+    const next = targets.slice(index + 1).find(isOther) ?? targets.find(isOther) ?? targets[0];
+    this.goToErrorSpan(next.spanKey);
+  }
+
+  private revealSpan(key: string): void {
+    if (this.rows().some((row) => row.key === key)) return;
+    const isResource = this.trace()?.spans.some(
+      (span) => span.span_id === key && isResourceOp(span.op),
+    );
+    if (isResource) this.showResources.set(true);
   }
 
   private expandAncestors(key: string): void {
@@ -650,7 +675,7 @@ export class TraceDetailPage {
   }
 
   onDocumentKeydown(event: KeyboardEvent): void {
-    if (!isPageShortcut(event) || this.shortcutsOpen()) return;
+    if (!isPageShortcut(event) || this.shortcutsOpen() || isInMenu(event.target)) return;
     const command = commandFor(event.key, {
       help: TREE_KEYS.help,
       close: TREE_KEYS.close,
@@ -661,7 +686,7 @@ export class TraceDetailPage {
       this.shortcutsOpen.set(true);
     } else if (command === 'nextError' && this.errorTargets().length > 0) {
       event.preventDefault();
-      this.goToNextError();
+      this.goToNextErrorSpan();
     } else if (command === 'close' && this.selected() && this.escapeReachesPanel(event.target)) {
       event.preventDefault();
       this.closePanel();
@@ -786,20 +811,18 @@ export class TraceDetailPage {
       });
   }
 
+  private releaseParams(projectId: number, version: string): Params {
+    return this.filters.linkParams({ project: [projectId], release: version });
+  }
+
   private dataLink(key: string, value: string, row: WaterfallRow): DataEntry['link'] {
     switch (key) {
       case 'release':
-        return {
-          commands: ['/releases'],
-          params: this.filters.linkParams({ project: [row.projectId], release: value }),
-        };
+        return { commands: ['/releases'], params: this.releaseParams(row.projectId, value) };
       case 'transaction':
         return { commands: ['/traces'], params: this.filters.linkParams({ name: value }) };
       case 'event_id': {
-        const id = value.replaceAll('-', '').toLowerCase();
-        const error = this.trace()?.errors.find(
-          (candidate) => candidate.id.replaceAll('-', '').toLowerCase() === id,
-        );
+        const error = this.trace()?.errors.find((candidate) => sameEventId(candidate.id, value));
         return error
           ? {
               commands: ['/issues', error.issue_id],
@@ -911,6 +934,15 @@ function errorTitle(error: TraceError): string {
 function errorSummary(markers: ErrorMarker[]): string {
   const count = `${markers.length} ${markers.length === 1 ? 'error' : 'errors'}`;
   return `${count}: ${markers.map((marker) => marker.label).join('; ')}`;
+}
+
+function sameEventId(a: string, b: string): boolean {
+  const normalize = (id: string) => id.replaceAll('-', '').toLowerCase();
+  return normalize(a) === normalize(b);
+}
+
+function isInMenu(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[role="menu"]') !== null;
 }
 
 function ms(iso: string): number {
