@@ -806,6 +806,122 @@ describe('TraceDetailPage', () => {
     });
   });
 
+  describe('error markers', () => {
+    function unlinkedLane(): HTMLElement | null {
+      return screen.queryByRole('region', { name: /^Errors not linked to a span/ });
+    }
+
+    it('places a marker at the time the error happened, not at the end of its span', async () => {
+      const view = await renderTrace();
+
+      await screen.findByRole('treegrid', { name: 'Spans' });
+      const row = view.fixture.componentInstance.rows().find((r) => r.key === 'be-root')!;
+      expect(row.errorMarkers.map((marker) => marker.leftPct)).toEqual([50]);
+      expect(row.errorMarkers[0].left).toBe(
+        'clamp(0px, calc(50% - 0.5rem / 2), calc(100% - 0.5rem))',
+      );
+      expect(
+        spanRow(/^Transaction GET \/api\/checkout/).querySelectorAll('[data-error-marker]'),
+      ).toHaveLength(1);
+    });
+
+    it('keeps a marker at the very end of the window inside the timeline', async () => {
+      const view = await renderTrace({
+        ...TRACE,
+        errors: [{ ...TRACE.errors[0], timestamp: '2026-07-01T00:00:00.500Z' }],
+      });
+
+      await screen.findByRole('treegrid', { name: 'Spans' });
+      const row = view.fixture.componentInstance.rows().find((r) => r.key === 'be-root')!;
+      expect(row.errorMarkers.map((marker) => marker.leftPct)).toEqual([100]);
+      expect(row.errorMarkers[0].left).toBe(
+        'clamp(0px, calc(100% - 0.5rem / 2), calc(100% - 0.5rem))',
+      );
+    });
+
+    it('names each error on a span with its message and time for screen readers', async () => {
+      await renderTrace();
+
+      expect(await screen.findByRole('row', { name: /IllegalStateException/ })).toBe(
+        spanRow(/^Transaction GET \/api\/checkout/),
+      );
+      expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveAccessibleName(
+        expect.stringContaining(
+          '1 error: IllegalStateException: order 4711 has no customer at +250ms',
+        ),
+      );
+    });
+
+    it('draws no lane for unlinked errors when every error has a received span', async () => {
+      await renderTrace();
+
+      await screen.findByRole('treegrid', { name: 'Spans' });
+      expect(unlinkedLane()).not.toBeInTheDocument();
+    });
+
+    it('puts an error with no span in its own lane instead of on the root span', async () => {
+      const view = await renderTrace(
+        {
+          ...TRACE,
+          errors: [{ ...TRACE.errors[0], span_id: null, message: null, exception_type: null }],
+        },
+        { project: '2', has_errors: 'true' },
+      );
+
+      const lane = await screen.findByRole('region', { name: 'Errors not linked to a span (1)' });
+      const link = within(lane).getByRole('link', { name: 'Error at +250ms' });
+      expect(link).toHaveAttribute('href', '/issues/7?project=2');
+      expect(view.fixture.componentInstance.unlinkedErrors()[0].targetLeft).toBe(
+        'clamp(0px, calc(50% - 1rem / 2), calc(100% - 1rem))',
+      );
+      for (const row of within(screen.getByRole('treegrid')).getAllByRole('row')) {
+        expect(row).not.toHaveAccessibleName(expect.stringContaining('error'));
+        expect(row.querySelector('[data-error-marker]')).toBeNull();
+      }
+    });
+
+    it('names the span an unlinked error points at when that span wasn’t received', async () => {
+      await renderTrace({
+        ...TRACE,
+        errors: [
+          {
+            ...TRACE.errors[0],
+            id: 'evt-late',
+            span_id: 'gone',
+            timestamp: '2026-07-01T00:00:00.400Z',
+          },
+          {
+            ...TRACE.errors[0],
+            id: 'evt-early',
+            span_id: null,
+            timestamp: '2026-07-01T00:00:00.100Z',
+          },
+        ],
+      });
+
+      const lane = await screen.findByRole('region', { name: 'Errors not linked to a span (2)' });
+      expect(
+        within(lane)
+          .getAllByRole('link')
+          .map((link) => link.getAttribute('aria-label')),
+      ).toEqual([
+        'IllegalStateException: order 4711 has no customer at +100ms',
+        'IllegalStateException: order 4711 has no customer at +400ms, on span gone, which wasn’t received',
+      ]);
+    });
+
+    it('reaches the unlinked errors with the keyboard', async () => {
+      await renderTrace({ ...TRACE, errors: [{ ...TRACE.errors[0], span_id: null }] });
+      const user = userEvent.setup();
+
+      const lane = await screen.findByRole('region', { name: /^Errors not linked to a span/ });
+      spanRow(/^Transaction \/checkout/).focus();
+      await user.tab();
+
+      expect(within(lane).getByRole('link')).toHaveFocus();
+    });
+  });
+
   describe('the waterfall as a tree', () => {
     async function renderTree(queryParams: Params = {}) {
       await renderTrace(TRACE, queryParams);

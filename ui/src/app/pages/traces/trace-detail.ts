@@ -58,8 +58,19 @@ export interface WaterfallRow {
   endPct: number;
   color: string;
   errors: TraceError[];
+  errorMarkers: ErrorMarker[];
+  errorSummary: string;
   transaction?: TraceTransaction;
   span?: TraceSpan;
+}
+
+export interface ErrorMarker {
+  error: TraceError;
+  leftPct: number;
+  left: string;
+  targetLeft: string;
+  offsetMs: number;
+  label: string;
 }
 
 interface LogMarker {
@@ -305,11 +316,10 @@ export class TraceDetailPage {
 
     const errorsBySpan = new Map<string, TraceError[]>();
     for (const error of t.errors) {
-      const key = error.span_id && byId.has(error.span_id) ? error.span_id : roots[0]?.spanId;
-      if (!key) continue;
-      const list = errorsBySpan.get(key) ?? [];
+      if (!error.span_id || !byId.has(error.span_id)) continue;
+      const list = errorsBySpan.get(error.span_id) ?? [];
       list.push(error);
-      errorsBySpan.set(key, list);
+      errorsBySpan.set(error.span_id, list);
     }
 
     const rows: WaterfallRow[] = [];
@@ -318,6 +328,8 @@ export class TraceDetailPage {
       const offset = node.startMs - start;
       const leftPct = total > 0 ? (offset / total) * 100 : 0;
       const widthPct = total > 0 ? Math.max(0.5, (duration / total) * 100) : 100;
+      const errors = errorsBySpan.get(node.spanId) ?? [];
+      const errorMarkers = errors.map((error) => errorMarker(error, start, total, true));
       rows.push({
         key: node.spanId,
         kind: node.kind,
@@ -335,7 +347,9 @@ export class TraceDetailPage {
         widthPct,
         endPct: Math.min(100, leftPct + widthPct),
         color: projectColor(node.projectId),
-        errors: errorsBySpan.get(node.spanId) ?? [],
+        errors,
+        errorMarkers,
+        errorSummary: errorSummary(errorMarkers),
         transaction: node.transaction,
         span: node.span,
       });
@@ -397,6 +411,26 @@ export class TraceDetailPage {
       timestamp: logRecord.timestamp,
       record: logRecord,
     }));
+  });
+
+  private readonly receivedSpanIds = computed<ReadonlySet<string>>(() => {
+    const t = this.trace();
+    return new Set([
+      ...(t?.transactions.map((txn) => txn.span_id) ?? []),
+      ...(t?.spans.map((span) => span.span_id) ?? []),
+    ]);
+  });
+
+  readonly unlinkedErrors = computed<ErrorMarker[]>(() => {
+    const t = this.trace();
+    if (!t) return [];
+    const { start } = this.window();
+    const total = this.totalMs();
+    const received = this.receivedSpanIds();
+    return t.errors
+      .filter((error) => !error.span_id || !received.has(error.span_id))
+      .map((error) => errorMarker(error, start, total, false))
+      .sort((a, b) => a.offsetMs - b.offsetMs);
   });
 
   private readonly rootTransaction = computed<TraceTransaction | null>(() => {
@@ -492,12 +526,8 @@ export class TraceDetailPage {
 
   readonly missingSpan = computed<string | null>(() => {
     const key = this.spanId();
-    const t = this.trace();
-    if (!key || !t) return null;
-    const received =
-      t.transactions.some((txn) => txn.span_id === key) ||
-      t.spans.some((span) => span.span_id === key);
-    return received ? null : key;
+    if (!key || !this.trace()) return null;
+    return this.receivedSpanIds().has(key) ? null : key;
   });
 
   select(row: WaterfallRow): void {
@@ -698,6 +728,44 @@ function axisLabel(at: number): string {
   if (at < MINUTE_MS) return `${+(at / SECOND_MS).toFixed(1)}s`;
   if (at < HOUR_MS) return `${+(at / MINUTE_MS).toFixed(1)}m`;
   return `${+(at / HOUR_MS).toFixed(1)}h`;
+}
+
+const ERROR_MARKER_WIDTH = '0.5rem';
+const ERROR_TARGET_WIDTH = '1rem';
+
+function errorMarker(
+  error: TraceError,
+  start: number,
+  total: number,
+  linked: boolean,
+): ErrorMarker {
+  const offsetMs = ms(error.timestamp) - start;
+  const leftPct = total > 0 ? Math.min(100, Math.max(0, (offsetMs / total) * 100)) : 0;
+  const unreceivedSpan =
+    linked || error.span_id === null ? '' : `, on span ${error.span_id}, which wasn’t received`;
+  return {
+    error,
+    leftPct,
+    left: centredWithin(leftPct, ERROR_MARKER_WIDTH),
+    targetLeft: centredWithin(leftPct, ERROR_TARGET_WIDTH),
+    offsetMs,
+    label: `${errorTitle(error)} at +${formatDuration(offsetMs)}${unreceivedSpan}`,
+  };
+}
+
+function centredWithin(leftPct: number, width: string): string {
+  return `clamp(0px, calc(${leftPct}% - ${width} / 2), calc(100% - ${width}))`;
+}
+
+function errorTitle(error: TraceError): string {
+  const type = error.exception_type ?? 'Error';
+  return error.message ? `${type}: ${error.message}` : type;
+}
+
+function errorSummary(markers: ErrorMarker[]): string {
+  if (markers.length === 0) return '';
+  const count = `${markers.length} ${markers.length === 1 ? 'error' : 'errors'}`;
+  return `${count}: ${markers.map((marker) => marker.label).join('; ')}`;
 }
 
 function ms(iso: string): number {
