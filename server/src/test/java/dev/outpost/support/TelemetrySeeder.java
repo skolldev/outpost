@@ -93,6 +93,7 @@ public final class TelemetrySeeder {
 		seedUptime(projectIds.get(0), scale);
 
 		rollUpIssueCounters();
+		catalogLogAttributeKeys();
 		analyze();
 
 		Map.Entry<UUID, Instant> event = jdbc.sql("SELECT id, \"timestamp\" FROM event WHERE issue_id = ? LIMIT 1")
@@ -358,6 +359,16 @@ public final class TelemetrySeeder {
 				""".formatted(BODY_NEEDLE, ATTRIBUTE_KEY)).param(project).param(KNOWN_TRACE_ID).update();
 	}
 
+	private void catalogLogAttributeKeys() {
+		jdbc.sql("""
+				INSERT INTO log_attribute_key (project_id, key, last_seen, record_count)
+				SELECT l.project_id, a.key, max(l."timestamp"), count(*)
+				FROM log_record l CROSS JOIN LATERAL jsonb_each(l.attributes) a
+				WHERE jsonb_typeof(a.value) IN ('string', 'number', 'boolean')
+				GROUP BY l.project_id, a.key
+				""").update();
+	}
+
 	private void seedUptime(long project, Scale scale) {
 		List<Long> monitors = jdbc.sql("""
 				INSERT INTO uptime_monitor (project_id, environment, url, interval_seconds, next_check_at)
@@ -416,7 +427,7 @@ public final class TelemetrySeeder {
 
 	private void analyze() {
 		jdbc.sql("VACUUM ANALYZE " + String.join(", ", PartitionManager.TABLES)
-				+ ", issue, issue_env_stats, issue_release_stats, issue_user_stats, release, uptime_check, uptime_check_daily")
+				+ ", issue, issue_env_stats, issue_release_stats, issue_user_stats, release, uptime_check, uptime_check_daily, log_attribute_key")
 			.update();
 	}
 

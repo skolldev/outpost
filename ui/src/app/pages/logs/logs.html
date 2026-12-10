@@ -88,7 +88,11 @@
       @if (showWindowChip()) {
         <app-filter-chips [chips]="volume.windowChip()" (remove)="selectWindow(null)" />
       }
-      <app-log-filter-builder [records]="results.rows()" (add)="addFilter($event)" />
+      <app-log-filter-builder
+        [records]="results.rows()"
+        [filters]="listFilters()"
+        (add)="addFilter($event)"
+      />
       <p
         id="logs-count"
         role="status"

@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 public final class QueryGuard {
 
@@ -27,6 +29,8 @@ public final class QueryGuard {
 	private static final DateTimeFormatter PARTITION_SUFFIX = DateTimeFormatter.BASIC_ISO_DATE;
 
 	private static final long MIN_MATERIAL_PARTITION_ROWS = 100;
+
+	private static final ObjectMapper PLANS = new ObjectMapper();
 
 	private QueryGuard() {
 	}
@@ -105,6 +109,37 @@ public final class QueryGuard {
 		long fullScan = fullScanCost(jdbc, table);
 		assertThat(ceiling).as("ceiling %d vs the %d blocks a full scan of %s costs on this dataset", ceiling, fullScan,
 				table).isLessThan(fullScan);
+	}
+
+	static void assertReadsAtMostRows(PlanFacts facts, String table, long ceiling, String what) {
+		assertThat(rowsRead(facts, table))
+			.as("rows of %s read by %s, kept or filtered out — it must stop after %d%n%s", table, what, ceiling,
+					facts.plan())
+			.isLessThanOrEqualTo(ceiling);
+	}
+
+	static long rowsRead(PlanFacts facts, String table) {
+		long rows = 0;
+		for (JsonNode statement : PLANS.readTree(facts.plan())) {
+			rows += rowsRead(statement.get("Plan"), table);
+		}
+		return rows;
+	}
+
+	private static long rowsRead(JsonNode node, String table) {
+		if (node == null || !node.isObject()) {
+			return 0;
+		}
+		long rows = 0;
+		String relation = node.path("Relation Name").asString("");
+		if (relation.equals(table) || relation.startsWith(table + "_p")) {
+			rows += (node.path("Actual Rows").asLong() + node.path("Rows Removed by Filter").asLong()
+					+ node.path("Rows Removed by Index Recheck").asLong()) * node.path("Actual Loops").asLong(1);
+		}
+		for (JsonNode child : node.path("Plans")) {
+			rows += rowsRead(child, table);
+		}
+		return rows;
 	}
 
 	static long fullScanCost(JdbcClient jdbc, String table) {

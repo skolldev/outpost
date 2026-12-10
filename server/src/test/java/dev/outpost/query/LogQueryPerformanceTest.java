@@ -32,6 +32,8 @@ class LogQueryPerformanceTest {
 
 	private static final long MAX_SELECTIVE_ATTRIBUTE_BLOCKS = 1_500;
 
+	private static final long MAX_KEY_LOOKUP_BLOCKS = 100;
+
 	private static final int DEEP_PAGE_TOLERANCE = 2;
 
 	private static final int DEEP_PAGE = 3;
@@ -209,6 +211,50 @@ class LogQueryPerformanceTest {
 		assertThat(facts.logicalIo())
 			.as("blocks for %s against the %d an unfiltered page costs%n%s", what, unfiltered, facts.plan())
 			.isLessThanOrEqualTo(DEEP_PAGE_TOLERANCE * unfiltered);
+	}
+
+	@Test
+	void attributeKeyLookupReadsTheCatalogAndNoTelemetry() {
+		Instant since = windowStart();
+		for (List<Long> project : java.util.Arrays.asList(null, List.of(seeded.projectId()))) {
+			String what = "attribute keys for project " + project;
+			PlanFacts facts = QueryPlans.logAttributeKeys(project, since).explain(jdbc);
+
+			assertThat(facts.relationsScanned()).as("relations read by %s%n%s", what, facts.plan())
+				.containsExactly("log_attribute_key");
+			QueryGuard.assertUnderCeiling(facts, MAX_KEY_LOOKUP_BLOCKS, what);
+			QueryGuard.assertNoTempFiles(facts, what);
+		}
+		QueryGuard.assertCeilingCanFail(jdbc, MAX_KEY_LOOKUP_BLOCKS, "log_record");
+	}
+
+	@Test
+	void attributeValueSampleStopsAtTheSampleHoweverWideTheWindow() {
+		Instant since = windowStart();
+		List<Long> oneProject = List.of(seeded.projectId());
+		String selective = seeded.attributeKey() + "=" + seeded.attributeValue();
+		record Sample(String name, List<Long> project, List<String> attr, Instant from, List<String> indexes) {
+		}
+		for (Sample sample : List.of(new Sample("global, 14d", null, null, since, List.of("idx_log_ts_id")),
+				new Sample("global, All time", null, null, null, List.of("idx_log_ts_id")),
+				new Sample("one project, 14d", oneProject, null, since, List.of("idx_log_project_ts_id")),
+				new Sample("one project, All time", oneProject, null, null, List.of("idx_log_project_ts_id")),
+				new Sample("a selective attribute filter, 14d", null, List.of(selective), since,
+						List.of("idx_log_attributes")))) {
+			String what = "the logger.name value sample — " + sample.name();
+			PlanFacts facts = QueryPlans.logAttributeValues("logger.name", sample.project(), sample.attr(),
+					sample.from()).explain(jdbc);
+
+			QueryGuard.assertReadsOnlyIndex(jdbc, facts, "log_record", sample.indexes(), what);
+			QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+			QueryGuard.assertReadsAtMostRows(facts, "log_record", LogAttributeSuggestions.SAMPLE_SIZE, what);
+			QueryGuard.assertNoTempFiles(facts, what);
+		}
+		assertThat(jdbc.sql("SELECT count(*) FROM log_record WHERE \"timestamp\" >= ?")
+			.param(java.sql.Timestamp.from(since))
+			.query(Long.class)
+			.single()).as("Log Records in the 14-day window — the sample bound cannot fail unless the window holds more")
+			.isGreaterThan(LogAttributeSuggestions.SAMPLE_SIZE);
 	}
 
 	private static Instant windowStart() {

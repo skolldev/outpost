@@ -32,9 +32,11 @@ public class LogStore {
 	private final ObjectMapper mapper;
 	private final IngestMetrics metrics;
 	private final TelemetryOrigins origins;
+	private final AttributeKeyCatalog keyCatalog;
 
 	public LogStore(JdbcTemplate jdbc, PlatformTransactionManager transactionManager, PartitionManager partitions,
-			LogTail tail, ObjectMapper mapper, IngestMetrics metrics, TelemetryOrigins origins) {
+			LogTail tail, ObjectMapper mapper, IngestMetrics metrics, TelemetryOrigins origins,
+			AttributeKeyCatalog keyCatalog) {
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.partitions = partitions;
@@ -42,6 +44,7 @@ public class LogStore {
 		this.mapper = mapper;
 		this.metrics = metrics;
 		this.origins = origins;
+		this.keyCatalog = keyCatalog;
 	}
 
 	public void store(List<ProcessedLog> batch) {
@@ -57,6 +60,7 @@ public class LogStore {
 		PoisonIsolation.run(log, batch, records -> {
 			transaction.executeWithoutResult(status -> storeAll(records));
 			tail.publish(records);
+			keyCatalog.record(records);
 		}, (record, failure) -> {
 			metrics.dropped(IngestMetrics.DropStage.STORE);
 			log.warn("dropping unstorable log record {}: {}", record.id(), failure.toString());

@@ -9,12 +9,12 @@ Read a package's ADRs (`docs/adr/`) before proposing a change to its shape;
 a ticket can predate them.
 
 - `ingest/`, `pipeline/`: 0021 (spool, row budget), 0046 (OTLP logs), 0022 (partitions, dedupe),
-  0024 (txn/span model), 0023 (grouping)
+  0024 (txn/span model), 0023 (grouping), 0054 (attribute key catalog)
 - `artifacts/`, `symbolication/`: 0019, 0023
 - `auth/`: 0020, 0017, 0044, 0040, 0041
 - `notifications/`: 0025
 - `query/` (controllers, MCP Tools, agent API): 0026, 0014, 0015, 0028, 0016,
-  0027, 0039, 0048, 0049, 0053
+  0027, 0039, 0048, 0049, 0053, 0054
 - `uptime/`: 0029
 - `retention/`: 0030
 

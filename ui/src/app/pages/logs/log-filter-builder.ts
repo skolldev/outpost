@@ -1,3 +1,4 @@
+import { httpResource } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucidePlus } from '@ng-icons/lucide';
@@ -17,16 +19,30 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmLabel } from '@spartan-ng/helm/label';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 
-import { LogRecord } from '../../core/models';
+import { debounceTime, distinctUntilChanged } from 'rxjs';
+
+import { API_BASE } from '../../core/api-base';
+import {
+  LogAttributeKeyFilters,
+  LogAttributeKeys,
+  LogAttributeValueFilters,
+  LogAttributeValues,
+  LogRecord,
+  LogSuggestionFilters,
+} from '../../core/models';
+import { toQueryParams } from '../../core/query-params';
+import { valueOr } from '../../core/value-or';
 import {
   FieldFilter,
   isFilterableKey,
   isRecordField,
-  keySuggestions,
+  RECORD_FIELD_KEYS,
   suggestionsMatching,
   valueSuggestions,
 } from './attribute-filters';
 import { filterableEntries } from './record-entries';
+
+const SETTLE_MS = 250;
 
 @Component({
   selector: 'app-log-filter-builder',
@@ -76,6 +92,9 @@ import { filterableEntries } from './record-entries';
                 [showSearch]="false"
               />
               <hlm-autocomplete-content *hlmAutocompletePortal>
+                @if (loadingKeys()) {
+                  <hlm-autocomplete-status>Loading keys…</hlm-autocomplete-status>
+                }
                 <div hlmAutocompleteList aria-labelledby="log-filter-key-label">
                   @for (key of matchingKeys(); track key) {
                     <hlm-autocomplete-item class="font-mono" [value]="key">{{
@@ -116,6 +135,9 @@ import { filterableEntries } from './record-entries';
                 [showSearch]="false"
               />
               <hlm-autocomplete-content *hlmAutocompletePortal>
+                @if (loadingValues()) {
+                  <hlm-autocomplete-status>Loading values…</hlm-autocomplete-status>
+                }
                 <div hlmAutocompleteList aria-labelledby="log-filter-value-label">
                   @for (value of matchingValues(); track value) {
                     <hlm-autocomplete-item class="font-mono" [value]="value">{{
@@ -136,6 +158,7 @@ import { filterableEntries } from './record-entries';
 })
 export class LogFilterBuilder {
   readonly records = input.required<readonly LogRecord[]>();
+  readonly filters = input.required<LogSuggestionFilters>();
   readonly add = output<FieldFilter>();
 
   readonly isOpen = signal(false);
@@ -155,13 +178,56 @@ export class LogFilterBuilder {
     read: ElementRef<HTMLElement>,
   });
 
+  private readonly settledKey = toSignal(
+    toObservable(computed(() => this.draftKey().trim())).pipe(
+      debounceTime(SETTLE_MS),
+      distinctUntilChanged(),
+    ),
+    { initialValue: '' },
+  );
+
+  private readonly keysResource = httpResource<LogAttributeKeys>(() => {
+    if (!this.isOpen()) return undefined;
+    const { project, from } = this.filters();
+    return {
+      url: `${API_BASE}/logs/attribute-keys`,
+      params: toQueryParams<LogAttributeKeyFilters>({ project, from }),
+    };
+  });
+
+  private readonly valuesResource = httpResource<LogAttributeValues>(() => {
+    const key = this.settledKey();
+    if (!this.isOpen() || !isFilterableKey(key) || isRecordField(key)) return undefined;
+    return {
+      url: `${API_BASE}/logs/attribute-values`,
+      params: toQueryParams<LogAttributeValueFilters>({ ...this.filters(), key }),
+    };
+  });
+
+  private readonly serverKeys = valueOr(this.keysResource, { keys: [] });
+  private readonly serverValues = valueOr(this.valuesResource, { values: [], sampled_records: 0 });
+
+  readonly loadingKeys = computed(() => this.keysResource.isLoading());
+  readonly loadingValues = computed(() => {
+    const key = this.draftKey().trim();
+    return (
+      isFilterableKey(key) &&
+      !isRecordField(key) &&
+      (key !== this.settledKey() || this.valuesResource.isLoading())
+    );
+  });
+
   private readonly keySuggestions = computed(() => {
     const own = this.openedFromEntries().map((entry) => entry.key);
-    return [...own, ...keySuggestions(this.records()).filter((key) => !own.includes(key))];
+    const known = [...RECORD_FIELD_KEYS, ...this.serverKeys().keys.map((entry) => entry.key)];
+    return [...new Set([...own, ...known])];
   });
-  private readonly valueSuggestions = computed(() =>
-    valueSuggestions(this.records(), this.draftKey().trim()),
-  );
+  private readonly valueSuggestions = computed(() => {
+    const key = this.draftKey().trim();
+    if (isRecordField(key)) return valueSuggestions(this.records(), key);
+    if (key !== this.settledKey()) return [];
+    return this.serverValues().values.map((entry) => entry.value);
+  });
   readonly matchingKeys = computed(() =>
     suggestionsMatching(this.keySuggestions(), this.draftKey()),
   );

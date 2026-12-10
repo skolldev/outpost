@@ -92,6 +92,15 @@ public final class QueryPlans {
 				query, attr, attrNot, TimeWindow.between(from, to)), cursor));
 	}
 
+	public static Built logAttributeKeys(List<Long> project, Instant since) {
+		return Built.of(LogAttributeSuggestions.buildAttributeKeysQuery(project, since));
+	}
+
+	public static Built logAttributeValues(String key, List<Long> project, List<String> attr, Instant from) {
+		return Built.of(LogAttributeSuggestions.buildAttributeValuesQuery(key,
+				LogRecordFilter.of(project, null, null, null, null, null, attr, null, TimeWindow.between(from, null))));
+	}
+
 	public static Built logsOldestFirst(List<Long> project, List<String> environment, Instant from, Instant to,
 			String cursor) {
 		return Built.of(LogController.buildLogQuery(

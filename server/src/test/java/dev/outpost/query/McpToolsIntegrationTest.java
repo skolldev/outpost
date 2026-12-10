@@ -267,7 +267,8 @@ class McpToolsIntegrationTest {
 		assertThat(call("find_issues", Map.of("release", "shop@1.0.0")).path("issues")).hasSize(1);
 		assertThat(call("find_issues", Map.of("environments", List.of("staging"))).path("issues")).isEmpty();
 
-		Map<String, Map<String, Object>> others = Map.of("search_logs", Map.of(), "performance_overview", Map.of(),
+		Map<String, Map<String, Object>> others = Map.of("search_logs", Map.of(), "list_log_attributes",
+				Map.of("key", "order.id"), "performance_overview", Map.of(),
 				"find_transactions", Map.of("project_slug", "shop", "name", CHECKOUT));
 		others.forEach((tool, required) -> {
 			assertThat(error(tool, with(required, "environments", List.of("production")))).as(tool)
@@ -437,6 +438,56 @@ class McpToolsIntegrationTest {
 		assertThat(caveats(result))
 			.anySatisfy(caveat -> assertThat(caveat).contains("No Log Record matched"))
 			.anySatisfy(caveat -> assertThat(caveat).contains("'warn' and 'warning' are different levels"));
+	}
+
+	@Test
+	void listLogAttributesWithoutAKeyListsTheKeysTheProjectsLoggedInTheWindow() {
+		JsonNode result = call("list_log_attributes", Map.of("project_slugs", List.of("shop")));
+
+		assertThat(result.path("keys").valueStream()
+			.map(key -> key.path("key").asString() + "=" + key.path("count").asLong())
+			.toList()).containsExactly("order.id=2", "sentry.message.template=2");
+		assertThat(result.has("values")).isFalse();
+		assertThat(result.path("window").path("from").asString()).isNotBlank();
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("only project_slugs and from narrow the keys"))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("keys carried by the most records are listed"));
+	}
+
+	@Test
+	void listLogAttributesGivenAKeyCountsItsValuesOverTheNewestMatchingRecords() {
+		JsonNode result = call("list_log_attributes", Map.of("key", "order.id"));
+
+		assertThat(result.path("key").asString()).isEqualTo("order.id");
+		assertThat(result.path("values").valueStream()
+			.map(value -> value.path("value").asString() + "=" + value.path("count").asLong())
+			.toList()).containsExactly("4711=2");
+		assertThat(result.path("sampled_records").asLong()).isEqualTo(2);
+		assertThat(result.has("keys")).isFalse();
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("every one of the 2 Log Records"))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("itself were left out"))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("distinct values were found"));
+	}
+
+	@Test
+	void listLogAttributesAppliesTheSearchFiltersButNotThoseOnTheKeyItself() {
+		JsonNode result = call("list_log_attributes", Map.of("key", "order.id", "levels", List.of("error"),
+				"attribute_filters", List.of("order.id=1"), "excluded_attribute_filters", List.of("order.id=4711")));
+
+		assertThat(result.path("values").valueStream()
+			.map(value -> value.path("value").asString() + "=" + value.path("count").asLong())
+			.toList()).containsExactly("4711=1");
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("Filters on order.id itself were left out"));
+	}
+
+	@Test
+	void listLogAttributesSaysWhenAKeyHasNoValueInTheSample() {
+		JsonNode result = call("list_log_attributes", Map.of("key", "no.such.key"));
+
+		assertThat(result.path("values")).isEmpty();
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("None of the 2 Log Records read held a string, number or boolean under no.such.key"));
 	}
 
 	@Test
