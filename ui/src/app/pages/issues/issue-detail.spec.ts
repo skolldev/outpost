@@ -1051,6 +1051,29 @@ describe('IssueDetailPage', () => {
     expect(link).toHaveAttribute('href', '/traces/trace-abc?project=1&range=7d');
   });
 
+  it.each([
+    ['no trace context', { os: { name: 'Linux' } }],
+    ['a span id that is no string', { trace: { trace_id: 'trace-abc', span_id: 42 } }],
+  ])('opens the event’s trace without a span for %s', async (_, contexts) => {
+    seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc', data: { ...EVENT.data, contexts } });
+    await renderDetail({}, fakeGlobalFilters({ project: [1], range: '7d' }));
+
+    const link = await screen.findByRole('link', { name: 'Trace →' });
+    expect(link).toHaveAttribute('href', '/traces/trace-abc?project=1&range=7d');
+  });
+
+  it('opens the event’s trace on the span the event was captured in', async () => {
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      trace_id: 'trace-abc',
+      data: { ...EVENT.data, contexts: { trace: { trace_id: 'trace-abc', span_id: 'span-9' } } },
+    });
+    await renderDetail({}, fakeGlobalFilters({ project: [1], range: '7d' }));
+
+    const link = await screen.findByRole('link', { name: 'Trace →' });
+    expect(link).toHaveAttribute('href', '/traces/trace-abc?project=1&range=7d&span=span-9');
+  });
+
   it('links to the logs of the event’s trace', async () => {
     seedHandlers(ISSUE, { ...EVENT, trace_id: 'trace-abc' });
     await renderDetail(
