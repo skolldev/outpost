@@ -1,21 +1,34 @@
 <div class="mb-3 flex flex-wrap items-center gap-3">
   <h1 class="text-lg font-semibold text-foreground">Performance</h1>
 
-  @if (projectIds().length > 0) {
-    <app-project-legend class="ml-auto" [projectIds]="projectIds()" />
-  }
+  <div class="ml-auto flex items-center gap-3">
+    @if (projectIds().length > 0) {
+      <app-project-legend [projectIds]="projectIds()" />
+    }
+    <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
+  </div>
 </div>
 
 <div class="mb-4 flex flex-wrap items-center gap-3">
-  <input
-    hlmInput
-    type="search"
-    placeholder="Search by transaction name…"
-    aria-label="Search by transaction name"
-    class="h-8 w-72"
-    [ngModel]="search.text()"
-    (ngModelChange)="search.type($event)"
-  />
+  <div class="relative w-72 max-w-full">
+    <input
+      #searchBox
+      hlmInput
+      type="search"
+      placeholder="Search by transaction name…"
+      aria-label="Search by transaction name"
+      [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
+      class="peer h-8 w-full pr-8"
+      [ngModel]="search.text()"
+      (ngModelChange)="search.type($event)"
+    />
+    <kbd
+      hlmKbd
+      aria-hidden="true"
+      class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+      >{{ keys.search.keys[0] }}</kbd
+    >
+  </div>
 
   <label class="sr-only" for="performance-release">Filter by Release</label>
   <hlm-native-select
@@ -120,18 +133,17 @@
           <th hlmTh class="w-20 text-right">p50</th>
           <th hlmTh class="w-20 text-right">p95</th>
           <th hlmTh class="w-20 text-right">p99</th>
-          <th hlmTh class="w-20 text-right">Avg</th>
-          <th hlmTh class="w-20 text-right">Max</th>
+          <th hlmTh class="hidden w-20 text-right xl:table-cell">Avg</th>
+          <th hlmTh class="hidden w-20 text-right xl:table-cell">Max</th>
+          <th hlmTh class="w-24">Last seen</th>
         </tr>
       </thead>
       <tbody hlmTBody>
         @for (group of groups(); track groupKey(group)) {
           <tr
             hlmTr
-            class="cursor-pointer [&_td]:px-3 [&_td]:py-2"
-            routerLink="/performance/group"
-            [queryParams]="{ group_project: group.project_id, name: group.name, op: group.op }"
-            queryParamsHandling="merge"
+            class="cursor-pointer outline-ring -outline-offset-2 has-[a:focus]:bg-accent has-[a:focus-visible]:outline-2 [&_td]:px-3 [&_td]:py-2"
+            (click)="openFromRow($event)"
           >
             <td hlmTd class="whitespace-normal">
               <div class="flex items-center gap-2">
@@ -141,7 +153,19 @@
                   [title]="projects.name(group.project_id)"
                 ></span>
                 <div class="min-w-0">
-                  <div class="truncate font-medium text-foreground">{{ group.name }}</div>
+                  <a
+                    data-group-link
+                    class="block scroll-mt-10 truncate font-medium text-foreground outline-none"
+                    routerLink="/performance/group"
+                    [queryParams]="{
+                      group_project: group.project_id,
+                      name: group.name,
+                      op: group.op,
+                    }"
+                    queryParamsHandling="merge"
+                    [title]="group.name"
+                    >{{ group.name }}</a
+                  >
                   <div class="truncate text-xs text-muted-foreground">
                     {{ projects.name(group.project_id) }}
                   </div>
@@ -164,11 +188,24 @@
             <td hlmTd class="text-right font-mono text-xs">{{ formatDuration(group.p50_ms) }}</td>
             <td hlmTd class="text-right font-mono text-xs">{{ formatDuration(group.p95_ms) }}</td>
             <td hlmTd class="text-right font-mono text-xs">{{ formatDuration(group.p99_ms) }}</td>
-            <td hlmTd class="text-right font-mono text-xs text-muted-foreground">
+            <td
+              hlmTd
+              class="hidden text-right font-mono text-xs text-muted-foreground xl:table-cell"
+            >
               {{ formatDuration(group.avg_ms) }}
             </td>
-            <td hlmTd class="text-right font-mono text-xs text-muted-foreground">
+            <td
+              hlmTd
+              class="hidden text-right font-mono text-xs text-muted-foreground xl:table-cell"
+            >
               {{ formatDuration(group.max_ms) }}
+            </td>
+            <td
+              hlmTd
+              class="text-xs whitespace-nowrap text-muted-foreground"
+              [title]="group.last_seen | date: FULL_TIMESTAMP"
+            >
+              {{ timeAgo(group.last_seen) }}
             </td>
           </tr>
         }

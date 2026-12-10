@@ -30,6 +30,8 @@ class TransactionGroupPerformanceTest {
 
 	private static final long MAX_DETAIL_BLOCKS = 200;
 
+	static final long MAX_ERROR_BLOCKS = 600;
+
 	@Autowired
 	JdbcClient jdbc;
 
@@ -211,6 +213,29 @@ class TransactionGroupPerformanceTest {
 		PlanFacts facts = detail(group).explain(jdbc);
 
 		QueryGuard.assertPrunesFrom(jdbc, facts, "txn", window(uiShapes().get(0)).from(), "a 30-day detail view");
+	}
+
+	@Test
+	void theErrorCountIsGuardedLikeTheDetailViewItCompletes() {
+		for (Group group : detailGroups()) {
+			QueryPlans.Built built = errors(group);
+			PlanFacts facts = built.explain(jdbc);
+			String what = "error count — " + group.label();
+
+			assertThat((Long) built.rows(jdbc).get(0).get("count")).as("Transactions with errors in %s", what)
+				.isGreaterThan(0);
+			QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+			QueryGuard.assertUnderCeiling(facts, MAX_ERROR_BLOCKS, what);
+			QueryGuard.assertNoTempFiles(facts, what);
+			QueryGuard.assertPrunesFrom(jdbc, facts, "txn", window(uiShapes().get(0)).from(), what);
+		}
+		QueryGuard.assertCeilingCanFail(jdbc, MAX_ERROR_BLOCKS, "txn");
+	}
+
+	private QueryPlans.Built errors(Group group) {
+		TimeWindow window = window(uiShapes().get(0));
+		return QueryPlans.transactionGroupErrors(group.project(), group.name(), group.op(), null, null, window.from(),
+				window.to());
 	}
 
 	private record Group(String label, long project, String name, String op) {

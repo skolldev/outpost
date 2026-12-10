@@ -10,7 +10,7 @@ import {
 import { DatePipe, LowerCasePipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmInput } from '@spartan-ng/helm/input';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
@@ -193,6 +193,29 @@ export class TracesPage {
   });
 
   readonly projectIds = computed(() => [...new Set(this.traces().map((t) => t.project_id))]);
+
+  readonly performanceLink = computed<{ path: string; params: Params; label: string }>(() => {
+    const name = this.name();
+    const projects = this.projectIds();
+    const release = this.release() || null;
+    if (name && projects.length === 1 && (this.op() || this.noOp())) {
+      return {
+        path: '/performance/group',
+        params: this.filters.linkParams({
+          group_project: projects[0],
+          name,
+          op: this.op() || null,
+          release,
+        }),
+        label: 'Open Transaction Group',
+      };
+    }
+    return {
+      path: '/performance',
+      params: this.filters.linkParams({ query: name || this.search.query() || null, release }),
+      label: 'Group by transaction',
+    };
+  });
 
   loadMore(): void {
     this.list.loadMore();

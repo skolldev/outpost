@@ -45,12 +45,14 @@ public class TransactionGroupController {
 			       sum(duration_ms) AS total_ms,
 			       avg(duration_ms) AS avg_ms,
 			       max(duration_ms) AS max_ms,
+			       max(start_ts) AS last_seen,
 			       percentile_cont(ARRAY[0.5, 0.95, 0.99]::double precision[])
 			           WITHIN GROUP (ORDER BY duration_ms) AS percentiles""";
 
-	public record TransactionGroup(long projectId, String name, String op, long count, double totalMs, double avgMs,
-			double maxMs, double p50Ms, double p95Ms, double p99Ms) {
+	public record TransactionGroup(long projectId, String name, String op, long count, Instant lastSeen,
+			double totalMs, double avgMs, double maxMs, double p50Ms, double p95Ms, double p99Ms) {
 	}
+
 
 	public record Leaderboard(Instant from, Instant to, boolean rangeClamped, long distinctGroups, boolean truncated,
 			List<TransactionGroup> groups) {
@@ -62,7 +64,8 @@ public class TransactionGroupController {
 	public record Trend(Instant from, long bucketSeconds, List<TrendPoint> points) {
 	}
 
-	public record GroupDetail(Instant from, Instant to, boolean rangeClamped, TransactionGroup group, Trend trend) {
+	public record GroupDetail(Instant from, Instant to, boolean rangeClamped, TransactionGroup group,
+			long transactionsWithErrors, Trend trend) {
 	}
 
 	public record GroupDetailNotFound(Instant from, Instant to, boolean rangeClamped, String detail) {
@@ -92,8 +95,8 @@ public class TransactionGroupController {
 			Array percentiles = rs.getArray("percentiles");
 			Double[] p = (Double[]) percentiles.getArray();
 			return new TransactionGroup(rs.getLong("project_id"), rs.getString("name"), rs.getString("op"),
-					rs.getLong("txn_count"), rs.getDouble("total_ms"), rs.getDouble("avg_ms"), rs.getDouble("max_ms"),
-					p[0], p[1], p[2]);
+					rs.getLong("txn_count"), rs.getTimestamp("last_seen").toInstant(), rs.getDouble("total_ms"), rs.getDouble("avg_ms"),
+					rs.getDouble("max_ms"), p[0], p[1], p[2]);
 		}).list();
 
 		boolean truncated = groups.size() > MAX_GROUPS;
@@ -129,16 +132,21 @@ public class TransactionGroupController {
 				return null;
 			}
 			Double[] p = (Double[]) rs.getArray("percentiles").getArray();
-			return new TransactionGroup(project, name, resolvedOp, count, rs.getDouble("total_ms"),
-					rs.getDouble("avg_ms"), rs.getDouble("max_ms"), p[0], p[1], p[2]);
+			return new TransactionGroup(project, name, resolvedOp, count, rs.getTimestamp("last_seen").toInstant(), rs.getDouble("total_ms"), rs.getDouble("avg_ms"),
+					rs.getDouble("max_ms"), p[0], p[1], p[2]);
 		}).optional();
 
 		return group
 			.<ResponseEntity<?>>map(found -> ResponseEntity.ok(new GroupDetail(window.from(), window.to(),
-					window.clamped(), found, trend(filter))))
+					window.clamped(), found, transactionsWithErrors(filter), trend(filter))))
 			.orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
 				.body(new GroupDetailNotFound(window.from(), window.to(), window.clamped(),
 						"no Transactions in this Transaction Group for the current filters")));
+	}
+
+	private long transactionsWithErrors(TransactionFilter filter) {
+		SearchQuery search = buildErrorQuery(filter);
+		return jdbc.sql(search.sql()).params(search.params()).query(Long.class).single();
 	}
 
 	private Trend trend(TransactionFilter filter) {
@@ -208,6 +216,14 @@ public class TransactionGroupController {
 		filter.appendTo(sql, params);
 
 		sql.append("\nGROUP BY bucket ORDER BY bucket");
+		return new SearchQuery(sql.toString(), params);
+	}
+
+	static SearchQuery buildErrorQuery(TransactionFilter filter) {
+
+		StringBuilder sql = new StringBuilder("SELECT count(*) FROM txn t WHERE " + TraceController.TRACE_OF_T_HAS_ERRORS);
+		List<Object> params = new ArrayList<>();
+		filter.appendTo(sql, "t", params);
 		return new SearchQuery(sql.toString(), params);
 	}
 

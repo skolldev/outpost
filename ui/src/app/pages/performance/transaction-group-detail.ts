@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { HlmBadge } from '@spartan-ng/helm/badge';
@@ -25,7 +26,13 @@ import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
 import { param, urlState } from '../../core/url-state';
 import { DurationTrendChart } from '../../shared/duration-trend';
-import { formatDuration, formatTotalDuration, projectColor } from '../../shared/ui';
+import {
+  formatDuration,
+  formatTotalDuration,
+  FULL_TIMESTAMP,
+  projectColor,
+  timeAgo,
+} from '../../shared/ui';
 import { RangeClampNotice } from './range-clamp-notice';
 
 const BASE = API_BASE;
@@ -39,6 +46,7 @@ interface Statistic {
 @Component({
   selector: 'app-transaction-group-detail',
   imports: [
+    DatePipe,
     RouterLink,
     HlmBadge,
     HlmAlert,
@@ -61,6 +69,8 @@ export class TransactionGroupDetailPage {
   readonly projects = inject(ProjectsStore);
 
   readonly projectColor = projectColor;
+  readonly timeAgo = timeAgo;
+  readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
 
   private readonly url = urlState({
     group_project: param.number(),
@@ -102,6 +112,8 @@ export class TransactionGroupDetailPage {
 
   readonly group = computed<TransactionGroup | null>(() => this.latest()?.group ?? null);
 
+  readonly transactionsWithErrors = computed(() => this.latest()?.transactions_with_errors ?? 0);
+
   readonly trend = computed<TransactionGroupTrend | undefined>(() => this.latest()?.trend);
 
   readonly windowTo = computed<string | undefined>(() => this.latest()?.to);
@@ -127,6 +139,11 @@ export class TransactionGroupDetailPage {
     if (!group) return [];
     return [
       { label: 'Received', value: group.count.toLocaleString(), hint: 'Transactions' },
+      {
+        label: 'With errors',
+        value: this.transactionsWithErrors().toLocaleString(),
+        hint: errorShare(this.transactionsWithErrors(), group.count),
+      },
       { label: 'Total time', value: formatTotalDuration(group.total_ms) },
       { label: 'p50', value: formatDuration(group.p50_ms) },
       { label: 'p95', value: formatDuration(group.p95_ms) },
@@ -146,6 +163,8 @@ export class TransactionGroupDetailPage {
       max_duration: this.group()?.p95_ms ?? 0,
     }),
   );
+
+  readonly errorTracesParams = computed<Params>(() => this.tracesLink({ has_errors: true }));
 
   readonly formatDuration = formatDuration;
 
@@ -171,4 +190,11 @@ export class TransactionGroupDetailPage {
     if (error?.status !== 404 || !error.error || typeof error.error !== 'object') return null;
     return error.error as TransactionGroupDetailNotFound;
   }
+}
+
+function errorShare(withErrors: number, count: number): string {
+  if (withErrors === 0) return 'No Trace recorded an error';
+  const percent = (withErrors / count) * 100;
+  if (percent < 0.1) return '<0.1% of Transactions';
+  return `${percent.toFixed(percent < 10 ? 1 : 0)}% of Transactions`;
 }

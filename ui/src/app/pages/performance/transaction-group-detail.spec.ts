@@ -38,6 +38,7 @@ const CHECKOUT: TransactionGroup = {
   name: 'GET /api/checkout/{id}',
   op: 'http.server',
   count: 12401,
+  last_seen: '2026-07-20T23:00:00Z',
   total_ms: 522521,
   avg_ms: 42.1,
   max_ms: 4100,
@@ -68,6 +69,7 @@ function detail(
     to: '2026-07-21T00:00:00Z',
     range_clamped: false,
     group,
+    transactions_with_errors: 0,
     trend: TREND,
     ...overrides,
   };
@@ -122,6 +124,83 @@ describe('TransactionGroupDetailPage', () => {
     expect(screen.getByText('1.20s')).toBeInTheDocument();
     expect(screen.getByText('4.10s')).toBeInTheDocument();
     expect(screen.getByText('8.7min')).toBeInTheDocument();
+  });
+
+  it('counts the Transactions whose Trace recorded an error, with their share', async () => {
+    server.use(
+      http.get(`${BASE}/transaction-groups/detail`, () =>
+        HttpResponse.json(detail(CHECKOUT, { transactions_with_errors: 1240 })),
+      ),
+    );
+    await renderDetail();
+
+    const statistic = (await screen.findByText('With errors')).parentElement!;
+    expect(statistic).toHaveTextContent('1,240');
+    expect(statistic).toHaveTextContent('10.0% of Transactions');
+  });
+
+  it.each([
+    [0, 1000, 'No Trace recorded an error'],
+    [1, 12401, '<0.1% of Transactions'],
+    [1, 1000, '0.1% of Transactions'],
+    [99, 1000, '9.9% of Transactions'],
+    [100, 1000, '10% of Transactions'],
+    [1000, 1000, '100% of Transactions'],
+  ])('words %i Transactions with errors out of %i as “%s”', async (withErrors, count, share) => {
+    server.use(
+      http.get(`${BASE}/transaction-groups/detail`, () =>
+        HttpResponse.json(detail({ ...CHECKOUT, count }, { transactions_with_errors: withErrors })),
+      ),
+    );
+    await renderDetail();
+
+    const statistic = (await screen.findByText('With errors')).parentElement!;
+    expect(statistic.querySelectorAll('dd')[1]).toHaveTextContent(new RegExp(`^${escape(share)}$`));
+  });
+
+  it('says when the group last ran, with the exact time on hover', async () => {
+    vi.useFakeTimers({ now: new Date('2026-07-21T00:00:00Z'), toFake: ['Date'] });
+    try {
+      server.use(
+        http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
+      );
+      await renderDetail();
+
+      const lastSeen = await screen.findByText('Last seen 1h ago');
+      expect(lastSeen).toHaveAttribute('title', 'Jul 21, 2026, 04:30:00');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('links to this group’s Traces that recorded an error', async () => {
+    server.use(
+      http.get(`${BASE}/transaction-groups/detail`, () =>
+        HttpResponse.json(detail(CHECKOUT, { transactions_with_errors: 3 })),
+      ),
+    );
+    await renderDetail(KEY, fakeGlobalFilters({ environments: ['production'] }));
+    await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
+    expect(screen.getByText(/A Trace with errors leads to the Issues/)).toBeInTheDocument();
+
+    const params = await clickAndReadParams(/traces with errors \(3\)/i);
+
+    expect(params['name']).toBe('GET /api/checkout/{id}');
+    expect(params['op']).toBe('http.server');
+    expect(params['has_errors']).toBe('true');
+    expect(params['environment']).toBe('production');
+    expect(params['min_duration']).toBeUndefined();
+  });
+
+  it('offers no error Traces when none of the group’s Traces recorded an error', async () => {
+    server.use(
+      http.get(`${BASE}/transaction-groups/detail`, () => HttpResponse.json(detail(CHECKOUT))),
+    );
+    await renderDetail();
+    await screen.findByRole('heading', { name: 'GET /api/checkout/{id}' });
+
+    expect(screen.queryByRole('link', { name: /traces with errors/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/A Trace with errors/)).not.toBeInTheDocument();
   });
 
   it('charts p50 and p95 over the window the statistics were computed for', async () => {
@@ -411,3 +490,7 @@ describe('TransactionGroupDetailPage', () => {
     expect(params['range']).toBe('30d');
   });
 });
+
+function escape(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

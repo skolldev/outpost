@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
-import { render, screen, waitFor, within } from '@testing-library/angular';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 
@@ -60,6 +60,7 @@ const CHECKOUT: TransactionGroup = {
   name: 'GET /api/checkout/{id}',
   op: 'http.server',
   count: 12401,
+  last_seen: '2026-08-18T23:00:00Z',
   total_ms: 522521,
   avg_ms: 42.1,
   max_ms: 4100,
@@ -73,6 +74,7 @@ const NO_OP: TransactionGroup = {
   name: 'process outbox',
   op: null,
   count: 40,
+  last_seen: '2026-08-10T00:00:00Z',
   total_ms: 900,
   avg_ms: 22.5,
   max_ms: 60,
@@ -145,6 +147,19 @@ describe('PerformancePage', () => {
     expect(table.getByText('310ms')).toBeInTheDocument();
     expect(table.getByText('1.20s')).toBeInTheDocument();
     expect(table.getByText('4.10s')).toBeInTheDocument();
+  });
+
+  it('says when each Transaction Group last ran, with the exact time on hover', async () => {
+    vi.useFakeTimers({ now: new Date('2026-08-19T00:00:00Z'), toFake: ['Date'] });
+    try {
+      server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([CHECKOUT]))));
+      await renderPerformance();
+
+      const lastSeen = await within(await screen.findByRole('table')).findByText('1h ago');
+      expect(lastSeen).toHaveAttribute('title', 'Aug 19, 2026, 04:30:00');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('renders a group with no op rather than dropping it', async () => {
@@ -451,5 +466,155 @@ describe('PerformancePage', () => {
     await user.selectOptions(select, '');
 
     await waitFor(() => expect(seen).toContain(null));
+  });
+
+  describe('keyboard access', () => {
+    async function renderTwoGroups(queryParams: Record<string, string> = {}) {
+      server.use(
+        http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([CHECKOUT, NO_OP]))),
+      );
+      await renderPerformance(fakeGlobalFilters(), PROJECTS, queryParams);
+      await screen.findByText('process outbox');
+      return userEvent.setup();
+    }
+
+    function groupLink(name: string | RegExp): HTMLElement {
+      return within(screen.getByRole('table')).getByRole('link', { name });
+    }
+
+    function currentUrl(): string {
+      return TestBed.inject(Router).url;
+    }
+
+    it('links each group name to its detail view, keeping the page filters', async () => {
+      await renderTwoGroups({ sort: 'p95' });
+
+      const href = groupLink('process outbox').getAttribute('href') ?? '';
+      const params = new URL(href, 'http://localhost').searchParams;
+      expect(params.get('group_project')).toBe('1');
+      expect(params.get('name')).toBe('process outbox');
+      expect(params.get('sort')).toBe('p95');
+    });
+
+    it('steps down and up the rows with j and k, stopping at the ends', async () => {
+      const user = await renderTwoGroups();
+
+      await user.keyboard('j');
+      expect(groupLink(/checkout/)).toHaveFocus();
+      await user.keyboard('jj');
+      expect(groupLink('process outbox')).toHaveFocus();
+      await user.keyboard('kk');
+      expect(groupLink(/checkout/)).toHaveFocus();
+    });
+
+    it('starts from the last row when k is pressed first', async () => {
+      const user = await renderTwoGroups();
+
+      await user.keyboard('k');
+
+      expect(groupLink('process outbox')).toHaveFocus();
+    });
+
+    it('moves with the arrow keys once a row has focus', async () => {
+      const user = await renderTwoGroups();
+
+      await user.keyboard('{ArrowDown}');
+      expect(document.body).toHaveFocus();
+
+      await user.keyboard('j{ArrowDown}');
+      expect(groupLink('process outbox')).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
+      expect(groupLink(/checkout/)).toHaveFocus();
+    });
+
+    it('opens the focused group with Enter', async () => {
+      const user = await renderTwoGroups();
+
+      await user.keyboard('jj{Enter}');
+
+      const params = await navigatedTo('/performance/group');
+      expect(params['name']).toBe('process outbox');
+    });
+
+    it('focuses the search with / and moves to the first group with ↓', async () => {
+      const user = await renderTwoGroups();
+      const search = screen.getByRole('searchbox', { name: 'Search by transaction name' });
+
+      await user.keyboard('/');
+      expect(search).toHaveFocus();
+      await user.keyboard('jk');
+      expect(search).toHaveValue('jk');
+
+      await user.keyboard('{ArrowDown}');
+      expect(groupLink(/checkout/)).toHaveFocus();
+    });
+
+    it('leaves shortcuts held with a modifier to the browser', async () => {
+      const user = await renderTwoGroups();
+
+      await user.keyboard('{Control>}j{/Control}{Meta>}/{/Meta}');
+
+      expect(document.body).toHaveFocus();
+    });
+
+    it('moves nowhere on an empty list', async () => {
+      server.use(http.get(`${BASE}/transaction-groups`, () => HttpResponse.json(page([]))));
+      await renderPerformance();
+      await screen.findByText('No Transactions match the current filters.');
+      const user = userEvent.setup();
+      const search = screen.getByRole('searchbox', { name: 'Search by transaction name' });
+
+      await user.keyboard('j');
+      expect(document.body).toHaveFocus();
+      await user.keyboard('/{ArrowDown}');
+      expect(search).toHaveFocus();
+    });
+
+    it('ignores keys that are not shortcuts', async () => {
+      const user = await renderTwoGroups();
+
+      await user.keyboard('x');
+
+      expect(document.body).toHaveFocus();
+    });
+
+    it('lists the shortcuts on ?, and moves no row while they are open', async () => {
+      const user = await renderTwoGroups();
+
+      await user.keyboard('?');
+
+      const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      expect(within(dialog).getByText('Open the Transaction Group')).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Performance' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Help' })).toBeInTheDocument();
+      expect(within(dialog).getByText('Show these shortcuts')).toBeInTheDocument();
+      await user.keyboard('j');
+      expect(document.activeElement?.hasAttribute('data-group-link')).toBe(false);
+    });
+
+    it('leaves a modified click on a group name to the browser', async () => {
+      const user = await renderTwoGroups();
+      const before = currentUrl();
+
+      await user.keyboard('{Meta>}');
+      await user.click(groupLink('process outbox'));
+      await user.keyboard('{/Meta}');
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(currentUrl()).toBe(before);
+    });
+
+    it('stays on the list when a click ends a text selection in a row', async () => {
+      await renderTwoGroups();
+      const before = currentUrl();
+      const [count] = within(screen.getByRole('table')).getAllByText('12,401');
+      window.getSelection()?.selectAllChildren(count);
+
+      fireEvent.click(count);
+      await new Promise((resolve) => setTimeout(resolve));
+
+      window.getSelection()?.removeAllRanges();
+      expect(currentUrl()).toBe(before);
+    });
   });
 });

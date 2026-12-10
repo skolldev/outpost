@@ -713,6 +713,7 @@ class McpToolsIntegrationTest {
 			assertThat(group.path("op").asString()).isEqualTo("http.server");
 			assertThat(group.path("project_slug").asString()).isEqualTo("shop");
 			assertThat(group.path("transactions_received").asLong()).isEqualTo(CHECKOUT_TRANSACTIONS);
+			assertThat(Instant.parse(group.path("last_seen").asString())).isBefore(Instant.now());
 			assertThat(group.path("p95_ms").asDouble()).isPositive();
 			assertThat(group.path("total_ms").asDouble()).isPositive();
 		});
@@ -805,9 +806,20 @@ class McpToolsIntegrationTest {
 		assertThat(durations).isSortedAccordingTo(java.util.Comparator.reverseOrder());
 		assertThat(result.path("transactions").get(0).path("trace_id").asString()).isEqualTo(TRACE_ID);
 		assertThat(result.path("transactions").get(0).path("environment").asString()).isEqualTo("prod");
+		assertThat(result.path("transactions_with_errors").asLong()).isEqualTo(CHECKOUT_TRANSACTIONS);
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("not the requests served")
 			.contains("stores no sample rate"));
+	}
+
+	@Test
+	void findTransactionsCountsNoErrorsForAGroupWhoseTracesRecordedNone() {
+		JsonNode result = call("find_transactions",
+				Map.of("project_slug", "shop", "name", RARE, "op", "http.server"));
+
+		assertThat(result.path("transactions")).hasSize(1);
+		assertThat(result.path("transactions_with_errors").asLong()).isZero();
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("whose Trace recorded"));
 	}
 
 	@Test
