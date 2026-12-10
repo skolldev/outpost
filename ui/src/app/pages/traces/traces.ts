@@ -260,13 +260,17 @@ export class TracesPage {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    if (
-      event.target === this.searchBox()?.nativeElement &&
-      matches(LIST_KEYS.fromSearch, event.key)
-    ) {
-      event.preventDefault();
-      this.rows.step(1);
-      return;
+    if (event.target === this.searchBox()?.nativeElement) {
+      if (matches(LIST_KEYS.fromSearch, event.key)) {
+        event.preventDefault();
+        this.rows.step(1);
+        return;
+      }
+      if (matches(LIST_KEYS.clearSearch, event.key) && this.search.text() !== '') {
+        event.preventDefault();
+        this.search.clear();
+        return;
+      }
     }
     if (!isPageShortcut(event) || this.shortcutsOpen()) return;
     const command = commandFor(event.key, LIST_KEYS);
@@ -299,6 +303,7 @@ const LIST_KEYS = {
   open: { keys: ['Enter'], action: 'Open the trace' },
   search: { keys: ['/'], action: 'Search' },
   fromSearch: { keys: ['ArrowDown'], action: 'From search to the first trace' },
+  clearSearch: { keys: ['Escape'], action: 'Clear the search' },
   help: HELP_SHORTCUT,
 } as const satisfies Record<string, Shortcut>;
 
@@ -313,6 +318,7 @@ const LIST_SHORTCUTS: readonly ShortcutGroup[] = [
       LIST_KEYS.open,
       LIST_KEYS.search,
       LIST_KEYS.fromSearch,
+      LIST_KEYS.clearSearch,
     ],
   },
   { title: 'Help', shortcuts: [LIST_KEYS.help] },

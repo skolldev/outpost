@@ -148,7 +148,12 @@
             </td>
             <td hlmTd class="text-center">
               @if (trace.error_count > 0) {
-                <span hlmBadge variant="error">{{ trace.error_count }}</span>
+                <span hlmBadge variant="error"
+                  >{{ trace.error_count
+                  }}<span class="sr-only">{{
+                    trace.error_count === 1 ? ' error' : ' errors'
+                  }}</span></span
+                >
               } @else {
                 <span class="text-xs text-muted-foreground" aria-hidden="true">—</span>
                 <span class="sr-only">None</span>

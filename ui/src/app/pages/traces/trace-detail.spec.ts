@@ -189,6 +189,104 @@ describe('TraceDetailPage', () => {
     expect(await screen.findByText('shop-backend')).toBeInTheDocument();
   });
 
+  it('names the browser tab after the trace’s first transaction', async () => {
+    await renderTrace();
+
+    await waitFor(() => expect(document.title).toBe('/checkout · Trace · Outpost'));
+  });
+
+  it('copies the trace ID in one action', async () => {
+    await renderTrace();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Copy trace ID' }));
+
+    expect(await navigator.clipboard.readText()).toBe('trace-abc');
+    expect(screen.getByRole('button', { name: 'Trace ID copied' })).toBeInTheDocument();
+  });
+
+  it('labels the span details in words, timing the start from the trace start', async () => {
+    await renderTrace(TRACE, { span: 'be-db' });
+    const panel = within(await screen.findByRole('complementary'));
+
+    const terms = panel.getAllByRole('term').map((term) => term.textContent?.trim());
+    expect(terms).toEqual([
+      'Type',
+      'Operation',
+      'Duration',
+      'Starts at',
+      'Status',
+      'Project',
+      'Span ID',
+    ]);
+    const values = panel.getAllByRole('definition').map((value) => value.textContent?.trim());
+    expect(values.slice(0, 4)).toEqual([
+      'Span',
+      'db.sql.query',
+      '160ms',
+      '+120ms from trace start',
+    ]);
+  });
+
+  it('gathers log records close together in time into one marker that lists them all', async () => {
+    const trace: TraceDetail = {
+      ...TRACE,
+      logs: [
+        { ...TRACE.logs[0], id: 'log-a', body: 'first', timestamp: '2026-07-01T00:00:00.200Z' },
+        {
+          ...TRACE.logs[0],
+          id: 'log-b',
+          level: 'error',
+          body: 'second',
+          timestamp: '2026-07-01T00:00:00.204Z',
+        },
+        { ...TRACE.logs[0], id: 'log-c', body: 'later', timestamp: '2026-07-01T00:00:00.400Z' },
+      ],
+    };
+    await renderTrace(trace);
+    const user = userEvent.setup();
+
+    const cluster = await screen.findByRole('button', {
+      name: '2 log records from +200ms to +204ms',
+    });
+    expect(screen.getByRole('button', { name: 'Log: later' })).toBeInTheDocument();
+    expect(cluster.style.left).toBe('40%');
+    expect(cluster.querySelector('span')!.getAttribute('style')).toContain(LEVEL_COLOR.error);
+    expect(cluster).toHaveTextContent('2');
+    await user.click(cluster);
+
+    expect(await screen.findByText('first')).toBeInTheDocument();
+    expect(screen.getByText('second')).toBeInTheDocument();
+    expect(screen.getByText('+204ms')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Open in Logs →' })).toHaveLength(2);
+  });
+
+  it('keeps a log marker at the end of the timeline inside it, with its count before the dot', async () => {
+    const at = (id: string, ms: number) => ({
+      ...TRACE.logs[0],
+      id,
+      timestamp: `2026-07-01T00:00:00.${String(ms).padStart(3, '0')}Z`,
+    });
+    await renderTrace({ ...TRACE, logs: [at('log-a', 494), at('log-b', 500), at('log-c', 0)] });
+
+    const cluster = await screen.findByRole('button', { name: /^2 log records/ });
+    expect(cluster.style.left).toBe('');
+    expect(parseFloat(cluster.style.right)).toBeCloseTo(1.2);
+    expect(cluster).toHaveClass('flex-row-reverse');
+    const start = screen.getByRole('button', { name: 'Log: handling checkout' });
+    expect(start.style.left).toBe('0%');
+    expect(start).not.toHaveClass('flex-row-reverse');
+  });
+
+  it('shows a log record’s time in the popover as a local time', async () => {
+    await renderTrace();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Log: handling checkout' }));
+
+    expect(await screen.findByText('Jul 1, 2026, 05:30:00.200')).toBeInTheDocument();
+  });
+
   it('shows the error count for the trace', async () => {
     await renderTrace();
 
@@ -490,7 +588,9 @@ describe('TraceDetailPage', () => {
     await renderTrace(trace);
 
     const fill = async (level: string) =>
-      (await screen.findByRole('button', { name: `Log: ${level} log` })).getAttribute('style');
+      (await screen.findByRole('button', { name: `Log: ${level} log` }))
+        .querySelector('span')!
+        .getAttribute('style');
 
     expect(await fill('trace')).toContain(LEVEL_COLOR.trace);
     expect(await fill('debug')).toContain(LEVEL_COLOR.debug);
@@ -1107,6 +1207,80 @@ describe('TraceDetailPage', () => {
       expect(root.tabIndex).toBe(0);
     });
 
+    it('moves the open details with the focused row, replacing the history entry', async () => {
+      const user = await renderTree({ span: 'fe-root' });
+      await screen.findByRole('complementary', { name: '/checkout' });
+      const location = TestBed.inject(Location);
+      const historyLength = window.history.length;
+
+      spanRow(/^Transaction \/checkout/).focus();
+      await user.keyboard('{ArrowDown}');
+
+      expect(await screen.findByRole('complementary', { name: 'GET /api/checkout' })).toBeVisible();
+      expect(spanRow(/^GET \/api\/checkout/)).toHaveAttribute('aria-selected', 'true');
+      await waitFor(() => expect(location.path()).toBe('/?span=fe-fetch'));
+      expect(window.history.length).toBe(historyLength);
+      await user.keyboard('{End}');
+      expect(
+        await screen.findByRole('complementary', { name: 'SELECT * FROM orders' }),
+      ).toBeVisible();
+    });
+
+    it('opens no details while moving through the rows with the details closed', async () => {
+      const user = await renderTree();
+
+      spanRow(/^Transaction \/checkout/).focus();
+      await user.keyboard('{ArrowDown}{ArrowDown}');
+
+      expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveFocus();
+      expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    });
+
+    it('announces the details when they open', async () => {
+      const user = await renderTree();
+
+      spanRow(/SELECT \* FROM orders/).focus();
+      await user.keyboard('{Enter}');
+
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('Details: SELECT * FROM orders'),
+      );
+    });
+
+    it('lists the arrow keys as arrows among the shortcuts', async () => {
+      const user = await renderTree();
+
+      await user.keyboard('?');
+
+      const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      const keyOf = (action: string) =>
+        within(dialog).getByText(action).parentElement!.querySelector('kbd')!.textContent;
+      expect(keyOf('Next span')).toBe('↓');
+      expect(keyOf('Previous span')).toBe('↑');
+      expect(keyOf('Expand, or go to the first child span')).toBe('→');
+      expect(keyOf('Collapse, or go to the parent span')).toBe('←');
+    });
+
+    it('focuses the first row when a trace without errors opens', async () => {
+      await renderTree();
+
+      await waitFor(() => expect(spanRow(/^Transaction \/checkout/)).toHaveFocus());
+    });
+
+    it('leaves focus where it is when it was on the page before the trace loaded', async () => {
+      const outside = document.createElement('button');
+      document.body.append(outside);
+      outside.focus();
+      try {
+        await renderTree();
+
+        expect(outside).toHaveFocus();
+      } finally {
+        outside.remove();
+      }
+    });
+
     it('collapses and expands with the left and right arrows', async () => {
       const user = await renderTree();
       const fetch = spanRow(/^GET \/api\/checkout/);
@@ -1178,7 +1352,8 @@ describe('TraceDetailPage', () => {
       fetch.focus();
       await user.keyboard('{ArrowLeft}');
       expect(screen.getByRole('complementary')).toBeInTheDocument();
-      await user.keyboard('{ArrowUp}{Escape}');
+      within(screen.getByRole('complementary')).getByRole('button', { name: 'Close' }).focus();
+      await user.keyboard('{Escape}');
 
       await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument());
       await waitFor(() => expect(fetch).toHaveFocus());
@@ -1354,6 +1529,12 @@ describe('TraceDetailPage', () => {
     function selectedSpan(): string | null {
       return new URL(TestBed.inject(Router).url, 'http://outpost').searchParams.get('span');
     }
+
+    it('focuses the error span it opens on', async () => {
+      await renderTrace(TWO_ERRORS);
+
+      await waitFor(() => expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveFocus());
+    });
 
     it('opens on the first span with an error when the link names no span', async () => {
       await renderTrace(TRACE, { project: '2' });
@@ -1816,6 +1997,31 @@ describe('TraceDetailPage', () => {
 
       expect(dataKeys(panel)).toEqual(['http.status_code']);
       expect(panel.getByText('200')).toBeInTheDocument();
+    });
+
+    it('shows epoch timestamps as local times, with the raw value in their title', async () => {
+      const panel = await renderData({
+        start_timestamp: 1782864000.25,
+        timestamp: '1782864000500',
+        other_timestamp: 1782864000,
+      });
+
+      expect(panel.getByText('Jul 1, 2026, 05:30:00.250')).toHaveAttribute(
+        'title',
+        '1782864000.25',
+      );
+      expect(panel.getByText('Jul 1, 2026, 05:30:00.500')).toHaveAttribute(
+        'title',
+        '1782864000500',
+      );
+      expect(panel.getByText('1782864000')).not.toHaveAttribute('title');
+    });
+
+    it('leaves a timestamp that is no epoch as it is', async () => {
+      const panel = await renderData({ timestamp: 'yesterday', start_timestamp: 0 });
+
+      expect(panel.getByText('yesterday')).not.toHaveAttribute('title');
+      expect(panel.getByText('0')).not.toHaveAttribute('title');
     });
 
     it('shows a scalar data value as it is', async () => {

@@ -9,12 +9,14 @@ import {
   inject,
   Injector,
   input,
+  LOCALE_ID,
   signal,
 } from '@angular/core';
+import { DatePipe, formatDate } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
-import { lucideChevronRight } from '@ng-icons/lucide';
+import { lucideCheck, lucideChevronRight, lucideCopy } from '@ng-icons/lucide';
 import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmBadge } from '@spartan-ng/helm/badge';
@@ -24,9 +26,11 @@ import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
 import { Api } from '../../core/api';
+import { Feedback } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
 import { logContextParams, traceLogsParams } from '../../core/log-context';
 import { LogRecord, TraceDetail, TraceError, TraceSpan, TraceTransaction } from '../../core/models';
+import { PageTitle } from '../../core/page-title';
 import { ProjectsStore } from '../../core/projects';
 import { param, urlState } from '../../core/url-state';
 import {
@@ -36,7 +40,7 @@ import {
   commandFor,
   isPageShortcut,
 } from '../../shared/keyboard';
-import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
+import { Level, LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLegend } from '../../shared/project-legend';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { formatDuration, projectColor } from '../../shared/ui';
@@ -79,14 +83,22 @@ interface TimeWindow {
   total: number;
 }
 
-interface LogMarker {
+interface LogEntry {
   id: string;
-  leftPct: number;
   offsetMs: number;
   level: string;
   body: string;
   timestamp: string;
   record: LogRecord;
+}
+
+interface LogMarker {
+  id: string;
+  leftPct: number;
+  nearEnd: boolean;
+  level: string;
+  label: string;
+  entries: LogEntry[];
 }
 
 interface TraceRelease {
@@ -110,6 +122,7 @@ interface IssueLink {
 interface DataEntry {
   key: string;
   value: string;
+  title: string | null;
   link: { commands: unknown[]; params: Params } | null;
 }
 
@@ -155,6 +168,7 @@ const LAST_TICK_MAX_LEFT_PCT = 90;
 @Component({
   selector: 'app-trace-detail',
   imports: [
+    DatePipe,
     RouterLink,
     HlmButton,
     HlmBadge,
@@ -167,7 +181,7 @@ const LAST_TICK_MAX_LEFT_PCT = 90;
     ProjectLegend,
     ShortcutsHelp,
   ],
-  providers: [provideIcons({ lucideChevronRight })],
+  providers: [provideIcons({ lucideCheck, lucideChevronRight, lucideCopy })],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     class: 'flex min-h-0 flex-1 flex-col',
@@ -179,6 +193,9 @@ export class TraceDetailPage {
   private readonly api = inject(Api);
   readonly filters = inject(GlobalFilters);
   readonly projects = inject(ProjectsStore);
+  private readonly pageTitle = inject(PageTitle);
+  private readonly feedback = inject(Feedback);
+  private readonly locale = inject(LOCALE_ID);
 
   readonly traceId = input.required<string>();
 
@@ -189,6 +206,8 @@ export class TraceDetailPage {
   readonly keys = TREE_KEYS;
   readonly shortcuts = TREE_SHORTCUTS;
   readonly shortcutsOpen = signal(false);
+  readonly traceIdCopied = signal(false);
+  readonly logTimestamp = LOG_TIMESTAMP;
 
   readonly trace = signal<TraceDetail | null>(null);
   readonly loading = signal(true);
@@ -233,11 +252,13 @@ export class TraceDetailPage {
         this.showResources.set(true);
       }
       this.trace.set(trace);
+      this.pageTitle.name(`${this.rows()[0]?.title ?? trace.trace_id} · Trace`);
       const firstError = this.errorTargets()[0];
       if (!span && firstError) {
         this.revealSpan(firstError.spanKey);
         this.url.set({ span: firstError.spanKey }, { replaceUrl: true });
       }
+      this.focusWaterfallOnArrival(span || firstError?.spanKey || null);
     } catch (error) {
       this.trace.set(null);
       this.problem.set(isNotFound(error) ? 'not-found' : 'failed');
@@ -428,14 +449,30 @@ export class TraceDetailPage {
     const t = this.trace();
     if (!t) return [];
     const window = this.timeWindow();
-    return t.logs.map((logRecord) => ({
-      id: logRecord.id,
-      leftPct: windowPct(ms(logRecord.timestamp) - window.start, window),
-      offsetMs: ms(logRecord.timestamp) - window.start,
-      level: logRecord.level,
-      body: logRecord.body,
-      timestamp: logRecord.timestamp,
-      record: logRecord,
+    const entries = t.logs
+      .map((logRecord) => ({
+        id: logRecord.id,
+        offsetMs: ms(logRecord.timestamp) - window.start,
+        level: logRecord.level,
+        body: logRecord.body,
+        timestamp: logRecord.timestamp,
+        record: logRecord,
+      }))
+      .sort((a, b) => a.offsetMs - b.offsetMs);
+    const groups: { leftPct: number; entries: LogEntry[] }[] = [];
+    for (const entry of entries) {
+      const leftPct = windowPct(entry.offsetMs, window);
+      const last = groups.at(-1);
+      if (last && leftPct - last.leftPct < LOG_CLUSTER_PCT) last.entries.push(entry);
+      else groups.push({ leftPct, entries: [entry] });
+    }
+    return groups.map(({ leftPct, entries: grouped }) => ({
+      id: grouped[0].id,
+      leftPct,
+      nearEnd: leftPct > LOG_MARKER_FLIP_PCT,
+      level: mostSevere(grouped.map((entry) => entry.level)),
+      label: logMarkerLabel(grouped),
+      entries: grouped,
     }));
   });
 
@@ -615,6 +652,11 @@ export class TraceDetailPage {
     return key ? (this.rows().find((row) => row.key === key) ?? null) : null;
   });
 
+  readonly panelAnnouncement = computed(() => {
+    const row = this.selected();
+    return row ? `Details: ${row.title}` : '';
+  });
+
   readonly missingSpan = computed<string | null>(() => {
     const key = this.spanId();
     const t = this.trace();
@@ -717,21 +759,21 @@ export class TraceDetailPage {
     const expanded = row.hasChildren && !this.collapsed().has(row.key);
     switch (command) {
       case 'next':
-        return () => this.focusRow(visible[Math.min(index + 1, visible.length - 1)].key);
+        return () => this.moveTo(visible[Math.min(index + 1, visible.length - 1)].key);
       case 'previous':
-        return () => this.focusRow(visible[Math.max(index - 1, 0)].key);
+        return () => this.moveTo(visible[Math.max(index - 1, 0)].key);
       case 'first':
-        return () => this.focusRow(visible[0].key);
+        return () => this.moveTo(visible[0].key);
       case 'last':
-        return () => this.focusRow(visible[visible.length - 1].key);
+        return () => this.moveTo(visible[visible.length - 1].key);
       case 'expand':
         if (!row.hasChildren) return null;
         return expanded
-          ? () => this.focusRow(visible[index + 1].key)
+          ? () => this.moveTo(visible[index + 1].key)
           : () => this.setCollapsed(row, false);
       case 'collapse':
         if (expanded) return () => this.setCollapsed(row, true);
-        return row.parentKey ? () => this.focusRow(row.parentKey!) : null;
+        return row.parentKey ? () => this.moveTo(row.parentKey!) : null;
       case 'open':
         return () => this.url.set({ span: row.key });
       default:
@@ -744,6 +786,35 @@ export class TraceDetailPage {
     if (collapse) next.add(row.key);
     else next.delete(row.key);
     this.collapsed.set(next);
+  }
+
+  private moveTo(key: string): void {
+    this.focusRow(key);
+    const selected = this.selected();
+    if (selected && selected.key !== key) this.url.set({ span: key }, { replaceUrl: true });
+  }
+
+  private focusWaterfallOnArrival(spanKey: string | null): void {
+    const active = document.activeElement;
+    const arriving = active === null || active === document.body || active.tagName === 'MAIN';
+    if (!arriving) return;
+    afterNextRender(
+      () => {
+        const target = (spanKey && this.nearestVisibleRow(spanKey)) || this.focusKey();
+        if (target) this.focusRow(target);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  copyTraceId(id: string): void {
+    navigator.clipboard.writeText(id).then(
+      () => {
+        this.traceIdCopied.set(true);
+        setTimeout(() => this.traceIdCopied.set(false), COPIED_FEEDBACK_MS);
+      },
+      () => this.feedback.error('Couldn’t copy the trace ID.'),
+    );
   }
 
   private focusRow(key: string): void {
@@ -807,7 +878,10 @@ export class TraceDetailPage {
       .filter(([, value]) => value !== null && typeof value !== 'object')
       .map(([key, value]) => {
         const text = String(value);
-        return { key, value: text, link: this.dataLink(key, text, row) };
+        const when = EPOCH_DATA_KEYS.has(key) ? epochMs(value) : null;
+        return when === null
+          ? { key, value: text, title: null, link: this.dataLink(key, text, row) }
+          : { key, value: formatDate(when, LOG_TIMESTAMP, this.locale), title: text, link: null };
       });
   }
 
@@ -868,6 +942,45 @@ const TREE_SHORTCUTS: readonly ShortcutGroup[] = [
   },
   { title: 'Help', shortcuts: [TREE_KEYS.help] },
 ];
+
+const EPOCH_DATA_KEYS = new Set<string>(['timestamp', 'start_timestamp']);
+const LOG_TIMESTAMP = 'MMM d, y, HH:mm:ss.SSS';
+const LOG_CLUSTER_PCT = 1.5;
+const LOG_MARKER_FLIP_PCT = 95;
+const COPIED_FEEDBACK_MS = 1500;
+const LEVEL_SEVERITY: readonly Level[] = [
+  'fatal',
+  'error',
+  'warn',
+  'info',
+  'debug',
+  'trace',
+  'muted',
+];
+
+function mostSevere(levels: string[]): string {
+  return levels.reduce((worst, level) =>
+    LEVEL_SEVERITY.indexOf(resolveLevel(level)) < LEVEL_SEVERITY.indexOf(resolveLevel(worst))
+      ? level
+      : worst,
+  );
+}
+
+function logMarkerLabel(entries: LogEntry[]): string {
+  if (entries.length === 1) return `Log: ${entries[0].body}`;
+  const first = formatDuration(entries[0].offsetMs);
+  const last = formatDuration(entries[entries.length - 1].offsetMs);
+  const span = first === last ? `at +${first}` : `from +${first} to +${last}`;
+  return `${entries.length} log records ${span}`;
+}
+
+function epochMs(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN;
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n < EPOCH_SECONDS_LIMIT ? n * SECOND_MS : n;
+}
+
+const EPOCH_SECONDS_LIMIT = 1e11;
 
 const HIDDEN_DATA_KEYS = new Set<string>([
   'sentry.op',
