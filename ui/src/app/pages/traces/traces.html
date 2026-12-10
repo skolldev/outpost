@@ -1,14 +1,24 @@
 <h1 class="sr-only">Traces</h1>
 <div class="mb-4 flex flex-wrap items-center gap-3">
-  <input
-    hlmInput
-    type="search"
-    aria-label="Search traces"
-    placeholder="Search by transaction name…"
-    class="h-8 w-72 max-w-full"
-    [ngModel]="search.text()"
-    (ngModelChange)="search.type($event)"
-  />
+  <div class="relative w-72 max-w-full">
+    <input
+      #searchBox
+      hlmInput
+      type="search"
+      aria-label="Search traces"
+      [attr.aria-keyshortcuts]="ariaKeys(keys.search)"
+      placeholder="Search by transaction name…"
+      class="peer h-8 w-full pr-8"
+      [ngModel]="search.text()"
+      (ngModelChange)="search.type($event)"
+    />
+    <kbd
+      hlmKbd
+      aria-hidden="true"
+      class="absolute top-1/2 right-2 -translate-y-1/2 peer-focus:hidden peer-[:not(:placeholder-shown)]:hidden"
+      >{{ keys.search.keys[0] }}</kbd
+    >
+  </div>
   <span class="flex items-center gap-2 text-sm text-muted-foreground">
     <hlm-switch
       inputId="traces-errors-only"
@@ -18,9 +28,12 @@
     <label for="traces-errors-only" class="cursor-pointer">With errors only</label>
   </span>
   <app-filter-chips [chips]="filterChips()" (remove)="removeFilter($event)" />
-  @if (projectIds().length > 0) {
-    <app-project-legend class="ml-auto" [projectIds]="projectIds()" />
-  }
+  <div class="ml-auto flex items-center gap-3">
+    @if (projectIds().length > 0) {
+      <app-project-legend [projectIds]="projectIds()" />
+    }
+    <app-shortcuts-help [groups]="shortcuts" [(open)]="shortcutsOpen" />
+  </div>
 </div>
 
 @if (showFailed()) {
@@ -93,18 +106,26 @@
         @for (trace of traces(); track trace.id) {
           <tr
             hlmTr
-            class="cursor-pointer [&_td]:px-3 [&_td]:py-2"
-            [routerLink]="['/traces', trace.trace_id]"
-            queryParamsHandling="merge"
+            class="cursor-pointer outline-ring -outline-offset-2 has-[a:focus]:bg-accent has-[a:focus-visible]:outline-2 [&_td]:px-3 [&_td]:py-2"
+            (click)="openFromRow($event)"
           >
             <td hlmTd class="whitespace-normal">
               <div class="flex items-center gap-2">
                 <span
+                  role="img"
                   class="inline-block size-2.5 shrink-0 rounded-full"
                   [style.background-color]="projectColor(trace.project_id)"
                   [title]="projects.name(trace.project_id)"
+                  [attr.aria-label]="projects.name(trace.project_id)"
                 ></span>
-                <span class="truncate font-medium text-foreground">{{ trace.name }}</span>
+                <a
+                  data-trace-link
+                  class="scroll-mt-10 truncate font-medium text-foreground outline-none"
+                  [routerLink]="['/traces', trace.trace_id]"
+                  queryParamsHandling="merge"
+                  [title]="trace.name"
+                  >{{ trace.name }}</a
+                >
                 <span hlmBadge variant="outline">{{ trace.environment }}</span>
               </div>
             </td>
@@ -121,7 +142,8 @@
               @if (trace.error_count > 0) {
                 <span hlmBadge variant="error">{{ trace.error_count }}</span>
               } @else {
-                <span class="text-xs text-muted-foreground">—</span>
+                <span class="text-xs text-muted-foreground" aria-hidden="true">—</span>
+                <span class="sr-only">None</span>
               }
             </td>
             <td hlmTd class="hidden max-w-52 lg:table-cell">
