@@ -12,13 +12,13 @@ import {
   input,
   LOCALE_ID,
   signal,
+  untracked,
 } from '@angular/core';
 import { DatePipe, formatDate } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideChevronRight, lucideCopy } from '@ng-icons/lucide';
-import { firstValueFrom } from 'rxjs';
 import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
@@ -26,7 +26,7 @@ import { HlmSwitch } from '@spartan-ng/helm/switch';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
-import { Api } from '../../core/api';
+import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
 import { logContextParams, traceLogsParams } from '../../core/log-context';
@@ -34,6 +34,7 @@ import { LogRecord, TraceDetail, TraceError, TraceSpan, TraceTransaction } from 
 import { PageTitle } from '../../core/page-title';
 import { ProjectsStore } from '../../core/projects';
 import { param, urlState } from '../../core/url-state';
+import { valueOr } from '../../core/value-or';
 import {
   Shortcut,
   ShortcutGroup,
@@ -191,7 +192,6 @@ const LAST_TICK_MAX_LEFT_PCT = 90;
   templateUrl: './trace-detail.html',
 })
 export class TraceDetailPage {
-  private readonly api = inject(Api);
   readonly filters = inject(GlobalFilters);
   readonly projects = inject(ProjectsStore);
   private readonly pageTitle = inject(PageTitle);
@@ -212,9 +212,16 @@ export class TraceDetailPage {
   readonly preciseTimestamp = PRECISE_TIMESTAMP;
   readonly panelAnnouncement = signal('');
 
-  readonly trace = signal<TraceDetail | null>(null);
-  readonly loading = signal(true);
-  readonly problem = signal<'not-found' | 'failed' | null>(null);
+  private readonly traceResource = httpResource<TraceDetail>(
+    () => `${API_BASE}/traces/${encodeURIComponent(this.traceId())}`,
+  );
+  readonly trace = valueOr<TraceDetail | null>(this.traceResource, null);
+  readonly loading = this.traceResource.isLoading;
+  readonly problem = computed<'not-found' | 'failed' | null>(() => {
+    const error = this.traceResource.error();
+    if (!error) return null;
+    return isNotFound(error) ? 'not-found' : 'failed';
+  });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly url = urlState({ span: param.string() });
@@ -228,8 +235,8 @@ export class TraceDetailPage {
 
   constructor() {
     effect(() => {
-      const id = this.traceId();
-      void this.load(id);
+      const trace = this.trace();
+      if (trace) untracked(() => this.onTraceLoaded(trace));
     });
 
     let panelWasOpen = false;
@@ -252,32 +259,21 @@ export class TraceDetailPage {
   }
 
   reload(): void {
-    void this.load(this.traceId());
+    this.traceResource.reload();
   }
 
-  private async load(id: string): Promise<void> {
-    this.loading.set(true);
-    this.problem.set(null);
-    try {
-      const trace = await firstValueFrom(this.api.trace(id));
-      const span = this.spanId();
-      if (trace.spans.some((s) => s.span_id === span && isResourceOp(s.op))) {
-        this.showResources.set(true);
-      }
-      this.trace.set(trace);
-      this.pageTitle.name(`${this.rows()[0]?.title ?? trace.trace_id} · Trace`);
-      const firstError = this.errorTargets()[0];
-      if (!span && firstError) {
-        this.revealSpan(firstError.spanKey);
-        this.url.set({ span: firstError.spanKey }, { replaceUrl: true });
-      }
-      this.focusWaterfallOnArrival(span || firstError?.spanKey || null);
-    } catch (error) {
-      this.trace.set(null);
-      this.problem.set(isNotFound(error) ? 'not-found' : 'failed');
-    } finally {
-      this.loading.set(false);
+  private onTraceLoaded(trace: TraceDetail): void {
+    const span = this.spanId();
+    if (trace.spans.some((s) => s.span_id === span && isResourceOp(s.op))) {
+      this.showResources.set(true);
     }
+    this.pageTitle.name(`${this.rows()[0]?.title ?? trace.trace_id} · Trace`);
+    const firstError = this.errorTargets()[0];
+    if (!span && firstError) {
+      this.revealSpan(firstError.spanKey);
+      this.url.set({ span: firstError.spanKey }, { replaceUrl: true });
+    }
+    this.focusWaterfallOnArrival(span || firstError?.spanKey || null);
   }
 
   private readonly window = computed(() => {

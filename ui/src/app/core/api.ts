@@ -23,7 +23,6 @@ import {
   ProjectKey,
   SessionUser,
   TokenScope,
-  TraceDetail,
   UptimeFailedCheckPage,
   UptimeIncidentHistory,
   UptimeMonitor,
@@ -100,10 +99,6 @@ export class Api {
   logTailUrl(filters: LogFilters): string {
     const params = httpParams(toQueryParams<LogFilters>(filters)).set('live', 'true');
     return `${this.base}/logs?${params.toString()}`;
-  }
-
-  trace(traceId: string): Observable<TraceDetail> {
-    return this.http.get<TraceDetail>(`${this.base}/traces/${encodeURIComponent(traceId)}`);
   }
 
   projects(): Observable<Project[]> {
