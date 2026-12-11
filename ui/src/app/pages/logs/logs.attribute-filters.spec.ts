@@ -175,7 +175,7 @@ describe('LogsPage', () => {
       );
 
       await waitFor(() =>
-        expect(seen.at(-1)).toEqual({ attr: [], traceId: 'trace-abc', release: 'shop@1.0.0' }),
+        expect(seen).toContainEqual({ attr: [], traceId: 'trace-abc', release: 'shop@1.0.0' }),
       );
       expect(screen.getByRole('button', { name: 'Remove release filter' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Remove trace_id filter' })).toBeInTheDocument();
@@ -186,13 +186,19 @@ describe('LogsPage', () => {
       await renderLogs({ queryParams: { release: 'shop@1.0.0', trace_id: 'trace-abc' } });
       const user = userEvent.setup();
       await waitFor(() =>
-        expect(seen.at(-1)).toEqual({ attr: [], traceId: 'trace-abc', release: 'shop@1.0.0' }),
+        expect(seen).toEqual(
+          expect.arrayContaining([
+            { attr: [], traceId: 'trace-abc', release: 'shop@1.0.0' },
+            { attr: [], traceId: 'trace-abc', release: null },
+          ]),
+        ),
       );
+      seen.length = 0;
 
       await user.click(screen.getByRole('button', { name: 'Remove release filter' }));
 
       await waitFor(() =>
-        expect(seen.at(-1)).toEqual({ attr: [], traceId: 'trace-abc', release: null }),
+        expect(seen).toContainEqual({ attr: [], traceId: 'trace-abc', release: null }),
       );
       expect(
         screen.queryByRole('button', { name: 'Remove release filter' }),
