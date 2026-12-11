@@ -29,6 +29,7 @@ public class IngestWorkers implements SmartLifecycle {
 	private final EnvelopeParser parser;
 	private final ClientReportCounters clientReports;
 	private final OtlpLogs otlpLogs;
+	private final OtlpSpans otlpSpans;
 	private final Events events;
 	private final Logs logs;
 	private final Transactions transactions;
@@ -42,7 +43,7 @@ public class IngestWorkers implements SmartLifecycle {
 	private volatile boolean running;
 
 	public IngestWorkers(IngestQueue queue, EnvelopeSpool spool, EnvelopeParser parser,
-			ClientReportCounters clientReports, OtlpLogs otlpLogs, Events events, Logs logs,
+			ClientReportCounters clientReports, OtlpLogs otlpLogs, OtlpSpans otlpSpans, Events events, Logs logs,
 			Transactions transactions, IngestMetrics metrics,
 			@Value("${outpost.ingest.workers:2}") int workerCount,
 			@Value("${outpost.ingest.max-batch:500}") int maxBatch,
@@ -54,6 +55,7 @@ public class IngestWorkers implements SmartLifecycle {
 		this.parser = parser;
 		this.clientReports = clientReports;
 		this.otlpLogs = otlpLogs;
+		this.otlpSpans = otlpSpans;
 		this.events = events;
 		this.logs = logs;
 		this.transactions = transactions;
@@ -111,14 +113,14 @@ public class IngestWorkers implements SmartLifecycle {
 				try {
 					switch (envelope.format()) {
 						case SENTRY_ENVELOPE -> processEnvelope(envelope, dequeuedAt, drain);
-						case OTLP_LOGS_PROTOBUF -> processOtlpLogs(envelope, OtlpLogs.Encoding.PROTOBUF, dequeuedAt, drain);
-						case OTLP_LOGS_JSON -> processOtlpLogs(envelope, OtlpLogs.Encoding.JSON, dequeuedAt, drain);
+						case OTLP_LOGS_PROTOBUF, OTLP_LOGS_JSON, OTLP_TRACES_PROTOBUF, OTLP_TRACES_JSON ->
+							processOtlp(envelope, dequeuedAt, drain);
 					}
 				}
-				catch (OtlpLogs.MalformedOtlpException e) {
-					metrics.otlpLogRequest(IngestMetrics.Outcome.MALFORMED);
-					log.warn("dropping undecodable OTLP logs for project {} from {}: {}", envelope.projectId(),
-							envelope.spoolFile().path(), e.getMessage());
+				catch (MalformedOtlpException e) {
+					metrics.otlpRequest(envelope.format().signal(), IngestMetrics.Outcome.MALFORMED);
+					log.warn("dropping undecodable OTLP {} request for project {} from {}: {}", envelope.format().signal().tag(),
+							envelope.projectId(), envelope.spoolFile().path(), e.getMessage());
 				}
 				catch (IOException | RuntimeException e) {
 					metrics.dropped(IngestMetrics.DropStage.PIPELINE);
@@ -226,13 +228,16 @@ public class IngestWorkers implements SmartLifecycle {
 		}
 	}
 
-	private void processOtlpLogs(QueuedEnvelope queued, OtlpLogs.Encoding encoding, Instant dequeuedAt, Drain drain)
-			throws IOException {
-		IngestItem.LogBatch batch;
+	private void processOtlp(QueuedEnvelope queued, Instant dequeuedAt, Drain drain) throws IOException {
+		IngestMetrics.Signal signal = queued.format().signal();
+		OtlpEncoding encoding = queued.format().encoding();
+		IngestItem item;
 		try (InputStream in = spool.open(queued.spoolFile())) {
-			batch = otlpLogs.decode(queued.projectId(), queued.receivedAt(), encoding, in);
+			item = signal == IngestMetrics.Signal.SPAN
+					? otlpSpans.decode(queued.projectId(), queued.receivedAt(), encoding, in)
+					: otlpLogs.decode(queued.projectId(), queued.receivedAt(), encoding, in);
 		}
-		process(IngestMetrics.Signal.LOG, batch, dequeuedAt, drain);
+		process(signal, item, dequeuedAt, drain);
 	}
 
 	private void process(IngestMetrics.Signal signal, IngestItem item, Instant dequeuedAt, Drain drain) {

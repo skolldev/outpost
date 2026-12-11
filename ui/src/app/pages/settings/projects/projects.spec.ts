@@ -26,7 +26,7 @@ const KEY: ProjectKey = {
   is_active: true,
   created_at: '2026-01-01T00:00:00Z',
   dsn: 'https://pub-abc@outpost.example/1',
-  otlp_logs_endpoint: 'https://outpost.example/api/1/integration/otlp/v1/logs',
+  otlp_endpoint: 'https://outpost.example/api/1/integration/otlp',
 };
 
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
@@ -340,7 +340,7 @@ describe('ProjectsSettings', () => {
     );
   });
 
-  it("shows the active key's OTLP logs endpoint and header for OpenTelemetry exporters", async () => {
+  it("shows the active key's OTLP endpoint and header for OpenTelemetry exporters, with metrics off", async () => {
     const revoked: ProjectKey = {
       ...KEY,
       id: 9,
@@ -358,11 +358,13 @@ describe('ProjectsSettings', () => {
     await user.click(await screen.findByRole('button', { name: /shop-frontend/ }));
 
     const otlp = await screen.findByRole('region', { name: 'OpenTelemetry' });
-    expect(otlp).toHaveTextContent(
-      'OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://outpost.example/api/1/integration/otlp/v1/logs',
-    );
-    expect(otlp).toHaveTextContent(
-      'OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20pub-abc',
+    expect(otlp).toHaveTextContent('Send Log Records and Spans');
+    expect(within(otlp).getByText(/OTEL_EXPORTER/).textContent).toBe(
+      [
+        'OTEL_EXPORTER_OTLP_ENDPOINT=https://outpost.example/api/1/integration/otlp',
+        'OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20pub-abc',
+        'OTEL_METRICS_EXPORTER=none',
+      ].join('\n'),
     );
     expect(otlp).not.toHaveTextContent('pub-old');
   });

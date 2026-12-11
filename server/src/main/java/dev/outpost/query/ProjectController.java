@@ -35,7 +35,7 @@ public class ProjectController {
 	}
 
 	public record Key(long id, long projectId, String publicKey, boolean isActive, Instant createdAt, String dsn,
-			String otlpLogsEndpoint) {
+			String otlpEndpoint) {
 	}
 
 	public record ProjectRequest(String slug, String name, String platform) {
@@ -270,6 +270,6 @@ public class ProjectController {
 		String publicKey = rs.getString("public_key");
 		return new Key(rs.getLong("id"), projectId, publicKey, rs.getBoolean("is_active"),
 				rs.getTimestamp("created_at").toInstant(), properties.dsn(publicKey, projectId),
-				properties.otlpLogsEndpoint(projectId));
+				properties.otlpEndpoint(projectId));
 	}
 }

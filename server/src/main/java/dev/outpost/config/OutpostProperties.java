@@ -16,8 +16,8 @@ public record OutpostProperties(String publicUrl, Admin admin) {
 		return base.getScheme() + "://" + authority + path;
 	}
 
-	public String otlpLogsEndpoint(long projectId) {
-		return baseUrl() + "/api/" + projectId + "/integration/otlp/v1/logs";
+	public String otlpEndpoint(long projectId) {
+		return baseUrl() + "/api/" + projectId + "/integration/otlp";
 	}
 
 	public String dsn(String publicKey, long projectId) {

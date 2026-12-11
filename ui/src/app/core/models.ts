@@ -22,7 +22,7 @@ export interface ProjectKey {
   is_active: boolean;
   created_at: string;
   dsn: string;
-  otlp_logs_endpoint: string;
+  otlp_endpoint: string;
 }
 
 export type IssueStatus = 'unresolved' | 'resolved' | 'muted';

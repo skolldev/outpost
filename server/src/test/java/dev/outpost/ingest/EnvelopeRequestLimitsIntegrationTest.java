@@ -22,6 +22,8 @@ import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -51,7 +53,7 @@ class EnvelopeRequestLimitsIntegrationTest {
 	EnvelopeController controller;
 
 	@Autowired
-	OtlpLogsController otlpController;
+	OtlpController otlpController;
 
 	@Autowired
 	JdbcClient jdbc;
@@ -146,17 +148,34 @@ class EnvelopeRequestLimitsIntegrationTest {
 		assertThat(response.getStatusCode().value()).isEqualTo(403);
 	}
 
-	@Test
-	void anOversizedOtlpBodyIsRejected() {
+	@ParameterizedTest
+	@CsvSource({ "logs, log", "traces, span" })
+	void anOversizedOtlpBodyIsRejected(String path, String signal) {
 		ProjectKey key = projectKey();
-		double oversizeBefore = meters.get("outpost.ingest.otlp.requests").tag("outcome", "oversize").counter().count();
+		double oversizeBefore = otlpOversize(signal);
 
-		ResponseEntity<String> response = postOtlp(key, new byte[WIRE_LIMIT + 1], false);
+		ResponseEntity<String> response = postOtlp(key, path, new byte[WIRE_LIMIT + 1], false);
 
 		assertThat(response.getStatusCode().value()).isEqualTo(413);
 		assertThat(response.getBody()).contains("wire size limit");
-		assertThat(meters.get("outpost.ingest.otlp.requests").tag("outcome", "oversize").counter().count())
-			.isEqualTo(oversizeBefore + 1);
+		assertThat(otlpOversize(signal)).isEqualTo(oversizeBefore + 1);
+	}
+
+	@Test
+	void anOtlpTracesBodyInflatingPastTheDecompressedLimitIsRejected() {
+		ProjectKey key = projectKey();
+		double oversizeBefore = otlpOversize("span");
+
+		ResponseEntity<String> response = postOtlp(key, "traces", gzipZeros(DECOMPRESSED_LIMIT + 1), true);
+
+		assertThat(response.getStatusCode().value()).isEqualTo(413);
+		assertThat(response.getBody()).contains("decompressed size limit");
+		assertThat(otlpOversize("span")).isEqualTo(oversizeBefore + 1);
+	}
+
+	private double otlpOversize(String signal) {
+		return meters.get("outpost.ingest.otlp.requests").tag("signal", signal).tag("outcome", "oversize").counter()
+			.count();
 	}
 
 	@Test
@@ -186,18 +205,18 @@ class EnvelopeRequestLimitsIntegrationTest {
 		if (!threads.isThreadAllocatedMemoryEnabled()) {
 			threads.setThreadAllocatedMemoryEnabled(true);
 		}
-		assertThatThrownBy(() -> otlpController.logs(key.projectId(), otlpRequest(key, bomb)))
-			.isInstanceOf(EnvelopeParser.OversizeException.class);
+		assertThat(otlpController.logs(key.projectId(), otlpRequest(key, bomb)).getStatusCode().value()).isEqualTo(413);
 
 		long threadId = Thread.currentThread().threadId();
 		long before = threads.getThreadAllocatedBytes(threadId);
-		assertThatThrownBy(() -> otlpController.logs(key.projectId(), otlpRequest(key, bomb)))
-			.isInstanceOf(EnvelopeParser.OversizeException.class)
-			.hasMessageContaining("decompressed size limit");
+		ResponseEntity<byte[]> rejected = otlpController.logs(key.projectId(), otlpRequest(key, bomb));
 		long allocated = threads.getThreadAllocatedBytes(threadId) - before;
 
+		assertThat(rejected.getStatusCode().value()).isEqualTo(413);
+		assertThat(new String(rejected.getBody(), StandardCharsets.UTF_8)).contains("decompressed size limit");
+
 		assertThat(allocated).isLessThan(WIRE_LIMIT * 4L);
-		assertThat(postOtlp(key, bomb, true).getStatusCode().value()).isEqualTo(413);
+		assertThat(postOtlp(key, "logs", bomb, true).getStatusCode().value()).isEqualTo(413);
 	}
 
 	private ProjectKey projectKey() {
@@ -212,14 +231,14 @@ class EnvelopeRequestLimitsIntegrationTest {
 		return new ProjectKey(projectId, suffix);
 	}
 
-	private ResponseEntity<String> postOtlp(ProjectKey key, byte[] body, boolean gzip) {
+	private ResponseEntity<String> postOtlp(ProjectKey key, String path, byte[] body, boolean gzip) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/x-protobuf");
 		headers.set("Authorization", "Bearer " + key.publicKey());
 		if (gzip) {
 			headers.set("Content-Encoding", "gzip");
 		}
-		return rest.exchange("http://localhost:" + port + "/api/" + key.projectId() + "/integration/otlp/v1/logs",
+		return rest.exchange("http://localhost:" + port + "/api/" + key.projectId() + "/integration/otlp/v1/" + path,
 				HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
 	}
 

@@ -192,9 +192,10 @@ export class ProjectsSettings {
   logs.enabled: true`;
   }
 
-  otlpLogsSnippet(key: ProjectKey): string {
-    return `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=${key.otlp_logs_endpoint}
-OTEL_EXPORTER_OTLP_LOGS_HEADERS=Authorization=Bearer%20${key.public_key}`;
+  otlpSnippet(key: ProjectKey): string {
+    return `OTEL_EXPORTER_OTLP_ENDPOINT=${key.otlp_endpoint}
+OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20${key.public_key}
+OTEL_METRICS_EXPORTER=none`;
   }
 
   copy(text: string): void {

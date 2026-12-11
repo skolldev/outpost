@@ -87,6 +87,6 @@ class EnvelopeSpoolFailureIntegrationTest {
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
 		assertThat(response.getBody()).contains("unable to spool request body");
-		assertThat(output).contains("failed to spool OTLP logs for project " + projectId);
+		assertThat(output).contains("failed to spool OTLP log request for project " + projectId);
 	}
 }

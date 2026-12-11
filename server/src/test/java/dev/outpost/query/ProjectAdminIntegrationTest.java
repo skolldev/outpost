@@ -157,15 +157,16 @@ class ProjectAdminIntegrationTest {
 
 	@Test
 	@SuppressWarnings("unchecked")
-	void aProjectKeyCarriesTheOtlpLogsEndpointBesideItsDsn() {
+	void aProjectKeyCarriesTheOtlpEndpointBesideItsDsn() {
 		long id = idOf(create("otlp-" + suffix, "OTLP " + suffix));
 
 		ResponseEntity<List> response = rest.exchange(url(PROJECTS + "/" + id + "/keys"), HttpMethod.GET,
 				new HttpEntity<>(authHeaders()), List.class);
 
 		assertThat((List<Map<String, Object>>) response.getBody()).singleElement()
-			.satisfies(key -> assertThat(key).containsEntry("otlp_logs_endpoint",
-					"https://errors.example.test/outpost/api/" + id + "/integration/otlp/v1/logs"));
+			.satisfies(key -> assertThat(key).containsEntry("otlp_endpoint",
+					"https://errors.example.test/outpost/api/" + id + "/integration/otlp")
+				.doesNotContainKey("otlp_logs_endpoint"));
 	}
 
 	private ResponseEntity<Map> rename(long id, String name) {

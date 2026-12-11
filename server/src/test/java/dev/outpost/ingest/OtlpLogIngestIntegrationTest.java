@@ -355,7 +355,7 @@ class OtlpLogIngestIntegrationTest {
 	}
 
 	private double outcome(String outcome) {
-		return meters.get("outpost.ingest.otlp.requests").tag("outcome", outcome).counter().count();
+		return meters.get("outpost.ingest.otlp.requests").tag("signal", "log").tag("outcome", outcome).counter().count();
 	}
 
 	private double envelopeOutcome(String outcome) {
