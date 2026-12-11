@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -249,10 +250,36 @@ class OtlpSpansTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "{\"resourceSpans\":7}", "{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"kind\":\"SIDEWAYS\"}]}]}]}",
-			"{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"traceId\":\"xyz\"}]}]}]}", "[" })
+	@ValueSource(strings = { "{\"resourceSpans\":7}", "[]", "[",
+			"{\"resourceSpans\":[7,{\"scopeSpans\":[{\"spans\":[{\"name\":\"valid\"}]}]}]}",
+			"{\"resourceSpans\":[{\"scopeSpans\":[7,{\"spans\":[{\"name\":\"valid\"}]}]}]}",
+			"{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[7,{\"name\":\"valid\"}]}]}]}",
+			"{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"name\":\"valid\",\"events\":[7]}]}]}]}",
+			"{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"name\":\"valid\",\"links\":[7]}]}]}]}",
+			"{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"kind\":\"SIDEWAYS\"}]}]}]}",
+			"{\"resourceSpans\":[{\"scopeSpans\":[{\"spans\":[{\"traceId\":\"xyz\"}]}]}]}" })
 	void aJsonBodyThatIsNotATraceExportIsMalformed(String body) {
 		assertThatThrownBy(() -> json(body)).isInstanceOf(MalformedOtlpException.class);
+	}
+
+	@Test
+	void scopeAttributesSitBetweenResourceAndSpanAttributes() throws IOException {
+		ProcessedTransaction txn = only(json("""
+				{"resourceSpans":[{
+				  "resource":{"attributes":[{"key":"level","value":{"stringValue":"resource"}},
+				                            {"key":"only.resource","value":{"stringValue":"r"}}]},
+				  "scopeSpans":[{
+				    "scope":{"name":"checkout.orders","attributes":[{"key":"level","value":{"stringValue":"scope"}},
+				                                                  {"key":"only.scope","value":{"stringValue":"s"}}]},
+				    "spans":[{"traceId":"%s","spanId":"000000000000000a","name":"root",
+				              "attributes":[{"key":"level","value":{"stringValue":"span"}}]}]
+				  }]
+				}]}""".formatted(TRACE)));
+
+		JsonNode attributes = txn.data().path("data");
+		assertThat(attributes.path("level").asString()).isEqualTo("span");
+		assertThat(attributes.path("only.scope").asString()).isEqualTo("s");
+		assertThat(attributes.path("only.resource").asString()).isEqualTo("r");
 	}
 
 	@Test

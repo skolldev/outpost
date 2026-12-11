@@ -136,6 +136,7 @@ class OtlpTraceIngestIntegrationTest {
 		byte[] request = contentType.equals(PROTOBUF) ? protobufRoot(traceId, "encoded root")
 				: jsonRoot(traceId, "encoded root", 2);
 		double acceptedBefore = outcome("accepted");
+		double queuedBefore = queuedSpanItems();
 
 		ResponseEntity<byte[]> response = post(gzip ? gzip(request) : request, contentType, gzip);
 
@@ -149,6 +150,7 @@ class OtlpTraceIngestIntegrationTest {
 		Map<String, Object> trace = awaitTrace(traceId, t -> !rows(t, "transactions").isEmpty());
 		assertThat(single(rows(trace, "transactions"))).containsEntry("name", "encoded root");
 		assertThat(outcome("accepted")).isEqualTo(acceptedBefore + 1);
+		assertThat(queuedSpanItems()).isEqualTo(queuedBefore + 1);
 	}
 
 	@Test
@@ -309,6 +311,10 @@ class OtlpTraceIngestIntegrationTest {
 	private double outcome(String outcome) {
 		return meters.get("outpost.ingest.otlp.requests").tag("signal", "span").tag("outcome", outcome).counter()
 			.count();
+	}
+
+	private double queuedSpanItems() {
+		return meters.get("outpost.ingest.items").tag("signal", "span").tag("outcome", "accepted").counter().count();
 	}
 
 	private List<Map<String, Object>> groups() {
