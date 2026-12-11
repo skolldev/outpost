@@ -1,5 +1,5 @@
 import { within } from '@testing-library/angular';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 import { fakeGlobalFilters } from '../../../mocks/global-filters';
 import { held } from '../../../mocks/deferred';

@@ -1,3 +1,3 @@
-import { HttpHandler } from 'msw';
+import { HttpHandler } from 'msw/http';
 
 export const handlers: HttpHandler[] = [];

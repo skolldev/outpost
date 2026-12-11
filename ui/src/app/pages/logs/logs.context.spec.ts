@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Params, Router } from '@angular/router';
 import { fireEvent, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 import { fakeGlobalFilters } from '../../../mocks/global-filters';
 import { held } from '../../../mocks/deferred';
@@ -701,6 +701,8 @@ describe('LogsPage', () => {
       await renderContext();
       await screen.findByRole('navigation', { name: 'Related' });
       const network = watchNetwork();
+      await network.idle();
+      network.clear();
 
       await TestBed.inject(Router).navigateByUrl(contextUrl({ pad: '30' }));
       await network.idle();
