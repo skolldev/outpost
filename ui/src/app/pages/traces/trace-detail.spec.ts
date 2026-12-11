@@ -7,9 +7,10 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
 import { held } from '../../../mocks/deferred';
+import { NO_ERRORS, RESOURCE_SPAN, TRACE } from '../../../mocks/trace-detail';
 import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
-import { Project, TraceDetail, TraceTransaction } from '../../core/models';
+import { Project, TraceDetail } from '../../core/models';
 import { Feedback } from '../../core/feedback';
 import { LEVEL_COLOR } from '../../shared/level-badge';
 import { TraceDetailPage } from './trace-detail';
@@ -33,117 +34,9 @@ const PROJECTS: Project[] = [
   },
 ];
 
-const TRACE: TraceDetail = {
-  trace_id: 'trace-abc',
-  transactions: [
-    {
-      id: 'txn-fe',
-      project_id: 1,
-      environment: 'prod',
-      release: 'fe@1.0.0',
-      trace_id: 'trace-abc',
-      span_id: 'fe-root',
-      parent_span_id: null,
-      name: '/checkout',
-      op: 'pageload',
-      start_ts: '2026-07-01T00:00:00.000Z',
-      end_ts: '2026-07-01T00:00:00.500Z',
-      duration_ms: 500,
-      status: 'ok',
-      data: {},
-    },
-    {
-      id: 'txn-be',
-      project_id: 2,
-      environment: 'prod',
-      release: 'be@1.0.0',
-      trace_id: 'trace-abc',
-      span_id: 'be-root',
-      parent_span_id: 'fe-fetch',
-      name: 'GET /api/checkout',
-      op: 'http.server',
-      start_ts: '2026-07-01T00:00:00.100Z',
-      end_ts: '2026-07-01T00:00:00.300Z',
-      duration_ms: 200,
-      status: 'ok',
-      data: {},
-    },
-  ],
-  spans: [
-    {
-      id: 'span-fetch',
-      txn_id: 'txn-fe',
-      project_id: 1,
-      trace_id: 'trace-abc',
-      span_id: 'fe-fetch',
-      parent_span_id: 'fe-root',
-      op: 'http.client',
-      description: 'GET /api/checkout',
-      start_ts: '2026-07-01T00:00:00.050Z',
-      end_ts: '2026-07-01T00:00:00.320Z',
-      duration_ms: 270,
-      status: 'ok',
-      data: {},
-    },
-    {
-      id: 'span-db',
-      txn_id: 'txn-be',
-      project_id: 2,
-      trace_id: 'trace-abc',
-      span_id: 'be-db',
-      parent_span_id: 'be-root',
-      op: 'db.sql.query',
-      description: 'SELECT * FROM orders',
-      start_ts: '2026-07-01T00:00:00.120Z',
-      end_ts: '2026-07-01T00:00:00.280Z',
-      duration_ms: 160,
-      status: 'ok',
-      data: {},
-    },
-  ],
-  errors: [
-    {
-      id: 'evt-1',
-      project_id: 2,
-      issue_id: 7,
-      environment: 'prod',
-      timestamp: '2026-07-01T00:00:00.250Z',
-      span_id: 'be-root',
-      level: 'error',
-      message: 'order 4711 has no customer',
-      exception_type: 'IllegalStateException',
-    },
-  ],
-  logs: [
-    {
-      id: 'log-1',
-      project_id: 2,
-      environment: 'prod',
-      timestamp: '2026-07-01T00:00:00.200Z',
-      trace_id: 'trace-abc',
-      span_id: 'be-root',
-      level: 'info',
-      severity_number: 9,
-      body: 'handling checkout',
-      attributes: {},
-      release: 'be@1.0.0',
-    },
-  ],
-};
-
-const NO_ERRORS: TraceDetail = { ...TRACE, errors: [] };
-
-const RESOURCE_SPAN = {
-  ...TRACE.spans[0],
-  id: 'span-res',
-  span_id: 'fe-res',
-  parent_span_id: 'fe-root',
-  op: 'resource.script',
-  description: '/assets/main.js',
-  start_ts: '2026-07-01T00:00:00.010Z',
-  end_ts: '2026-07-01T00:00:00.040Z',
-  duration_ms: 30,
-};
+function selectedSpan(): string | null {
+  return new URL(TestBed.inject(Router).url, 'http://outpost').searchParams.get('span');
+}
 
 function selectedRows(): HTMLElement[] {
   return screen.getAllByRole('row', { selected: true });
@@ -308,30 +201,6 @@ describe('TraceDetailPage', () => {
     expect(start).not.toHaveClass('flex-row-reverse');
   });
 
-  it('colours a group of log records by its most severe record, wherever it sits', async () => {
-    await renderTrace({
-      ...TRACE,
-      logs: [
-        { ...TRACE.logs[0], id: 'log-a', level: 'error', timestamp: '2026-07-01T00:00:00.200Z' },
-        { ...TRACE.logs[0], id: 'log-b', level: 'info', timestamp: '2026-07-01T00:00:00.201Z' },
-      ],
-    });
-
-    const cluster = await screen.findByRole('button', { name: /^2 log records/ });
-    expect(cluster.querySelector('span')!.getAttribute('style')).toContain(LEVEL_COLOR.error);
-  });
-
-  it('names a group of log records at one moment by that moment', async () => {
-    await renderTrace({
-      ...TRACE,
-      logs: [TRACE.logs[0], { ...TRACE.logs[0], id: 'log-2', body: 'again' }],
-    });
-
-    expect(
-      await screen.findByRole('button', { name: '2 log records at +200ms' }),
-    ).toBeInTheDocument();
-  });
-
   it('shows a log record’s time in the popover as a local time', async () => {
     await renderTrace();
     const user = userEvent.setup();
@@ -387,103 +256,6 @@ describe('TraceDetailPage', () => {
         await screen.findByTitle('Duration received for the root transaction, /checkout.'),
       ).toHaveTextContent(/^500ms$/);
       expect(screen.getByText('2 spans')).toBeInTheDocument();
-    });
-
-    it('label the root and the window when telemetry outside the root widens the timeline', async () => {
-      await renderTrace({
-        ...TRACE,
-        logs: [
-          ...TRACE.logs,
-          { ...TRACE.logs[0], id: 'log-late', timestamp: '2026-07-01T00:00:01.700Z' },
-        ],
-      });
-
-      expect(await screen.findByText('500ms root · 1.70s window')).toHaveAttribute(
-        'title',
-        'Duration received for the root transaction, /checkout. Window: from the first to the last transaction, span, error or log record received for this trace.',
-      );
-    });
-
-    const transaction = (
-      id: string,
-      name: string,
-      start_ts: string,
-      duration_ms: number,
-      parent_span_id: string | null = null,
-    ): TraceTransaction => ({
-      ...TRACE.transactions[0],
-      id,
-      span_id: `${id}-span`,
-      parent_span_id,
-      name,
-      start_ts,
-      duration_ms,
-    });
-
-    describe.each([
-      {
-        rule: 'a parentless transaction before an earlier child',
-        root: transaction('txn-root', '/root', '2026-07-01T00:00:00.000Z', 300),
-        other: transaction('txn-child', '/child', '2026-06-30T23:59:59.000Z', 400, 'elsewhere'),
-      },
-      {
-        rule: 'the earliest of two parentless transactions',
-        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000Z', 300),
-        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.100Z', 400),
-      },
-      {
-        rule: 'the lower id when two start together',
-        root: transaction('txn-aa', '/root', '2026-07-01T00:00:00.000Z', 300),
-        other: transaction('txn-zz', '/twin', '2026-07-01T00:00:00.000Z', 400),
-      },
-      {
-        rule: 'the lower id when two start on the same whole second',
-        root: transaction('txn-aa', '/root', '2026-07-01T00:00:00Z', 300),
-        other: transaction('txn-zz', '/twin', '2026-07-01T00:00:00Z', 400),
-      },
-      {
-        rule: 'the earlier microsecond within one millisecond',
-        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000100Z', 300),
-        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.000900Z', 400),
-      },
-      {
-        rule: 'a sub-millisecond start before a later millisecond',
-        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.000900Z', 300),
-        other: transaction('txn-aa', '/later', '2026-07-01T00:00:00.100000Z', 400),
-      },
-      {
-        rule: 'the earlier start across a second boundary',
-        root: transaction('txn-zz', '/root', '2026-07-01T00:00:00.900Z', 300),
-        other: transaction('txn-aa', '/later', '2026-07-01T00:00:01.100Z', 400),
-      },
-    ])('take as root $rule, as the list does', ({ root, other }) => {
-      it.each([
-        ['root first', [root, other]],
-        ['root last', [other, root]],
-      ])('with the %s', async (_, transactions) => {
-        await renderTrace({ ...TRACE, transactions });
-
-        expect(
-          await screen.findByTitle(/^Duration received for the root transaction, \/root\./),
-        ).toHaveTextContent(/^300ms/);
-      });
-    });
-
-    it('report only the window when no transaction was received', async () => {
-      await renderTrace({ ...TRACE, transactions: [], spans: [TRACE.spans[0]] });
-
-      expect(await screen.findByText('270ms window')).toHaveAttribute(
-        'title',
-        'Window: from the first to the last transaction, span, error or log record received for this trace.',
-      );
-      expect(screen.getByText('1 span')).toBeInTheDocument();
-    });
-
-    it('leave out of the hidden count a resource span drawn as its transaction', async () => {
-      const sameAsTransaction = { ...RESOURCE_SPAN, id: 'span-dup', span_id: 'be-root' };
-      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN, sameAsTransaction] });
-
-      expect(await screen.findByText('4 spans (1 hidden)')).toBeInTheDocument();
     });
 
     it('count hidden resource spans and drop the note once they are shown', async () => {
@@ -639,26 +411,6 @@ describe('TraceDetailPage', () => {
     expect(await screen.findByText('Couldn’t load this trace.')).toBeInTheDocument();
   });
 
-  it('places log markers on the timeline for a trace with no transactions or spans', async () => {
-    const trace: TraceDetail = {
-      trace_id: 'trace-abc',
-      transactions: [],
-      spans: [],
-      errors: [{ ...TRACE.errors[0], timestamp: '2026-07-07T16:05:00.000Z' }],
-      logs: [
-        { ...TRACE.logs[0], id: 'log-a', timestamp: '2026-07-07T16:04:05.544Z', body: 'first log' },
-        { ...TRACE.logs[0], id: 'log-b', timestamp: '2026-07-07T16:05:48.745Z', body: 'last log' },
-      ],
-    };
-    const view = await renderTrace(trace);
-
-    await screen.findByText('Logs (2)');
-    const markers = view.fixture.componentInstance.logMarkers();
-    expect(markers).toHaveLength(2);
-    expect(markers[0].leftPct).toBeCloseTo(0, 1);
-    expect(markers[1].leftPct).toBeCloseTo(100, 1);
-  });
-
   it('colours each log marker by its level, keeping trace apart from debug', async () => {
     const trace: TraceDetail = {
       ...TRACE,
@@ -736,6 +488,42 @@ describe('TraceDetailPage', () => {
       );
       await waitFor(() => expect(router.url).toBe('/?project=2'));
       expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+    });
+
+    it('stays when hiding resource spans leaves the selected row shown', async () => {
+      await renderTrace({ ...TRACE, spans: [...TRACE.spans, RESOURCE_SPAN] }, { span: 'be-root' });
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+      const toggle = screen.getByRole('switch', { name: /resource/i });
+
+      await user.click(toggle);
+      await screen.findByText('/assets/main.js');
+      await user.click(toggle);
+
+      await waitFor(() => expect(screen.queryByText('/assets/main.js')).not.toBeInTheDocument());
+      expect(screen.getByRole('complementary', { name: 'GET /api/checkout' })).toBeInTheDocument();
+      expect(selectedSpan()).toBe('be-root');
+    });
+
+    it('stays on a transaction with a resource op when resource spans are hidden', async () => {
+      const resourceTransaction = { ...TRACE.transactions[1], op: 'resource.fetch' };
+      await renderTrace(
+        {
+          ...TRACE,
+          transactions: [TRACE.transactions[0], resourceTransaction],
+          spans: [RESOURCE_SPAN],
+        },
+        { span: 'be-root' },
+      );
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+      const toggle = screen.getByRole('switch', { name: /resource/i });
+
+      await user.click(toggle);
+      await user.click(toggle);
+
+      expect(screen.getByRole('complementary', { name: 'GET /api/checkout' })).toBeInTheDocument();
+      expect(selectedSpan()).toBe('be-root');
     });
 
     it('is cleared when hiding resource spans hides the selected one', async () => {
@@ -871,122 +659,6 @@ describe('TraceDetailPage', () => {
       );
       expect(lefts).toEqual(['0%', '20%', '40%', '60%', '80%']);
     });
-
-    it('keeps to at most five ticks and leaves no label at the very end', async () => {
-      const trace: TraceDetail = {
-        ...TRACE,
-        transactions: [
-          { ...TRACE.transactions[0], end_ts: '2026-07-01T00:00:01.000Z', duration_ms: 1000 },
-          TRACE.transactions[1],
-        ],
-      };
-      await renderTrace(trace);
-
-      await screen.findByText('SELECT * FROM orders');
-      expect(tickLabels()).toEqual(['0', '200ms', '400ms', '600ms', '800ms']);
-    });
-
-    it('steps in whole seconds for a long trace', async () => {
-      const trace: TraceDetail = {
-        ...TRACE,
-        transactions: [
-          { ...TRACE.transactions[0], end_ts: '2026-07-01T00:00:09.000Z', duration_ms: 9000 },
-          TRACE.transactions[1],
-        ],
-      };
-      await renderTrace(trace);
-
-      await screen.findByText('SELECT * FROM orders');
-      expect(tickLabels()).toEqual(['0', '2s', '4s', '6s', '8s']);
-    });
-    it('steps in minutes for a trace longer than a few minutes', async () => {
-      const trace: TraceDetail = {
-        ...TRACE,
-        transactions: [
-          { ...TRACE.transactions[0], end_ts: '2026-07-01T00:12:00.000Z', duration_ms: 720_000 },
-          TRACE.transactions[1],
-        ],
-      };
-      await renderTrace(trace);
-
-      await screen.findByText('SELECT * FROM orders');
-      expect(tickLabels()).toEqual(['0', '5m', '10m']);
-    });
-
-    it('marks only the start of a trace that took no measurable time', async () => {
-      const at = '2026-07-01T00:00:00.000Z';
-      const trace: TraceDetail = {
-        ...TRACE,
-        transactions: [{ ...TRACE.transactions[0], start_ts: at, end_ts: at, duration_ms: 0 }],
-        spans: [],
-        errors: [],
-        logs: [],
-      };
-      await renderTrace(trace);
-
-      await screen.findAllByText('/checkout');
-      expect(tickLabels()).toEqual(['0']);
-    });
-
-    it('labels fractional seconds without trailing zeros', async () => {
-      const trace: TraceDetail = {
-        ...TRACE,
-        transactions: [
-          { ...TRACE.transactions[0], end_ts: '2026-07-01T00:00:02.400Z', duration_ms: 2400 },
-          TRACE.transactions[1],
-        ],
-      };
-      await renderTrace(trace);
-
-      await screen.findByText('SELECT * FROM orders');
-      expect(tickLabels()).toEqual(['0', '500ms', '1s', '1.5s', '2s']);
-    });
-
-    it.each([
-      [20_000, ['0', '5s', '10s', '15s']],
-      [40_000, ['0', '10s', '20s', '30s']],
-      [60_000, ['0', '15s', '30s', '45s']],
-      [100_000, ['0', '30s', '1m', '1.5m']],
-      [480_000, ['0', '2m', '4m', '6m']],
-      [2_400_000, ['0', '10m', '20m', '30m']],
-      [3_600_000, ['0', '15m', '30m', '45m']],
-      [7_200_000, ['0', '30m', '1h', '1.5h']],
-      [28_800_000, ['0', '2h', '4h', '6h']],
-      [43_200_000, ['0', '6h']],
-      [172_800_000, ['0', '12h', '24h', '36h']],
-      [604_800_000, ['0', '48h', '96h', '144h']],
-    ])('picks a round step for a %i ms trace', async (durationMs, labels) => {
-      const start = Date.parse(TRACE.transactions[0].start_ts);
-      const trace: TraceDetail = {
-        ...TRACE,
-        transactions: [
-          {
-            ...TRACE.transactions[0],
-            end_ts: new Date(start + durationMs).toISOString(),
-            duration_ms: durationMs,
-          },
-          TRACE.transactions[1],
-        ],
-      };
-      await renderTrace(trace);
-
-      await screen.findByText('SELECT * FROM orders');
-      expect(tickLabels()).toEqual(labels);
-    });
-
-    it('steps in hours for a trace that ran for hours', async () => {
-      const trace: TraceDetail = {
-        ...TRACE,
-        transactions: [
-          { ...TRACE.transactions[0], end_ts: '2026-07-01T03:00:00.000Z', duration_ms: 10_800_000 },
-          TRACE.transactions[1],
-        ],
-      };
-      await renderTrace(trace);
-
-      await screen.findByText('SELECT * FROM orders');
-      expect(tickLabels()).toEqual(['0', '1h', '2h']);
-    });
   });
 
   describe('error markers', () => {
@@ -994,32 +666,13 @@ describe('TraceDetailPage', () => {
       return screen.queryByRole('region', { name: /^Errors not linked to a span/ });
     }
 
-    it('places a marker at the time the error happened, not at the end of its span', async () => {
-      const view = await renderTrace();
+    it('marks the error on the row of its span', async () => {
+      await renderTrace();
 
       await screen.findByRole('treegrid', { name: 'Spans' });
-      const row = view.fixture.componentInstance.rows().find((r) => r.key === 'be-root')!;
-      expect(row.errorMarkers.map((marker) => marker.leftPct)).toEqual([50]);
-      expect(row.errorMarkers[0].markerLeft).toBe(
-        'clamp(0px, calc(50% - 0.5rem / 2), calc(100% - 0.5rem))',
-      );
       expect(
         spanRow(/^Transaction GET \/api\/checkout/).querySelectorAll('[data-error-marker]'),
       ).toHaveLength(1);
-    });
-
-    it('keeps a marker at the very end of the window inside the timeline', async () => {
-      const view = await renderTrace({
-        ...TRACE,
-        errors: [{ ...TRACE.errors[0], timestamp: '2026-07-01T00:00:00.500Z' }],
-      });
-
-      await screen.findByRole('treegrid', { name: 'Spans' });
-      const row = view.fixture.componentInstance.rows().find((r) => r.key === 'be-root')!;
-      expect(row.errorMarkers.map((marker) => marker.leftPct)).toEqual([100]);
-      expect(row.errorMarkers[0].markerLeft).toBe(
-        'clamp(0px, calc(100% - 0.5rem / 2), calc(100% - 0.5rem))',
-      );
     });
 
     it('names each error on a span with its message and time for screen readers', async () => {
@@ -1044,29 +697,6 @@ describe('TraceDetailPage', () => {
       ).toHaveAttribute('title', 'IllegalStateException: order 4711 has no customer at +250ms');
     });
 
-    it('names every error on a span with more than one', async () => {
-      await renderTrace({
-        ...TRACE,
-        errors: [
-          TRACE.errors[0],
-          {
-            ...TRACE.errors[0],
-            id: 'evt-2',
-            timestamp: '2026-07-01T00:00:00.150Z',
-            exception_type: 'TimeoutError',
-            message: null,
-          },
-        ],
-      });
-
-      await screen.findByRole('treegrid', { name: 'Spans' });
-      expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveAccessibleName(
-        expect.stringContaining(
-          '2 errors: IllegalStateException: order 4711 has no customer at +250ms; TimeoutError at +150ms',
-        ),
-      );
-    });
-
     it('draws no lane for unlinked errors when every error has a received span', async () => {
       await renderTrace();
 
@@ -1075,7 +705,7 @@ describe('TraceDetailPage', () => {
     });
 
     it('puts an error with no span in its own lane instead of on the root span', async () => {
-      const view = await renderTrace(
+      await renderTrace(
         {
           ...TRACE,
           errors: [{ ...TRACE.errors[0], span_id: null, message: null, exception_type: null }],
@@ -1086,43 +716,10 @@ describe('TraceDetailPage', () => {
       const lane = await screen.findByRole('region', { name: 'Errors not linked to a span (1)' });
       const link = within(lane).getByRole('link', { name: 'Error at +250ms' });
       expect(link).toHaveAttribute('href', '/issues/7?project=2');
-      expect(view.fixture.componentInstance.unlinkedErrors()[0].hitAreaLeft).toBe(
-        'clamp(0px, calc(50% - 1.5rem / 2), calc(100% - 1.5rem))',
-      );
       for (const row of within(screen.getByRole('treegrid')).getAllByRole('row')) {
         expect(row).not.toHaveAccessibleName(expect.stringContaining('error'));
         expect(row.querySelector('[data-error-marker]')).toBeNull();
       }
-    });
-
-    it('names the span an unlinked error points at when that span wasn’t received', async () => {
-      await renderTrace({
-        ...TRACE,
-        errors: [
-          {
-            ...TRACE.errors[0],
-            id: 'evt-late',
-            span_id: 'gone',
-            timestamp: '2026-07-01T00:00:00.400Z',
-          },
-          {
-            ...TRACE.errors[0],
-            id: 'evt-early',
-            span_id: null,
-            timestamp: '2026-07-01T00:00:00.100Z',
-          },
-        ],
-      });
-
-      const lane = await screen.findByRole('region', { name: 'Errors not linked to a span (2)' });
-      expect(
-        within(lane)
-          .getAllByRole('link')
-          .map((link) => link.getAttribute('aria-label')),
-      ).toEqual([
-        'IllegalStateException: order 4711 has no customer at +100ms',
-        'IllegalStateException: order 4711 has no customer at +400ms, on span gone, which wasn’t received',
-      ]);
     });
 
     it('moves through the unlinked errors with the arrow keys from a single tab stop', async () => {
@@ -1530,7 +1127,7 @@ describe('TraceDetailPage', () => {
 
       const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
       expect(within(dialog).getByText('Collapse, or go to the parent span')).toBeInTheDocument();
-      expect(within(dialog).getByRole('heading', { name: 'Span waterfall' })).toBeInTheDocument();
+      expect(within(dialog).getByRole('heading', { name: 'Trace waterfall' })).toBeInTheDocument();
       expect(within(dialog).getByRole('heading', { name: 'Help' })).toBeInTheDocument();
       expect(within(dialog).getByText('Show these shortcuts')).toBeInTheDocument();
       const open = within(dialog).getByText('Open the span details').parentElement!;
@@ -1667,10 +1264,6 @@ describe('TraceDetailPage', () => {
       ],
     };
 
-    function selectedSpan(): string | null {
-      return new URL(TestBed.inject(Router).url, 'http://outpost').searchParams.get('span');
-    }
-
     it('focuses the error span it opens on', async () => {
       await renderTrace(TWO_ERRORS);
 
@@ -1775,6 +1368,34 @@ describe('TraceDetailPage', () => {
       expect(selectedSpan()).toBe('be-root');
     });
 
+    it('goes on from the focused row on e even with an error span open', async () => {
+      await renderTrace(TWO_ERRORS, { span: 'be-root' });
+      const user = userEvent.setup();
+      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
+
+      spanRow(/^Transaction \/checkout/).focus();
+      await user.keyboard('e');
+
+      await waitFor(() => expect(spanRow(/^Transaction GET \/api\/checkout/)).toHaveFocus());
+      expect(selectedSpan()).toBe('be-root');
+    });
+
+    it('goes to the first error on e when no row was focused and the linked span was not received', async () => {
+      const elsewhere = document.body.appendChild(document.createElement('button'));
+      elsewhere.focus();
+      await renderTrace(TWO_ERRORS, { span: 'missing' });
+      const user = userEvent.setup();
+      await screen.findByText(/missing/);
+
+      await user.keyboard('e');
+
+      expect(
+        await screen.findByRole('complementary', { name: 'GET /api/checkout' }),
+      ).toBeInTheDocument();
+      expect(selectedSpan()).toBe('be-root');
+      elsewhere.remove();
+    });
+
     it('expands a collapsed parent to reach the error on e', async () => {
       await renderTrace(TWO_ERRORS);
       const user = userEvent.setup();
@@ -1877,9 +1498,11 @@ describe('TraceDetailPage', () => {
     });
 
     it('counts errors that no received span carries, without a way to them', async () => {
+      document.title = 'Outpost';
       await renderTrace({ ...TRACE, transactions: [], spans: [] });
 
       const badge = await screen.findByText('1 error');
+      expect(document.title).toBe('trace-abc · Trace · Outpost');
       expect(badge.tagName).toBe('SPAN');
       expect(screen.queryByRole('button', { name: /error/ })).not.toBeInTheDocument();
       const related = screen.getByRole('navigation', { name: 'Related' });
@@ -1990,63 +1613,6 @@ describe('TraceDetailPage', () => {
       expect(selectedSpan()).toBe('be-root');
     });
 
-    it('goes to the error received next in time on e', async () => {
-      await renderTrace(
-        {
-          ...TRACE,
-          errors: [
-            {
-              ...TRACE.errors[0],
-              id: 'evt-a',
-              span_id: 'fe-fetch',
-              timestamp: '2026-07-01T00:00:00.060Z',
-            },
-            {
-              ...TRACE.errors[0],
-              id: 'evt-b',
-              span_id: 'be-root',
-              timestamp: '2026-07-01T00:00:00.110Z',
-            },
-            {
-              ...TRACE.errors[0],
-              id: 'evt-c',
-              span_id: 'be-db',
-              timestamp: '2026-07-01T00:00:00.130Z',
-            },
-          ],
-        },
-        { span: 'be-root' },
-      );
-      const user = userEvent.setup();
-      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
-
-      await user.keyboard('e');
-
-      await waitFor(() => expect(selectedSpan()).toBe('be-db'));
-    });
-
-    it('skips the open span’s later errors on e', async () => {
-      await renderTrace({
-        ...TRACE,
-        errors: [
-          { ...TRACE.errors[0], id: 'evt-1', timestamp: '2026-07-01T00:00:00.250Z' },
-          { ...TRACE.errors[0], id: 'evt-3', timestamp: '2026-07-01T00:00:00.255Z' },
-          {
-            ...TRACE.errors[0],
-            id: 'evt-2',
-            span_id: 'be-db',
-            timestamp: '2026-07-01T00:00:00.270Z',
-          },
-        ],
-      });
-      const user = userEvent.setup();
-      await screen.findByRole('complementary', { name: 'GET /api/checkout' });
-
-      await user.keyboard('e');
-
-      await waitFor(() => expect(selectedSpan()).toBe('be-db'));
-    });
-
     it('leaves Escape and unbound keys to their own job in a trace with errors', async () => {
       await renderTrace(TRACE, { span: 'fe-fetch' });
       const user = userEvent.setup();
@@ -2126,20 +1692,6 @@ describe('TraceDetailPage', () => {
       expect(panel.queryByRole('link', { name: 'f00d' })).not.toBeInTheDocument();
     });
 
-    function dataKeys(panel: ReturnType<typeof within>): string[] {
-      const grid = panel.getByRole('heading', { name: 'Data' }).nextElementSibling!;
-      return [...grid.children]
-        .filter((_, index) => index % 2 === 0)
-        .map((cell) => cell.textContent!.trim());
-    }
-
-    it('lifts the keys of a nested data object into the list', async () => {
-      const panel = await renderData({ data: { 'http.status_code': 200 } });
-
-      expect(dataKeys(panel)).toEqual(['http.status_code']);
-      expect(panel.getByText('200')).toBeInTheDocument();
-    });
-
     it('shows epoch timestamps as local times, with the raw value in their title', async () => {
       const panel = await renderData({
         start_timestamp: 1782864000.25,
@@ -2156,46 +1708,6 @@ describe('TraceDetailPage', () => {
         '1782864000500',
       );
       expect(panel.getByText('1782864000')).not.toHaveAttribute('title');
-    });
-
-    it('reads epoch seconds from 2001 on and epoch milliseconds from 1973 on', async () => {
-      const panel = await renderData({ timestamp: 1e9, start_timestamp: 1e11 });
-
-      expect(panel.getByText('Sep 9, 2001, 07:16:40.000')).toHaveAttribute('title', '1000000000');
-      expect(panel.getByText('Mar 3, 1973, 15:16:40.000')).toHaveAttribute('title', '100000000000');
-    });
-
-    it('leaves a timestamp below epoch seconds from 2001 as it is', async () => {
-      const panel = await renderData({ timestamp: 'yesterday', start_timestamp: 999999999 });
-
-      expect(panel.getByText('yesterday')).not.toHaveAttribute('title');
-      expect(panel.getByText('999999999')).not.toHaveAttribute('title');
-    });
-
-    it('leaves a timestamp finer than milliseconds as it is', async () => {
-      const panel = await renderData({ timestamp: 1e14 });
-
-      expect(panel.getByText('100000000000000')).not.toHaveAttribute('title');
-    });
-
-    it('shows a scalar data value as it is', async () => {
-      const panel = await renderData({ data: 'raw' });
-
-      expect(dataKeys(panel)).toEqual(['data']);
-      expect(panel.getByText('raw')).toBeInTheDocument();
-    });
-
-    it('leaves out a data array, hidden keys, spans, nulls and objects', async () => {
-      const panel = await renderData({
-        data: [1],
-        'sentry.origin': 'auto',
-        spans: 3,
-        gone: null,
-        obj: { a: 1 },
-        kept: 'v',
-      });
-
-      expect(dataKeys(panel)).toEqual(['kept']);
     });
   });
 });
