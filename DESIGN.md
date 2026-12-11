@@ -300,7 +300,9 @@ buttons, titles or nav links.
 A single full-height column: a white header bar (brand, section nav, theme and account
 controls) with a second row of global filters (Projects, Environment Names, time
 range), then a scrolling main area on the stone canvas. Header and main share a centred
-container capped at 96rem with a 16px gutter; main has 24px vertical padding.
+container capped at 96rem with a 16px gutter; main has 24px vertical padding. The cap is
+the Page width preference's default, Centred; Full width lifts it from all three together,
+keeping the gutter, and pages with their own narrower cap keep it.
 
 List pages follow one rhythm: a toolbar row (segmented status filter, search, sort on
 the far right) 16px above a bordered table that fills the remaining height and scrolls

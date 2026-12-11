@@ -4,6 +4,44 @@
     Saved in this browser only. Other browsers and devices keep their own preferences.
   </p>
 
+  <section aria-labelledby="preferences-layout" class="mt-6">
+    <h2 id="preferences-layout" class="mb-3 text-sm font-medium text-foreground">Layout</h2>
+    <fieldset aria-describedby="page-width-hint">
+      <legend class="text-sm text-foreground">Page width</legend>
+      <p id="page-width-hint" class="mt-0.5 mb-3 text-xs text-muted-foreground">
+        How wide pages grow on large screens. A change applies straight away.
+      </p>
+      <div class="grid gap-2">
+        @for (option of widthOptions; track option.value) {
+          @let checked = preferences.pageWidth() === option.value;
+          <label
+            class="flex cursor-pointer items-start gap-3 rounded-lg border bg-card px-3 py-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
+            [class.border-primary]="checked"
+            [class.border-border]="!checked"
+          >
+            <input
+              type="radio"
+              name="page-width"
+              class="mt-0.5 size-4 shrink-0 accent-primary outline-none"
+              [value]="option.value"
+              [checked]="checked"
+              [attr.aria-describedby]="'page-width-' + option.value + '-description'"
+              (change)="choosePageWidth(option.value)"
+            />
+            <span class="flex flex-col gap-0.5">
+              <span class="text-sm font-medium text-foreground">{{ option.label }}</span>
+              <span
+                [id]="'page-width-' + option.value + '-description'"
+                class="text-xs text-muted-foreground"
+                >{{ option.description }}</span
+              >
+            </span>
+          </label>
+        }
+      </div>
+    </fieldset>
+  </section>
+
   <section aria-labelledby="preferences-logs" class="mt-6">
     <h2 id="preferences-logs" class="mb-3 text-sm font-medium text-foreground">Logs</h2>
     <fieldset aria-describedby="log-chart-hint">

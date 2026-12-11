@@ -157,6 +157,65 @@ describe('Preferences', () => {
     expect(preferences.logChart()).toBe('full');
   });
 
+  it('keeps pages centred when nothing has been saved', () => {
+    expect(TestBed.inject(Preferences).pageWidth()).toBe('centred');
+  });
+
+  it('reads both choices saved earlier in this browser', () => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ log_chart: 'hidden', page_width: 'full' }),
+    );
+    const preferences = TestBed.inject(Preferences);
+
+    expect(preferences.pageWidth()).toBe('full');
+    expect(preferences.logChart()).toBe('hidden');
+  });
+
+  it('keeps pages centred on an empty page width', () => {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify({ page_width: '' }));
+
+    expect(TestBed.inject(Preferences).pageWidth()).toBe('centred');
+  });
+
+  it('keeps pages centred on an unknown page width without losing the log chart choice', () => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({ log_chart: 'slim', page_width: 'huge' }),
+    );
+    const preferences = TestBed.inject(Preferences);
+
+    expect(preferences.pageWidth()).toBe('centred');
+    expect(preferences.logChart()).toBe('slim');
+  });
+
+  it('picks up a page width chosen in another tab', () => {
+    const preferences = TestBed.inject(Preferences);
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: PREFERENCES_STORAGE_KEY,
+        newValue: JSON.stringify({ page_width: 'full' }),
+      }),
+    );
+
+    expect(preferences.pageWidth()).toBe('full');
+  });
+
+  it('saves a page width beside the log chart choice', () => {
+    const preferences = TestBed.inject(Preferences);
+    preferences.setLogChart('slim');
+
+    preferences.setPageWidth('full');
+
+    expect(preferences.pageWidth()).toBe('full');
+    expect(preferences.logChart()).toBe('slim');
+    expect(JSON.parse(localStorage.getItem(PREFERENCES_STORAGE_KEY)!)).toEqual({
+      log_chart: 'slim',
+      page_width: 'full',
+    });
+  });
+
   it('stops following other tabs once destroyed', () => {
     const preferences = TestBed.inject(Preferences);
     TestBed.resetTestingModule();

@@ -15,6 +15,7 @@ import { deferred, held } from '../../mocks/deferred';
 import { server } from '../../mocks/node';
 import { startAt } from '../../mocks/initial-route';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
+import { Preferences } from '../core/preferences';
 import { CHANGELOG_SAMPLE as changelogSample } from '../../../tools/changelog/fixtures/changelog-sample';
 import { OutpostVersion, Project, SessionUser } from '../core/models';
 import { RangeHold } from '../core/range-hold';
@@ -527,5 +528,36 @@ describe('Shell password reset notice', () => {
 
     await waitFor(() => expect(asked).toBe(true));
     expect(screen.queryByText(/Your password was reset by/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Shell page width', () => {
+  afterEach(() => localStorage.clear());
+
+  function pageContainers(): HTMLElement[] {
+    const headerRows = Array.from(
+      screen.getByRole('banner').querySelectorAll<HTMLElement>(':scope > div'),
+    );
+    return [...headerRows, screen.getByRole('main')];
+  }
+
+  it('caps both header rows and the page at the same width while pages are centred', async () => {
+    await renderShell(fakeGlobalFilters(), () => []);
+
+    const containers = pageContainers();
+    expect(containers).toHaveLength(3);
+    for (const container of containers) expect(container).toHaveClass('max-w-[96rem]', 'px-4');
+  });
+
+  it('lifts the cap from both header rows and the page together once Full width is chosen', async () => {
+    const { fixture } = await renderShell(fakeGlobalFilters(), () => []);
+
+    TestBed.inject(Preferences).setPageWidth('full');
+    fixture.detectChanges();
+
+    for (const container of pageContainers()) {
+      expect(container).not.toHaveClass('max-w-[96rem]');
+      expect(container).toHaveClass('px-4');
+    }
   });
 });

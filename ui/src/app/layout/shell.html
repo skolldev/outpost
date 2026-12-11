@@ -6,7 +6,10 @@
     >Skip to content</a
   >
   <header class="border-b border-border bg-card">
-    <div class="mx-auto flex max-w-[96rem] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+    <div
+      class="mx-auto flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3"
+      [class]="pageWidthClass()"
+    >
       <a routerLink="/issues" class="flex items-center gap-2 text-lg font-semibold text-foreground">
         <ng-icon class="text-primary text-3xl" name="lucideTowerControl" /> Outpost
       </a>
@@ -117,7 +120,7 @@
         </ng-template>
       </div>
     </div>
-    <div class="mx-auto flex max-w-[96rem] flex-wrap items-center gap-3 px-4 pb-3">
+    <div class="mx-auto flex flex-wrap items-center gap-3 px-4 pb-3" [class]="pageWidthClass()">
       <hlm-combobox-multiple
         [value]="filters.project()"
         [itemToString]="projectLabel"
@@ -206,7 +209,8 @@
     #main
     id="main"
     tabindex="-1"
-    class="mx-auto flex w-full max-w-[96rem] min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 outline-none"
+    class="mx-auto flex w-full min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 outline-none"
+    [class]="pageWidthClass()"
   >
     <router-outlet></router-outlet>
   </main>

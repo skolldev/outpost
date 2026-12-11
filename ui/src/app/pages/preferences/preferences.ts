@@ -1,6 +1,25 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
-import { LogChartDisplay, Preferences } from '../../core/preferences';
+import { LogChartDisplay, PageWidth, Preferences } from '../../core/preferences';
+
+interface WidthOption {
+  value: PageWidth;
+  label: string;
+  description: string;
+}
+
+const WIDTH_OPTIONS: readonly WidthOption[] = [
+  {
+    value: 'centred',
+    label: 'Centred',
+    description: 'Pages stop at a comfortable width and sit in the middle of wide screens.',
+  },
+  {
+    value: 'full',
+    label: 'Full width',
+    description: 'Pages use the whole window, so tables show more columns.',
+  },
+];
 
 interface ChartOption {
   value: LogChartDisplay;
@@ -34,6 +53,11 @@ const CHART_OPTIONS: readonly ChartOption[] = [
 export class PreferencesPage {
   readonly preferences = inject(Preferences);
   readonly chartOptions = CHART_OPTIONS;
+  readonly widthOptions = WIDTH_OPTIONS;
+
+  choosePageWidth(width: PageWidth): void {
+    this.preferences.setPageWidth(width);
+  }
 
   chooseLogChart(display: LogChartDisplay): void {
     this.preferences.setLogChart(display);
