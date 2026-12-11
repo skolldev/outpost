@@ -1,3 +1,4 @@
+<p role="status" class="sr-only">{{ panelAnnouncement() }}</p>
 @if (loading()) {
   <div class="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
     <hlm-spinner class="size-4" /> Loading trace…
@@ -47,7 +48,22 @@
     <h1 class="text-lg font-semibold text-foreground">
       {{ rows()[0]?.title ?? 'Trace' }}
     </h1>
-    <span class="font-mono text-xs text-muted-foreground">{{ t.trace_id }}</span>
+    <span class="flex min-w-0 items-center gap-1">
+      <span class="truncate font-mono text-xs text-muted-foreground select-all">{{
+        t.trace_id
+      }}</span>
+      <button
+        hlmBtn
+        variant="ghost"
+        size="icon-xs"
+        class="text-muted-foreground"
+        [attr.aria-label]="traceIdCopied() ? 'Trace ID copied' : 'Copy trace ID'"
+        [title]="traceIdCopied() ? 'Copied' : 'Copy trace ID'"
+        (click)="copyTraceId(t.trace_id)"
+      >
+        <ng-icon [name]="traceIdCopied() ? 'lucideCheck' : 'lucideCopy'" aria-hidden="true" />
+      </button>
+    </span>
     <div class="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
       <span class="tabular-nums" [title]="durationTitle()">{{ durationLabel() }}</span>
       <span class="tabular-nums">{{ spanCountLabel() }}</span>
@@ -194,8 +210,7 @@
         @for (row of visibleRows(); track row.key) {
           <div
             role="row"
-            class="group flex cursor-pointer items-center gap-2 py-1.5 pr-3 outline-ring -outline-offset-2 hover:bg-muted/50 focus-visible:outline-2"
-            [class.bg-muted]="selected()?.key === row.key"
+            class="group flex cursor-pointer items-center gap-2 py-1.5 pr-3 outline-ring -outline-offset-2 hover:bg-muted/50 focus-visible:outline-2 aria-selected:bg-muted aria-selected:shadow-[inset_3px_0_0_var(--ring)]"
             [attr.aria-level]="row.depth + 1"
             [attr.aria-expanded]="row.hasChildren ? !collapsed().has(row.key) : null"
             [attr.aria-selected]="selected()?.key === row.key"
@@ -255,10 +270,14 @@
               <div
                 aria-hidden="true"
                 class="absolute top-0.5 flex h-4 items-center rounded-sm"
+                [class]="
+                  row.kind === 'transaction'
+                    ? 'opacity-90 dark:opacity-100'
+                    : 'opacity-60 dark:opacity-80'
+                "
                 [style.left.%]="row.leftPct"
                 [style.width.%]="row.widthPct"
                 [style.background-color]="row.color"
-                [style.opacity]="row.kind === 'transaction' ? 0.9 : 0.6"
               ></div>
               @if (row.endPct > 88) {
                 <span
@@ -349,36 +368,59 @@
                     <button
                       hlmPopoverTrigger
                       type="button"
-                      class="absolute top-1 size-2 -translate-x-1/2 cursor-pointer rounded-full outline-none transition-transform hover:scale-150 focus-visible:scale-150 focus-visible:ring-2 focus-visible:ring-ring"
-                      [style.left.%]="marker.leftPct"
-                      [style.background-color]="levelColor(marker.level)"
-                      [attr.aria-label]="'Log: ' + marker.body"
-                    ></button>
+                      data-log-marker
+                      class="group/marker absolute top-0 flex h-4 cursor-pointer items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      [class]="marker.nearEnd ? 'flex-row-reverse translate-x-1' : '-translate-x-1'"
+                      [style.left.%]="marker.nearEnd ? null : marker.leftPct"
+                      [style.right.%]="marker.nearEnd ? 100 - marker.leftPct : null"
+                      [attr.aria-label]="marker.label"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="size-2 shrink-0 rounded-full transition-transform group-hover/marker:scale-150"
+                        [style.background-color]="levelColor(marker.level)"
+                      ></span>
+                      @if (marker.entries.length > 1) {
+                        <span
+                          aria-hidden="true"
+                          class="text-xs leading-4 tabular-nums text-muted-foreground"
+                          >{{ marker.entries.length }}</span
+                        >
+                      }
+                    </button>
                     <hlm-popover-content class="w-80 max-w-[90vw]" *hlmPopoverPortal="let ctx">
-                      <hlm-popover-header>
-                        <div hlmPopoverTitle class="flex items-center gap-2">
-                          <span
-                            class="inline-block size-2 shrink-0 rounded-full"
-                            [style.background-color]="levelColor(marker.level)"
-                          ></span>
-                          <app-level-badge [level]="marker.level" />
-                          <span class="ml-auto font-mono text-xs font-normal text-muted-foreground">
-                            +{{ formatDuration(marker.offsetMs) }}
-                          </span>
-                        </div>
-                      </hlm-popover-header>
-                      <p class="font-mono text-xs break-words whitespace-pre-wrap text-foreground">
-                        {{ marker.body }}
-                      </p>
-                      <p class="text-xs tabular-nums text-muted-foreground">
-                        {{ marker.timestamp }}
-                      </p>
-                      <a
-                        routerLink="/logs"
-                        [queryParams]="logRecordLink(marker.record)"
-                        class="self-start rounded-sm text-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                        >Open in Logs{{ ' →' }}</a
+                      @if (marker.entries.length > 1) {
+                        <hlm-popover-header>
+                          <p hlmPopoverTitle class="text-sm">{{ marker.label }}</p>
+                        </hlm-popover-header>
+                      }
+                      <ul
+                        class="-mx-1 flex max-h-80 flex-col divide-y divide-border overflow-y-auto px-1"
                       >
+                        @for (entry of marker.entries; track entry.id) {
+                          <li class="flex flex-col gap-2 py-2 first:pt-0 last:pb-0">
+                            <div class="flex items-center gap-2">
+                              <app-level-badge [level]="entry.level" />
+                              <span class="ml-auto font-mono text-xs text-muted-foreground">
+                                +{{ formatDuration(entry.offsetMs) }}
+                              </span>
+                            </div>
+                            <p
+                              class="font-mono text-xs break-words whitespace-pre-wrap text-foreground"
+                              [textContent]="entry.body"
+                            ></p>
+                            <p class="text-xs tabular-nums text-muted-foreground">
+                              {{ entry.timestamp | date: preciseTimestamp }}
+                            </p>
+                            <a
+                              routerLink="/logs"
+                              [queryParams]="logRecordLink(entry.record)"
+                              class="self-start rounded-sm text-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                              >Open in Logs{{ ' →' }}</a
+                            >
+                          </li>
+                        }
+                      </ul>
                     </hlm-popover-content>
                   </hlm-popover>
                 }
@@ -407,21 +449,24 @@
           </button>
         </div>
         <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-          <dt class="text-muted-foreground">kind</dt>
-          <dd class="text-foreground">{{ row.kind }}</dd>
+          <dt class="text-muted-foreground">Type</dt>
+          <dd class="text-foreground">{{ row.kind === 'transaction' ? 'Transaction' : 'Span' }}</dd>
           @if (row.op) {
-            <dt class="text-muted-foreground">op</dt>
+            <dt class="text-muted-foreground">Operation</dt>
             <dd class="font-mono text-foreground">{{ row.op }}</dd>
           }
-          <dt class="text-muted-foreground">duration</dt>
-          <dd class="font-mono text-foreground">{{ formatDuration(row.durationMs) }}</dd>
-          <dt class="text-muted-foreground">start +</dt>
-          <dd class="font-mono text-foreground">{{ formatDuration(row.startMs) }}</dd>
+          <dt class="text-muted-foreground">Duration</dt>
+          <dd class="tabular-nums text-foreground">{{ formatDuration(row.durationMs) }}</dd>
+          <dt class="text-muted-foreground">Starts at</dt>
+          <dd class="tabular-nums text-foreground">
+            +{{ formatDuration(row.startMs) }}
+            <span class="text-muted-foreground">from trace start</span>
+          </dd>
           @if (row.status) {
-            <dt class="text-muted-foreground">status</dt>
-            <dd class="text-foreground">{{ row.status }}</dd>
+            <dt class="text-muted-foreground">Status</dt>
+            <dd class="font-mono text-foreground">{{ row.status }}</dd>
           }
-          <dt class="text-muted-foreground">project</dt>
+          <dt class="text-muted-foreground">Project</dt>
           <dd class="text-foreground">
             <span
               class="inline-block size-2 rounded-full align-middle"
@@ -429,7 +474,7 @@
             ></span>
             {{ projects.name(row.projectId) }}
           </dd>
-          <dt class="text-muted-foreground">span_id</dt>
+          <dt class="text-muted-foreground">Span ID</dt>
           <dd class="break-all font-mono text-foreground">{{ row.spanId }}</dd>
         </dl>
 
@@ -467,7 +512,12 @@
                     >{{ entry.value }}</a
                   >
                 } @else {
-                  <span class="break-all text-foreground">{{ entry.value }}</span>
+                  <span
+                    class="break-all text-foreground"
+                    [class.tabular-nums]="entry.raw !== null"
+                    [attr.title]="entry.raw"
+                    >{{ entry.value }}</span
+                  >
                 }
               }
             </div>

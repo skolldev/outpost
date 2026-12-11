@@ -1,4 +1,5 @@
 export const FULL_TIMESTAMP = 'MMM d, y, HH:mm:ss';
+export const PRECISE_TIMESTAMP = `${FULL_TIMESTAMP}.SSS`;
 
 export function timeAgo(iso: string): string {
   const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);

@@ -50,6 +50,8 @@ const KEY_LABELS: Partial<Record<string, string>> = {
   ' ': 'Space',
   ArrowDown: '↓',
   ArrowUp: '↑',
+  ArrowLeft: '←',
+  ArrowRight: '→',
   Escape: 'Esc',
   J: '⇧ J',
   K: '⇧ K',

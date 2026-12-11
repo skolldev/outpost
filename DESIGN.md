@@ -382,7 +382,9 @@ Quiet and exact: compact, medium-weight labels, minimal chrome.
 The core component. Bordered, 8px-cornered container; sticky Stone Wash header in 12px
 Weathered Grey; 14px body rows split by hairlines; numeric columns right-aligned with
 tabular figures. A row is clickable as a whole and opens its detail. The first column
-pairs a Body Strong title with a 12px metadata line below it.
+pairs a Body Strong title with a 12px metadata line below it. A selected row that opens a
+side panel, such as a span in the trace waterfall, takes a Stone Wash fill and a 3px inset
+Signal Blue bar on its leading edge, the one place a rule thicker than a hairline marks state.
 
 ### Navigation
 - **Section nav:** inline text links in the header at 14px Weathered Grey, 6.4px

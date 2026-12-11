@@ -77,6 +77,11 @@ function traceLink(name: string): HTMLElement {
   return screen.getByRole('link', { name });
 }
 
+function errorsCell(): HTMLElement {
+  const [, firstRow] = within(screen.getByRole('table')).getAllByRole('row');
+  return within(firstRow).getAllByRole('cell')[4];
+}
+
 function currentUrl(): string {
   return TestBed.inject(Router).url;
 }
@@ -87,7 +92,17 @@ describe('TracesPage', () => {
     await renderTraces();
 
     expect(await screen.findByText('/checkout')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(errorsCell()).toHaveTextContent(/^2 errors$/);
+  });
+
+  it('names a single error in the errors column with its unit', async () => {
+    server.use(
+      http.get(`${BASE}/traces`, () => HttpResponse.json(page([{ ...TRACE, error_count: 1 }]))),
+    );
+    await renderTraces();
+
+    await screen.findByText('/checkout');
+    expect(errorsCell()).toHaveTextContent(/^1 error$/);
   });
 
   it('shows a legend with the project names', async () => {
@@ -649,6 +664,31 @@ describe('TracesPage', () => {
 
       await user.keyboard('{ArrowDown}');
       expect(traceLink('/checkout')).toHaveFocus();
+    });
+
+    it('clears the search with Escape and leaves an empty search to the browser', async () => {
+      const user = await renderTwoTraces();
+      const search = screen.getByRole('searchbox', { name: 'Search traces' });
+
+      await user.click(search);
+      await user.keyboard('cart');
+      await waitFor(() => expect(currentUrl()).toBe('/?query=cart'));
+      expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(false);
+
+      await waitFor(() => expect(search).toHaveValue(''));
+      await waitFor(() => expect(currentUrl()).toBe('/'));
+      expect(search).toHaveFocus();
+      expect(fireEvent.keyDown(search, { key: 'Escape' })).toBe(true);
+    });
+
+    it('lists Escape for clearing the search among the shortcuts', async () => {
+      const user = await renderTwoTraces();
+
+      await user.keyboard('?');
+
+      const dialog = await screen.findByRole('dialog', { name: 'Keyboard shortcuts' });
+      const clear = within(dialog).getByText('Clear the search').parentElement!;
+      expect(within(clear).getByText('Esc')).toBeInTheDocument();
     });
 
     it('leaves shortcuts held with a modifier to the browser', async () => {

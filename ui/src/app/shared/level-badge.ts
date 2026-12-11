@@ -34,6 +34,22 @@ export const LEVEL_COLOR: Readonly<Record<Level, string>> = {
   muted: 'var(--level-muted)',
 };
 
+const SEVERITY_ORDER: readonly Level[] = [
+  'fatal',
+  'error',
+  'warn',
+  'info',
+  'debug',
+  'trace',
+  'muted',
+];
+
+export function mostSevere(levels: readonly Level[]): Level {
+  return levels.reduce((worst, level) =>
+    SEVERITY_ORDER.indexOf(level) < SEVERITY_ORDER.indexOf(worst) ? level : worst,
+  );
+}
+
 export function resolveLevel(level: string | null | undefined): Level {
   const key = level?.toLowerCase() ?? '';
   return Object.hasOwn(LEVEL_ALIASES, key) ? LEVEL_ALIASES[key] : 'muted';
