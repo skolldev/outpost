@@ -1172,6 +1172,9 @@ HTML report: ui/reports/mutation/mutation.html
       expect(mutatePatterns()).toBe(
         'src/app/core/api.ts:1:21-1:33,src/app/core/api.ts:1:36-1:37,src/app/core/api.ts:1:39-1:40',
       );
+      expect(readFileSync(join(root, 'ui/reports/mutation/report.txt'), 'utf8')).toBe(
+        result.stdout,
+      );
       expect(result).toEqual({
         status: 0,
         stdout: `Mutating: ui/src/app/core/api.ts (3 not killed in the last run)
@@ -1202,29 +1205,77 @@ HTML report: ui/reports/mutation/mutation.html
       expect(result.stderr).toBe(
         'Stryker ran 1 of the 2 mutants the last run left. Full log: ui/reports/mutation/stryker.log\n',
       );
+      expect(readFileSync(join(root, 'ui/reports/mutation/report.txt'), 'utf8')).toBe(
+        result.stdout + result.stderr,
+      );
     });
 
     it('says so when the last run left nothing unkilled', () => {
       lastRun(API, mutant('Killed'), mutant('Ignored'));
+
+      write('ui/reports/mutation/report.txt', 'an earlier run\n');
 
       expect(mutate('--survivors')).toEqual({
         status: 0,
         stdout: 'The last run left no mutant unkilled: nothing to run again.\n',
         stderr: '',
       });
+      expect(existsSync(join(root, 'ui/reports/mutation/report.txt'))).toBe(false);
       expect(existsSync(invocation())).toBe(false);
     });
 
-    it('refuses when a source changed since the last run, since its mutants have moved', () => {
-      lastRun('export const answer = 42;\n', mutant('Survived'));
+    it('finds a mutant again where an edit elsewhere in its source moved it', () => {
+      lastRun(API, spanning({ ...mutant('Survived', 1, 22), coveredBy: ['0'] }, 34));
+      write('ui/src/app/core/api.ts', `import { limit } from './limit';\n${API}`);
+      strykerWrites(
+        reportOf({ 'src/app/core/api.ts': [spanning(mutant('Killed', 2, 22), 34)] }, [
+          { id: '0', name: 'Answer > compares with the limit' },
+        ]),
+      );
+
+      const result = mutate('--survivors');
+
+      expect(mutatePatterns()).toBe('src/app/core/api.ts:2:21-2:33');
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        'KILLED ui/src/app/core/api.ts:2:22 answer: BooleanLiteral → false (killed by Answer > compares with the limit)',
+      );
+    });
+
+    it('tells a moved mutant from the same code elsewhere by what surrounds it', () => {
+      const twins = 'export const a = x ? 1 : 2;\nexport const b = y ? 1 : 2;\n';
+      lastRun(twins, spanning(mutant('Survived', 2, 22), 23));
+      write('ui/src/app/core/api.ts', `export const z = 0;\n${twins}`);
+      strykerWrites(reportOf({ 'src/app/core/api.ts': [spanning(mutant('Killed', 3, 22), 23)] }));
+
+      mutate('--survivors');
+
+      expect(mutatePatterns()).toBe('src/app/core/api.ts:3:21-3:22');
+    });
+
+    it('refuses when a changed source no longer holds the code a mutant was planted in', () => {
+      lastRun(API, spanning(mutant('Survived', 1, 22), 34), mutant('Survived'));
+      write('ui/src/app/core/api.ts', 'export const answer = 44 > limit ? 1 : 2;\n');
 
       expect(mutate('--survivors')).toEqual({
         status: 2,
         stdout: '',
         stderr:
-          'ui/src/app/core/api.ts changed since the last run, so its mutants have moved: run the full pnpm mutate command again.\n',
+          'ui/src/app/core/api.ts changed since the last run, and 2 of the mutants it left are no longer in it: run the full pnpm mutate command again.\n',
       });
       expect(existsSync(invocation())).toBe(false);
+    });
+
+    it('refuses when a source the last run mutated is gone', () => {
+      lastRun(API, spanning(mutant('Survived', 1, 22), 34));
+      rmSync(join(root, 'ui/src/app/core/api.ts'));
+
+      expect(mutate('--survivors')).toEqual({
+        status: 2,
+        stdout: '',
+        stderr:
+          'ui/src/app/core/api.ts changed since the last run, and 1 of the mutants it left are no longer in it: run the full pnpm mutate command again.\n',
+      });
     });
 
     it('refuses when there was no earlier run', () => {

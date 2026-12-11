@@ -1,6 +1,6 @@
 ---
 name: ui-mutation-tester
-description: Runs Stryker mutation testing on the app declarations under ui/src/app a change touched, or on one whole source file for a baseline, and reports each mutant no spec demonstrably kills, classified, with the mutants on changed lines apart from the rest. Use once the UI specs for a change are green, before review, or when the user asks to baseline a file. UI only.
+description: Runs Stryker mutation testing on the app declarations under ui/src/app a change touched, or on one whole source file for a baseline, and reports each mutant no spec demonstrably kills, classified, with the mutants on changed lines apart from the rest. Use once the UI specs for a change are green and its review fixes are in, or when the user asks to baseline a file. UI only.
 tools: Bash, Read
 ---
 
@@ -29,9 +29,13 @@ Run what the caller asked for, from `ui/`.
   A touched constant, signal or injected service brings in the declarations
   of its file that read it, directly or through another such field. A
   changed class header widens the scope to the whole file, and a new or
-  renamed file is mutated whole. When the diff changed only specs, it mutates
+  renamed file is mutated whole, except code moved into it from another
+  file (`moved code left out` on the `Mutating:` line): a declaration made
+  only of moved lines is not mutated, and the moved lines of a declaration
+  the change also edited report under `Outside changed lines`. When the diff changed only specs, it mutates
   whole the source each changed spec is named after (`traces.spec.ts` pins
   `traces.ts`), and names the changed specs that are named after no source.
+
 - **File run**, when the caller names the source a spec-only change pins, or
   asks to baseline a file: the whole file, whatever changed.
 
@@ -41,8 +45,9 @@ Run what the caller asked for, from `ui/`.
 
 - **Survivors run**, when the caller has written specs since the last run and
   asks whether they kill what that run left: only the mutants the last run
-  did not plainly kill, at the positions it reported them, with no source
-  changed since.
+  did not plainly kill. A source edited since is fine while each such
+  mutant's code is still in it: the run finds it at its new position and
+  refuses only when that code is gone.
 
   ```sh
   pnpm -s mutate --survivors
@@ -59,6 +64,11 @@ every spec, then each mutant against the tests that execute it. That is half
 a minute before the first mutant, so 40 seconds for one touched method and 50
 for a whole 140-line page. Give it a ten-minute timeout.
 
+The run also writes everything it prints to `ui/reports/mutation/report.txt`.
+Let the command print in full, or send its output to `/dev/null`, and read
+that file in parts with Read: the `Mutating:` line and the group counts sit
+at its top.
+
 Finish here, reporting the script's own message, when it prints:
 
 - `Another pnpm mutate run`: a run is already going in this checkout, and
@@ -67,7 +77,7 @@ Finish here, reporting the script's own message, when it prints:
   are named after no source and the caller has to name one, or it cannot find
   the base ref or a named file.
 - `Stryker found nothing to mutate`, or `The last run left no mutant
-  unkilled`.
+unkilled`.
 - `Stryker failed`, `Stryker wrote no report`, `Stryker matched` fewer
   sources than are in scope, or `Stryker mutated` outside the scope. When the
   excerpt says tests `failed in the initial test run`, name them: Stryker
@@ -90,7 +100,7 @@ error.
   killed ones included. A `KILLED` line ends with the spec and test that
   killed it: `(killed by <spec path>: <test name>)`, or with every one of
   them as `(killed by <n> tests: …)`. A `KILLED` line that ends with `(no
-  test failed on it: <reason>)` was killed by an error outside any test. A
+test failed on it: <reason>)` was killed by an error outside any test. A
   change run always prints this group, as `no mutants.` when it is empty.
 - `Outside changed lines, a baseline question:` the rest of the scope: the
   untouched lines of a touched declaration, the readers a changed constant
@@ -207,14 +217,14 @@ The rest of item 3 is not theirs to close in this change.
    where its survivors are recorded. List the `in reach` mutants first in
    each group. When an entry matched under a renamed declaration, add the
    line `Baseline #<n> names <old>, now <new>: refresh it with
-   /mutation-baseline.`
+/mutation-baseline.`
 4. Anything that makes the numbers untrustworthy: a failed run, the tests a
    retried initial run named, a `TIMEOUT`, `RUNTIME_ERROR` or no-test kill
    the code does not explain, a spec whose result depends on which specs ran
    before it.
 5. When item 3 lists a mutant in a file marked `never baselined`, a last
    line per such file: `Ask the user whether to baseline <path> with
-   /mutation-baseline.` Until it is baselined, every run reports and
+/mutation-baseline.` Until it is baselined, every run reports and
    classifies those mutants again.
 
 In items 2 and 3, mutants in one declaration that share a class and a reason

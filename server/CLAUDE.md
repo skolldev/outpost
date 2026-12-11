@@ -108,7 +108,7 @@ a ticket can predate them.
 ## Mutation testing
 
 Once `./gradlew test` is green on a change under `src/main/java` or
-`src/test/java`, and before review, run the `mutation-tester` agent on the
+`src/test/java`, and the review's fixes are in, run the `mutation-tester` agent once on the
 diff (by hand: `scripts/mutate-diff.sh`). It mutates the methods the diff
 touched, and for a changed field or constant the methods that use it. Kill
 every **gap** and **uncovered** mutant on a changed line (a line that uses a
