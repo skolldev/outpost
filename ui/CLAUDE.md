@@ -61,7 +61,7 @@ Gotchas:
 ## Mutation testing
 
 Once the suite is green on a change to `.ts` under `src/app`, specs included,
-and before review, run the `ui-mutation-tester` agent on the diff (by hand:
+and the review's fixes are in, run the `ui-mutation-tester` agent once on the diff (by hand:
 `pnpm mutate`). It mutates the declarations the diff touched: class members
 and top-level functions and constants, with the declarations that read a
 touched constant, signal or injected service, and reports the mutants on

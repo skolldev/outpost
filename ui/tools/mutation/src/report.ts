@@ -11,7 +11,7 @@ export interface Mutant {
   location: { start: Position; end?: Position };
 }
 
-interface Position {
+export interface Position {
   line: number;
   column: number;
 }

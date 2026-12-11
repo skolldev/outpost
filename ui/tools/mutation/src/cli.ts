@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, globSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, posix } from 'node:path';
 
 import { acquire, Busy } from './lock.ts';
@@ -165,11 +165,34 @@ function main(argv: string[]): void {
   const directory = join(root, UI);
   const release = acquire(join(directory, posix.dirname(outputs().json), 'run.lock'));
   try {
+    rmSync(join(directory, reportText()), { force: true });
     const planned = plan(root, directory, scope);
-    if (planned !== undefined) run(root, directory, planned, everyKiller);
+    if (planned !== undefined) {
+      try {
+        run(root, directory, planned, everyKiller);
+      } finally {
+        writeFileSync(join(directory, reportText()), transcript.join(''));
+      }
+    }
   } finally {
     release();
   }
+}
+
+const transcript: string[] = [];
+
+function say(text: string): void {
+  console.log(text);
+  transcript.push(`${text}\n`);
+}
+
+function complain(text: string): void {
+  console.error(text);
+  transcript.push(`${text}\n`);
+}
+
+function reportText(): string {
+  return posix.join(posix.dirname(outputs().json), 'report.txt');
 }
 
 function runStrykerRetryingABusyStart(
@@ -187,7 +210,7 @@ function runStrykerRetryingABusyStart(
   const firstLog = log.replace(/\.log$/, '.first-attempt.log');
   copyFileSync(join(directory, log), join(directory, firstLog));
   const failures = initialRunFailures(first.logged);
-  console.log(
+  say(
     `Stryker's initial test run failed${failures.length === 0 ? '' : `: ${failures.join('; ')}`}. ` +
       `Running it once more, since a busy machine can fail a slow spec. First log: ${UI}/${firstLog}\n`,
   );
@@ -196,22 +219,22 @@ function runStrykerRetryingABusyStart(
 
 function run(root: string, directory: string, planned: Plan, everyKiller: boolean): void {
   const { targets, patterns, rerunOf } = planned;
-  console.log(`Mutating: ${targets.map(({ path, scope }) => `${path} (${scope})`).join(', ')}\n`);
+  say(`Mutating: ${targets.map(({ path, scope }) => `${path} (${scope})`).join(', ')}\n`);
 
   const { json, html, log } = outputs();
   const report = join(directory, json);
   rmSync(report, { force: true });
   const { succeeded, logged } = runStrykerRetryingABusyStart(directory, patterns, log, everyKiller);
   if (!succeeded) {
-    console.error(`Stryker failed. Full log: ${UI}/${log}`);
-    console.error(failureExcerpt(logged));
+    complain(`Stryker failed. Full log: ${UI}/${log}`);
+    complain(failureExcerpt(logged));
     process.exitCode = 1;
     return;
   }
 
   const matched = sourcesMatched(logged);
   if (matched !== targets.length) {
-    console.error(
+    complain(
       `Stryker matched ${matched} of the ${targets.length} sources in scope. Full log: ${UI}/${log}`,
     );
     process.exitCode = 1;
@@ -219,7 +242,7 @@ function run(root: string, directory: string, planned: Plan, everyKiller: boolea
   }
 
   if (!existsSync(report)) {
-    console.error(`Stryker wrote no report. Full log: ${UI}/${log}`);
+    complain(`Stryker wrote no report. Full log: ${UI}/${log}`);
     process.exitCode = 1;
     return;
   }
@@ -242,7 +265,7 @@ function run(root: string, directory: string, planned: Plan, everyKiller: boolea
     0,
   );
   if (rerunOf !== undefined && rerunFound !== patterns.length) {
-    console.error(
+    complain(
       `Stryker ran ${rerunFound} of the ${patterns.length} mutants the last run left. Full log: ${UI}/${log}`,
     );
     process.exitCode = 1;
@@ -250,9 +273,7 @@ function run(root: string, directory: string, planned: Plan, everyKiller: boolea
   }
   const stray = firstMutantOutsideScope(mutated, targets);
   if (stray !== undefined) {
-    console.error(
-      `Stryker mutated ${stray}, outside the scope it was given. Full log: ${UI}/${log}`,
-    );
+    complain(`Stryker mutated ${stray}, outside the scope it was given. Full log: ${UI}/${log}`);
     process.exitCode = 1;
     return;
   }
@@ -276,11 +297,11 @@ function run(root: string, directory: string, planned: Plan, everyKiller: boolea
     specBuiltAs: (testFile) => specs.get(basename(testFile)),
   });
   if (summary.length === 0) {
-    console.log('Stryker found nothing to mutate in the code in scope.');
+    say('Stryker found nothing to mutate in the code in scope.');
     return;
   }
-  for (const line of summary) console.log(line);
-  console.log(`\nHTML report: ${UI}/${html}`);
+  for (const line of summary) say(line);
+  say(`\nHTML report: ${UI}/${html}`);
 }
 
 try {

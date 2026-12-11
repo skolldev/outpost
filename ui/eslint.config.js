@@ -6,6 +6,14 @@ const angular = require('angular-eslint');
 const eslintConfigPrettier = require('eslint-config-prettier/flat');
 const outpost = require('./tools/comments/src/eslint-plugin.ts').default;
 
+const SPEC_RESTRICTIONS = [
+  {
+    selector: "Property[key.name='initialRoute']",
+    message:
+      'Start a spec at a URL with startAt() from src/mocks/initial-route.ts; initialRoute passes query values on undecoded (ADR-0036).',
+  },
+];
+
 module.exports = defineConfig([
   globalIgnores(['libs/', 'public/', 'dist/', '.angular/', '.stryker-tmp/', 'reports/']),
   {
@@ -84,13 +92,18 @@ module.exports = defineConfig([
   {
     files: ['**/*.spec.ts'],
     ignores: ['src/mocks/initial-route.spec.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...SPEC_RESTRICTIONS] },
+  },
+  {
+    files: ['src/app/pages/**/*.spec.ts'],
     rules: {
       'no-restricted-syntax': [
         'error',
+        ...SPEC_RESTRICTIONS,
         {
-          selector: "Property[key.name='initialRoute']",
+          selector: "MemberExpression[property.name='componentInstance']",
           message:
-            'Start a spec at a URL with startAt() from src/mocks/initial-route.ts; initialRoute passes query values on undecoded (ADR-0036).',
+            "Drive a page spec through what the page renders: its roles, names and text, not the component's fields (ADR-0036). Move a rule worth testing on its own into a module with its own spec.",
         },
       ],
     },
