@@ -172,6 +172,10 @@ _Avoid_: Endpoint, route, operation, transaction
 An individual timed operation within a Trace, such as a database query, HTTP request, or UI rendering task. It records duration and may carry attributes that provide debugging context.
 _Avoid_: Transaction
 
+**Trace waterfall**:
+The tree of a Trace's Transactions and Spans drawn on one time axis, keyed by `span_id`, with the Trace's errors and Log Records marked at their times. Its time window runs from the first to the last thing received for the Trace, not just the Spans.
+_Avoid_: Span waterfall, span tree, timeline (the Log Timeline is a different chart)
+
 **Log Record**:
 One timestamped logging occurrence emitted by a Project, containing a severity, message body, and optional attributes. It may be correlated with a Trace or Span.
 _Avoid_: Log (for one occurrence), log entry

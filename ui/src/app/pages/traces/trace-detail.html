@@ -46,7 +46,7 @@
       >← Traces</a
     >
     <h1 class="text-lg font-semibold text-foreground">
-      {{ rows()[0]?.title ?? 'Trace' }}
+      {{ waterfall().rows[0]?.title ?? 'Trace' }}
     </h1>
     <span class="flex min-w-0 items-center gap-1">
       <span class="truncate font-mono text-xs text-muted-foreground select-all">{{
@@ -65,13 +65,15 @@
       </button>
     </span>
     <div class="ml-auto flex items-center gap-4 text-sm text-muted-foreground">
-      <span class="tabular-nums" [title]="durationTitle()">{{ durationLabel() }}</span>
-      <span class="tabular-nums">{{ spanCountLabel() }}</span>
+      <span class="tabular-nums" [title]="waterfall().summary.durationTitle">{{
+        waterfall().summary.durationLabel
+      }}</span>
+      <span class="tabular-nums">{{ waterfall().summary.spanCountLabel }}</span>
       @if (errorCount() > 0) {
         @let errorLabel = errorCount() + (errorCount() === 1 ? ' error' : ' errors');
-        @if (errorTargets().length === 0) {
+        @if (waterfall().errorTargets.length === 0) {
           <span hlmBadge variant="error">{{ errorLabel }}</span>
-        } @else if (errorTargets().length === 1) {
+        } @else if (waterfall().errorTargets.length === 1) {
           <button
             type="button"
             hlmBadge
@@ -79,7 +81,7 @@
             class="cursor-pointer underline-offset-2 outline-none hover:underline"
             [attr.aria-keyshortcuts]="ariaKeys(keys.nextError)"
             title="Go to the span with the error"
-            (click)="goToErrorSpan(errorTargets()[0].spanKey)"
+            (click)="goToErrorSpan(waterfall().errorTargets[0].spanKey)"
           >
             {{ errorLabel }}
           </button>
@@ -97,7 +99,7 @@
           </button>
           <ng-template #errorMenu>
             <hlm-dropdown-menu class="w-80 max-w-[90vw]">
-              @for (target of errorTargets(); track target.error.id) {
+              @for (target of waterfall().errorTargets; track target.error.id) {
                 <button
                   hlmDropdownMenuItem
                   class="flex-col items-start gap-0 text-left"
@@ -119,7 +121,7 @@
   </div>
 
   <div class="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-    @for (environment of environmentNames(); track environment) {
+    @for (environment of waterfall().summary.environmentNames; track environment) {
       <span hlmBadge variant="outline" class="self-center" data-environment>{{ environment }}</span>
     }
     <nav
@@ -129,7 +131,7 @@
       <span
         aria-hidden="true"
         class="mr-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-        [class.ml-2]="environmentNames().length > 0"
+        [class.ml-2]="waterfall().summary.environmentNames.length > 0"
         >Related</span
       >
       @for (issue of issueLinks(); track issue.issueId) {
@@ -164,8 +166,8 @@
     </p>
   }
   <div class="mb-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-    <app-project-legend [projectIds]="projectIds()" />
-    @if (resourceSpanCount() > 0) {
+    <app-project-legend [projectIds]="waterfall().summary.projectIds" />
+    @if (waterfall().summary.resourceSpanCount > 0) {
       <span class="ml-auto flex items-center gap-2">
         <hlm-switch
           inputId="trace-hide-resources"
@@ -173,12 +175,12 @@
           (checkedChange)="toggleResources()"
         />
         <label for="trace-hide-resources" class="cursor-pointer"
-          >Hide resource spans ({{ resourceSpanCount() }})</label
+          >Hide resource spans ({{ waterfall().summary.resourceSpanCount }})</label
         >
       </span>
     }
     <app-shortcuts-help
-      [class.ml-auto]="resourceSpanCount() === 0"
+      [class.ml-auto]="waterfall().summary.resourceSpanCount === 0"
       size="icon-xs"
       [groups]="shortcuts"
       [(open)]="shortcutsOpen"
@@ -196,7 +198,7 @@
       >
         <div class="w-[min(24rem,40%)] @max-3xl:w-[55%] shrink-0 py-1.5 pl-2">Span</div>
         <div class="relative h-4 min-w-0 flex-1">
-          @for (tick of axisTicks(); track tick.left) {
+          @for (tick of waterfall().axis; track tick.left) {
             <span
               data-tick
               class="absolute top-0 border-l border-border pl-1 leading-4 whitespace-nowrap"
@@ -299,7 +301,7 @@
                   aria-hidden="true"
                   data-error-marker
                   class="absolute top-0 size-2 rotate-45"
-                  [style.left]="marker.markerLeft"
+                  [style.left]="markerLeft(marker.leftPct)"
                   [style.background-color]="'var(--level-error)'"
                   [title]="marker.label"
                 ></span>
@@ -309,7 +311,7 @@
         }
       </div>
 
-      @if (unlinkedErrors().length > 0) {
+      @if (waterfall().unlinkedErrors.length > 0) {
         <section
           aria-labelledby="trace-unlinked-errors-title"
           class="flex items-center gap-2 border-t border-border py-1 pr-3"
@@ -318,16 +320,16 @@
             id="trace-unlinked-errors-title"
             class="w-[min(24rem,40%)] shrink-0 pl-3 text-xs text-muted-foreground"
           >
-            {{ unlinkedErrorsTitle() }} ({{ unlinkedErrors().length }})
+            {{ waterfall().unlinkedErrorsTitle }} ({{ waterfall().unlinkedErrors.length }})
           </h2>
           <ul class="relative h-6 min-w-0 flex-1">
-            @for (marker of unlinkedErrors(); track marker.error.id; let index = $index) {
+            @for (marker of waterfall().unlinkedErrors; track marker.error.id; let index = $index) {
               <li>
                 <a
                   data-error-marker
                   data-unlinked-error
                   class="absolute top-0 flex size-6 items-center justify-center rounded-sm outline-ring -outline-offset-2 hover:bg-muted focus-visible:outline-2"
-                  [style.left]="marker.hitAreaLeft"
+                  [style.left]="hitAreaLeft(marker.leftPct)"
                   [routerLink]="['/issues', marker.error.issue_id]"
                   [queryParams]="filters.linkParams()"
                   [attr.tabindex]="index === unlinkedFocusIndex() ? 0 : -1"
@@ -363,7 +365,7 @@
             <div id="trace-log-markers" class="flex items-center gap-2 px-3 pb-2">
               <div class="w-[min(24rem,40%)] @max-3xl:w-[55%] shrink-0"></div>
               <div class="relative h-6 min-w-0 flex-1">
-                @for (marker of logMarkers(); track marker.id) {
+                @for (marker of waterfall().logMarkers; track marker.id) {
                   <hlm-popover sideOffset="6" align="center">
                     <button
                       hlmPopoverTrigger
@@ -459,7 +461,7 @@
           <dd class="tabular-nums text-foreground">{{ formatDuration(row.durationMs) }}</dd>
           <dt class="text-muted-foreground">Starts at</dt>
           <dd class="tabular-nums text-foreground">
-            +{{ formatDuration(row.startMs) }}
+            +{{ formatDuration(row.offsetMs) }}
             <span class="text-muted-foreground">from trace start</span>
           </dd>
           @if (row.status) {
