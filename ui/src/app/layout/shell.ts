@@ -22,6 +22,7 @@ import { API_BASE } from '../core/api-base';
 import { ChangelogSeen } from '../core/changelog-seen';
 import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
 import { OutpostVersion, PasswordResetNotice } from '../core/models';
+import { Preferences } from '../core/preferences';
 import { ProjectsStore } from '../core/projects';
 import { RangeHold } from '../core/range-hold';
 import { valueOr } from '../core/value-or';
@@ -64,6 +65,10 @@ export class Shell {
   readonly changelogSeen = inject(ChangelogSeen);
   readonly theme = inject(Theme);
   readonly rangeHold = inject(RangeHold);
+  private readonly preferences = inject(Preferences);
+  readonly pageWidthClass = computed(() =>
+    this.preferences.pageWidth() === 'centred' ? 'max-w-[96rem]' : '',
+  );
   readonly themeChoices: readonly ThemeChoice[] = ['light', 'dark', 'system'];
   readonly themeOptions = THEME_OPTIONS;
   readonly currentThemeOption = computed(() => THEME_OPTIONS[this.theme.choice()]);
