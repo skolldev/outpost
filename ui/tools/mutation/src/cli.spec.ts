@@ -1172,6 +1172,9 @@ HTML report: ui/reports/mutation/mutation.html
       expect(mutatePatterns()).toBe(
         'src/app/core/api.ts:1:21-1:33,src/app/core/api.ts:1:36-1:37,src/app/core/api.ts:1:39-1:40',
       );
+      expect(readFileSync(join(root, 'ui/reports/mutation/report.txt'), 'utf8')).toBe(
+        result.stdout,
+      );
       expect(result).toEqual({
         status: 0,
         stdout: `Mutating: ui/src/app/core/api.ts (3 not killed in the last run)
@@ -1202,16 +1205,22 @@ HTML report: ui/reports/mutation/mutation.html
       expect(result.stderr).toBe(
         'Stryker ran 1 of the 2 mutants the last run left. Full log: ui/reports/mutation/stryker.log\n',
       );
+      expect(readFileSync(join(root, 'ui/reports/mutation/report.txt'), 'utf8')).toBe(
+        result.stdout + result.stderr,
+      );
     });
 
     it('says so when the last run left nothing unkilled', () => {
       lastRun(API, mutant('Killed'), mutant('Ignored'));
+
+      write('ui/reports/mutation/report.txt', 'an earlier run\n');
 
       expect(mutate('--survivors')).toEqual({
         status: 0,
         stdout: 'The last run left no mutant unkilled: nothing to run again.\n',
         stderr: '',
       });
+      expect(existsSync(join(root, 'ui/reports/mutation/report.txt'))).toBe(false);
       expect(existsSync(invocation())).toBe(false);
     });
 
