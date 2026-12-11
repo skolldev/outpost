@@ -26,9 +26,9 @@ import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/api/{projectId:\\d+}/integration/otlp")
-public class OtlpLogsController {
+public class OtlpController {
 
-	private static final Logger log = LoggerFactory.getLogger(OtlpLogsController.class);
+	private static final Logger log = LoggerFactory.getLogger(OtlpController.class);
 	private static final int RETRY_AFTER_SECONDS = 30;
 	private static final int STATUS_MESSAGE_FIELD = 2;
 	private static final MediaType PROTOBUF = MediaType.parseMediaType("application/x-protobuf");
@@ -39,7 +39,7 @@ public class OtlpLogsController {
 	private final IngestQueue queue;
 	private final IngestMetrics metrics;
 
-	public OtlpLogsController(EnvelopeSpool spool, IngestAuthenticator authenticator, IngestQueue queue,
+	public OtlpController(EnvelopeSpool spool, IngestAuthenticator authenticator, IngestQueue queue,
 			IngestMetrics metrics) {
 		this.spool = spool;
 		this.authenticator = authenticator;
@@ -49,15 +49,35 @@ public class OtlpLogsController {
 
 	@PostMapping("/v1/logs")
 	public ResponseEntity<byte[]> logs(@PathVariable long projectId, HttpServletRequest request) {
+		return receive(projectId, IngestMetrics.Signal.LOG, request);
+	}
+
+	@PostMapping("/v1/traces")
+	public ResponseEntity<byte[]> traces(@PathVariable long projectId, HttpServletRequest request) {
+		return receive(projectId, IngestMetrics.Signal.SPAN, request);
+	}
+
+	private ResponseEntity<byte[]> receive(long projectId, IngestMetrics.Signal signal, HttpServletRequest request) {
+		OtlpEncoding encoding = encoding(request.getContentType());
+		try {
+			return spoolAndQueue(projectId, signal, encoding, request);
+		}
+		catch (EnvelopeParser.OversizeException e) {
+			metrics.otlpRequest(signal, IngestMetrics.Outcome.OVERSIZE);
+			return status(HttpStatus.CONTENT_TOO_LARGE, encoding, e.getMessage());
+		}
+	}
+
+	private ResponseEntity<byte[]> spoolAndQueue(long projectId, IngestMetrics.Signal signal, OtlpEncoding encoding,
+			HttpServletRequest request) {
 		Instant receivedAt = Instant.now();
-		QueuedEnvelope.Format format = format(request.getContentType());
 		String key = bearerToken(request.getHeader(HttpHeaders.AUTHORIZATION));
 		if (!authenticator.isValidKey(projectId, key)) {
-			metrics.otlpLogRequest(IngestMetrics.Outcome.FORBIDDEN);
-			return status(HttpStatus.FORBIDDEN, format, "invalid or inactive project key");
+			metrics.otlpRequest(signal, IngestMetrics.Outcome.FORBIDDEN);
+			return status(HttpStatus.FORBIDDEN, encoding, "invalid or inactive project key");
 		}
-		if (format == null) {
-			metrics.otlpLogRequest(IngestMetrics.Outcome.MALFORMED);
+		if (encoding == null) {
+			metrics.otlpRequest(signal, IngestMetrics.Outcome.MALFORMED);
 			return status(HttpStatus.BAD_REQUEST, null,
 					"unsupported content type; send application/x-protobuf or application/json");
 		}
@@ -67,7 +87,7 @@ public class OtlpLogsController {
 			spoolFile = spool.write(request);
 		}
 		catch (EnvelopeSpool.SpoolWriteException e) {
-			log.error("failed to spool OTLP logs for project {}", projectId, e.getCause());
+			log.error("failed to spool OTLP {} request for project {}", signal.tag(), projectId, e.getCause());
 			throw e;
 		}
 
@@ -76,28 +96,31 @@ public class OtlpLogsController {
 			if (spoolFile.gzip()) {
 				verifyGzip(spoolFile);
 			}
-			if (!queue.offer(new QueuedEnvelope(projectId, receivedAt, spoolFile, format))) {
-				metrics.itemRejected(IngestMetrics.Signal.LOG);
-				metrics.otlpLogRequest(IngestMetrics.Outcome.REJECTED);
-				ResponseEntity<byte[]> full = status(HttpStatus.TOO_MANY_REQUESTS, format, "ingest buffer full");
+			QueuedEnvelope envelope = new QueuedEnvelope(projectId, receivedAt, spoolFile,
+					QueuedEnvelope.Format.otlp(signal, encoding));
+			if (!queue.offer(envelope)) {
+				metrics.itemRejected(signal);
+				metrics.otlpRequest(signal, IngestMetrics.Outcome.REJECTED);
+				ResponseEntity<byte[]> full = status(HttpStatus.TOO_MANY_REQUESTS, encoding, "ingest buffer full");
 				return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
 					.header("Retry-After", String.valueOf(RETRY_AFTER_SECONDS))
 					.contentType(full.getHeaders().getContentType())
 					.body(full.getBody());
 			}
 			queued = true;
-			metrics.itemQueued(IngestMetrics.Signal.LOG);
-			metrics.otlpLogRequest(IngestMetrics.Outcome.ACCEPTED);
-			return format == QueuedEnvelope.Format.OTLP_LOGS_JSON
+			metrics.itemQueued(signal);
+			metrics.otlpRequest(signal, IngestMetrics.Outcome.ACCEPTED);
+			return encoding == OtlpEncoding.JSON
 					? ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body("{}".getBytes(StandardCharsets.UTF_8))
 					: ResponseEntity.ok().contentType(PROTOBUF).body(new byte[0]);
 		}
 		catch (EOFException | ZipException e) {
-			metrics.otlpLogRequest(IngestMetrics.Outcome.MALFORMED);
-			return status(HttpStatus.BAD_REQUEST, format, "invalid gzip body");
+			metrics.otlpRequest(signal, IngestMetrics.Outcome.MALFORMED);
+			return status(HttpStatus.BAD_REQUEST, encoding, "invalid gzip body");
 		}
 		catch (IOException e) {
-			log.error("failed to read spooled OTLP logs for project {} from {}", projectId, spoolFile.path(), e);
+			log.error("failed to read spooled OTLP {} request for project {} from {}", signal.tag(), projectId,
+					spoolFile.path(), e);
 			throw new EnvelopeSpool.SpoolReadException(e);
 		}
 		finally {
@@ -118,7 +141,7 @@ public class OtlpLogsController {
 		return parts[1];
 	}
 
-	private static QueuedEnvelope.Format format(String contentType) {
+	private static OtlpEncoding encoding(String contentType) {
 		if (contentType == null) {
 			return null;
 		}
@@ -130,10 +153,10 @@ public class OtlpLogsController {
 			return null;
 		}
 		if (mediaType.equalsTypeAndSubtype(PROTOBUF)) {
-			return QueuedEnvelope.Format.OTLP_LOGS_PROTOBUF;
+			return OtlpEncoding.PROTOBUF;
 		}
 		if (mediaType.equalsTypeAndSubtype(MediaType.APPLICATION_JSON)) {
-			return QueuedEnvelope.Format.OTLP_LOGS_JSON;
+			return OtlpEncoding.JSON;
 		}
 		return null;
 	}
@@ -144,9 +167,8 @@ public class OtlpLogsController {
 		}
 	}
 
-	private static ResponseEntity<byte[]> status(HttpStatus httpStatus, QueuedEnvelope.Format format,
-			String message) {
-		if (format == QueuedEnvelope.Format.OTLP_LOGS_JSON) {
+	private static ResponseEntity<byte[]> status(HttpStatus httpStatus, OtlpEncoding encoding, String message) {
+		if (encoding == OtlpEncoding.JSON) {
 			return ResponseEntity.status(httpStatus)
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(JSON.writeValueAsBytes(Map.of("message", message)));
@@ -163,21 +185,15 @@ public class OtlpLogsController {
 		return ResponseEntity.status(httpStatus).contentType(PROTOBUF).body(status);
 	}
 
-	@ExceptionHandler(EnvelopeParser.OversizeException.class)
-	public ResponseEntity<byte[]> oversize(EnvelopeParser.OversizeException e, HttpServletRequest request) {
-		metrics.otlpLogRequest(IngestMetrics.Outcome.OVERSIZE);
-		return status(HttpStatus.CONTENT_TOO_LARGE, format(request.getContentType()), e.getMessage());
-	}
-
 	@ExceptionHandler(EnvelopeSpool.SpoolWriteException.class)
 	public ResponseEntity<byte[]> spoolWriteFailure(HttpServletRequest request) {
-		return status(HttpStatus.INTERNAL_SERVER_ERROR, format(request.getContentType()),
+		return status(HttpStatus.INTERNAL_SERVER_ERROR, encoding(request.getContentType()),
 				"unable to spool request body");
 	}
 
 	@ExceptionHandler(EnvelopeSpool.SpoolReadException.class)
 	public ResponseEntity<byte[]> spoolReadFailure(HttpServletRequest request) {
-		return status(HttpStatus.INTERNAL_SERVER_ERROR, format(request.getContentType()),
+		return status(HttpStatus.INTERNAL_SERVER_ERROR, encoding(request.getContentType()),
 				"unable to read spooled request body");
 	}
 }

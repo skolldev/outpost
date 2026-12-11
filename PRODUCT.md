@@ -39,7 +39,7 @@ Sentry without running Sentry's infrastructure.
 ## Operating Context
 
 - Instrumentation is existing Sentry SDK configuration with the DSN swapped, or an
-  OpenTelemetry exporter for logs. `sentry-cli` uploads source maps.
+  OpenTelemetry exporter for logs and traces. `sentry-cli` uploads source maps.
 - Project, Environment and time-range filters live in the URL, so any view is a
   shareable link; page filters do not cross sections (ADR-0032).
 - Notifications go to Microsoft Teams or a generic JSON webhook for new Issues and

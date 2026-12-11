@@ -2,6 +2,7 @@ package dev.outpost.ingest;
 
 import com.google.protobuf.ByteString;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest;
+import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
 import io.opentelemetry.proto.common.v1.AnyValue;
 import io.opentelemetry.proto.common.v1.ArrayValue;
 import io.opentelemetry.proto.common.v1.InstrumentationScope;
@@ -11,6 +12,10 @@ import io.opentelemetry.proto.logs.v1.LogRecord;
 import io.opentelemetry.proto.logs.v1.ResourceLogs;
 import io.opentelemetry.proto.logs.v1.ScopeLogs;
 import io.opentelemetry.proto.resource.v1.Resource;
+import io.opentelemetry.proto.trace.v1.ResourceSpans;
+import io.opentelemetry.proto.trace.v1.ScopeSpans;
+import io.opentelemetry.proto.trace.v1.Span;
+import io.opentelemetry.proto.trace.v1.Status;
 import java.io.InputStream;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -53,10 +58,7 @@ final class OtlpJson {
 		ScopeLogs.Builder scopeLogs = ScopeLogs.newBuilder();
 		JsonNode scope = node.path("scope");
 		if (scope.isObject()) {
-			scopeLogs.setScope(InstrumentationScope.newBuilder()
-				.setName(scope.path("name").asString(""))
-				.setVersion(scope.path("version").asString(""))
-				.addAllAttributes(attributes(scope)));
+			scopeLogs.setScope(scope(scope));
 		}
 		for (JsonNode logRecord : array(node, "logRecords")) {
 			scopeLogs.addLogRecords(logRecord(logRecord));
@@ -75,6 +77,98 @@ final class OtlpJson {
 			.addAllAttributes(attributes(node))
 			.setTraceId(hex(node.path("traceId")))
 			.setSpanId(hex(node.path("spanId")))
+			.build();
+	}
+
+	static ExportTraceServiceRequest tracesRequest(InputStream body) {
+		JsonNode root = MAPPER.readTree(body);
+		requireObject(root, "request");
+		ExportTraceServiceRequest.Builder request = ExportTraceServiceRequest.newBuilder();
+		for (JsonNode resourceSpans : array(root, "resourceSpans")) {
+			request.addResourceSpans(resourceSpans(resourceSpans));
+		}
+		return request.build();
+	}
+
+	private static ResourceSpans resourceSpans(JsonNode node) {
+		requireObject(node, "resourceSpans");
+		ResourceSpans.Builder resourceSpans = ResourceSpans.newBuilder();
+		JsonNode resource = node.path("resource");
+		if (resource.isObject()) {
+			resourceSpans.setResource(Resource.newBuilder().addAllAttributes(attributes(resource)));
+		}
+		for (JsonNode scopeSpans : array(node, "scopeSpans")) {
+			resourceSpans.addScopeSpans(scopeSpans(scopeSpans));
+		}
+		return resourceSpans.build();
+	}
+
+	private static ScopeSpans scopeSpans(JsonNode node) {
+		requireObject(node, "scopeSpans");
+		ScopeSpans.Builder scopeSpans = ScopeSpans.newBuilder();
+		JsonNode scope = node.path("scope");
+		if (scope.isObject()) {
+			scopeSpans.setScope(scope(scope));
+		}
+		for (JsonNode span : array(node, "spans")) {
+			scopeSpans.addSpans(span(span));
+		}
+		return scopeSpans.build();
+	}
+
+	private static Span span(JsonNode node) {
+		requireObject(node, "span");
+		Span.Builder span = Span.newBuilder()
+			.setTraceId(hex(node.path("traceId")))
+			.setSpanId(hex(node.path("spanId")))
+			.setParentSpanId(hex(node.path("parentSpanId")))
+			.setFlags((int) unsignedLong(node.path("flags")))
+			.setName(node.path("name").asString(""))
+			.setKindValue(spanKind(node.path("kind")))
+			.setStartTimeUnixNano(unsignedLong(node.path("startTimeUnixNano")))
+			.setEndTimeUnixNano(unsignedLong(node.path("endTimeUnixNano")))
+			.addAllAttributes(attributes(node));
+		for (JsonNode event : array(node, "events")) {
+			requireObject(event, "event");
+			span.addEvents(Span.Event.newBuilder()
+				.setTimeUnixNano(unsignedLong(event.path("timeUnixNano")))
+				.setName(event.path("name").asString(""))
+				.addAllAttributes(attributes(event)));
+		}
+		for (JsonNode link : array(node, "links")) {
+			requireObject(link, "link");
+			span.addLinks(Span.Link.newBuilder()
+				.setTraceId(hex(link.path("traceId")))
+				.setSpanId(hex(link.path("spanId")))
+				.setFlags((int) unsignedLong(link.path("flags")))
+				.addAllAttributes(attributes(link)));
+		}
+		JsonNode status = node.path("status");
+		if (status.isObject()) {
+			span.setStatus(Status.newBuilder()
+				.setCodeValue(status.path("code").asInt(0))
+				.setMessage(status.path("message").asString("")));
+		}
+		return span.build();
+	}
+
+	private static int spanKind(JsonNode node) {
+		if (node.isString()) {
+			try {
+				return Span.SpanKind.valueOf(node.asString()).getNumber();
+			}
+			catch (IllegalArgumentException e) {
+				throw new MalformedOtlpException("invalid span kind " + node);
+			}
+		}
+		return node.asInt(0);
+	}
+
+	private static InstrumentationScope scope(JsonNode scope) {
+		return InstrumentationScope.newBuilder()
+			.setName(scope.path("name").asString(""))
+			.setVersion(scope.path("version").asString(""))
+			.addAllAttributes(attributes(scope))
 			.build();
 	}
 
@@ -130,14 +224,14 @@ final class OtlpJson {
 			return List.of();
 		}
 		if (!node.isArray()) {
-			throw new OtlpLogs.MalformedOtlpException(field + " is not an array");
+			throw new MalformedOtlpException(field + " is not an array");
 		}
 		return node.valueStream().toList();
 	}
 
 	private static void requireObject(JsonNode node, String name) {
 		if (!node.isObject()) {
-			throw new OtlpLogs.MalformedOtlpException(name + " is not an object");
+			throw new MalformedOtlpException(name + " is not an object");
 		}
 	}
 
@@ -149,7 +243,7 @@ final class OtlpJson {
 			return node.isNumber() ? node.asLong() : Long.parseUnsignedLong(node.asString());
 		}
 		catch (NumberFormatException e) {
-			throw new OtlpLogs.MalformedOtlpException("invalid unsigned integer " + node);
+			throw new MalformedOtlpException("invalid unsigned integer " + node);
 		}
 	}
 
@@ -158,7 +252,7 @@ final class OtlpJson {
 			return node.isNumber() ? node.asLong() : Long.parseLong(node.asString());
 		}
 		catch (NumberFormatException e) {
-			throw new OtlpLogs.MalformedOtlpException("invalid integer " + node);
+			throw new MalformedOtlpException("invalid integer " + node);
 		}
 	}
 
@@ -170,7 +264,7 @@ final class OtlpJson {
 			return Double.parseDouble(node.asString());
 		}
 		catch (NumberFormatException e) {
-			throw new OtlpLogs.MalformedOtlpException("invalid double " + node);
+			throw new MalformedOtlpException("invalid double " + node);
 		}
 	}
 
@@ -180,7 +274,7 @@ final class OtlpJson {
 			return ByteString.copyFrom(HexFormat.of().parseHex(text));
 		}
 		catch (IllegalArgumentException e) {
-			throw new OtlpLogs.MalformedOtlpException("invalid hex id " + text);
+			throw new MalformedOtlpException("invalid hex id " + text);
 		}
 	}
 
@@ -189,7 +283,7 @@ final class OtlpJson {
 			return Base64.getDecoder().decode(node.asString());
 		}
 		catch (IllegalArgumentException e) {
-			throw new OtlpLogs.MalformedOtlpException("invalid base64 bytes");
+			throw new MalformedOtlpException("invalid base64 bytes");
 		}
 	}
 }

@@ -22,7 +22,7 @@ public class StreamedSpanPipeline {
 	private static final List<String> MEASUREMENT_OP_PREFIXES = List.of("ui.interaction.", "ui.webvital.");
 
 	private static final Set<String> PROMOTED = Set.of("trace_id", "span_id", "parent_span_id", "name",
-			"start_timestamp", "end_timestamp", "status", "is_segment", "attributes");
+			"start_timestamp", "end_timestamp", "status", "is_segment", "attributes", "op", "environment", "release", "segment_id");
 
 	public StreamedSpans process(IngestItem.SpanBatch batch) {
 		List<ProcessedTransaction> segments = new ArrayList<>();
@@ -49,7 +49,7 @@ public class StreamedSpanPipeline {
 			throw new IllegalArgumentException("span missing span_id/trace_id");
 		}
 		ObjectNode attributes = Attributes.flatten(item.get("attributes"));
-		String op = Attributes.text(attributes, "sentry.op");
+		String op = itemFieldElseSentryAttribute(item, "op", attributes, "sentry.op");
 		Instant start = Timestamps.clamp(Timestamps.parse(item.get("start_timestamp")), batch.receivedAt());
 		Instant end = Timestamps.clamp(Timestamps.parse(item.get("end_timestamp")), batch.receivedAt());
 		if (end.isBefore(start)) {
@@ -60,22 +60,28 @@ public class StreamedSpanPipeline {
 		boolean segment = item.path("is_segment").asBoolean(false);
 
 		if (segment && !isMeasurement(op)) {
-			String environment = Attributes.text(attributes, "sentry.environment");
+			String environment = itemFieldElseSentryAttribute(item, "environment", attributes,
+					"sentry.environment");
+			String release = itemFieldElseSentryAttribute(item, "release", attributes, "sentry.release");
 			String name = text(item, "name");
 			if (name == null) {
 				name = Attributes.text(attributes, "sentry.segment.name");
 			}
 			segments.add(new ProcessedTransaction(stableId(projectId, traceId, spanId), projectId,
-					environment != null ? environment : "production", Attributes.text(attributes, "sentry.release"),
+					environment != null ? environment : "production", release,
 					traceId, spanId, text(item, "parent_span_id"), name != null ? name : "<unnamed>", op, start, end,
 					durationMs, text(item, "status"), data(item, attributes), List.of()));
 			return;
 		}
-		String segmentId = segment ? spanId : Attributes.text(attributes, "sentry.segment.id");
+		String segmentId = segment ? spanId : itemFieldElseSentryAttribute(item, "segment_id", attributes, "sentry.segment.id");
 		UUID txnId = stableId(projectId, traceId, segmentId != null ? segmentId : spanId);
 		spans.add(new ProcessedSpan(stableId(projectId, traceId, spanId), txnId, projectId, traceId, spanId,
 				text(item, "parent_span_id"), op, text(item, "name"), start, end, durationMs, text(item, "status"),
 				data(item, attributes)));
+	}
+
+	private static String itemFieldElseSentryAttribute(JsonNode item, String field, ObjectNode attributes, String sentryAttribute) {
+		return item.has(field) ? text(item, field) : Attributes.text(attributes, sentryAttribute);
 	}
 
 	private static JsonNode data(JsonNode item, ObjectNode attributes) {

@@ -136,16 +136,17 @@
               <h3 id="otlp-heading-{{ project.id }}" class="text-sm font-semibold text-foreground">
                 OpenTelemetry
               </h3>
-              <button hlmBtn variant="outline" size="xs" (click)="copy(otlpLogsSnippet(key))">
-                {{ copied() === otlpLogsSnippet(key) ? 'Copied!' : 'Copy' }}
+              <button hlmBtn variant="outline" size="xs" (click)="copy(otlpSnippet(key))">
+                {{ copied() === otlpSnippet(key) ? 'Copied!' : 'Copy' }}
               </button>
             </div>
             <p class="mb-2 text-xs text-muted-foreground">
-              Send Log Records from an OpenTelemetry SDK or Collector over OTLP/HTTP.
+              Send Log Records and Spans from an OpenTelemetry SDK or Collector over OTLP/HTTP.
+              Outpost doesn't accept metrics yet, so the metrics exporter is off.
             </p>
             <pre
               class="overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
-              >{{ otlpLogsSnippet(key) }}</pre>
+              >{{ otlpSnippet(key) }}</pre>
           </section>
           <section aria-labelledby="sentry-heading-{{ project.id }}">
             <h3

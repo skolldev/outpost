@@ -225,7 +225,7 @@ class OtlpLogsTest {
 						.addAttributes(attribute("retry", AnyValue.newBuilder().setIntValue(3))))))
 			.build();
 
-		List<ProcessedLog> records = decode(OtlpLogs.Encoding.PROTOBUF, request.toByteArray());
+		List<ProcessedLog> records = decode(OtlpEncoding.PROTOBUF, request.toByteArray());
 
 		assertThat(records).singleElement().satisfies(record -> {
 			assertThat(record.timestamp()).isEqualTo(Instant.parse("2026-07-04T11:59:59.500Z"));
@@ -249,7 +249,7 @@ class OtlpLogsTest {
 			"{\"resourceLogs\":[{\"scopeLogs\":[{\"logRecords\":[7]}]}]}",
 			"{\"resourceLogs\":[{\"scopeLogs\":[{\"logRecords\":[{\"attributes\":[7]}]}]}]}" })
 	void anUndecodableJsonBodyIsMalformed(String body) {
-		assertThatThrownBy(() -> json(body)).isInstanceOf(OtlpLogs.MalformedOtlpException.class);
+		assertThatThrownBy(() -> json(body)).isInstanceOf(MalformedOtlpException.class);
 	}
 
 	@Test
@@ -274,8 +274,8 @@ class OtlpLogsTest {
 	void anUndecodableProtobufBodyIsMalformed() {
 		byte[] truncated = { 0x0a, 0x7f, 0x01 };
 
-		assertThatThrownBy(() -> decode(OtlpLogs.Encoding.PROTOBUF, truncated))
-			.isInstanceOf(OtlpLogs.MalformedOtlpException.class);
+		assertThatThrownBy(() -> decode(OtlpEncoding.PROTOBUF, truncated))
+			.isInstanceOf(MalformedOtlpException.class);
 	}
 
 	private static KeyValue attribute(String key, AnyValue.Builder value) {
@@ -311,10 +311,10 @@ class OtlpLogsTest {
 	}
 
 	private List<ProcessedLog> json(String body) throws IOException {
-		return decode(OtlpLogs.Encoding.JSON, body.getBytes(StandardCharsets.UTF_8));
+		return decode(OtlpEncoding.JSON, body.getBytes(StandardCharsets.UTF_8));
 	}
 
-	private List<ProcessedLog> decode(OtlpLogs.Encoding encoding, byte[] body) throws IOException {
+	private List<ProcessedLog> decode(OtlpEncoding encoding, byte[] body) throws IOException {
 		IngestItem.LogBatch batch = otlp.decode(PROJECT_ID, RECEIVED_AT, encoding, new ByteArrayInputStream(body));
 		return pipeline.process(batch);
 	}

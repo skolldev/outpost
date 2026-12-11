@@ -14,6 +14,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -101,24 +103,29 @@ class IngestBackpressureIntegrationTest {
 		assertThat(rejected.getHeaders().getFirst("X-Sentry-Rate-Limits")).isEqualTo("30:all:organization");
 	}
 
-	@Test
-	void aFullQueueRejectsOtlpLogsWithRetryAfter() throws IOException {
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', value = { "logs|log|{\"resourceLogs\":[]}", "traces|span|{\"resourceSpans\":[]}" })
+	void aFullQueueRejectsOtlpRequestsWithRetryAfter(String path, String signal, String body) throws IOException {
 		for (int i = 0; i < CAPACITY; i++) {
 			post(envelopes.error("prod"));
 		}
-		double rejectedBefore = itemCount("log", "rejected");
+		double rejectedBefore = itemCount(signal, "rejected");
+		double otlpRejectedBefore = meters.get("outpost.ingest.otlp.requests").tag("signal", signal)
+			.tag("outcome", "rejected").counter().count();
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/json");
 		headers.set("Authorization", "Bearer " + publicKey);
 
 		ResponseEntity<String> rejected = rest.exchange(
-				"http://localhost:" + port + "/api/" + projectId + "/integration/otlp/v1/logs", HttpMethod.POST,
-				new HttpEntity<>("{\"resourceLogs\":[]}".getBytes(StandardCharsets.UTF_8), headers), String.class);
+				"http://localhost:" + port + "/api/" + projectId + "/integration/otlp/v1/" + path, HttpMethod.POST,
+				new HttpEntity<>(body.getBytes(StandardCharsets.UTF_8), headers), String.class);
 
 		assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
 		assertThat(rejected.getHeaders().getFirst("Retry-After")).isEqualTo("30");
 		assertThat(rejected.getBody()).contains("ingest buffer full");
-		assertThat(itemCount("log", "rejected") - rejectedBefore).isEqualTo(1);
+		assertThat(itemCount(signal, "rejected") - rejectedBefore).isEqualTo(1);
+		assertThat(meters.get("outpost.ingest.otlp.requests").tag("signal", signal).tag("outcome", "rejected")
+			.counter().count() - otlpRejectedBefore).isEqualTo(1);
 		assertThat(SpoolTestFiles.count(Path.of("build/test-spool/unworked-queue"))).isEqualTo(CAPACITY);
 	}
 
