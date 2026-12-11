@@ -602,6 +602,37 @@ describe('TraceDetailPage', () => {
     expect(screen.queryByText('Couldn’t load this trace.')).not.toBeInTheDocument();
   });
 
+  it('keeps showing the trace it moved to when the previous trace answers late', async () => {
+    const cart: TraceDetail = {
+      ...NO_ERRORS,
+      trace_id: 'trace-cart',
+      transactions: [{ ...TRACE.transactions[0], name: '/cart' }, TRACE.transactions[1]],
+    };
+    const late = held();
+    server.use(
+      http.get(`${BASE}/traces/:id`, ({ params }) =>
+        params['id'] === 'trace-abc'
+          ? late.answer(() => HttpResponse.json(TRACE))
+          : HttpResponse.json(cart),
+      ),
+      http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
+    );
+    const view = await render(TraceDetailPage, {
+      providers: [provideHttpClient(), provideRouter([])],
+      ...startAt({}, [{ path: '', children: [] }]),
+      inputs: { traceId: 'trace-abc' },
+    });
+    await late.requested;
+
+    await view.rerender({ inputs: { traceId: 'trace-cart' }, partialUpdate: true });
+    expect(await screen.findByRole('heading', { name: '/cart' })).toBeInTheDocument();
+    late.release();
+
+    await late.answered;
+    expect(screen.getByRole('heading', { name: '/cart' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '/checkout' })).not.toBeInTheDocument();
+  });
+
   it('reports a network failure as a failed load', async () => {
     await renderTrace('offline');
 
