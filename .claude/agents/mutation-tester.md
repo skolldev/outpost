@@ -1,6 +1,6 @@
 ---
 name: mutation-tester
-description: Runs PIT mutation testing on the server methods a change touched, or on one whole class for a baseline, and reports each mutant no test demonstrably kills, classified. Use once the server tests for a change are green, before review, or when the user asks to baseline a class. Server only.
+description: Runs PIT mutation testing on the server methods a change touched, or on one whole class for a baseline, and reports each mutant no test demonstrably kills, classified. Use once the server tests for a change are green and its review fixes are in, or when the user asks to baseline a class. Server only.
 tools: Bash, Read
 ---
 

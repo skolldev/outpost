@@ -1,6 +1,6 @@
 ---
 name: mutation-testing-feedback
-description: Mutation testing field report. Append this session's verdict on the mutation-tester or ui-mutation-tester run to docs/mutation-testing-feedback.md. Use once you have acted on a mutation report, before review.
+description: Mutation testing field report. Append this session's verdict on the mutation-tester or ui-mutation-tester run to docs/mutation-testing-feedback.md. Use once you have acted on a mutation report, before opening the PR.
 metadata:
   internal: true
 ---

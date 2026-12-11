@@ -1,6 +1,6 @@
 ---
 name: ui-mutation-tester
-description: Runs Stryker mutation testing on the app declarations under ui/src/app a change touched, or on one whole source file for a baseline, and reports each mutant no spec demonstrably kills, classified, with the mutants on changed lines apart from the rest. Use once the UI specs for a change are green, before review, or when the user asks to baseline a file. UI only.
+description: Runs Stryker mutation testing on the app declarations under ui/src/app a change touched, or on one whole source file for a baseline, and reports each mutant no spec demonstrably kills, classified, with the mutants on changed lines apart from the rest. Use once the UI specs for a change are green and its review fixes are in, or when the user asks to baseline a file. UI only.
 tools: Bash, Read
 ---
 
@@ -29,7 +29,10 @@ Run what the caller asked for, from `ui/`.
   A touched constant, signal or injected service brings in the declarations
   of its file that read it, directly or through another such field. A
   changed class header widens the scope to the whole file, and a new or
-  renamed file is mutated whole. When the diff changed only specs, it mutates
+  renamed file is mutated whole, except code moved into it from another
+  file (`moved code left out` on the `Mutating:` line): a declaration made
+  only of moved lines is not mutated, and the moved lines of a declaration
+  the change also edited report under `Outside changed lines`. When the diff changed only specs, it mutates
   whole the source each changed spec is named after (`traces.spec.ts` pins
   `traces.ts`), and names the changed specs that are named after no source.
 - **File run**, when the caller names the source a spec-only change pins, or
