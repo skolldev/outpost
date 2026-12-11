@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 import { fakeGlobalFilters } from '../../../mocks/global-filters';
 import { held } from '../../../mocks/deferred';
@@ -156,7 +156,7 @@ describe('LogsPage', () => {
       await user.click(all);
 
       await waitFor(() => expect(all).toHaveAttribute('aria-pressed', 'true'));
-      expect(seen.at(-1)).toEqual([]);
+      await waitFor(() => expect(seen.at(-1)).toEqual([]));
       expect(within(levels).getAllByRole('button', { pressed: true })).toEqual([all]);
     });
 

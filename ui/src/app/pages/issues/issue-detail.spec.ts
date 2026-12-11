@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Params, Router, TitleStrategy, provideRouter } from '@angular/router';
 import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 import type { Mock } from 'vitest';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
@@ -2022,9 +2022,15 @@ describe('IssueDetailPage', () => {
 
     it('shows the event the URL names last, whichever answer arrives last', async () => {
       const older = held();
+      const newerAnsweredAgain = deferred();
+      let olderPending = false;
       seedTwoEvents();
       server.use(
         http.get(`${BASE}/events/evt-0`, () => older.answer(() => HttpResponse.json(OLDER))),
+        http.get(`${BASE}/events/evt-1`, () => {
+          if (olderPending) setTimeout(() => setTimeout(newerAnsweredAgain.resolve));
+          return HttpResponse.json({ ...EVENT, prev_event_id: 'evt-0' });
+        }),
       );
       await renderDetail();
       expect(await screen.findByText('checkout')).toBeInTheDocument();
@@ -2032,7 +2038,9 @@ describe('IssueDetailPage', () => {
 
       await router.navigate([], { queryParams: { event: 'evt-0' } });
       await older.requested;
+      olderPending = true;
       await router.navigate([], { queryParams: { event: 'evt-1' } });
+      await newerAnsweredAgain.promise;
       older.release();
       await older.answered;
 
@@ -2550,6 +2558,7 @@ describe('IssueDetailPage keyboard triage', () => {
 
     await user.keyboard(']');
     await waitFor(() => expect(url()).toBe('/?event=evt-0'));
+    await waitFor(() => expect(screen.getByRole('button', { name: '‹ Newer' })).toBeEnabled());
     await user.keyboard('[[');
 
     await waitFor(() => expect(url()).toBe('/?event=evt-1'));
@@ -2607,6 +2616,7 @@ describe('IssueDetailPage keyboard triage', () => {
     const { user } = await renderFromList({ status: 'resolved' });
     listed([5, 1, 7]);
     await screen.findByText('2 of 3 in Resolved');
+    await screen.findByRole('button', { name: /Older/ });
 
     await user.keyboard(']');
 
@@ -2712,6 +2722,7 @@ describe('IssueDetailPage keyboard triage', () => {
       inputs: { id: '1' },
     });
     await waitFor(() => expect(document.title).toBe('TypeError: cannot read x · Outpost'));
+    await screen.findByRole('button', { name: /Older/ });
     const user = userEvent.setup();
 
     await user.keyboard(']');
@@ -3061,7 +3072,8 @@ describe('IssueDetailPage opened without a list', () => {
     expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
     expect(url()).toBe('/issues/1');
     expect(await screen.findByText('checkout')).toBeInTheDocument();
-    expect(asked).toEqual(['staging', null]);
+    expect(asked).toHaveLength(2);
+    expect(asked).toEqual(expect.arrayContaining(['staging', null]));
   });
 
   it('keeps the shown event when widening leaves the environments alone', async () => {

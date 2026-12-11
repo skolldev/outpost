@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/angular';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 import { fakeGlobalFilters } from '../../../mocks/global-filters';
 import { watchNetwork } from '../../../mocks/network';

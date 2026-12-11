@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Params, Router, provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 import { deferred, held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';

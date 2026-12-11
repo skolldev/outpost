@@ -3,7 +3,7 @@ import { Component } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 import { server } from '../../../mocks/node';
 import { Feedback } from '../../core/feedback';

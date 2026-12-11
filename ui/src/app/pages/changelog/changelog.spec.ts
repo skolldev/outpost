@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { render, screen } from '@testing-library/angular';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 import { CHANGELOG_SAMPLE as sample } from '../../../../tools/changelog/fixtures/changelog-sample';
 import { server } from '../../../mocks/node';

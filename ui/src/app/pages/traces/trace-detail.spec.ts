@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Params, provideRouter, Router } from '@angular/router';
 import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 
 import { held } from '../../../mocks/deferred';
 import { server } from '../../../mocks/node';
