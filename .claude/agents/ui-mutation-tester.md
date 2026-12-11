@@ -44,8 +44,9 @@ Run what the caller asked for, from `ui/`.
 
 - **Survivors run**, when the caller has written specs since the last run and
   asks whether they kill what that run left: only the mutants the last run
-  did not plainly kill, at the positions it reported them, with no source
-  changed since.
+  did not plainly kill. A source edited since is fine while each such
+  mutant's code is still in it: the run finds it at its new position and
+  refuses only when that code is gone.
 
   ```sh
   pnpm -s mutate --survivors
