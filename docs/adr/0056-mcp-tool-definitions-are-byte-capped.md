@@ -18,7 +18,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   | instructions | 1024 |
   | one Tool response | 20000 |
 
-  The approved wording measured 11,873 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The response cap is about half the 10,000-token size at which Claude Code warns.
+  The approved wording measured 11,878 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The response cap is about half the 10,000-token size at which Claude Code warns.
 
   `ApprovedMcpSurfaceTest` compares the live `instructions` and `tools/list` result with `server/src/test/resources/approved-mcp-surface.json`, so a wording change shows up in review as a diff of exactly what agents receive.
 
@@ -50,6 +50,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   - `null`, `[]` and `""` mean omitted. A digit string is read as an integer, and a bare string as a one-item list. Strings are trimmed. A `trace_id` is lower-cased, and an `event_id` may have dashes or not.
   - Anything ambiguous is refused, including JSON inside a string and an out-of-range `limit`.
   - A window wider than a Tool reads is clamped, because a superset cannot mislead, and the echoed `window` shows the clamp.
+  - `to` takes a duration back from now, as `from` takes one back from `to`.
   - `op: "(none)"` selects the Transaction Group without an op; it is the Tools' spelling of ADR-0049's third op state.
 
 - **Results explain themselves.**
@@ -81,7 +82,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
 ## Consequences
 
-- **Adding a sentence means removing one.** At the approved wording, the largest Tool has 5 bytes of headroom and `tools/list` has 415. That is deliberate: the next fact must go where a result or error can carry it, or replace a weaker sentence.
+- **Adding a sentence means removing one.** At the approved wording, the largest Tool has 5 bytes of headroom and `tools/list` has 410. That is deliberate: the next fact must go where a result or error can carry it, or replace a weaker sentence.
 - **Tools are registered as hand-built tool specifications, not `@McpTool`**, because Spring AI's generator emits `$schema` and `format` and cannot put `default`, `minimum` or `maximum` on a method parameter.
 - **Users who allowlisted the old Tool names are asked for permission again once.** There are no aliases; an unknown Tool's error lists the current names.
 - **The surface was checked against the old one** before it shipped: the same questions with known answers, run several times on each, with no answer worse and no more refused calls.

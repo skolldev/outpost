@@ -313,7 +313,9 @@ class McpSurfaceCapsTest {
 				            'function', 'loadCustomer', 'in_app', true, 'lineno', g, 'colno', 17,
 				            'filename', 'OrderService.java',
 				            'abs_path', '/srv/app/src/main/java/dev/outpost/OrderService.java',
-				            'context_line', 'Customer customer = customers.findById(order.customerId());'))
+				            'context_line', 'Customer customer = customers.findById(order.customerId());',
+				            'pre_context', jsonb_build_array('Order order = orders.findById(id);'),
+				            'post_context', jsonb_build_array('return customer;')))
 				        FROM generate_series(1, ? + 1) g)))
 				WHERE id = (SELECT id FROM event WHERE issue_id = ? ORDER BY "timestamp" DESC, id DESC LIMIT 1)
 				""")

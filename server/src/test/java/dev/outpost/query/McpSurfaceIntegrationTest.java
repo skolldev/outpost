@@ -313,6 +313,45 @@ class McpSurfaceIntegrationTest {
 	}
 
 	@Test
+	void theAppFramesNearestTheThrowSiteCarryTheSourceLinesAroundTheFailingOne() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		String frames = IntStream.range(0, 8)
+			.mapToObj(i -> """
+					{"function": "frame%d", "in_app": %s, "context_line": "failing",
+					 "pre_context": ["b7", "b6", "b5", "b4", "b3", "b2", "b1"],
+					 "post_context": ["a1", "a2", "a3", "a4", "a5", "a6"]}""".formatted(i, i != 6))
+			.collect(Collectors.joining(",", "[", "]"));
+		jdbc.sql("UPDATE event SET data = jsonb_set(data, '{exception,values,0,stacktrace,frames}', ?::jsonb) "
+				+ "WHERE issue_id = ?")
+			.param(frames)
+			.param(issueId)
+			.update();
+		connect();
+
+		List<JsonNode> returned = callTool(Map.of("issue_id", issueId)).path("exception").path("frames").valueStream().toList();
+
+		assertThat(returned).hasSize(8).allSatisfy(frame -> assertThat(frame.path("context_line").asString()).isEqualTo("failing"));
+		assertThat(returned.getFirst().path("pre_context")).isEqualTo(mapper.readTree("""
+				["b5", "b4", "b3", "b2", "b1"]"""));
+		assertThat(returned.getFirst().path("post_context")).isEqualTo(mapper.readTree("""
+				["a1", "a2", "a3", "a4", "a5"]"""));
+		assertThat(returned.stream().filter(frame -> frame.has("pre_context")).map(frame -> frame.path("function").asString()))
+			.containsExactly("frame7", "frame5", "frame4", "frame3", "frame2");
+		assertThat(returned.stream().filter(frame -> frame.has("post_context"))).hasSize(5);
+	}
+
+	@Test
+	void aFrameWithoutSourceLinesHasNoFieldsForThem() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+
+		assertThat(callTool(Map.of("issue_id", issueId)).path("exception").path("frames").get(0).propertyNames())
+			.doesNotContain("pre_context", "post_context");
+	}
+
+	@Test
 	void manyBreadcrumbsKeepTheLatestAndSayHowManyWereRecorded() {
 		postEnvelope(errorEnvelope());
 		long issueId = awaitIssue();

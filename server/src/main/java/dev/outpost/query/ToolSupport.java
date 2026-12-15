@@ -193,11 +193,11 @@ class ToolSupport {
 	}
 
 	static Instant windowEnd(ToolArguments arguments, ToolInput<String> to, Instant now) {
-		return arguments.omits(to) ? now : instant("to", arguments.get(to));
+		return arguments.omits(to) ? now : time("to", arguments.get(to), now);
 	}
 
 	static Instant windowStart(ToolArguments arguments, ToolInput<String> from, Instant upper) {
-		Instant lower = from(arguments.get(from), upper);
+		Instant lower = time("from", arguments.get(from), upper);
 		if (!lower.isBefore(upper)) {
 			throw new RefusedInputException("from (" + lower + ") must be before to (" + upper + ").");
 		}
@@ -213,19 +213,19 @@ class ToolSupport {
 		return window;
 	}
 
-	private static Instant from(String value, Instant upper) {
+	private static Instant time(String input, String value, Instant durationsCountBackFrom) {
 		if (!value.regionMatches(true, 0, "P", 0, 1)) {
-			return instant("from", value);
+			return instant(input, value);
 		}
 		try {
-			return storable("from", value, upper.minus(duration(value)));
+			return storable(input, value, durationsCountBackFrom.minus(duration(input, value)));
 		}
 		catch (DateTimeException | ArithmeticException e) {
-			throw outOfRange("from", value);
+			throw outOfRange(input, value);
 		}
 	}
 
-	private static Duration duration(String value) {
+	private static Duration duration(String input, String value) {
 		int time = value.toUpperCase(Locale.ROOT).indexOf('T');
 		Period days;
 		Duration clock;
@@ -234,10 +234,10 @@ class ToolSupport {
 			clock = time < 0 ? Duration.ZERO : Duration.parse("P" + value.substring(time));
 		}
 		catch (DateTimeParseException e) {
-			throw e.getCause() == null ? unreadable("from", value) : outOfRange("from", value);
+			throw e.getCause() == null ? unreadable(input, value) : outOfRange(input, value);
 		}
 		if (days.getYears() != 0 || days.getMonths() != 0) {
-			throw new RefusedInputException("from takes weeks, days, hours, minutes or seconds, such as P30D; got '"
+			throw new RefusedInputException(input + " takes weeks, days, hours, minutes or seconds, such as P30D; got '"
 					+ value + "'.");
 		}
 		return clock.plusDays(days.getDays());
@@ -286,7 +286,7 @@ class ToolSupport {
 
 	private static RefusedInputException unreadable(String input, String value) {
 		return new RefusedInputException(input + " must be an ISO-8601 instant such as 2026-12-01T00:00:00Z"
-				+ (input.equals("from") ? ", or a duration such as PT1H, P7D or P2W" : "") + "; got '" + value + "'.");
+				+ ", or a duration such as PT1H, P7D or P2W; got '" + value + "'.");
 	}
 
 }

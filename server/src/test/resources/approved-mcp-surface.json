@@ -89,7 +89,7 @@
     },
     {
       "name": "get_issue",
-      "description": "Get one Issue with what debugging it needs: its latest Event's exception and stack, the breadcrumbs, the Project's Log Records just before that Event, a summary of its Trace and how often it occurred. get_event_payload returns the Event fields this leaves out.",
+      "description": "Get one Issue with what debugging it needs: its latest Event's exception and stack, the breadcrumbs, the Project's Log Records just before that Event, a summary of its Trace and its Event counts over time. get_event_payload returns the Event fields this leaves out.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -67,7 +67,8 @@ class IssueContextTool implements Tool {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record FramePayload(@Nullable String function, @Nullable String module, @Nullable String filename,
 			@Nullable String abs_path, @Nullable Integer lineno, @Nullable Integer colno,
-			@Nullable Boolean in_app, @Nullable String context_line) {
+			@Nullable Boolean in_app, @Nullable List<String> pre_context,
+			@Nullable String context_line, @Nullable List<String> post_context) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -99,6 +100,10 @@ class IssueContextTool implements Tool {
 
 	static final int MAX_STACK_FRAMES = 40;
 
+	private static final int APP_FRAMES_WITH_SOURCE_LINES = 5;
+
+	private static final int SOURCE_LINES_EACH_SIDE = 5;
+
 	static final int MAX_BREADCRUMBS = 20;
 
 	static final int MAX_LOG_RECORDS = 25;
@@ -126,7 +131,7 @@ class IssueContextTool implements Tool {
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_issue", """
 			Get one Issue with what debugging it needs: its latest Event's exception and stack, the breadcrumbs, \
-			the Project's Log Records just before that Event, a summary of its Trace and how often it occurred. \
+			the Project's Log Records just before that Event, a summary of its Trace and its Event counts over time. \
 			get_event_payload returns the Event fields this leaves out.""",
 			ISSUE_ID, ENVIRONMENT, LOG_WINDOW_MINUTES, FROM, CommonInputs.TO);
 
@@ -197,7 +202,7 @@ class IssueContextTool implements Tool {
 
 	@Override
 	public Set<String> fieldsAnotherToolReturnsWhole() {
-		return Set.of("message", "value", "type", "module", "function", "filename", "abs_path", "context_line",
+		return Set.of("message", "value", "type", "module", "function", "filename", "abs_path", "pre_context", "context_line", "post_context",
 				"category", "application_user", "body");
 	}
 
@@ -347,14 +352,34 @@ class IssueContextTool implements Tool {
 		JsonNode values = exceptionValues(context.data());
 		JsonNode frames = values.path(values.size() - 1).path("stacktrace").path("frames");
 		List<FramePayload> nearest = new ArrayList<>();
+		int withSourceLines = 0;
 		for (int i = frames.size() - 1; i >= 0 && nearest.size() < MAX_STACK_FRAMES; i--) {
 			JsonNode frame = frames.get(i);
+			Boolean inApp = frame.hasNonNull("in_app") ? frame.get("in_app").asBoolean() : null;
+			boolean sourceLines = Boolean.TRUE.equals(inApp) && withSourceLines < APP_FRAMES_WITH_SOURCE_LINES;
+			withSourceLines += sourceLines ? 1 : 0;
 			nearest.add(new FramePayload(text(frame, "function"), text(frame, "module"), text(frame, "filename"),
 					text(frame, "abs_path"), number(frame, "lineno"), number(frame, "colno"),
-					frame.hasNonNull("in_app") ? frame.get("in_app").asBoolean() : null,
-					text(frame, "context_line")));
+					inApp, sourceLines ? linesBefore(frame) : null, text(frame, "context_line"),
+					sourceLines ? linesAfter(frame) : null));
 		}
 		return new Nearest<>(nearest, frames.size());
+	}
+
+	@Nullable
+	private static List<String> linesBefore(JsonNode frame) {
+		List<String> lines = lines(frame, "pre_context");
+		return lines.isEmpty() ? null : lines.subList(Math.max(0, lines.size() - SOURCE_LINES_EACH_SIDE), lines.size());
+	}
+
+	@Nullable
+	private static List<String> linesAfter(JsonNode frame) {
+		List<String> lines = lines(frame, "post_context");
+		return lines.isEmpty() ? null : lines.subList(0, Math.min(SOURCE_LINES_EACH_SIDE, lines.size()));
+	}
+
+	private static List<String> lines(JsonNode frame, String field) {
+		return frame.path(field).valueStream().map(line -> line.asString("")).toList();
 	}
 
 	private static Nearest<BreadcrumbPayload> newestBreadcrumbs(Context context) {

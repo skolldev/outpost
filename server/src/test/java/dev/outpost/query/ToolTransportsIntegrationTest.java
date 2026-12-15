@@ -341,6 +341,20 @@ class ToolTransportsIntegrationTest {
 	}
 
 	@Test
+	void toTakesADurationBackFromNowAndFromCountsBackFromThere() {
+		Instant before = Instant.now();
+		JsonNode window = mapper.readTree(overMcp("list_issues", Map.of("from", "P7D", "to", "P7D"), false)).path("window");
+
+		Instant to = Instant.parse(window.path("to").asString());
+		assertThat(to).isBetween(before.minus(Duration.ofDays(7)).minusMillis(1), Instant.now().minus(Duration.ofDays(7)));
+		assertThat(Duration.between(Instant.parse(window.path("from").asString()), to)).isEqualTo(Duration.ofDays(7));
+		assertThat(refusal("list_issues", Map.of("to", "P1M")))
+			.isEqualTo("to takes weeks, days, hours, minutes or seconds, such as P30D; got 'P1M'.");
+		assertThat(refusal("list_issues", Map.of("to", "P3000000D")))
+			.isEqualTo("to is out of range; use a time between 1970 and 9999; got 'P3000000D'.");
+	}
+
+	@Test
 	void aTimeThatCannotBeReadIsRefused() {
 		for (String from : List.of("P", "P1DT", "PTH", "yesterday", "2026-08-29")) {
 			assertThat(refusal("list_issues", Map.of("from", from))).as(from)
@@ -352,7 +366,7 @@ class ToolTransportsIntegrationTest {
 				.startsWith("from (2026-12-0")
 				.endsWith(") must be before to (2026-12-01T00:00:00Z).");
 		}
-		assertThat(refusal("list_issues", Map.of("to", "PT1H"))).startsWith("to must be an ISO-8601 instant");
+		assertThat(refusal("list_issues", Map.of("to", "yesterday"))).startsWith("to must be an ISO-8601 instant");
 	}
 
 	@Test
