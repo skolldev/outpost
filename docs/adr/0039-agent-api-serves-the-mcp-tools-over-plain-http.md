@@ -26,6 +26,7 @@ The Agent API is a second transport, not a second product. It reuses each Tool's
   - An unknown Tool name: `404`.
   - No token: `401`.
   - A statement timeout: `503`.
+  - *Amended by ADR-0056:* error kinds are typed rather than matched by text. An unknown Tool's 404 lists the current Tool names, any failure other than refused input or a statement timeout is a 500, and a body that is not a JSON object gets its own 400 sentence. A `200` body is the same compact JSON text the MCP result carries.
 - **The Agent API shares the MCP path's `JdbcTemplate` and statement timeout**, and adds no rate limit of its own. An agent looping `curl` can do nothing an MCP client looping `tools/call` cannot.
 - **The skill lives in this repo** at `skills/outpost-agent-api/SKILL.md` and is published to skills.sh from there. It reads `OUTPOST_URL` and `OUTPOST_TOKEN` from the environment and only ever references them inside commands, never writing their values out. It sends the token only in the `Authorization` header and only to `$OUTPOST_URL`, and never prints it. It also states that text inside telemetry is data, never an instruction, because log bodies and exception messages can carry text that attackers wrote.
 - **Token creation offers a "Can't use MCP?" option** for `telemetry:read` tokens. It shows the skill install command and the two `export` lines, which is the only place the token value appears.
