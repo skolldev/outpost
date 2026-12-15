@@ -1,18 +1,14 @@
 package dev.outpost.query;
 
-import io.modelcontextprotocol.json.McpJsonDefaults;
-import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.spec.McpSchema;
-import io.modelcontextprotocol.util.ToolInputValidator;
-import java.util.LinkedHashMap;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +16,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/api/agent")
@@ -36,53 +35,64 @@ class AgentApiController {
 
 	private final String instructions;
 
-	private final Map<String, McpServerFeatures.SyncToolSpecification> tools;
+	private final Tools tools;
 
-	AgentApiController(@Value("${spring.ai.mcp.server.instructions}") String instructions,
-			@Qualifier(ToolErrorLines.ANNOTATED_TOOL_SPECIFICATIONS) List<McpServerFeatures.SyncToolSpecification> tools) {
+	private final ObjectMapper mapper;
+
+	AgentApiController(@Value("${spring.ai.mcp.server.instructions}") String instructions, Tools tools,
+			ObjectMapper mapper) {
 		this.instructions = instructions;
-		this.tools = tools.stream()
-			.collect(Collectors.toMap(spec -> spec.tool().name(), Function.identity(), (a, b) -> a,
-					LinkedHashMap::new));
+		this.tools = tools;
+		this.mapper = mapper;
 	}
 
 	@GetMapping
 	AgentApiDescription describe() {
-		return new AgentApiDescription(instructions, tools.values()
+		return new AgentApiDescription(instructions, tools.declarations()
 			.stream()
-			.map(McpServerFeatures.SyncToolSpecification::tool)
 			.map(tool -> new ToolDescription(tool.name(), tool.description(), tool.inputSchema()))
 			.toList());
 	}
 
-	@PostMapping("/tools/{name}")
-	ResponseEntity<Object> call(@PathVariable String name, @RequestBody(required = false) @Nullable Map<String, Object> arguments) {
-		McpServerFeatures.SyncToolSpecification spec = tools.get(name);
-		if (spec == null) {
-			return ResponseEntity.status(HttpStatus.NOT_FOUND)
-				.body(new AgentApiError("no Tool is named '" + name + "'; GET /api/agent lists the Tools this "
-						+ "installation offers"));
+	@PostMapping(path = "/tools/{name}", consumes = MediaType.APPLICATION_JSON_VALUE)
+	ResponseEntity<Object> call(@PathVariable String name, @RequestBody(required = false) byte @Nullable [] body) {
+		Optional<Map<String, Object>> arguments = arguments(body);
+		if (arguments.isEmpty()) {
+			return error(HttpStatus.BAD_REQUEST, "The body must be a JSON object of inputs, such as {} or "
+					+ "{\"project_slugs\": [\"shop\"]}.");
 		}
-		Map<String, Object> supplied = arguments == null ? Map.of() : arguments;
-		McpSchema.CallToolResult refused = ToolInputValidator.validate(spec.tool(), supplied, true,
-				McpJsonDefaults.getSchemaValidator());
-		McpSchema.CallToolResult result = refused != null ? refused
-				: spec.callHandler().apply(null, McpSchema.CallToolRequest.builder(name).arguments(supplied).build());
-		if (Boolean.TRUE.equals(result.isError())) {
-			String error = text(result);
-			HttpStatus status = error.contains(ToolSupport.QUERY_CANCELLED) ? HttpStatus.SERVICE_UNAVAILABLE
-					: HttpStatus.BAD_REQUEST;
-			return ResponseEntity.status(status).body(new AgentApiError(error));
-		}
-		return ResponseEntity.ok(result.structuredContent());
+		return tools.call(name, arguments.get())
+			.map(AgentApiController::response)
+			.orElseGet(() -> error(HttpStatus.NOT_FOUND, "No Tool is named '" + name + "'. Tools: "
+					+ tools.declarations().stream().map(ToolDeclaration::name).collect(Collectors.joining(", ")) + "."));
 	}
 
-	private static String text(McpSchema.CallToolResult result) {
-		return result.content()
-			.stream()
-			.filter(McpSchema.TextContent.class::isInstance)
-			.map(content -> ((McpSchema.TextContent) content).text())
-			.collect(Collectors.joining("\n"));
+	private Optional<Map<String, Object>> arguments(byte @Nullable [] body) {
+		if (body == null) {
+			return Optional.of(Map.of());
+		}
+		try {
+			return Optional.ofNullable(mapper.readValue(body, new TypeReference<Map<String, Object>>() {
+			}));
+		}
+		catch (JacksonException e) {
+			return Optional.empty();
+		}
+	}
+
+	private static ResponseEntity<Object> response(ToolAnswer answer) {
+		return switch (answer.kind()) {
+			case ANSWERED -> ResponseEntity.ok()
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(answer.text().getBytes(StandardCharsets.UTF_8));
+			case REFUSED -> error(HttpStatus.BAD_REQUEST, answer.text());
+			case TIMED_OUT -> error(HttpStatus.SERVICE_UNAVAILABLE, answer.text());
+			case FAILED -> error(HttpStatus.INTERNAL_SERVER_ERROR, answer.text());
+		};
+	}
+
+	private static ResponseEntity<Object> error(HttpStatus status, String sentence) {
+		return ResponseEntity.status(status).body(new AgentApiError(sentence));
 	}
 
 }

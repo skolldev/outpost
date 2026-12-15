@@ -4,12 +4,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 @Component
-public class LogAttributesTool {
+class LogAttributesTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record LogAttributesResult(ToolSupport.Window window, @Nullable List<LogAttributeSuggestions.AttributeKey> keys,
@@ -17,55 +15,79 @@ public class LogAttributesTool {
 			@Nullable Long sampled_records, List<String> caveats) {
 	}
 
+	private static final ToolInput<String> KEY = ToolInput.text("key",
+			"An attribute key from a previous call without key. Omit "
+			+ "to list keys instead of values.");
+
+	private static final ToolInput<List<String>> PROJECT_SLUGS = ToolInput.texts("project_slugs",
+			"Project slugs from list_projects. Omit for every Project.");
+
+	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
+			"Environment Names from list_projects. Matched exactly. "
+			+ "Narrows values only.");
+
+	private static final ToolInput<List<String>> LEVELS = ToolInput.texts("levels",
+			"Severity levels, matched exactly as in search_logs. "
+			+ "Narrows values only.");
+
+	private static final ToolInput<String> TRACE_ID = ToolInput.traceId("32-character hex Trace ID. Narrows values only.");
+
+	private static final ToolInput<String> RELEASE = ToolInput.text("release",
+			"Exact release version from list_projects. Narrows values only.");
+
+	private static final ToolInput<String> QUERY = ToolInput.text("query",
+			"Case-insensitive substring of the body. Narrows values only.");
+
+	private static final ToolInput<List<String>> ATTRIBUTE_FILTERS = ToolInput.texts("attribute_filters",
+			"Attribute filters as in search_logs. Narrows values "
+			+ "only, and filters on key itself are left out.");
+
+	private static final ToolInput<List<String>> EXCLUDED_ATTRIBUTE_FILTERS = ToolInput.texts("excluded_attribute_filters",
+			"Excluded attribute values as in search_logs. Narrows "
+			+ "values only, and exclusions on key itself are left out.");
+
+	private static final ToolInput<String> FROM = ToolInput.text("from",
+			"Start of the window: an ISO-8601 instant, or an ISO-8601 "
+			+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
+			+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.")
+		.withDefault(ToolSupport.DEFAULT_FROM);
+
+	private static final ToolInput<String> TO = ToolInput.text("to",
+			"End of the window as an ISO-8601 instant. Defaults to now.");
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_log_attributes", """
+			The attribute keys Log Records carry, or the values one key holds, for building \
+			attribute_filters and excluded_attribute_filters on search_logs. Without key, returns the keys \
+			the Projects logged since `from`, the Projects' own keys by how many records carried them, then \
+			the SDK's sentry.* keys. With key, returns that key's values ranked by how many of the newest \
+			matching Log Records hold them, under the same filters search_logs takes. Read the `caveats` \
+			array. It says what narrowed the answer and whether the values were sampled.""",
+			KEY, PROJECT_SLUGS, ENVIRONMENTS, LEVELS, TRACE_ID, RELEASE, QUERY, ATTRIBUTE_FILTERS, EXCLUDED_ATTRIBUTE_FILTERS, FROM, TO);
+
 	private final ToolSupport support;
 
-	public LogAttributesTool(ToolSupport support) {
+	LogAttributesTool(ToolSupport support) {
 		this.support = support;
 	}
 
-	@McpTool(name = "list_log_attributes", title = "List Log Record Attributes", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "List Log Record Attributes", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					The attribute keys Log Records carry, or the values one key holds, for building \
-					attribute_filters and excluded_attribute_filters on search_logs. Without key, returns the keys \
-					the Projects logged since `from`, the Projects' own keys by how many records carried them, then \
-					the SDK's sentry.* keys. With key, returns that key's values ranked by how many of the newest \
-					matching Log Records hold them, under the same filters search_logs takes. Read the `caveats` \
-					array. It says what narrowed the answer and whether the values were sampled.""")
-	public LogAttributesResult listLogAttributes(
-			@McpToolParam(required = false, description = "An attribute key from a previous call without key. Omit "
-					+ "to list keys instead of values.") String key,
-			@McpToolParam(required = false,
-					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
-			@McpToolParam(required = false, description = "Environment Names from list_projects. Matched exactly. "
-					+ "Narrows values only.") List<String> environments,
-			@McpToolParam(required = false, description = "Severity levels, matched exactly as in search_logs. "
-					+ "Narrows values only.") List<String> levels,
-			@McpToolParam(required = false,
-					description = "32-character hex Trace ID. Narrows values only.") String trace_id,
-			@McpToolParam(required = false,
-					description = "Exact release version from list_projects. Narrows values only.") String release,
-			@McpToolParam(required = false,
-					description = "Case-insensitive substring of the body. Narrows values only.") String query,
-			@McpToolParam(required = false, description = "Attribute filters as in search_logs. Narrows values "
-					+ "only, and filters on key itself are left out.") List<String> attribute_filters,
-			@McpToolParam(required = false, description = "Excluded attribute values as in search_logs. Narrows "
-					+ "values only, and exclusions on key itself are left out.") List<String> excluded_attribute_filters,
-			@McpToolParam(required = false, description = "Start of the window: an ISO-8601 instant, or an ISO-8601 "
-					+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-					+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.") String from,
-			@McpToolParam(required = false,
-					description = "End of the window as an ISO-8601 instant. Defaults to now.") String to) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
+	@Override
+	public LogAttributesResult call(ToolArguments arguments) {
+		String key = arguments.get(KEY);
+		String release = arguments.get(RELEASE);
+		List<String> environments = arguments.get(ENVIRONMENTS);
 		List<String> caveats = new ArrayList<>();
+		ToolSupport.Window window = ToolSupport.window(arguments, FROM, TO, caveats);
 		ToolSupport.Projects projects = support.projects();
-		List<Long> projectIds = projects.resolve(project_slugs);
+		List<Long> projectIds = projects.resolve(arguments.get(PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		ToolSupport.Window window = ToolSupport.window(from, to, caveats);
 
-		if (key == null || key.isBlank()) {
+		if (key == null) {
 			List<LogAttributeSuggestions.AttributeKey> keys = LogAttributeSuggestions.readKeys(support.jdbc(),
 					LogAttributeSuggestions.buildAttributeKeysQuery(projectIds, window.fromInstant()));
 			caveats.add("Keys come from a catalog kept as Log Records arrive, which records for each Project and key "
@@ -84,8 +106,9 @@ public class LogAttributesTool {
 					null, null, caveats);
 		}
 
-		LogRecordFilter filter = LogRecordFilter.of(projectIds, environments, levels, trace_id, release, query,
-				attribute_filters, excluded_attribute_filters, window.timeWindow());
+		LogRecordFilter filter = LogRecordFilter.of(projectIds, environments, arguments.get(LEVELS),
+				arguments.get(TRACE_ID), release, arguments.get(QUERY), arguments.get(ATTRIBUTE_FILTERS),
+				arguments.get(EXCLUDED_ATTRIBUTE_FILTERS), window.timeWindow());
 		LogAttributeSuggestions.SampledValues sampled = LogAttributeSuggestions.readValues(support.jdbc(),
 				LogAttributeSuggestions.buildAttributeValuesQuery(key, filter));
 		if (filter.withoutAttribute(key).attributes().size() < filter.attributes().size()) {

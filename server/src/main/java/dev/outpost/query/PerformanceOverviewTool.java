@@ -3,17 +3,16 @@ package dev.outpost.query;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.sql.Array;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-public class PerformanceOverviewTool {
+class PerformanceOverviewTool implements Tool {
 
 	public record PerformanceOverviewResult(String from, String to, boolean range_clamped, String sorted_by,
 			long distinct_transaction_groups, boolean more_groups_matched,
@@ -34,72 +33,88 @@ public class PerformanceOverviewTool {
 		sorts.put("p95_ms", "p95");
 		sorts.put("p50_ms", "p50");
 		sorts.put("transactions_received", "count");
-		return Map.copyOf(sorts);
+		return Collections.unmodifiableMap(sorts);
 	}
 
 	private static final String DEFAULT_SORT = "total_ms";
 
-	public enum Sort {
-
-		total_ms, p95_ms, p50_ms, transactions_received
-
-	}
-
 	static final int DEFAULT_LIMIT = 20;
+
+	private static final ToolInput<List<String>> PROJECT_SLUGS = ToolInput.texts("project_slugs",
+			"Project slugs from list_projects. Omit for every Project.");
+
+	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
+			"Environment Names from list_projects. Matched exactly. "
+			+ "Omit for every Environment.");
+
+	private static final ToolInput<String> RELEASE = ToolInput.text("release",
+			"Exact release version, e.g. shop@1.4.2; list_projects "
+			+ "shows each Project's recent versions. Narrows which Transactions are measured; it does not "
+			+ "split the groups.");
+
+	private static final ToolInput<String> QUERY = ToolInput.text("query",
+			"Case-insensitive substring of the Transaction Group name.");
+
+	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet(),
+			"total_ms (the default), p95_ms, p50_ms or "
+			+ "transactions_received. All rank worst first.")
+		.withDefault(DEFAULT_SORT);
+
+	private static final ToolInput<String> FROM = ToolInput.text("from",
+			"Start of the window: an ISO-8601 instant, or an ISO-8601 "
+			+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
+			+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`; anything earlier than 30 days before "
+			+ "`to` is clamped.")
+		.withDefault(ToolSupport.DEFAULT_FROM);
+
+	private static final ToolInput<String> TO = ToolInput.text("to",
+			"End of the window as an ISO-8601 instant. Defaults to now.");
+
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, TransactionGroupController.maxGroups(),
+			"Transaction Groups to return. Defaults to " + DEFAULT_LIMIT
+			+ ".")
+		.withDefault(DEFAULT_LIMIT);
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("performance_overview", """
+			Transaction Groups ranked by duration, worst first. A Transaction Group is the recurring \
+			activity that Transactions sharing a Project, name and op are instances of, typically a route \
+			or a job. Answers "what is slow"; it does not answer "what is broken", which is find_issues. To \
+			see the Transactions behind one group, including Trace IDs for get_trace and how many of them \
+			belong to a Trace that recorded an error, call find_transactions with the group's name and op. \
+			last_seen is the start of the group's most recent Transaction in the window. You must read the \
+			`caveats` array before drawing a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
+			sample whenever a Project's SDK samples traces.""",
+			PROJECT_SLUGS, ENVIRONMENTS, RELEASE, QUERY, SORT, FROM, TO, LIMIT);
 
 	private final JdbcTemplate jdbc;
 
 	private final ToolSupport support;
 
-	public PerformanceOverviewTool(ToolSupport support) {
+	PerformanceOverviewTool(ToolSupport support) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 	}
 
-	@McpTool(name = "performance_overview", title = "Transaction Group performance", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Transaction Group performance", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					Transaction Groups ranked by duration, worst first. A Transaction Group is the recurring \
-					activity that Transactions sharing a Project, name and op are instances of, typically a route \
-					or a job. Answers "what is slow"; it does not answer "what is broken", which is find_issues. To \
-					see the Transactions behind one group, including Trace IDs for get_trace and how many of them \
-					belong to a Trace that recorded an error, call find_transactions with the group's name and op. \
-					last_seen is the start of the group's most recent Transaction in the window. You must read the \
-					`caveats` array before drawing a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
-					sample whenever a Project's SDK samples traces.""")
-	public PerformanceOverviewResult performanceOverview(
-			@McpToolParam(required = false,
-					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
-			@McpToolParam(required = false, description = "Environment Names from list_projects. Matched exactly. "
-					+ "Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
-					+ "shows each Project's recent versions. Narrows which Transactions are measured; it does not "
-					+ "split the groups.") String release,
-			@McpToolParam(required = false,
-					description = "Case-insensitive substring of the Transaction Group name.") String query,
-			@McpToolParam(required = false, description = "total_ms (the default), p95_ms, p50_ms or "
-					+ "transactions_received. All rank worst first.") Sort sort,
-			@McpToolParam(required = false, description = "Start of the window: an ISO-8601 instant, or an ISO-8601 "
-					+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-					+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`; anything earlier than 30 days before "
-					+ "`to` is clamped.") String from,
-			@McpToolParam(required = false,
-					description = "End of the window as an ISO-8601 instant. Defaults to now.") String to,
-			@McpToolParam(required = false, description = "Transaction Groups to return. Defaults to " + DEFAULT_LIMIT
-					+ ".") Integer limit) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
+	@Override
+	public PerformanceOverviewResult call(ToolArguments arguments) {
+		List<String> environments = arguments.get(ENVIRONMENTS);
+		String release = arguments.get(RELEASE);
 		List<String> caveats = new ArrayList<>();
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, caveats);
 		ToolSupport.Projects projects = support.projects();
-		List<Long> projectIds = projects.resolve(project_slugs);
+		List<Long> projectIds = projects.resolve(arguments.get(PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
-		String sortedBy = sort(sort);
-		int size = limit(limit);
+		String sortedBy = arguments.get(SORT);
+		int size = arguments.get(LIMIT);
 
 		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
-		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(query);
+		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(arguments.get(QUERY));
 
 		SearchQuery search = buildPerformanceOverviewQuery(filter, SORTS.get(sortedBy));
 		List<TransactionGroupPayload> groups = jdbc.query(search.sql(), (rs, row) -> {
@@ -157,17 +172,6 @@ public class PerformanceOverviewTool {
 
 	static String controllerSort(String sort) {
 		return SORTS.get(sort);
-	}
-
-	private static String sort(@Nullable Sort requested) {
-		return requested == null ? DEFAULT_SORT : requested.name();
-	}
-
-	private static int limit(Integer requested) {
-		if (requested == null) {
-			return DEFAULT_LIMIT;
-		}
-		return Math.max(1, Math.min(requested, TransactionGroupController.maxGroups()));
 	}
 
 }

@@ -149,19 +149,4 @@ class McpToolQueryReuseTest {
 				.contains(PerformanceOverviewTool.controllerSort(sort)));
 	}
 
-	@Test
-	void everyEnumeratedParameterAdvertisesExactlyTheValuesItsWhitelistAccepts() {
-		assertThat(names(IssueSearchTool.Sort.values())).containsExactlyInAnyOrderElementsOf(IssueSearchTool.sortKeys());
-		assertThat(names(IssueSearchTool.Status.values()))
-			.containsExactlyInAnyOrderElementsOf(IssueSearchTool.STATUSES);
-		assertThat(names(TransactionSearchTool.Sort.values()))
-			.containsExactlyInAnyOrderElementsOf(TransactionSearchTool.sortKeys());
-		assertThat(names(PerformanceOverviewTool.Sort.values()))
-			.containsExactlyInAnyOrderElementsOf(PerformanceOverviewTool.sortKeys());
-	}
-
-	private static List<String> names(Enum<?>[] constants) {
-		return Stream.of(constants).map(Enum::name).toList();
-	}
-
 }

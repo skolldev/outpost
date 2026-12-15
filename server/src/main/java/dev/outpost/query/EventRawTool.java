@@ -8,15 +8,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
-public class EventRawTool {
+class EventRawTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record EventRawResult(String id, long issue_id, @Nullable String project_slug, String timestamp,
@@ -25,30 +23,35 @@ public class EventRawTool {
 			@Nullable String symbolication_status, int data_bytes, Map<String, Object> data, List<String> caveats) {
 	}
 
+	private static final ToolInput<UUID> EVENT_ID = ToolInput.eventId("Event id as a UUID, from get_issue_context or get_trace.").asRequired();
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_event_raw", """
+			One Event's stored payload exactly as the SDK sent it, under `data`. This is the only Tool that \
+			returns the raw payload whole. Every other Tool projects it and names what it left out. Call it \
+			when get_issue_context did not carry the key you need; expect a large result. Event ids come \
+			from get_issue_context and get_trace.""",
+			EVENT_ID);
+
 	private final JdbcTemplate jdbc;
 
 	private final ToolSupport support;
 
 	private final ObjectMapper mapper;
 
-	public EventRawTool(ToolSupport support, ObjectMapper mapper) {
+	EventRawTool(ToolSupport support, ObjectMapper mapper) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 		this.mapper = mapper;
 	}
 
-	@McpTool(name = "get_event_raw", title = "Get raw Event payload", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Get raw Event payload", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					One Event's stored payload exactly as the SDK sent it, under `data`. This is the only Tool that \
-					returns the raw payload whole. Every other Tool projects it and names what it left out. Call it \
-					when get_issue_context did not carry the key you need; expect a large result. Event ids come \
-					from get_issue_context and get_trace.""")
-	public EventRawResult getEventRaw(
-			@McpToolParam(description = "Event id as a UUID, from get_issue_context or get_trace.") String event_id) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
-		UUID id = parse(event_id);
+	@Override
+	public EventRawResult call(ToolArguments arguments) {
+		UUID id = arguments.get(EVENT_ID);
 		ToolSupport.Projects projects = support.projects();
 
 		List<EventRawResult> rows = jdbc.query(IssueController.EVENT_BY_ID, (rs, row) -> {
@@ -78,24 +81,11 @@ public class EventRawTool {
 		}, id);
 
 		if (rows.isEmpty()) {
-			throw new IllegalArgumentException("no Event with id " + id
+			throw new RefusedInputException("no Event with id " + id
 					+ ". Events are bounded by the retention policy while the Issues that group them are not, "
 					+ "so an Event named by an older result may already have been deleted.");
 		}
 		return rows.get(0);
-	}
-
-	private static UUID parse(String eventId) {
-		if (eventId == null || eventId.isBlank()) {
-			throw new IllegalArgumentException("event_id is required");
-		}
-		try {
-			return UUID.fromString(eventId.trim());
-		}
-		catch (IllegalArgumentException e) {
-			throw new IllegalArgumentException("event_id must be a UUID, such as "
-					+ "0f4c2f4e-9b3a-4a1e-8f2b-6d5c1a2b3c4d; got '" + eventId + "'");
-		}
 	}
 
 	@SuppressWarnings("unchecked")

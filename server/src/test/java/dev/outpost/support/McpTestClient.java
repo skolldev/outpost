@@ -69,9 +69,8 @@ public final class McpTestClient {
 	public JsonNode callTool(String token, String name, Map<String, Object> arguments) {
 		JsonNode result = rpc(token, "tools/call", Map.of("name", name, "arguments", arguments));
 		assertThat(result.path("isError").asBoolean(false)).as("%s failed: %s", name, result).isFalse();
-		assertThat(result.path("structuredContent").isObject()).as("%s returned no structured result: %s", name,
-				result).isTrue();
-		return result.path("structuredContent");
+		assertThat(result.path("content").size()).as("%s: %s", name, result).isEqualTo(1);
+		return mapper.readTree(result.path("content").get(0).path("text").asString());
 	}
 
 	public String callToolExpectingError(String token, String name, Map<String, Object> arguments) {

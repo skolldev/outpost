@@ -157,11 +157,11 @@ class UptimeMcpToolsIntegrationTest {
 	}
 
 	@Test
-	void listUptimeIncidentsDefaultsItsLimitAndClampsAHigherOne() {
+	void listUptimeIncidentsSaysWhenItAppliedItsDefaultLimit() {
 		assertThat(caveats(call("list_uptime_incidents", Map.of("monitor_id", monitorId))))
 			.anySatisfy(caveat -> assertThat(caveat).contains("at most " + UptimeIncidentsTool.DEFAULT_LIMIT));
-		assertThat(caveats(call("list_uptime_incidents", Map.of("monitor_id", monitorId, "limit", 10_000))))
-			.anySatisfy(caveat -> assertThat(caveat).contains("clamped to " + UptimeIncidentsTool.MAX_LIMIT));
+		assertThat(caveats(call("list_uptime_incidents", Map.of("monitor_id", monitorId, "limit", 20))))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("limit was not supplied"));
 	}
 
 	@Test
@@ -287,11 +287,11 @@ class UptimeMcpToolsIntegrationTest {
 	}
 
 	@Test
-	void findFailedUptimeChecksDefaultsItsLimitAndClampsAHigherOne() {
+	void findFailedUptimeChecksSaysWhenItAppliedItsDefaultLimit() {
 		assertThat(caveats(call("find_failed_uptime_checks", Map.of("monitor_id", monitorId))))
 			.anySatisfy(caveat -> assertThat(caveat).contains("at most " + UptimeFailedChecksTool.DEFAULT_LIMIT));
-		assertThat(caveats(call("find_failed_uptime_checks", Map.of("monitor_id", monitorId, "limit", 10_000))))
-			.anySatisfy(caveat -> assertThat(caveat).contains("clamped to " + UptimeFailedChecksTool.MAX_LIMIT));
+		assertThat(caveats(call("find_failed_uptime_checks", Map.of("monitor_id", monitorId, "limit", 10))))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("limit was not supplied"));
 	}
 
 	@Test
