@@ -61,6 +61,7 @@ class McpToolQueryReuseTest {
 
 	@Test
 	void everyFindIssuesSortReachesAnOrderOfItsOwn() {
+		assertThat(IssueSearchTool.sortKeys()).containsExactly("last_seen", "events_received", "first_seen");
 		assertThat(IssueSearchTool.sortKeys().stream()
 			.map(IssueSearchTool::controllerSort)
 			.map(IssueController::issuePage)
@@ -147,21 +148,6 @@ class McpToolQueryReuseTest {
 			.allSatisfy(sort -> assertThat(TransactionGroupController.sortKeys())
 				.as("performance_overview sort %s", sort)
 				.contains(PerformanceOverviewTool.controllerSort(sort)));
-	}
-
-	@Test
-	void everyEnumeratedParameterAdvertisesExactlyTheValuesItsWhitelistAccepts() {
-		assertThat(names(IssueSearchTool.Sort.values())).containsExactlyInAnyOrderElementsOf(IssueSearchTool.sortKeys());
-		assertThat(names(IssueSearchTool.Status.values()))
-			.containsExactlyInAnyOrderElementsOf(IssueSearchTool.STATUSES);
-		assertThat(names(TransactionSearchTool.Sort.values()))
-			.containsExactlyInAnyOrderElementsOf(TransactionSearchTool.sortKeys());
-		assertThat(names(PerformanceOverviewTool.Sort.values()))
-			.containsExactlyInAnyOrderElementsOf(PerformanceOverviewTool.sortKeys());
-	}
-
-	private static List<String> names(Enum<?>[] constants) {
-		return Stream.of(constants).map(Enum::name).toList();
 	}
 
 }

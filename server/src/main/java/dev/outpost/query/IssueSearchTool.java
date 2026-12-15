@@ -3,17 +3,16 @@ package dev.outpost.query;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-public class IssueSearchTool {
+class IssueSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record IssueSearchResult(ToolSupport.Window window, String applied_status, String applied_sort,
@@ -34,79 +33,101 @@ public class IssueSearchTool {
 
 	static final List<String> STATUSES = IssueController.STATUSES;
 
-	public enum Status {
+	private static final Map<String, String> SORTS = sorts();
 
-		unresolved, resolved, muted
-
+	private static Map<String, String> sorts() {
+		Map<String, String> sorts = new LinkedHashMap<>();
+		sorts.put("last_seen", "last_seen");
+		sorts.put("events_received", "count");
+		sorts.put("first_seen", "first_seen");
+		return Collections.unmodifiableMap(sorts);
 	}
-
-	private static final Map<String, String> SORTS = Map.of("last_seen", "last_seen", "events_received", "count",
-			"first_seen", "first_seen");
 
 	private static final String DEFAULT_SORT = "last_seen";
 
-	public enum Sort {
+	private static final ToolInput<List<String>> PROJECT_SLUGS = ToolInput.texts("project_slugs",
+			"Project slugs from list_projects. Omit for every Project.");
 
-		last_seen, events_received, first_seen
+	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
+			"Environment Names from list_projects, e.g. production. "
+			+ "Matched exactly. Omit for every Environment.");
 
-	}
+	private static final ToolInput<String> STATUS = ToolInput.oneOf("status", STATUSES,
+			"unresolved (the default), resolved, or muted. "
+			+ "A muted Issue's Events are still stored unless its drops_new_events is true, in which case "
+			+ "they are counted in events_dropped and not stored. There is no value for both: call twice.")
+		.withDefault(DEFAULT_STATUS);
+
+	private static final ToolInput<String> RELEASE = ToolInput.text("release",
+			"Exact release version, e.g. shop@1.4.2; list_projects "
+			+ "shows each Project's recent versions.");
+
+	private static final ToolInput<String> QUERY = ToolInput.text("query",
+			"Case-insensitive substring of the Issue title or culprit.");
+
+	private static final ToolInput<String> FROM = ToolInput.text("from",
+			"Start of the window: an ISO-8601 instant, or an ISO-8601 "
+			+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
+			+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.")
+		.withDefault(ToolSupport.DEFAULT_FROM);
+
+	private static final ToolInput<String> TO = ToolInput.text("to",
+			"End of the window as an ISO-8601 instant. Defaults to now.");
+
+	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet(),
+			"last_seen (the default), events_received, or first_seen "
+			+ "(newest Issues first).")
+		.withDefault(DEFAULT_SORT);
+
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
+			"Issues to return. Defaults to " + DEFAULT_LIMIT
+			+ ", at most " + MAX_LIMIT + ".")
+		.withDefault(DEFAULT_LIMIT);
+
+	private static final ToolInput<String> CURSOR = ToolInput.text("cursor", "next_cursor from a previous call.");
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("find_issues", """
+			Issues matching a filter, newest activity first unless sort says otherwise. An Issue is a \
+			group of Events sharing a fingerprint. Use this to find an issue_id, then call \
+			get_issue_context for its Event, stack, Log Records and Trace. Filters are combined with \
+			AND. Results are paged: pass the returned next_cursor back as cursor for the next page. \
+			Every Issue returned has the status reported as applied_status, so the Issues themselves \
+			do not repeat it. Read the `caveats` array. It names \
+			the defaults that were applied when you omitted a parameter.""",
+			PROJECT_SLUGS, ENVIRONMENTS, STATUS, RELEASE, QUERY, FROM, TO, SORT, LIMIT, CURSOR);
 
 	private final JdbcTemplate jdbc;
 
 	private final ToolSupport support;
 
-	public IssueSearchTool(ToolSupport support) {
+	IssueSearchTool(ToolSupport support) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 	}
 
-	@McpTool(name = "find_issues", title = "Find Issues", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Find Issues", readOnlyHint = true, destructiveHint = false,
-					idempotentHint = true, openWorldHint = false),
-			description = """
-					Issues matching a filter, newest activity first unless sort says otherwise. An Issue is a \
-					group of Events sharing a fingerprint. Use this to find an issue_id, then call \
-					get_issue_context for its Event, stack, Log Records and Trace. Filters are combined with \
-					AND. Results are paged: pass the returned next_cursor back as cursor for the next page. \
-					Every Issue returned has the status reported as applied_status, so the Issues themselves \
-					do not repeat it. Read the `caveats` array. It names \
-					the defaults that were applied when you omitted a parameter.""")
-	public IssueSearchResult findIssues(
-			@McpToolParam(required = false,
-					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
-			@McpToolParam(required = false, description = "Environment Names from list_projects, e.g. production. "
-					+ "Matched exactly. Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "unresolved (the default), resolved, or muted. "
-					+ "A muted Issue's Events are still stored unless its drops_new_events is true, in which case "
-					+ "they are counted in events_dropped and not stored. There is no value for both: call twice.") Status status,
-			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
-					+ "shows each Project's recent versions.") String release,
-			@McpToolParam(required = false,
-					description = "Case-insensitive substring of the Issue title or culprit.") String query,
-			@McpToolParam(required = false, description = "Start of the window: an ISO-8601 instant, or an ISO-8601 "
-					+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-					+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.") String from,
-			@McpToolParam(required = false,
-					description = "End of the window as an ISO-8601 instant. Defaults to now.") String to,
-			@McpToolParam(required = false,
-					description = "last_seen (the default), events_received, or first_seen "
-					+ "(newest Issues first).") Sort sort,
-			@McpToolParam(required = false, description = "Issues to return. Defaults to " + DEFAULT_LIMIT
-					+ ", at most " + MAX_LIMIT + ".") Integer limit,
-			@McpToolParam(required = false, description = "next_cursor from a previous call.") String cursor) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
+	@Override
+	public IssueSearchResult call(ToolArguments arguments) {
+		List<String> environments = arguments.get(ENVIRONMENTS);
+		String release = arguments.get(RELEASE);
+		String cursor = arguments.get(CURSOR);
 		List<String> caveats = new ArrayList<>();
+		ToolSupport.Window window = ToolSupport.window(arguments, FROM, TO, caveats);
 		ToolSupport.Projects projects = support.projects();
-		List<Long> projectIds = projects.resolve(project_slugs);
+		List<Long> projectIds = projects.resolve(arguments.get(PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		ToolSupport.Window window = ToolSupport.window(from, to, caveats);
-		String appliedStatus = status(status, caveats);
-		String appliedSort = sort(sort);
-		int size = ToolSupport.limit(limit, DEFAULT_LIMIT, MAX_LIMIT, "Issues", caveats);
+		String appliedStatus = status(arguments, caveats);
+		String appliedSort = arguments.get(SORT);
+		int size = ToolSupport.limit(arguments, LIMIT, "Issues", caveats);
 
-		SearchQuery search = buildIssueSearchQuery(projectIds, environments, appliedStatus, release,
-				window.fromInstant(), window.toInstant(), query, SORTS.get(appliedSort), cursor);
+		SearchQuery search = ToolSupport.readingCursor(cursor,
+				() -> buildIssueSearchQuery(projectIds, environments, appliedStatus, release, window.fromInstant(),
+						window.toInstant(), arguments.get(QUERY), SORTS.get(appliedSort), cursor));
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
 			Map<String, Object> mapped = new LinkedHashMap<>();
 			mapped.put("id", rs.getLong("id"));
@@ -130,11 +151,12 @@ public class IssueSearchTool {
 					+ "the rest, raise limit to at most " + MAX_LIMIT + ", or narrow the filter. This page is not "
 					+ "the whole answer.");
 		}
+		boolean muted = IssueController.MUTED.equals(appliedStatus);
 		List<IssuePayload> issues = page.rows()
 			.stream()
-			.map(row -> payload(row, projects, status == Status.muted))
+			.map(row -> payload(row, projects, muted))
 			.toList();
-		if (status == Status.muted) {
+		if (muted) {
 			caveats.add((issues.isEmpty() ? "No Issue matched. " : "")
 					+ "Muting is a decision, not telemetry in a window, so every muted Issue matching the other "
 					+ "filters is returned and from/to were not applied.");
@@ -169,18 +191,13 @@ public class IssueSearchTool {
 		return SORTS.get(sort);
 	}
 
-	private static String status(@Nullable Status requested, List<String> caveats) {
-		if (requested == null) {
+	private static String status(ToolArguments arguments, List<String> caveats) {
+		if (arguments.omits(STATUS)) {
 			caveats.add("status was not supplied, so the default of '" + DEFAULT_STATUS
 					+ "' was applied, so resolved and muted Issues are not in this result. Call again with "
 					+ "status=resolved or status=muted to see those.");
-			return DEFAULT_STATUS;
 		}
-		return requested.name();
-	}
-
-	private static String sort(@Nullable Sort requested) {
-		return requested == null ? DEFAULT_SORT : requested.name();
+		return arguments.get(STATUS);
 	}
 
 }

@@ -5,13 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-public class TraceTool {
+class TraceTool implements Tool {
 
 	public record TraceResult(String trace_id, long transactions_received, long spans_received,
 			long error_events_received, long log_records_received, List<TransactionPayload> transactions,
@@ -50,31 +48,33 @@ public class TraceTool {
 
 	static final int MAX_LOG_RECORDS = 100;
 
+	private static final ToolInput<String> TRACE_ID = ToolInput.traceId("32-character hex Trace ID.").asRequired();
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_trace", """
+			One Trace: every Transaction, Span, error Event and Log Record sharing its Trace ID, across all \
+			Projects. Spans nest by parent_span_id and are ordered by start_ts, so the waterfall can be \
+			rebuilt from them. Trace IDs appear on get_issue_context's Event and Trace, on search_logs \
+			records, and on find_transactions results. Long Traces are truncated: compare each list's \
+			length with the matching `*_received` count, and read the `caveats` array.""",
+			TRACE_ID);
+
 	private final JdbcTemplate jdbc;
 
 	private final ToolSupport support;
 
-	public TraceTool(ToolSupport support) {
+	TraceTool(ToolSupport support) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 	}
 
-	@McpTool(name = "get_trace", title = "Get Trace", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Get Trace", readOnlyHint = true, destructiveHint = false,
-					idempotentHint = true, openWorldHint = false),
-			description = """
-					One Trace: every Transaction, Span, error Event and Log Record sharing its Trace ID, across all \
-					Projects. Spans nest by parent_span_id and are ordered by start_ts, so the waterfall can be \
-					rebuilt from them. Trace IDs appear on get_issue_context's Event and Trace, on search_logs \
-					records, and on find_transactions results. Long Traces are truncated: compare each list's \
-					length with the matching `*_received` count, and read the `caveats` array.""")
-	public TraceResult getTrace(
-			@McpToolParam(description = "32-character hex Trace ID.") String trace_id) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
-		if (trace_id == null || trace_id.isBlank()) {
-			throw new IllegalArgumentException("trace_id is required");
-		}
-		String traceId = trace_id.trim();
+	@Override
+	public TraceResult call(ToolArguments arguments) {
+		String traceId = arguments.get(TRACE_ID);
 		ToolSupport.Projects projects = support.projects();
 
 		List<TransactionPayload> transactions = jdbc.query(TraceController.TRANSACTIONS_BY_TRACE,
@@ -109,7 +109,7 @@ public class TraceTool {
 				traceId);
 
 		if (transactions.isEmpty() && spans.isEmpty() && errors.isEmpty() && logs.isEmpty()) {
-			throw new IllegalArgumentException("no Trace with trace_id " + traceId
+			throw new RefusedInputException("no Trace with trace_id " + traceId
 					+ "; nothing has been received carrying it. Trace IDs are 32 hex characters and Traces age "
 					+ "out with the retention policy.");
 		}

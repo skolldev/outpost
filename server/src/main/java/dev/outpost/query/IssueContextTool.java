@@ -16,13 +16,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-public class IssueContextTool {
+class IssueContextTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record IssueContextResult(IssuePayload issue, @Nullable EventPayload latest_event,
@@ -108,6 +106,41 @@ public class IssueContextTool {
 	private static final List<String> MIRRORED_EVENT_DATA_KEYS = List.of("event_id", "timestamp", "level",
 			"environment", "release", "message", "logentry");
 
+	private static final ToolInput<Long> ISSUE_ID = ToolInput.id("issue_id",
+			"Outpost Issue id, as shown in the issue URL.").asRequired();
+
+	private static final ToolInput<String> ENVIRONMENT = ToolInput.text("environment",
+			"Environment Name from list_projects; scopes latest_event "
+			+ "to the Issue's latest Event in that Environment. Useful when an Issue spans environments and "
+			+ "the overall latest Event is from the wrong one.");
+
+	private static final ToolInput<Integer> LOG_WINDOW_MINUTES = ToolInput.between("log_window_minutes", 1, MAX_LOG_WINDOW_MINUTES,
+			"Minutes before the Event to read Log Records over. Defaults to "
+			+ DEFAULT_LOG_WINDOW_MINUTES + ", clamped to " + MAX_LOG_WINDOW_MINUTES
+			+ ".")
+		.withDefault(DEFAULT_LOG_WINDOW_MINUTES);
+
+	private static final ToolInput<String> FROM = ToolInput.text("from",
+			"Start of the event_frequency window: an ISO-8601 "
+			+ "instant in UTC, or an ISO-8601 duration such as PT1H or P2D meaning that far back from `to`. "
+			+ "Defaults to " + ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.")
+		.withDefault(ToolSupport.DEFAULT_FROM);
+
+	private static final ToolInput<String> TO = ToolInput.text("to",
+			"End of the event_frequency window as an ISO-8601 instant. Defaults to now.");
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_issue_context", """
+			Everything needed to reason about one Outpost Issue in a single call: the Issue itself, its \
+			latest Event (optionally the latest within one Environment), that Event's exception and stack \
+			frames, the breadcrumbs leading up to it, the Log Records recorded around it, and a summary of \
+			its Trace, the release of its first and last Event, and how many of its Events arrived in each \
+			bucket of a window. The Issue's status is unresolved, resolved, or muted; a muted Issue also reports \
+			drops_new_events, and when that is true its new Events are counted in events_dropped and not \
+			stored. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
+			array: it names what was truncated, defaulted, or omitted, including which parts of the raw \
+			event payload are not returned here.""",
+			ISSUE_ID, ENVIRONMENT, LOG_WINDOW_MINUTES, FROM, TO);
+
 	private final JdbcTemplate jdbc;
 
 	private final ToolSupport support;
@@ -116,72 +149,53 @@ public class IssueContextTool {
 
 	private final IssueActivityService activity;
 
-	public IssueContextTool(ToolSupport support, ObjectMapper mapper, IssueActivityService activity) {
+	IssueContextTool(ToolSupport support, ObjectMapper mapper) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 		this.mapper = mapper;
-		this.activity = activity;
+		this.activity = new IssueActivityService(support.jdbc());
 	}
 
-	@McpTool(name = "get_issue_context", title = "Get Issue context", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Get Issue context", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					Everything needed to reason about one Outpost Issue in a single call: the Issue itself, its \
-					latest Event (optionally the latest within one Environment), that Event's exception and stack \
-					frames, the breadcrumbs leading up to it, the Log Records recorded around it, and a summary of \
-					its Trace, the release of its first and last Event, and how many of its Events arrived in each \
-					bucket of a window. The Issue's status is unresolved, resolved, or muted; a muted Issue also reports \
-					drops_new_events, and when that is true its new Events are counted in events_dropped and not \
-					stored. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
-					array: it names what was truncated, defaulted, or omitted, including which parts of the raw \
-					event payload are not returned here.""")
-	public IssueContextResult getIssueContext(
-			@McpToolParam(description = "Outpost Issue id, as shown in the issue URL.") long issue_id,
-			@McpToolParam(required = false, description = "Environment Name from list_projects; scopes latest_event "
-					+ "to the Issue's latest Event in that Environment. Useful when an Issue spans environments and "
-					+ "the overall latest Event is from the wrong one.") String environment,
-			@McpToolParam(required = false,
-					description = "Minutes before the Event to read Log Records over. Defaults to "
-							+ DEFAULT_LOG_WINDOW_MINUTES + ", clamped to " + MAX_LOG_WINDOW_MINUTES
-							+ ".") Integer log_window_minutes,
-			@McpToolParam(required = false, description = "Start of the event_frequency window: an ISO-8601 "
-					+ "instant in UTC, or an ISO-8601 duration such as PT1H or P2D meaning that far back from `to`. "
-					+ "Defaults to " + ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.") String from,
-			@McpToolParam(required = false,
-					description = "End of the event_frequency window as an ISO-8601 instant. Defaults to now.") String to) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
-		String scopedEnvironment = environment == null || environment.isBlank() ? null : environment;
-		if (scopedEnvironment != null) {
-			support.requireKnownEnvironments(List.of(scopedEnvironment));
+	@Override
+	public IssueContextResult call(ToolArguments arguments) {
+		long issueId = arguments.get(ISSUE_ID);
+		String environment = arguments.get(ENVIRONMENT);
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, new ArrayList<>());
+		if (environment != null) {
+			support.requireKnownEnvironments(List.of(environment));
 		}
-		SearchQuery search = buildIssueContextQuery(issue_id, scopedEnvironment);
+		SearchQuery search = buildIssueContextQuery(issueId, environment);
 		Context context = jdbc.query(search.sql(), this::mapContext, search.params().toArray())
 			.stream()
 			.findFirst()
-			.orElseThrow(() -> new IllegalArgumentException("no Issue with id " + issue_id));
+			.orElseThrow(() -> new RefusedInputException("no Issue with id " + issueId));
 
 		List<String> caveats = new ArrayList<>();
-		IssuePayload issue = context.issue().withEdgeReleases(activity.edgeReleases(issue_id));
+		IssuePayload issue = context.issue().withEdgeReleases(activity.edgeReleases(issueId));
 		caveats.add(EDGE_RELEASES_CAVEAT);
-		EventFrequencyPayload frequency = frequency(issue_id, scopedEnvironment, from, to, caveats);
+		EventFrequencyPayload frequency = frequency(issueId, environment, requested, caveats);
 		if (context.eventId() == null) {
-			caveats.add(scopedEnvironment == null
+			caveats.add(environment == null
 					? "This Issue has no Event left in retention, so no Event, stack, breadcrumbs, Log Records or "
 							+ "Trace are returned. The Issue's own counters are cumulative and still stand."
-					: "This Issue has no Event in retention for Environment '" + scopedEnvironment + "'. It may "
+					: "This Issue has no Event in retention for Environment '" + environment + "'. It may "
 							+ "never have occurred there, or those Events may have aged out. Omit environment for "
 							+ "the Issue's latest Event overall.");
 			return new IssueContextResult(issue, null, null, List.of(), null, List.of(), null, frequency, caveats);
 		}
-		if (scopedEnvironment != null) {
-			caveats.add("latest_event is the latest Event received in Environment '" + scopedEnvironment
+		if (environment != null) {
+			caveats.add("latest_event is the latest Event received in Environment '" + environment
 					+ "', not the Issue's latest overall. Omit environment for that one.");
 		}
 
 		ExceptionPayload exception = exception(context, caveats);
 		List<BreadcrumbPayload> breadcrumbs = breadcrumbs(context.data(), caveats);
-		Window window = window(context.eventTimestamp(), log_window_minutes, caveats);
+		Window window = window(context.eventTimestamp(), arguments, caveats);
 		LogWindowPayload logWindow = new LogWindowPayload(window.start().toString(), window.end().toString(),
 				window.minutes());
 		List<LogRecordPayload> logRecords = logRecords(context, window, caveats);
@@ -191,9 +205,8 @@ public class IssueContextTool {
 				frequency, caveats);
 	}
 
-	private EventFrequencyPayload frequency(long issueId, @Nullable String environment, @Nullable String from,
-			@Nullable String to, List<String> caveats) {
-		ToolSupport.Window window = ToolSupport.window(from, to, new ArrayList<>());
+	private EventFrequencyPayload frequency(long issueId, @Nullable String environment, ToolSupport.Window window,
+			List<String> caveats) {
 		IssueActivityService.EventFrequency frequency = activity.eventFrequency(issueId,
 				environment == null ? null : List.of(environment), window.fromInstant(), window.toInstant());
 		caveats.add("event_frequency counts the Events of this Issue stored in each bucket"
@@ -394,24 +407,11 @@ public class IssueContextTool {
 		return eventTimestamp.plus(POSTGRES_TIMESTAMP_RESOLUTION);
 	}
 
-	private static Window window(Instant eventTimestamp, Integer requested, List<String> caveats) {
-		int minutes = DEFAULT_LOG_WINDOW_MINUTES;
-		if (requested == null) {
+	private static Window window(Instant eventTimestamp, ToolArguments arguments, List<String> caveats) {
+		int minutes = arguments.get(LOG_WINDOW_MINUTES);
+		if (arguments.omits(LOG_WINDOW_MINUTES)) {
 			caveats.add("log_window_minutes was not supplied, so the default of " + DEFAULT_LOG_WINDOW_MINUTES
 					+ " minutes before the Event was applied.");
-		}
-		else if (requested < 1) {
-			caveats.add("log_window_minutes was " + requested + ", which is below the 1-minute minimum; "
-					+ "1 minute before the Event was used.");
-			minutes = 1;
-		}
-		else if (requested > MAX_LOG_WINDOW_MINUTES) {
-			caveats.add("log_window_minutes was clamped from " + requested + " to the " + MAX_LOG_WINDOW_MINUTES
-					+ "-minute maximum.");
-			minutes = MAX_LOG_WINDOW_MINUTES;
-		}
-		else {
-			minutes = requested;
 		}
 		return new Window(eventTimestamp.minus(Duration.ofMinutes(minutes)), eventTimestamp, minutes);
 	}

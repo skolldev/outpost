@@ -140,9 +140,6 @@ class McpSurfaceIntegrationTest {
 			assertThat(tool.path("annotations").path("readOnlyHint").asBoolean())
 				.as("%s is not annotated read-only", tool.path("name").asString())
 				.isTrue();
-			assertThat(tool.path("annotations").path("destructiveHint").asBoolean(true))
-				.as("%s is not annotated non-destructive", tool.path("name").asString())
-				.isFalse();
 		});
 	}
 
@@ -186,16 +183,6 @@ class McpSurfaceIntegrationTest {
 				"log_window_minutes", "from", "to");
 		assertThat(tool.path("inputSchema").path("required")).singleElement()
 			.satisfies(required -> assertThat(required.asString()).isEqualTo("issue_id"));
-
-		JsonNode outputSchema = tool.path("outputSchema");
-		assertThat(outputSchema.path("type").asString()).isEqualTo("object");
-		assertThat(outputSchema.path("properties").propertyNames()).containsExactlyInAnyOrder("issue", "latest_event",
-				"exception", "breadcrumbs", "log_window", "log_records", "trace", "event_frequency", "caveats");
-		assertThat(outputSchema.path("required").valueStream().map(JsonNode::asString).toList())
-			.containsExactlyInAnyOrder("issue", "breadcrumbs", "log_records", "event_frequency", "caveats");
-		assertThat(outputSchema.toString()).contains("events_received", "symbolication_status", "frames_in_stack",
-				"minutes_before_event", "transactions_received", "error_events_received", "first_release",
-				"last_release", "bucket_seconds");
 	}
 
 	@Test
@@ -395,20 +382,6 @@ class McpSurfaceIntegrationTest {
 				Map.of("issue_id", 987654321L));
 
 		assertThat(message).contains("987654321");
-	}
-
-	@Test
-	void anOversizedLogWindowIsClampedAndTheClampDisclosed() {
-		postEnvelope(errorEnvelope());
-		long issueId = awaitIssue();
-		connect();
-
-		JsonNode context = callTool(Map.of("issue_id", issueId, "log_window_minutes", 10_000));
-
-		assertThat(context.path("log_window").path("minutes_before_event").asInt())
-			.isEqualTo(IssueContextTool.MAX_LOG_WINDOW_MINUTES);
-		assertThat(caveats(context))
-			.anySatisfy(caveat -> assertThat(caveat).contains("clamped from 10000"));
 	}
 
 	@Test

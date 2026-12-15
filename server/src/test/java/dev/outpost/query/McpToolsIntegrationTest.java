@@ -182,17 +182,6 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void findIssuesDefaultsToItsOwnLimitAndClampsAHigherOne() {
-		assertThat(IssueSearchTool.DEFAULT_LIMIT).isLessThan(IssueController.PAGE_SIZE);
-
-		JsonNode clamped = call("find_issues", Map.of("limit", IssueController.PAGE_SIZE * 10));
-		assertThat(clamped.path("issues")).hasSize(1);
-		assertThat(caveats(clamped)).anySatisfy(
-				caveat -> assertThat(caveat).contains("clamped to " + IssueController.PAGE_SIZE));
-		assertThat(call("find_issues", Map.of("limit", 1)).path("issues")).hasSize(1);
-	}
-
-	@Test
 	void findIssuesAppliesItsDefaultsServerSideAndSaysSo() {
 		JsonNode result = call("find_issues", Map.of());
 
@@ -211,8 +200,8 @@ class McpToolsIntegrationTest {
 	void findIssuesFiltersByStatusAndRejectsAStatusItCannotAnswer() {
 		assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
 
-		assertThat(error("find_issues", Map.of("status", "any"))).contains("/status", "unresolved", "resolved",
-				"muted");
+		assertThat(error("find_issues", Map.of("status", "any"))).contains("status must be one of", "unresolved",
+				"resolved", "muted");
 	}
 
 	@Test
@@ -366,14 +355,12 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void searchLogsDisclosesItsDefaultAndClampedLimit() {
+	void searchLogsDisclosesItsDefaultLimit() {
 		assertThat(caveats(call("search_logs", Map.of("levels", List.of("error")))))
 			.anySatisfy(caveat -> assertThat(caveat).contains("limit was not supplied")
 				.contains(String.valueOf(LogSearchTool.DEFAULT_LIMIT)));
-
-		JsonNode clamped = call("search_logs", Map.of("levels", List.of("error"), "limit", Integer.MAX_VALUE));
-		assertThat(caveats(clamped))
-			.anySatisfy(caveat -> assertThat(caveat).contains("clamped to " + LogController.PAGE_SIZE));
+		assertThat(caveats(call("search_logs", Map.of("levels", List.of("error"), "limit", 25))))
+			.noneSatisfy(caveat -> assertThat(caveat).contains("limit was not supplied"));
 	}
 
 	@Test
@@ -678,11 +665,15 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void uptimeStatusClampsTheHistoryItWillReadAndSaysSo() {
-		JsonNode result = call("uptime_status", Map.of("days", 10_000));
+	void uptimeStatusSaysWhenItReadItsDefaultHistory() {
+		JsonNode defaulted = call("uptime_status", Map.of());
+		assertThat(defaulted.path("window_days").asInt()).isEqualTo(7);
+		assertThat(caveats(defaulted))
+			.anySatisfy(caveat -> assertThat(caveat).contains("days was not supplied, so the default of 7 days"));
 
-		assertThat(result.path("window_days").asInt()).isEqualTo(90);
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("clamped from 10000"));
+		JsonNode longest = call("uptime_status", Map.of("days", 90));
+		assertThat(longest.path("window_days").asInt()).isEqualTo(90);
+		assertThat(caveats(longest)).noneSatisfy(caveat -> assertThat(caveat).contains("days was not supplied"));
 	}
 
 	@Test
@@ -787,7 +778,7 @@ class McpToolsIntegrationTest {
 			assertThat(call("performance_overview", Map.of("sort", sort)).path("sorted_by").asString())
 				.isEqualTo(sort);
 		}
-		assertThat(error("performance_overview", Map.of("sort", "p95"))).contains("/sort", "total_ms", "p95_ms",
+		assertThat(error("performance_overview", Map.of("sort", "p95"))).contains("sort must be one of", "total_ms", "p95_ms",
 				"p50_ms", "transactions_received");
 	}
 

@@ -6,12 +6,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ProjectListTool {
+class ProjectListTool implements Tool {
 
 	public record ProjectListResult(List<ProjectPayload> projects, List<String> caveats) {
 	}
@@ -23,21 +22,25 @@ public class ProjectListTool {
 
 	static final int MAX_RECENT_RELEASES = 10;
 
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_projects", """
+			Every Project in this Outpost installation, with the Environment Names telemetry has arrived \
+			under and the most recently created release versions for each. Call this first: the other Tools \
+			identify a Project by its `slug`, an Environment by its exact name and a release by its exact \
+			version string, and none of these can be guessed. Takes no parameters.""");
+
 	private final JdbcTemplate jdbc;
 
-	public ProjectListTool(ToolSupport support) {
+	ProjectListTool(ToolSupport support) {
 		this.jdbc = support.jdbc();
 	}
 
-	@McpTool(name = "list_projects", title = "List Projects", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "List Projects", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					Every Project in this Outpost installation, with the Environment Names telemetry has arrived \
-					under and the most recently created release versions for each. Call this first: the other Tools \
-					identify a Project by its `slug`, an Environment by its exact name and a release by its exact \
-					version string, and none of these can be guessed. Takes no parameters.""")
-	public ProjectListResult listProjects() {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
+
+	@Override
+	public ProjectListResult call(ToolArguments arguments) {
 		SearchQuery projects = ProjectController.buildProjectListQuery();
 		SearchQuery environments = ProjectController.buildEnvironmentsQuery(List.of());
 		SearchQuery releases = ReleaseController.buildRecentReleasesQuery(MAX_RECENT_RELEASES + 1);

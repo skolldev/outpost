@@ -5,12 +5,10 @@ import dev.outpost.uptime.UptimeStatusService;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UptimeStatusTool {
+class UptimeStatusTool implements Tool {
 
 	public record UptimeStatusResult(int window_days, List<MonitorPayload> monitors, List<String> caveats) {
 	}
@@ -32,35 +30,46 @@ public class UptimeStatusTool {
 
 	static final int DEFAULT_DAYS = 7;
 
+	private static final ToolInput<List<String>> PROJECT_SLUGS = ToolInput.texts("project_slugs",
+			"Project slugs from list_projects. Omit for every Project.");
+
+	private static final ToolInput<Integer> DAYS = ToolInput.between("days", 1, UptimeStatusService.WINDOW_DAYS,
+			"Days of daily history to return, most recent last. "
+			+ "Defaults to " + DEFAULT_DAYS + ", clamped to " + UptimeStatusService.WINDOW_DAYS
+			+ ".")
+		.withDefault(DEFAULT_DAYS);
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("uptime_status", """
+			Every Uptime Monitor with its current state (up, down or unknown), the Incident open against it \
+			if any, and a per-day rollup of the Uptime Checks behind that. status is `down` while an \
+			Incident is open (three consecutive failed Checks open one), and `unknown` when no Check has \
+			been recorded yet. For a Monitor's Incident history and the failed Uptime Checks behind it, pass \
+			its id to list_uptime_incidents and find_failed_uptime_checks. Read the `caveats` array: the \
+			percentages count probes, not availability.""",
+			PROJECT_SLUGS, DAYS);
+
 	private final UptimeStatusService uptime;
 
 	private final ToolSupport support;
 
-	public UptimeStatusTool(UptimeStatusService uptime, ToolSupport support) {
+	UptimeStatusTool(UptimeStatusService uptime, ToolSupport support) {
 		this.uptime = uptime;
 		this.support = support;
 	}
 
-	@McpTool(name = "uptime_status", title = "Uptime status", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Uptime status", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					Every Uptime Monitor with its current state (up, down or unknown), the Incident open against it \
-					if any, and a per-day rollup of the Uptime Checks behind that. status is `down` while an \
-					Incident is open (three consecutive failed Checks open one), and `unknown` when no Check has \
-					been recorded yet. For a Monitor's Incident history and the failed Uptime Checks behind it, pass \
-					its id to list_uptime_incidents and find_failed_uptime_checks. Read the `caveats` array: the \
-					percentages count probes, not availability.""")
-	public UptimeStatusResult uptimeStatus(
-			@McpToolParam(required = false,
-					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
-			@McpToolParam(required = false, description = "Days of daily history to return, most recent last. "
-					+ "Defaults to " + DEFAULT_DAYS + ", clamped to " + UptimeStatusService.WINDOW_DAYS
-					+ ".") Integer days) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
+	@Override
+	public UptimeStatusResult call(ToolArguments arguments) {
 		List<String> caveats = new ArrayList<>();
-		List<Long> projectIds = support.projects().resolve(project_slugs);
-		int window = days(days, caveats);
+		List<Long> projectIds = support.projects().resolve(arguments.get(PROJECT_SLUGS));
+		int window = arguments.get(DAYS);
+		if (arguments.omits(DAYS)) {
+			caveats.add("days was not supplied, so the default of " + DEFAULT_DAYS + " days of history was applied.");
+		}
 
 		List<MonitorPayload> monitors = new ArrayList<>();
 		for (UptimeStatusService.MonitorOverview monitor : uptime.overview(support.jdbcClient(), projectIds, window)
@@ -94,23 +103,6 @@ public class UptimeStatusTool {
 		UptimeStatusService.OpenIncident incident = monitor.openIncident();
 		return incident == null ? null
 				: new OpenIncidentPayload(incident.id(), incident.openedAt().toString(), incident.lastError());
-	}
-
-	private static int days(Integer requested, List<String> caveats) {
-		if (requested == null) {
-			caveats.add("days was not supplied, so the default of " + DEFAULT_DAYS + " days of history was applied.");
-			return DEFAULT_DAYS;
-		}
-		if (requested < 1) {
-			caveats.add("days was " + requested + ", which is below the 1-day minimum; 1 day was used.");
-			return 1;
-		}
-		if (requested > UptimeStatusService.WINDOW_DAYS) {
-			caveats.add("days was clamped from " + requested + " to the " + UptimeStatusService.WINDOW_DAYS
-					+ "-day maximum, which is as far back as the rollup goes.");
-			return UptimeStatusService.WINDOW_DAYS;
-		}
-		return requested;
 	}
 
 }

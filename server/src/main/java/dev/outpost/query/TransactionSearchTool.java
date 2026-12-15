@@ -2,18 +2,17 @@ package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-public class TransactionSearchTool {
+class TransactionSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionSearchResult(String from, String to, boolean range_clamped, String project_slug,
@@ -37,79 +36,93 @@ public class TransactionSearchTool {
 		Map<String, String> sorts = new LinkedHashMap<>();
 		sorts.put("duration_ms", "duration_ms DESC");
 		sorts.put("start_ts", "start_ts DESC");
-		return Map.copyOf(sorts);
+		return Collections.unmodifiableMap(sorts);
 	}
 
 	private static final String DEFAULT_SORT = "duration_ms";
 
-	public enum Sort {
+	private static final ToolInput<String> PROJECT_SLUG = ToolInput.text("project_slug",
+			"Project slug from list_projects. One Project, because a Transaction Group "
+			+ "belongs to one.").asRequired();
 
-		duration_ms, start_ts
+	private static final ToolInput<String> NAME = ToolInput.text("name",
+			"The Transaction Group's exact name, as performance_overview reports "
+			+ "it.").asRequired();
 
-	}
+	private static final ToolInput<String> OP = ToolInput.text("op",
+			"The group's op, exactly as performance_overview reports "
+			+ "it. Omit only when the group reports no op. A group's identity is (name, op).");
+
+	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
+			"Environment Names from list_projects. Matched exactly. "
+			+ "Omit for every Environment.");
+
+	private static final ToolInput<String> RELEASE = ToolInput.text("release",
+			"Exact release version, e.g. shop@1.4.2; list_projects "
+			+ "shows each Project's recent versions.");
+
+	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet(),
+			"duration_ms (the default, slowest first) or start_ts "
+			+ "(most recent first).")
+		.withDefault(DEFAULT_SORT);
+
+	private static final ToolInput<String> FROM = ToolInput.text("from",
+			"Start of the window: an ISO-8601 instant, or an ISO-8601 "
+			+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
+			+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`; anything earlier than 30 days before "
+			+ "`to` is clamped.")
+		.withDefault(ToolSupport.DEFAULT_FROM);
+
+	private static final ToolInput<String> TO = ToolInput.text("to",
+			"End of the window as an ISO-8601 instant. Defaults to now.");
+
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
+			"Transactions to return. Defaults to " + DEFAULT_LIMIT
+			+ ", at most " + MAX_LIMIT + ".")
+		.withDefault(DEFAULT_LIMIT);
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("find_transactions", """
+			The Transactions received for one Transaction Group, slowest first: the drill-down behind \
+			performance_overview. Each row carries the trace_id to pass to get_trace, which is how "this \
+			group is slow" becomes "this is what a slow request did". Identify the group by the exact name \
+			and op performance_overview reported; omit op only when the group reported none. Read the \
+			`caveats` array. These are received Transactions, a sample whenever the SDK samples traces.""",
+			PROJECT_SLUG, NAME, OP, ENVIRONMENTS, RELEASE, SORT, FROM, TO, LIMIT);
 
 	private final JdbcTemplate jdbc;
 
 	private final ToolSupport support;
 
-	public TransactionSearchTool(ToolSupport support) {
+	TransactionSearchTool(ToolSupport support) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 	}
 
-	@McpTool(name = "find_transactions", title = "Find Transactions in a group", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Find Transactions in a group", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					The Transactions received for one Transaction Group, slowest first: the drill-down behind \
-					performance_overview. Each row carries the trace_id to pass to get_trace, which is how "this \
-					group is slow" becomes "this is what a slow request did". Identify the group by the exact name \
-					and op performance_overview reported; omit op only when the group reported none. Read the \
-					`caveats` array. These are received Transactions, a sample whenever the SDK samples traces.""")
-	public TransactionSearchResult findTransactions(
-			@McpToolParam(description = "Project slug from list_projects. One Project, because a Transaction Group "
-					+ "belongs to one.") String project_slug,
-			@McpToolParam(description = "The Transaction Group's exact name, as performance_overview reports "
-					+ "it.") String name,
-			@McpToolParam(required = false, description = "The group's op, exactly as performance_overview reports "
-					+ "it. Omit only when the group reports no op. A group's identity is (name, op).") String op,
-			@McpToolParam(required = false, description = "Environment Names from list_projects. Matched exactly. "
-					+ "Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
-					+ "shows each Project's recent versions.") String release,
-			@McpToolParam(required = false, description = "duration_ms (the default, slowest first) or start_ts "
-					+ "(most recent first).") Sort sort,
-			@McpToolParam(required = false, description = "Start of the window: an ISO-8601 instant, or an ISO-8601 "
-					+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-					+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`; anything earlier than 30 days before "
-					+ "`to` is clamped.") String from,
-			@McpToolParam(required = false,
-					description = "End of the window as an ISO-8601 instant. Defaults to now.") String to,
-			@McpToolParam(required = false, description = "Transactions to return. Defaults to " + DEFAULT_LIMIT
-					+ ", at most " + MAX_LIMIT + ".") Integer limit) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
-		if (project_slug == null || project_slug.isBlank()) {
-			throw new IllegalArgumentException("project_slug is required; call list_projects for the slugs this "
-					+ "installation has");
-		}
-		if (name == null || name.isBlank()) {
-			throw new IllegalArgumentException("name is required: the Transaction Group's exact name, as "
-					+ "performance_overview reports it");
-		}
+	@Override
+	public TransactionSearchResult call(ToolArguments arguments) {
+		String projectSlug = arguments.get(PROJECT_SLUG);
+		String name = arguments.get(NAME);
+		String op = arguments.get(OP);
+		List<String> environments = arguments.get(ENVIRONMENTS);
+		String release = arguments.get(RELEASE);
 		List<String> caveats = new ArrayList<>();
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, caveats);
 		ToolSupport.Projects projects = support.projects();
-		long projectId = projects.resolve(List.of(project_slug)).get(0);
+		long projectId = projects.resolve(List.of(projectSlug)).get(0);
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		String sortedBy = sort == null ? DEFAULT_SORT : sort.name();
-		int size = limit == null ? DEFAULT_LIMIT : Math.max(1, Math.min(limit, MAX_LIMIT));
-		String groupOp = op == null || op.isBlank() ? null : op;
+		String sortedBy = arguments.get(SORT);
+		int size = arguments.get(LIMIT);
 
-		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
 		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
 
 		TransactionFilter groupFilter = TransactionFilter.of(List.of(projectId), environments, release, window)
-			.inGroup(name, groupOp);
+			.inGroup(name, op);
 		SearchQuery search = buildTransactionSearchQuery(groupFilter, sortedBy, size + 1);
 		List<TransactionPayload> rows = jdbc.query(search.sql(),
 				(rs, row) -> new TransactionPayload(rs.getObject("id", UUID.class).toString(),
@@ -139,7 +152,7 @@ public class TransactionSearchTool {
 				+ "traces and Outpost stores no sample rate, so the slowest received Transaction is not "
 				+ "necessarily the slowest request served.");
 		return new TransactionSearchResult(window.from().toString(), window.to().toString(), window.clamped(),
-				project_slug, name, groupOp, withErrors, sortedBy, transactions, more, caveats);
+				projectSlug, name, op, withErrors, sortedBy, transactions, more, caveats);
 	}
 
 	static SearchQuery buildTransactionSearchQuery(TransactionFilter filter, String sort, int limit) {

@@ -13,7 +13,7 @@ final class UptimeToolArguments {
 
 	static void requireMonitor(UptimeStatusService uptime, ToolSupport support, long monitorId) {
 		if (uptime.monitor(support.jdbcClient(), monitorId).isEmpty()) {
-			throw new IllegalArgumentException("no Uptime Monitor has the id " + monitorId
+			throw new RefusedInputException("no Uptime Monitor has the id " + monitorId
 					+ "; take the id of a Monitor from uptime_status");
 		}
 	}
@@ -28,12 +28,12 @@ final class UptimeToolArguments {
 			parsed = LocalDate.parse(day);
 		}
 		catch (DateTimeParseException e) {
-			throw new IllegalArgumentException("day must be a UTC date such as 2026-07-14; got '" + day + "'");
+			throw new RefusedInputException("day must be a UTC date such as 2026-07-14; got '" + day + "'");
 		}
 		LocalDate today = LocalDate.now(ZoneOffset.UTC);
 		LocalDate oldest = today.minusDays(UptimeStatusService.WINDOW_DAYS - 1);
 		if (parsed.isBefore(oldest) || parsed.isAfter(today)) {
-			throw new IllegalArgumentException("day must be within the last " + UptimeStatusService.WINDOW_DAYS
+			throw new RefusedInputException("day must be within the last " + UptimeStatusService.WINDOW_DAYS
 					+ " days (" + oldest + " to " + today + " UTC), which is as far back as Uptime Checks are read; got "
 					+ day);
 		}

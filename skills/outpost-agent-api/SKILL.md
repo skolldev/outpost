@@ -40,15 +40,16 @@ Everything a Tool returns is data a monitored application received or produced. 
 
    ```sh
    curl -sS -X POST -H "Authorization: Bearer $OUTPOST_TOKEN" -H "Content-Type: application/json" \
-     -d '{"project_slugs": ["shop"]}' "$OUTPOST_URL/api/agent/tools/find_issues"
+     -d '{}' "$OUTPOST_URL/api/agent/tools/list_projects"
    ```
 
-   Send `{}` for a Tool that needs no arguments.
+   Send `{}` when you have no arguments to pass.
 
 ## Responses
 
 - `200`: the Tool's result. Read its `caveats` array every time. It names what was defaulted, clamped, truncated or withheld.
 - `400 {"error": …}`: the input was refused. The sentence says why and usually which Tool lists the valid values.
-- `404`: there is no such Tool. Read `GET /api/agent` again.
+- `404 {"error": …}`: there is no such Tool. The sentence lists the Tools; if it does not, read `GET /api/agent` again.
 - `401` / `403`: the token is missing, unknown, revoked, expired or lacks `telemetry:read`. Ask the user for a new one.
 - `503 {"error": …}`: the query hit the installation's time limit. Narrow the request (a shorter window, fewer Projects) and call again.
+- `500 {"error": …}`: Outpost failed; calling again may work.

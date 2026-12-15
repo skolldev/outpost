@@ -103,12 +103,18 @@ class AgentApiIntegrationTest {
 	}
 
 	@Test
-	void anUnknownToolIsNotFoundAndSaysWhereTheListIs() {
+	void anUnknownToolIsNotFoundAndListsTheToolsThereAre() {
 		ResponseEntity<String> response = call("drop_tables", Map.of(), readToken);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-		assertThat(mapper.readTree(response.getBody()).path("error").asString()).contains("drop_tables",
-				"GET /api/agent");
+		List<String> names = mapper.readTree(get("/api/agent", readToken).getBody())
+			.path("tools")
+			.valueStream()
+			.map(tool -> tool.path("name").asString())
+			.toList();
+		assertThat(names).hasSize(12);
+		assertThat(mapper.readTree(response.getBody()).path("error").asString())
+			.isEqualTo("No Tool is named 'drop_tables'. Tools: " + String.join(", ", names) + ".");
 	}
 
 	@Test
