@@ -189,6 +189,25 @@ class UptimeMcpToolsIntegrationTest {
 	}
 
 	@Test
+	void aFullPageOfIncidentsDoesNotAdviseALimitHigherThanThereIs() {
+		jdbc.sql("""
+				INSERT INTO uptime_incident (monitor_id, opened_at, closed_at)
+				SELECT ?, ?, ? FROM generate_series(1, 101)
+				""").param(recoveredMonitorId).param(at(closedDay, 9, 0)).param(at(closedDay, 9, 5)).update();
+		try {
+			JsonNode result = call("list_uptime_incidents", Map.of("monitor_id", recoveredMonitorId, "limit", 100));
+
+			assertThat(result.path("incidents")).hasSize(100);
+			assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
+				.contains("more Incidents than the 100 newest")
+				.doesNotContain("raise limit"));
+		}
+		finally {
+			jdbc.sql("DELETE FROM uptime_incident WHERE monitor_id = ?").param(recoveredMonitorId).update();
+		}
+	}
+
+	@Test
 	void theUptimeToolsReadTheLastFourteenDaysUnlessToldOtherwise() {
 		for (String tool : List.of("list_uptime_incidents", "list_failed_uptime_checks")) {
 			JsonNode result = call(tool, Map.of("monitor_id", monitorId));

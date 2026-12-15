@@ -364,6 +364,35 @@ class ToolTransportsIntegrationTest {
 	}
 
 	@Test
+	void rowsFitUpToTheByteBudgetCountingTheCommaAfterEach() {
+		ToolSupport support = new ToolSupport(dataSource, mapper, 1);
+		String fillsHalf = "x".repeat(8_747);
+
+		assertThat(support.rowsThatFit(List.of(fillsHalf, fillsHalf), 50)).isEqualTo(2);
+		assertThat(support.rowsThatFit(List.of(fillsHalf, fillsHalf + "x"), 50)).isEqualTo(1);
+	}
+
+	@Test
+	void aFullPageOfIssuesDoesNotAdviseALimitHigherThanThereIs() {
+		long project = project("crowded");
+		jdbc.sql("""
+				INSERT INTO issue (project_id, fingerprint, title, level, status, first_seen, last_seen, event_count)
+				SELECT ?, 'crowded-' || g, 'Crowded', 'error', 'unresolved', ?, ?, 1 FROM generate_series(1, 51) g
+				""").param(project).param(Timestamp.from(at)).param(Timestamp.from(at)).update();
+		try {
+			answers("list_issues", Map.of("project_slugs", "crowded", "limit", 50)).forEach(result -> {
+				assertThat(result.path("issues").size()).isEqualTo(50);
+				assertThat(result.path("caveats").toString()).contains("More Issues matched than the 50 returned")
+					.doesNotContain("raise limit");
+			});
+		}
+		finally {
+			jdbc.sql("DELETE FROM issue WHERE project_id = ?").param(project).update();
+			jdbc.sql("DELETE FROM project WHERE id = ?").param(project).update();
+		}
+	}
+
+	@Test
 	void titleContainsAlsoMatchesTheCulprit() {
 		answers("list_issues", Map.of("title_contains", "orderservice"))
 			.forEach(result -> assertThat(result.path("issues").size()).isEqualTo(1));
