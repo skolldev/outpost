@@ -180,7 +180,8 @@ class UptimeMcpToolsIntegrationTest {
 			JsonNode result = call("list_uptime_incidents", Map.of("monitor_id", monitorId));
 
 			assertThat(incidentIds(result)).containsExactly(openIncidentId);
-			assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("more Incidents than the 1 newest"));
+			assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("more Incidents than the 1 newest")
+				.doesNotContain("raise limit"));
 		}
 		finally {
 			jdbc.sql("UPDATE uptime_incident SET last_error = ? WHERE id = ?").param(stored).param(openIncidentId).update();
@@ -231,7 +232,7 @@ class UptimeMcpToolsIntegrationTest {
 		assertThat(result.path("incidents")).singleElement()
 			.satisfies(incident -> assertThat(incident.path("id").asLong()).isEqualTo(openIncidentId));
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("more Incidents")
-			.contains("earlier to"));
+			.contains("earlier to", "raise limit to at most 100"));
 	}
 
 	@Test

@@ -364,6 +364,8 @@ class UptimeIntegrationTest {
 		List<Map<String, Object>> monitors = (List<Map<String, Object>>) overview.get("monitors");
 		assertThat(monitors).hasSize(1);
 		Map<String, Object> monitor = monitors.get(0);
+		assertThat(monitor).containsOnlyKeys("id", "project_id", "project_slug", "environment", "url",
+				"interval_seconds", "status", "open_incident", "days");
 		assertThat(monitor.get("status")).isEqualTo("down");
 		assertThat(monitor.get("open_incident")).isNull();
 
@@ -427,6 +429,8 @@ class UptimeIntegrationTest {
 				"/api/internal/uptime/monitors/" + id + "/incidents", null, adminCookie).getBody().get("incidents");
 		assertThat(incidents).hasSize(1);
 		Map<String, Object> incident = incidents.get(0);
+		assertThat(incident).containsOnlyKeys("id", "opened_at", "closed_at", "first_failed_at", "last_error",
+				"failed_checks");
 		assertThat(incident.get("failed_checks")).isEqualTo(4);
 		assertThat(incident.get("closed_at")).isNotNull();
 		assertThat(Instant.parse((String) incident.get("first_failed_at")))

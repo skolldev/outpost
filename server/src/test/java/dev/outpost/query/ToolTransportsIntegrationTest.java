@@ -339,7 +339,10 @@ class ToolTransportsIntegrationTest {
 			JsonNode first = answers("list_issues", verbose).getFirst();
 			assertThat(first.path("issues").size()).isEqualTo(7);
 			assertThat(first.path("issues").toString().getBytes(StandardCharsets.UTF_8).length).isLessThan(17_500);
-			assertThat(first.path("caveats").toString()).contains("More Issues matched than the 7 returned");
+			assertThat(first.path("caveats").toString()).contains("More Issues matched than the 7 returned")
+				.doesNotContain("raise limit");
+			assertThat(answers("list_issues", Map.of("project_slugs", "verbose", "limit", 2)).getFirst().path("caveats")
+				.toString()).contains("raise limit to at most 50");
 
 			JsonNode second = answers("list_issues", Map.of("project_slugs", "verbose", "limit", 50, "cursor",
 					first.path("next_cursor").asString()))

@@ -47,48 +47,6 @@ class LogSearchTool implements Tool {
 
 	private static final String WITHHELD_ATTRIBUTE_PREFIX = "sentry";
 
-	private static final ToolInput<List<String>> PROJECT_SLUGS = ToolInput.texts("project_slugs",
-			"Project slugs from list_projects. Omit for every Project.");
-
-	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
-			"Environment Names from list_projects. Matched exactly. "
-			+ "Omit for every Environment.");
-
-	private static final ToolInput<List<String>> LEVELS = ToolInput.texts("levels",
-			"Severity levels, e.g. error, warn, info. Matched exactly "
-			+ "against the level text the SDK sent, so an SDK that logs 'warning' does not match 'warn'. Omit "
-			+ "for every level.");
-
-	private static final ToolInput<String> TRACE_ID = ToolInput.traceId("32-character hex Trace ID; returns only Log Records correlated with that Trace.");
-
-	private static final ToolInput<String> RELEASE = ToolInput.text("release",
-			"Exact release version, e.g. shop@1.4.2; list_projects "
-			+ "shows each Project's recent versions.");
-
-	private static final ToolInput<String> BODY_CONTAINS = ToolInput.text("body_contains",
-			"Case-insensitive substring of the Log Record body.");
-
-	private static final ToolInput<List<String>> ATTRIBUTE_FILTERS = ToolInput.texts("attribute_filters",
-			"Attribute filters as key=value, or a bare key to match "
-			+ "records that carry it at all. Attribute names are visible on returned records, and a key "
-			+ "named here is returned even when it would otherwise be withheld.");
-
-	private static final ToolInput<List<String>> EXCLUDED_ATTRIBUTE_VALUES = ToolInput.texts("excluded_attribute_values",
-			"Attribute values to exclude, as key=value. A record is "
-			+ "excluded when the attribute equals the value under the same matching as attribute_filters, so "
-			+ "42 excludes both the number and the string. A record without the attribute is kept. Several "
-			+ "exclusions are combined with AND, including several on one key. A key named here is returned "
-			+ "even when it would otherwise be withheld.");
-
-	private static final ToolInput<String> FROM = ToolInput.text("from",
-			"Start of the window: an ISO-8601 instant, or an ISO-8601 "
-			+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-			+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.")
-		.withDefault(ToolSupport.DEFAULT_FROM);
-
-	private static final ToolInput<String> TO = ToolInput.text("to",
-			"End of the window as an ISO-8601 instant. Defaults to now.");
-
 	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
 			"Log Records to return. Defaults to " + DEFAULT_LIMIT
 			+ ", at most " + MAX_LIMIT + ".")
@@ -103,7 +61,10 @@ class LogSearchTool implements Tool {
 			as cursor for the next page. Any of project_slug, environment and release that every returned \
 			record shared is reported once in `same_for_all` and omitted from the records themselves. Read the \
 			`caveats` array.""",
-			PROJECT_SLUGS, ENVIRONMENTS, LEVELS, TRACE_ID, RELEASE, BODY_CONTAINS, ATTRIBUTE_FILTERS, EXCLUDED_ATTRIBUTE_VALUES, FROM, TO, LIMIT, CURSOR);
+			LogRecordInputs.PROJECT_SLUGS, LogRecordInputs.ENVIRONMENTS, LogRecordInputs.LEVELS,
+			LogRecordInputs.TRACE_ID, LogRecordInputs.RELEASE, LogRecordInputs.BODY_CONTAINS,
+			LogRecordInputs.ATTRIBUTE_FILTERS, LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, LogRecordInputs.FROM,
+			LogRecordInputs.TO, LIMIT, CURSOR);
 
 	private final JdbcTemplate jdbc;
 
@@ -124,22 +85,16 @@ class LogSearchTool implements Tool {
 
 	@Override
 	public LogSearchResult call(ToolArguments arguments) {
-		List<String> environments = arguments.get(ENVIRONMENTS);
-		List<String> levels = arguments.get(LEVELS);
-		String release = arguments.get(RELEASE);
-		List<String> attributeFilters = arguments.get(ATTRIBUTE_FILTERS);
-		List<String> excludedAttributeValues = arguments.get(EXCLUDED_ATTRIBUTE_VALUES);
+		List<String> levels = arguments.get(LogRecordInputs.LEVELS);
+		List<String> attributeFilters = arguments.get(LogRecordInputs.ATTRIBUTE_FILTERS);
+		List<String> excludedAttributeValues = arguments.get(LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES);
 		String cursor = arguments.get(CURSOR);
 		List<String> caveats = new ArrayList<>();
-		ToolSupport.Window window = ToolSupport.window(arguments, FROM, TO, caveats);
+		ToolSupport.Window window = ToolSupport.window(arguments, LogRecordInputs.FROM, LogRecordInputs.TO, caveats);
 		ToolSupport.Projects projects = support.projects();
-		List<Long> projectIds = projects.resolve(arguments.get(PROJECT_SLUGS));
-		support.requireKnownEnvironments(environments);
-		support.requireKnownRelease(release);
+		LogRecordFilter filter = LogRecordInputs.filter(arguments, support, projects, window);
 		int size = ToolSupport.limit(arguments, LIMIT, "Log Records", caveats);
 
-		LogRecordFilter filter = LogRecordFilter.of(projectIds, environments, levels, arguments.get(TRACE_ID), release,
-				arguments.get(BODY_CONTAINS), attributeFilters, excludedAttributeValues, window.timeWindow());
 		SearchQuery search = ToolSupport.readingCursor(cursor, () -> buildLogSearchQuery(filter, cursor));
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
 			Map<String, Object> mapped = new LinkedHashMap<>();

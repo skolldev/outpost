@@ -57,7 +57,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   - A cursor carries a hash of its Tool, sort and filters, and is refused with any other query.
   - Pages of Issues report how many matching Issues changed since the first page, because a keyset cursor over a changing sort key can skip them.
   - A response stays under the response cap at run time: a list stops early and returns `next_cursor`, so paging always moves forward and cannot loop. A cut string ends `…[+N chars]`, or `…[+N chars, not retrievable]` when no Tool returns the rest. `get_event_payload` lists the top-level keys too large to return, with their sizes, and fetches them through `keys`.
-  - The window is always `window: {from, to}`.
+  - The window is always `window: {from, to}`. `list_log_attribute_keys` returns `window: {from}`, because it reads a catalogue that only a start can narrow. A muted list of Issues has no `window`, because none is applied.
   - Ids appear only where a Tool takes them (ADR-0027).
   - Series are sparse: only the uptime days with failed Checks, only non-empty occurrence buckets.
   - `caveats` carry only facts about that answer: what was cut, clamped or left out, and why a result is empty. Defaults are not narrated there.

@@ -144,6 +144,11 @@ class McpToolQueryReuseTest {
 	}
 
 	@Test
+	void theSampleFloorIsTheOnePerformanceOverviewNamesInItsField() {
+		assertThat(TransactionGroupController.minSamples()).as("groups_below_5_transactions").isEqualTo(5);
+	}
+
+	@Test
 	void everyRankingTheToolOffersIsOneTheLeaderboardWhitelists() {
 		assertThat(PerformanceOverviewTool.sortKeys()).isNotEmpty()
 			.allSatisfy(sort -> assertThat(TransactionGroupController.sortKeys())

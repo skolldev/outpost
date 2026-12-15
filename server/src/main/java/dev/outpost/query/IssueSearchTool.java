@@ -150,8 +150,8 @@ class IssueSearchTool implements Tool {
 		KeysetPage.Page page = IssueController.issuePage(SORTS.get(appliedSort)).paginate(rows, returned);
 		if (page.nextCursor() != null) {
 			caveats.add("More Issues matched than the " + returned + " returned. Pass next_cursor back as cursor to read "
-					+ "the rest, raise limit to at most " + MAX_LIMIT + ", or narrow the filter. This page is not "
-					+ "the whole answer.");
+					+ "the rest" + (returned == size && size < MAX_LIMIT ? ", raise limit to at most " + MAX_LIMIT : "")
+					+ ", or narrow the filter. This page is not the whole answer.");
 		}
 		List<IssuePayload> issues = matched.subList(0, returned);
 		if (muted) {

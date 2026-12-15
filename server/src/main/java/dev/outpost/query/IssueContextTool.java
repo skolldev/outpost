@@ -379,9 +379,10 @@ class IssueContextTool implements Tool {
 			return null;
 		}
 		SearchQuery search = buildTraceSummaryQuery(traceId);
+		ToolSupport.Projects projects = support.projects();
 		List<TracePayload> rows = jdbc.query(search.sql(), (rs, i) -> new TracePayload(rs.getString("trace_id"),
 				new RootTransactionPayload(rs.getString("root_name"), rs.getString("root_op"),
-						support.projects().slug(rs.getLong("project_id")), rs.getString("status"),
+						projects.slug(rs.getLong("project_id")), rs.getString("status"),
 						rs.getTimestamp("start_ts").toInstant().toString(),
 						rs.getTimestamp("end_ts").toInstant().toString(), rs.getDouble("duration_ms")),
 				rs.getLong("transactions_received"), rs.getLong("spans_received"),

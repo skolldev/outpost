@@ -68,7 +68,7 @@ class UptimeIncidentsTool implements Tool {
 		}
 
 		List<IncidentPayload> matched = uptime.incidents(support.jdbcClient(), monitorId,
-				window.fromInstant(), window.toInstant(), size + 1)
+				window.fromInstant(), UptimeToolArguments.until(arguments, window), size + 1)
 			.incidents()
 			.stream()
 			.map(incident -> new IncidentPayload(incident.id(), incident.monitorId(), incident.openedAt().toString(),
@@ -78,7 +78,9 @@ class UptimeIncidentsTool implements Tool {
 		List<IncidentPayload> incidents = matched.subList(0, support.rowsThatFit(matched, size));
 		if (incidents.size() < matched.size()) {
 			caveats.add("There are more Incidents than the " + incidents.size() + " newest returned here. Pass an earlier to to "
-					+ "read older ones, or raise limit to at most " + MAX_LIMIT + ".");
+					+ "read older ones"
+					+ (incidents.size() == size && size < MAX_LIMIT ? ", or raise limit to at most " + MAX_LIMIT : "")
+					+ ".");
 		}
 		caveats.add("An Incident is opened by the third consecutive failed Uptime Check and closed by the next "
 				+ "success, and its downtime is measured from opened_at. The failed Checks that led up to it belong to "

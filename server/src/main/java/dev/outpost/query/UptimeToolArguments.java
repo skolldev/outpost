@@ -4,6 +4,7 @@ import dev.outpost.uptime.UptimeStatusService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 final class UptimeToolArguments {
 
@@ -22,6 +23,11 @@ final class UptimeToolArguments {
 			throw new RefusedInputException("no Uptime Monitor has the id " + monitorId
 					+ "; take the id of a Monitor from list_uptime_monitors");
 		}
+	}
+
+	@Nullable
+	static Instant until(ToolArguments arguments, ToolSupport.Window window) {
+		return arguments.omits(TO) ? null : window.toInstant();
 	}
 
 	static ToolSupport.Window window(ToolArguments arguments, List<String> caveats) {

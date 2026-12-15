@@ -82,7 +82,7 @@ class UptimeFailedChecksTool implements Tool {
 		UptimeStatusService.FailedCheckPage page;
 		try {
 			page = uptime.failedChecks(support.jdbcClient(), monitorId, window.fromInstant(),
-					window.toInstant(), incidentId, cursor, size);
+					UptimeToolArguments.until(arguments, window), incidentId, cursor, size);
 		}
 		catch (UptimeStatusService.InvalidCursorException e) {
 			throw ToolSupport.refusedCursor(cursor);
