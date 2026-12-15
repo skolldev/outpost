@@ -6,7 +6,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
 - **Four byte caps, enforced by a failing test.** `McpSurfaceCapsTest` connects with the MCP Java SDK's own `McpSyncClient` over streamable HTTP. It reads the caps from the table below, so raising one means amending this ADR in the same diff.
   - It also reads `GET /api/agent`, which serves the same text.
-  - Each Tool is called at its widest settings against `GuardDataset`, and every response must fit the response cap.
+  - Each Tool is called at its widest settings against `GuardDataset`, and every response must fit the response cap. A result field that no measured response fills in fails the test, so no response is measured with fields missing.
   - When it fails, the message names the size, the cap and the largest Tools, and says to cut a sentence or move a fact into a result, caveat or error, not to raise the cap.
 
   Bytes are counted as compact UTF-8 JSON, because tokens depend on the tokenizer.
@@ -19,6 +19,8 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   | one Tool response | 20000 |
 
   The approved wording measured 11,802 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The response cap is about half the 10,000-token size at which Claude Code warns.
+
+  Until the surface fits the caps, `server/config/mcp-surface-baseline.txt` holds each measured item to its size when last lowered, and an item without an entry to its cap. Responses get 2% on top, because their size follows the clock. `updateMcpSurfaceBaseline` only lowers entries, and writes nothing while any item is over its limit. After renaming a Tool, rename its entries by hand before running it. The file goes once everything fits.
 
 - **A description holds three kinds of sentence.**
   - *Choose*: what the Tool does and which sibling to use instead.

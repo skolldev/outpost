@@ -78,6 +78,24 @@ class CheckScriptTest {
 	}
 
 	@Test
+	void aMessageCutToFitSaysSoAndAWholeOneDoesNot() throws Exception {
+		String cut = "  (message cut; the whole of it is in server/build/check.log)";
+		String eightLines = "line&#10;".repeat(8);
+
+		assertThat(summaryOf(eightLines)).doesNotContain(cut);
+		assertThat(summaryOf("x".repeat(200))).doesNotContain(cut);
+		assertThat(summaryOf(eightLines + "ninth")).contains(cut).doesNotContain("ninth");
+		assertThat(summaryOf("x".repeat(201))).contains(cut);
+	}
+
+	private String summaryOf(String message) throws Exception {
+		gradleRun(1, "");
+		repo.write("results/TEST-cut.xml", "<testcase name=\"t\" classname=\"dev.outpost.T\">\n<failure message=\""
+				+ message + "\" type=\"java.lang.AssertionError\">\n</failure>\n</testcase>\n");
+		return check().output();
+	}
+
+	@Test
 	void aPassingRunOfTheDefaultCheckSaysSoInOneLine() throws Exception {
 		gradleRun(0, "OpenJDK 64-Bit Server VM warning: noise\nBUILD SUCCESSFUL\n");
 

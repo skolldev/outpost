@@ -58,13 +58,16 @@ function report() {
 /<testcase / { name = decode(attribute($0, "name")); owner = attribute($0, "classname"); sub(/.*\./, "", owner) }
 /<(failure|error) / {
   count = split(attribute($0, "message"), lines, /&#10;/)
-  shown = ""; kept = 0; frame = ""; inside = 1
-  for (i = 1; i <= count && kept < 8; i++) {
+  shown = ""; kept = 0; cut = 0; frame = ""; inside = 1
+  for (i = 1; i <= count; i++) {
     line = decode(lines[i])
     if (line ~ /^[[:space:]]*$/) continue
+    if (length(line) > 200 || kept == 8) cut = 1
+    if (kept == 8) break
     shown = shown "\n  " substr(line, 1, 200)
     kept++
   }
+  if (cut) shown = shown "\n  (message cut; the whole of it is in server/build/check.log)"
   if ($0 ~ /\/>[[:space:]]*$/) report()
   next
 }
