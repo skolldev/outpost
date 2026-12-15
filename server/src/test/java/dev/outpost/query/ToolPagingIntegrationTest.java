@@ -795,6 +795,31 @@ class ToolPagingIntegrationTest {
 	}
 
 	@Test
+	void anEmptyIssueListSaysHowManyIssuesOfAnotherStatusTheOtherFiltersMatch() {
+		issues(3, "Crash");
+		issues(1, "Unrelated");
+		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE title LIKE '%Crash%'").update();
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Crash")))).hasSize(2)
+			.last()
+			.isEqualTo("Issues of another status match the other filters: 3 resolved. Pass that status to list them.");
+
+		jdbc.sql("UPDATE issue SET status = 'muted' WHERE id = (SELECT min(id) FROM issue WHERE title LIKE '%Crash%')").update();
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Crash")))).last()
+			.isEqualTo("Issues of another status match the other filters: 2 resolved, 1 muted. Pass that status to list them.");
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Unrelated", "status", "muted")))).last()
+			.isEqualTo("Issues of another status match the other filters: 1 unresolved. Pass that status to list them.");
+
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "nothing")))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).startsWith("No Issue matched."));
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Crash", "status", "resolved")))).isEmpty();
+
+		issues(10_001, "Flood");
+		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE title LIKE '%Flood%'").update();
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Flood")))).last()
+			.isEqualTo("Issues of another status match the other filters: over 10000 resolved. Pass that status to list them.");
+	}
+
+	@Test
 	void aMutedListSaysNothingMatchedOnlyWhenNothingDid() {
 		assertThat(caveats(call("list_issues", Map.of("status", "muted")))).singleElement()
 			.satisfies(caveat -> assertThat(caveat).startsWith("No Issue matched. Muting is a decision"));

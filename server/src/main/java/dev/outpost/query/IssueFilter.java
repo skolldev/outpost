@@ -12,6 +12,10 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 		return new IssueFilter(project, environment, status, release, from, to, text);
 	}
 
+	IssueFilter withStatus(String status) {
+		return new IssueFilter(project, environment, status, release, from, to, text);
+	}
+
 	void appendTo(StringBuilder sql, List<Object> params) {
 		QuerySupport.appendInClause(sql, "project_id", project, params);
 		if (!blank(status)) {

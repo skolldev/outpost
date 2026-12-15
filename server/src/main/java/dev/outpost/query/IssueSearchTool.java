@@ -141,10 +141,31 @@ class IssueSearchTool implements Tool {
 					+ " and first seen before " + window.to() + ", so an older Issue that has gone quiet is "
 					+ "outside it rather than absent.");
 		}
+		if (rows.isEmpty()) {
+			caveats.addAll(matchesOfAnotherStatus(filter));
+		}
 		KeysetPage page = IssueController.issuePage(sort);
 		return support.budget().page(rows, arguments.get(LIMIT), shown -> new IssueSearchResult(muted ? null : window,
 				matched.matched(), matched.matchedAtLeast(), shown.stream().map(row -> payload(row, projects, muted)).toList(),
 				shown.size() < rows.size() ? cursor.after(page.cursorAfter(shown.getLast())) : null, caveats));
+	}
+
+	private List<String> matchesOfAnotherStatus(IssueFilter filter) {
+		List<String> matches = new ArrayList<>();
+		for (String status : STATUSES) {
+			if (!status.equals(filter.status())) {
+				BoundedCount matched = support.matched(IssueController.buildIssueCountQuery(filter.withStatus(status)));
+				if (matched.matched() == null) {
+					matches.add("over " + matched.matchedAtLeast() + " " + status);
+				}
+				else if (matched.matched() > 0) {
+					matches.add(matched.matched() + " " + status);
+				}
+			}
+		}
+		return matches.isEmpty() ? List.of()
+				: List.of("Issues of another status match the other filters: " + String.join(", ", matches)
+						+ ". Pass that status to list them.");
 	}
 
 	private static List<String> changedSinceTheFirstPage(BoundedCount changed) {
