@@ -50,9 +50,9 @@ class IssueContextPerformanceTest {
 		PlanFacts facts = issueContext();
 
 		QueryGuard.assertCeilingCanFail(jdbc, MAX_ISSUE_CONTEXT_BLOCKS, PartitionManager.EVENT);
-		QueryGuard.assertUnderCeiling(facts, MAX_ISSUE_CONTEXT_BLOCKS, "the get_issue_context join");
-		QueryGuard.assertNoTempFiles(facts, "the get_issue_context join");
-		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "the get_issue_context join");
+		QueryGuard.assertUnderCeiling(facts, MAX_ISSUE_CONTEXT_BLOCKS, "the get_issue join");
+		QueryGuard.assertNoTempFiles(facts, "the get_issue join");
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "the get_issue join");
 	}
 
 	@Test
@@ -60,13 +60,13 @@ class IssueContextPerformanceTest {
 		PlanFacts facts = issueContext();
 
 		QueryGuard.assertWalksIndex(jdbc, facts, PartitionManager.EVENT, List.of("idx_event_issue_ts"),
-				"the get_issue_context join");
+				"the get_issue join");
 	}
 
 	@Test
 	void theEnvironmentScopedLookupWalksTheSameIndexUnderTheSameCeiling() {
 		PlanFacts facts = QueryPlans.issueContext(seeded.issueId(), seeded.environment()).explain(jdbc);
-		String what = "the get_issue_context join scoped to one Environment";
+		String what = "the get_issue join scoped to one Environment";
 
 		QueryGuard.assertUnderCeiling(facts, MAX_ISSUE_CONTEXT_BLOCKS, what);
 		QueryGuard.assertNoTempFiles(facts, what);
@@ -79,9 +79,9 @@ class IssueContextPerformanceTest {
 		PlanFacts facts = traceSummary();
 
 		QueryGuard.assertCeilingCanFail(jdbc, MAX_TRACE_SUMMARY_BLOCKS, PartitionManager.TXN);
-		QueryGuard.assertUnderCeiling(facts, MAX_TRACE_SUMMARY_BLOCKS, "the get_issue_context Trace summary");
-		QueryGuard.assertNoTempFiles(facts, "the get_issue_context Trace summary");
-		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "the get_issue_context Trace summary");
+		QueryGuard.assertUnderCeiling(facts, MAX_TRACE_SUMMARY_BLOCKS, "the get_issue Trace summary");
+		QueryGuard.assertNoTempFiles(facts, "the get_issue Trace summary");
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "the get_issue Trace summary");
 	}
 
 	@Test
@@ -102,7 +102,7 @@ class IssueContextPerformanceTest {
 
 		for (int i = 0; i < windows.size(); i++) {
 			Duration width = windows.get(i);
-			String what = "the get_issue_context Log Records over " + width;
+			String what = "the get_issue Log Records over " + width;
 			PlanFacts facts = surroundingLogs(width);
 
 			QueryGuard.assertUnderCeiling(facts, ceilings[i], what);
@@ -117,8 +117,8 @@ class IssueContextPerformanceTest {
 		PlanFacts call = issueContext().merge(traceSummary())
 			.merge(surroundingLogs(QueryPlans.surroundingLogWindows().get(0)));
 
-		QueryGuard.assertNoTempFiles(call, "one get_issue_context call");
-		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, call, "one get_issue_context call");
+		QueryGuard.assertNoTempFiles(call, "one get_issue call");
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, call, "one get_issue call");
 	}
 
 	private PlanFacts issueContext() {
@@ -131,7 +131,7 @@ class IssueContextPerformanceTest {
 
 	private PlanFacts surroundingLogs(Duration width) {
 		Instant at = seeded.eventTimestamp();
-		return QueryPlans.surroundingLogs(seeded.projectId(), at.minus(width),
+		return QueryPlans.surroundingLogs(seeded.projectId(), seeded.environment(), at.minus(width),
 				IssueContextTool.exclusiveLogWindowEnd(at)).explain(jdbc);
 	}
 }

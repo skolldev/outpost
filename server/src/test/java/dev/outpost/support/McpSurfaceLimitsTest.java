@@ -23,9 +23,9 @@ class McpSurfaceLimitsTest {
 		McpSurfaceLimits limits = McpSurfaceLimits.read(ADR, "");
 
 		assertThat(limits.limit("tools/list")).isEqualTo(1000);
-		assertThat(limits.limit("tool/find_issues")).isEqualTo(300);
+		assertThat(limits.limit("tool/list_issues")).isEqualTo(300);
 		assertThat(limits.limit("instructions")).isEqualTo(100);
-		assertThat(limits.limit("response/find_issues")).isEqualTo(2000);
+		assertThat(limits.limit("response/list_issues")).isEqualTo(2000);
 	}
 
 	@Test

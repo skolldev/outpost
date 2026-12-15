@@ -14,15 +14,15 @@ import org.springframework.stereotype.Component;
 @Component
 class PerformanceOverviewTool implements Tool {
 
-	public record PerformanceOverviewResult(String from, String to, boolean range_clamped, String sorted_by,
-			long distinct_transaction_groups, boolean more_groups_matched,
+	public record PerformanceOverviewResult(ToolSupport.Window window, long groups_ranked,
+			long groups_below_5_transactions, boolean more_groups_matched,
 			List<TransactionGroupPayload> transaction_groups, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionGroupPayload(@Nullable String project_slug, String name, @Nullable String op,
-			long transactions_received, String last_seen, double total_ms, double avg_ms, double max_ms, double p50_ms,
-			double p95_ms, double p99_ms) {
+			long transactions_received, String last_transaction_at, double total_ms, double avg_ms, double max_ms,
+			double p50_ms, double p95_ms, double p99_ms) {
 	}
 
 	private static final Map<String, String> SORTS = sorts();
@@ -52,7 +52,7 @@ class PerformanceOverviewTool implements Tool {
 			+ "shows each Project's recent versions. Narrows which Transactions are measured; it does not "
 			+ "split the groups.");
 
-	private static final ToolInput<String> QUERY = ToolInput.text("query",
+	private static final ToolInput<String> NAME_CONTAINS = ToolInput.text("name_contains",
 			"Case-insensitive substring of the Transaction Group name.");
 
 	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet(),
@@ -78,13 +78,13 @@ class PerformanceOverviewTool implements Tool {
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("performance_overview", """
 			Transaction Groups ranked by duration, worst first. A Transaction Group is the recurring \
 			activity that Transactions sharing a Project, name and op are instances of, typically a route \
-			or a job. Answers "what is slow"; it does not answer "what is broken", which is find_issues. To \
+			or a job. Answers "what is slow"; it does not answer "what is broken", which is list_issues. To \
 			see the Transactions behind one group, including Trace IDs for get_trace and how many of them \
-			belong to a Trace that recorded an error, call find_transactions with the group's name and op. \
-			last_seen is the start of the group's most recent Transaction in the window. You must read the \
+			belong to a Trace that recorded an error, call list_transactions with the group's name and op. \
+			You must read the \
 			`caveats` array before drawing a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
 			sample whenever a Project's SDK samples traces.""",
-			PROJECT_SLUGS, ENVIRONMENTS, RELEASE, QUERY, SORT, FROM, TO, LIMIT);
+			PROJECT_SLUGS, ENVIRONMENTS, RELEASE, NAME_CONTAINS, SORT, FROM, TO, LIMIT);
 
 	private final JdbcTemplate jdbc;
 
@@ -114,7 +114,7 @@ class PerformanceOverviewTool implements Tool {
 		int size = arguments.get(LIMIT);
 
 		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
-		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(arguments.get(QUERY));
+		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(arguments.get(NAME_CONTAINS));
 
 		SearchQuery search = buildPerformanceOverviewQuery(filter, SORTS.get(sortedBy));
 		List<TransactionGroupPayload> groups = jdbc.query(search.sql(), (rs, row) -> {
@@ -129,33 +129,31 @@ class PerformanceOverviewTool implements Tool {
 		groups = groups.subList(0, Math.min(groups.size(), size));
 
 		SearchQuery cardinality = buildPerformanceCardinalityQuery(filter);
-		long distinct = jdbc.queryForObject(cardinality.sql(), Long.class, cardinality.params().toArray());
+		TransactionGroupController.GroupCounts counts = jdbc.queryForObject(cardinality.sql(),
+				TransactionGroupController::mapGroupCounts, cardinality.params().toArray());
 
 		if (more) {
 			caveats.add("More Transaction Groups matched than the " + size + " returned. This is the worst "
 					+ size + " by " + sortedBy + ", not the whole list; narrow with project_slugs, "
-					+ "environments or query rather than reading it as complete.");
+					+ "environments or name_contains rather than reading it as complete.");
 		}
 		caveats.add("transactions_received counts the Transactions Outpost received, not the requests served. "
 				+ "Sentry SDKs sample traces and Outpost stores no sample rate, so these totals are a sample "
 				+ "of real activity. Uniform sampling scales every group equally and leaves this ranking "
 				+ "intact; per-transaction sampling does not, and nothing in the data reveals which applies.");
-		caveats.add("Transaction Group names are reported exactly as the SDK sent them and are never normalized. "
-				+ "distinct_transaction_groups is " + distinct + " for this window; a number far larger than the "
-				+ "groups returned usually means a Project is not parameterizing its URLs, so each one becomes "
-				+ "its own group.");
+		caveats.add("Transaction Group names are never normalized. Far more groups than the ones returned usually means "
+				+ "a Project is not parameterizing its URLs, so each one becomes its own group.");
 		caveats.add("Transaction Groups holding fewer than " + TransactionGroupController.minSamples()
-				+ " Transactions in the window are excluded from this ranking, because a percentile over one sample is "
-				+ "that sample wearing three labels. They are still counted in "
-				+ "distinct_transaction_groups, which is why the two numbers do not reconcile.");
+				+ " Transactions in the window are excluded from this ranking; groups_below_5_transactions counts "
+				+ "them.");
 		if (groups.isEmpty()) {
 			caveats.add("No Transaction Group is in this result. Either no Transactions were received in the "
 					+ "window, or every group in it holds fewer than " + TransactionGroupController.minSamples()
-					+ " Transactions; distinct_transaction_groups tells the two apart.");
+					+ " Transactions; groups_below_5_transactions tells the two apart.");
 		}
 
-		return new PerformanceOverviewResult(window.from().toString(), window.to().toString(), window.clamped(),
-				sortedBy, distinct, more, groups, caveats);
+		return new PerformanceOverviewResult(ToolSupport.Window.of(window), counts.ranked(),
+				counts.distinct() - counts.ranked(), more, groups, caveats);
 	}
 
 	static SearchQuery buildPerformanceOverviewQuery(TransactionFilter filter, String sort) {
@@ -163,7 +161,7 @@ class PerformanceOverviewTool implements Tool {
 	}
 
 	static SearchQuery buildPerformanceCardinalityQuery(TransactionFilter filter) {
-		return TransactionGroupController.buildDistinctGroupQuery(filter);
+		return TransactionGroupController.buildGroupCountsQuery(filter);
 	}
 
 	static List<String> sortKeys() {

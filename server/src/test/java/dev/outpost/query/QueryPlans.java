@@ -143,7 +143,7 @@ public final class QueryPlans {
 	public static Built transactionGroupCardinality(List<Long> project, List<String> environment, String release,
 			String query, Instant from, Instant to) {
 		return Built.of(
-				TransactionGroupController.buildDistinctGroupQuery(groups(project, environment, release, query, from, to)));
+				TransactionGroupController.buildGroupCountsQuery(groups(project, environment, release, query, from, to)));
 	}
 
 	public static Built transactionGroupDetail(long project, String name, String op, List<String> environment,
@@ -188,8 +188,8 @@ public final class QueryPlans {
 		return Built.of(IssueContextTool.buildTraceSummaryQuery(traceId));
 	}
 
-	public static Built surroundingLogs(long projectId, Instant from, Instant to) {
-		return Built.of(IssueContextTool.buildSurroundingLogQuery(projectId, from, to));
+	public static Built surroundingLogs(long projectId, String environment, Instant from, Instant to) {
+		return Built.of(IssueContextTool.buildSurroundingLogQuery(projectId, environment, from, to));
 	}
 
 	public static List<Duration> surroundingLogWindows() {
@@ -201,13 +201,13 @@ public final class QueryPlans {
 		return Duration.ofDays(ToolSupport.DEFAULT_WINDOW_DAYS);
 	}
 
-	public static Built findIssues(List<Long> project, List<String> environment, String status, String release,
+	public static Built listIssues(List<Long> project, List<String> environment, String status, String release,
 			Instant from, Instant to, String query, String sort, String cursor) {
 		return Built.of(IssueSearchTool.buildIssueSearchQuery(project, environment, status, release, from, to, query,
 				sort, cursor));
 	}
 
-	public static List<String> findIssuesSorts() {
+	public static List<String> listIssuesSorts() {
 		return IssueSearchTool.sortKeys().stream().map(IssueSearchTool::controllerSort).toList();
 	}
 
@@ -219,14 +219,14 @@ public final class QueryPlans {
 		return IssueSearchTool.STATUSES;
 	}
 
-	public static Built searchLogs(List<Long> project, List<String> environment, List<String> level, String traceId,
+	public static Built listLogRecords(List<Long> project, List<String> environment, List<String> level, String traceId,
 			String release, String query, List<String> attr, Instant from, Instant to, String cursor) {
 		return Built.of(LogSearchTool.buildLogSearchQuery(
 				LogRecordFilter.of(project, environment, level, traceId, release, query, attr, null, TimeWindow.between(from, to)),
 				cursor));
 	}
 
-	public static Built eventRaw(UUID id) {
+	public static Built eventPayload(UUID id) {
 		return new Built(IssueController.EVENT_BY_ID, List.of(id));
 	}
 
@@ -250,25 +250,25 @@ public final class QueryPlans {
 		return TransactionGroupController.statisticsWindow(TimeWindow.between(from, to));
 	}
 
-	public static Built findTransactions(long project, String name, String op, List<String> environment,
+	public static Built listTransactions(long project, String name, String op, List<String> environment,
 			String release, String sort, Instant from, Instant to, int limit) {
 		return Built.of(TransactionSearchTool
 			.buildTransactionSearchQuery(group(project, name, op, environment, release, from, to), sort, limit));
 	}
 
-	public static Built findTransactionsErrors(long project, String name, String op, Instant from, Instant to) {
+	public static Built listTransactionsErrors(long project, String name, String op, Instant from, Instant to) {
 		return Built.of(TransactionSearchTool.buildErrorCountQuery(group(project, name, op, null, null, from, to)));
 	}
 
-	public static List<String> findTransactionsSorts() {
+	public static List<String> listTransactionsSorts() {
 		return TransactionSearchTool.sortKeys();
 	}
 
-	public static int findTransactionsDefaultFetch() {
+	public static int listTransactionsDefaultFetch() {
 		return TransactionSearchTool.DEFAULT_LIMIT + 1;
 	}
 
-	public static List<Built> uptimeStatus(List<Long> project, int days) {
+	public static List<Built> listUptimeMonitors(List<Long> project, int days) {
 		return Stream
 			.of(UptimeStatusService.buildMonitorQuery(project, List.of(), null),
 					UptimeStatusService.buildOpenIncidentQuery(project, List.of(), null),
@@ -289,8 +289,8 @@ public final class QueryPlans {
 	}
 
 	public static Built uptimeFailedChecks(long monitor, Long incident, String cursor, int pageSize) {
-		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildFailedCheckQuery(monitor, null, incident, cursor,
-				pageSize);
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildFailedCheckQuery(monitor, uptimeEarliest(), null,
+				incident, cursor, pageSize);
 		return new Built(query.sql(), query.params());
 	}
 
@@ -298,9 +298,14 @@ public final class QueryPlans {
 		return List.of(UptimeFailedChecksTool.DEFAULT_LIMIT, UptimeFailedChecksTool.MAX_LIMIT);
 	}
 
-	public static Built uptimeIncidentHistory(long monitor, Integer limit) {
-		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildIncidentHistoryQuery(monitor, null, limit);
+	public static Built uptimeIncidentHistory(Long monitor, Integer limit) {
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildIncidentHistoryQuery(monitor, uptimeEarliest(),
+				Instant.now(), limit);
 		return new Built(query.sql(), query.params());
+	}
+
+	public static Instant uptimeEarliest() {
+		return Instant.now().minus(Duration.ofDays(UptimeStatusService.WINDOW_DAYS));
 	}
 
 	public static int uptimeIncidentsMaxFetch() {

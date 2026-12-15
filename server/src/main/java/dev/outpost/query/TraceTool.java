@@ -18,15 +18,15 @@ class TraceTool implements Tool {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record TransactionPayload(String id, @Nullable String project_slug, String environment,
+	public record TransactionPayload(@Nullable String project_slug, String environment,
 			@Nullable String release, String span_id, @Nullable String parent_span_id, String name,
-			@Nullable String op, String start_ts, String end_ts, double duration_ms, @Nullable String status) {
+			@Nullable String op, String start_ts, String end_ts, double duration_ms, @Nullable String span_status) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record SpanPayload(@Nullable String project_slug, String span_id, @Nullable String parent_span_id,
 			@Nullable String op, @Nullable String description, String start_ts, String end_ts, double duration_ms,
-			@Nullable String status) {
+			@Nullable String span_status) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -53,8 +53,8 @@ class TraceTool implements Tool {
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_trace", """
 			One Trace: every Transaction, Span, error Event and Log Record sharing its Trace ID, across all \
 			Projects. Spans nest by parent_span_id and are ordered by start_ts, so the waterfall can be \
-			rebuilt from them. Trace IDs appear on get_issue_context's Event and Trace, on search_logs \
-			records, and on find_transactions results. Long Traces are truncated: compare each list's \
+			rebuilt from them. Trace IDs appear on get_issue's Event and Trace, on list_log_records \
+			records, and on list_transactions results. Long Traces are truncated: compare each list's \
 			length with the matching `*_received` count, and read the `caveats` array.""",
 			TRACE_ID);
 
@@ -78,8 +78,7 @@ class TraceTool implements Tool {
 		ToolSupport.Projects projects = support.projects();
 
 		List<TransactionPayload> transactions = jdbc.query(TraceController.TRANSACTIONS_BY_TRACE,
-				(rs, row) -> new TransactionPayload(rs.getObject("id", UUID.class).toString(),
-						projects.slug(rs.getLong("project_id")), rs.getString("environment"), rs.getString("release"),
+				(rs, row) -> new TransactionPayload(projects.slug(rs.getLong("project_id")), rs.getString("environment"), rs.getString("release"),
 						rs.getString("span_id"), rs.getString("parent_span_id"), rs.getString("name"),
 						rs.getString("op"), rs.getTimestamp("start_ts").toInstant().toString(),
 						rs.getTimestamp("end_ts").toInstant().toString(), rs.getDouble("duration_ms"),

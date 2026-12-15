@@ -1,6 +1,8 @@
 package dev.outpost.query;
 
 import java.sql.Array;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -57,6 +59,9 @@ public class TransactionGroupController {
 			List<TransactionGroup> groups) {
 	}
 
+	record GroupCounts(long distinct, long ranked) {
+	}
+
 	public record TrendPoint(Instant start, long count, double p50Ms, double p95Ms) {
 	}
 
@@ -103,8 +108,11 @@ public class TransactionGroupController {
 			groups = groups.subList(0, MAX_GROUPS);
 		}
 
-		SearchQuery cardinality = buildDistinctGroupQuery(filter);
-		long distinctGroups = jdbc.sql(cardinality.sql()).params(cardinality.params()).query(Long.class).single();
+		SearchQuery cardinality = buildGroupCountsQuery(filter);
+		long distinctGroups = jdbc.sql(cardinality.sql()).params(cardinality.params())
+			.query(TransactionGroupController::mapGroupCounts)
+			.single()
+			.distinct();
 
 		return ResponseEntity
 			.ok(new Leaderboard(window.from(), window.to(), window.clamped(), distinctGroups, truncated, groups));
@@ -226,16 +234,23 @@ public class TransactionGroupController {
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	static SearchQuery buildDistinctGroupQuery(TransactionFilter filter) {
+	static SearchQuery buildGroupCountsQuery(TransactionFilter filter) {
 
 		StringBuilder inner = new StringBuilder("""
-				SELECT project_id, name, op FROM txn WHERE 1=1
+				SELECT count(*) AS txn_count FROM txn WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
 		filter.appendTo(inner, params);
 		inner.append("\nGROUP BY project_id, name, op");
 
-		return new SearchQuery("SELECT count(*) FROM (%s) g".formatted(inner), params);
+		return new SearchQuery("""
+				SELECT count(*) AS distinct_groups, count(*) FILTER (WHERE txn_count >= %d) AS ranked_groups
+				FROM (%s) g
+				""".formatted(MIN_SAMPLES, inner), params);
+	}
+
+	static GroupCounts mapGroupCounts(ResultSet rs, int row) throws SQLException {
+		return new GroupCounts(rs.getLong("distinct_groups"), rs.getLong("ranked_groups"));
 	}
 
 	static TimeWindow statisticsWindow(TimeWindow requested) {

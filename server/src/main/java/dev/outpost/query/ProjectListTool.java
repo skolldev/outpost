@@ -16,7 +16,7 @@ class ProjectListTool implements Tool {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record ProjectPayload(long id, String slug, String name, @Nullable String platform,
+	public record ProjectPayload(String slug, String name, @Nullable String platform,
 			List<String> environments, List<String> recent_releases) {
 	}
 
@@ -59,7 +59,7 @@ class ProjectListTool implements Tool {
 		boolean releasesTruncated = truncate(releasesByProject);
 
 		List<ProjectPayload> payloads = jdbc.query(projects.sql(),
-				(rs, row) -> new ProjectPayload(rs.getLong("id"), rs.getString("slug"), rs.getString("name"),
+				(rs, row) -> new ProjectPayload(rs.getString("slug"), rs.getString("name"),
 						rs.getString("platform"), environmentsByProject.getOrDefault(rs.getLong("id"), List.of()),
 						releasesByProject.getOrDefault(rs.getLong("id"), List.of())),
 				projects.params().toArray());

@@ -47,7 +47,7 @@ class McpToolQueryReuseTest {
 	}
 
 	@Test
-	void findIssuesRunsTheIssueListsOwnStatement() {
+	void listIssuesRunsTheIssueListsOwnStatement() {
 		Instant to = Instant.now();
 		Instant from = to.minus(14, ChronoUnit.DAYS);
 		List<Long> project = List.of(7L);
@@ -60,17 +60,17 @@ class McpToolQueryReuseTest {
 	}
 
 	@Test
-	void everyFindIssuesSortReachesAnOrderOfItsOwn() {
-		assertThat(IssueSearchTool.sortKeys()).containsExactly("last_seen", "events_received", "first_seen");
+	void everyListIssuesSortReachesAnOrderOfItsOwn() {
+		assertThat(IssueSearchTool.sortKeys()).containsExactly("last_seen", "events_received_all_time", "first_seen");
 		assertThat(IssueSearchTool.sortKeys().stream()
 			.map(IssueSearchTool::controllerSort)
 			.map(IssueController::issuePage)
-			.distinct()).as("issue list orders reached by the find_issues sorts %s", IssueSearchTool.sortKeys())
+			.distinct()).as("issue list orders reached by the list_issues sorts %s", IssueSearchTool.sortKeys())
 			.hasSameSizeAs(IssueSearchTool.sortKeys());
 	}
 
 	@Test
-	void searchLogsRunsTheLogStreamsOwnStatement() {
+	void listLogRecordsRunsTheLogStreamsOwnStatement() {
 		Instant to = Instant.now();
 		Instant from = to.minus(14, ChronoUnit.DAYS);
 		LogRecordFilter filter = LogRecordFilter.of(List.of(7L), List.of("production"), List.of("error"), null,
@@ -83,9 +83,10 @@ class McpToolQueryReuseTest {
 	void theSurroundingLogWindowRunsTheLogStreamsOwnStatement() {
 		Instant at = Instant.now();
 
-		assertThat(IssueContextTool.buildSurroundingLogQuery(7L, at.minus(5, ChronoUnit.MINUTES), at))
+		assertThat(IssueContextTool.buildSurroundingLogQuery(7L, "production", at.minus(5, ChronoUnit.MINUTES), at))
 			.isEqualTo(LogController.buildLogQuery(
-					LogRecordFilter.inProject(7L, TimeWindow.between(at.minus(5, ChronoUnit.MINUTES), at)), null));
+					LogRecordFilter.of(List.of(7L), List.of("production"), null, null, null, null, null, null,
+							TimeWindow.between(at.minus(5, ChronoUnit.MINUTES), at)), null));
 	}
 
 	@Test
@@ -102,11 +103,11 @@ class McpToolQueryReuseTest {
 				.isEqualTo(TransactionGroupController.buildLeaderboardQuery(filter, sort));
 		}
 		assertThat(PerformanceOverviewTool.buildPerformanceCardinalityQuery(filter))
-			.isEqualTo(TransactionGroupController.buildDistinctGroupQuery(filter));
+			.isEqualTo(TransactionGroupController.buildGroupCountsQuery(filter));
 	}
 
 	@Test
-	void findTransactionsCountsErrorsWithTheGroupDetailsOwnStatement() {
+	void listTransactionsCountsErrorsWithTheGroupDetailsOwnStatement() {
 		Instant to = Instant.now();
 		TransactionFilter filter = TransactionFilter
 			.of(List.of(7L), List.of("production"), "shop@1.0.0", TimeWindow.between(to.minus(7, ChronoUnit.DAYS), to))
@@ -124,21 +125,21 @@ class McpToolQueryReuseTest {
 		String text = Files.readString(controller, StandardCharsets.UTF_8);
 		assertThat(text)
 			.as("UptimeController declares statements over the uptime read tables again; it must delegate to "
-					+ "UptimeStatusService, which uptime_status reads through too")
+					+ "UptimeStatusService, which list_uptime_monitors reads through too")
 			.doesNotContain("FROM uptime_check")
 			.doesNotContain("FROM uptime_incident");
 	}
 
 	@Test
-	void getEventRawRunsTheEventLookupAloneAndNotThePagesNeighbourProbes() {
+	void getEventPayloadRunsTheEventLookupAloneAndNotThePagesNeighbourProbes() {
 		UUID id = UUID.fromString("0f4c2f4e-9b3a-4a1e-8f2b-6d5c1a2b3c4d");
 		List<QueryPlans.Built> page = QueryPlans.eventDetail(id, 7L, Instant.now());
 
-		assertThat(QueryPlans.eventRaw(id).sql()).isEqualTo(IssueController.EVENT_BY_ID);
+		assertThat(QueryPlans.eventPayload(id).sql()).isEqualTo(IssueController.EVENT_BY_ID);
 		assertThat(page).as("the event detail page's statements").hasSize(3);
 		assertThat(page.get(0).sql()).isEqualTo(IssueController.EVENT_BY_ID);
 		assertThat(page.stream().skip(1).map(QueryPlans.Built::sql))
-			.as("the neighbour probes get_event_raw does not issue")
+			.as("the neighbour probes get_event_payload does not issue")
 			.containsExactly(IssueController.NEWER_EVENT_IN_ISSUE, IssueController.OLDER_EVENT_IN_ISSUE);
 	}
 

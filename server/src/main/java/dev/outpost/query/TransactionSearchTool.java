@@ -6,7 +6,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -15,15 +14,14 @@ import org.springframework.stereotype.Component;
 class TransactionSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record TransactionSearchResult(String from, String to, boolean range_clamped, String project_slug,
-			String name, @Nullable String op, long transactions_with_errors, String sorted_by,
-			List<TransactionPayload> transactions,
+	public record TransactionSearchResult(ToolSupport.Window window, String project_slug, String name,
+			@Nullable String op, long transactions_in_traces_with_errors, List<TransactionPayload> transactions,
 			boolean more_transactions_matched, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record TransactionPayload(String id, String trace_id, String environment, @Nullable String release,
-			String start_ts, double duration_ms, @Nullable String status) {
+	public record TransactionPayload(String trace_id, String environment, @Nullable String release,
+			String start_ts, double duration_ms, @Nullable String span_status) {
 	}
 
 	static final int DEFAULT_LIMIT = 10;
@@ -81,7 +79,7 @@ class TransactionSearchTool implements Tool {
 			+ ", at most " + MAX_LIMIT + ".")
 		.withDefault(DEFAULT_LIMIT);
 
-	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("find_transactions", """
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_transactions", """
 			The Transactions received for one Transaction Group, slowest first: the drill-down behind \
 			performance_overview. Each row carries the trace_id to pass to get_trace, which is how "this \
 			group is slow" becomes "this is what a slow request did". Identify the group by the exact name \
@@ -125,10 +123,9 @@ class TransactionSearchTool implements Tool {
 			.inGroup(name, op);
 		SearchQuery search = buildTransactionSearchQuery(groupFilter, sortedBy, size + 1);
 		List<TransactionPayload> rows = jdbc.query(search.sql(),
-				(rs, row) -> new TransactionPayload(rs.getObject("id", UUID.class).toString(),
-						rs.getString("trace_id"), rs.getString("environment"), rs.getString("release"),
-						rs.getTimestamp("start_ts").toInstant().toString(), rs.getDouble("duration_ms"),
-						rs.getString("status")),
+				(rs, row) -> new TransactionPayload(rs.getString("trace_id"), rs.getString("environment"),
+						rs.getString("release"), rs.getTimestamp("start_ts").toInstant().toString(),
+						rs.getDouble("duration_ms"), rs.getString("status")),
 				search.params().toArray());
 
 		boolean more = rows.size() > size;
@@ -144,20 +141,20 @@ class TransactionSearchTool implements Tool {
 		}
 		SearchQuery errors = buildErrorCountQuery(groupFilter);
 		long withErrors = jdbc.queryForObject(errors.sql(), Long.class, errors.params().toArray());
-		caveats.add("transactions_with_errors counts every Transaction in the group and window, not only those "
+		caveats.add("transactions_in_traces_with_errors counts every Transaction in the group and window, not only those "
 				+ "returned, whose Trace recorded at least one error event, from any Project and at any time. It "
-				+ "is not the Transaction's own status. Divide by performance_overview's transactions_received "
+				+ "is not the Transaction's own span_status. Divide by performance_overview's transactions_received "
 				+ "for the same filters to get a rate; get_trace shows a Trace's errors.");
 		caveats.add("These are the Transactions Outpost received, not the requests served. Sentry SDKs sample "
 				+ "traces and Outpost stores no sample rate, so the slowest received Transaction is not "
 				+ "necessarily the slowest request served.");
-		return new TransactionSearchResult(window.from().toString(), window.to().toString(), window.clamped(),
-				projectSlug, name, op, withErrors, sortedBy, transactions, more, caveats);
+		return new TransactionSearchResult(ToolSupport.Window.of(window), projectSlug, name, op, withErrors,
+				transactions, more, caveats);
 	}
 
 	static SearchQuery buildTransactionSearchQuery(TransactionFilter filter, String sort, int limit) {
 		StringBuilder sql = new StringBuilder("""
-				SELECT id, trace_id, environment, release, start_ts, duration_ms, status
+				SELECT trace_id, environment, release, start_ts, duration_ms, status
 				FROM txn WHERE 1=1""");
 		List<Object> params = new ArrayList<>();
 		filter.appendTo(sql, params);

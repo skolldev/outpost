@@ -10,7 +10,10 @@ import dev.outpost.support.UptimeDailyRollup;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -145,6 +148,8 @@ class McpToolsIntegrationTest {
 			.toList();
 		assertThat(slugs).containsExactly("archive", "billing", "shop");
 		JsonNode shop = project(result, "shop");
+		assertThat(shop.propertyNames()).containsExactlyInAnyOrder("slug", "name", "platform", "environments",
+				"recent_releases");
 		assertThat(shop.path("name").asString()).isEqualTo("Shop");
 		assertThat(shop.path("platform").asString()).isEqualTo("java");
 		assertThat(shop.path("environments").valueStream().map(JsonNode::asString).toList()).contains("prod");
@@ -169,24 +174,24 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void findIssuesReturnsTheIssueUnderItsProjectSlug() {
-		JsonNode result = call("find_issues", Map.of("project_slugs", List.of("shop")));
+	void listIssuesReturnsTheIssueUnderItsProjectSlug() {
+		JsonNode result = call("list_issues", Map.of("project_slugs", List.of("shop")));
 
 		assertThat(result.path("issues")).singleElement().satisfies(issue -> {
 			assertThat(issue.path("id").asLong()).isEqualTo(issueId);
 			assertThat(issue.path("project_slug").asString()).isEqualTo("shop");
-			assertThat(issue.path("events_received").asLong()).isEqualTo(1);
-			assertThat(issue.has("status")).isFalse();
+			assertThat(issue.path("events_received_all_time").asLong()).isEqualTo(1);
+			assertThat(issue.propertyNames()).containsExactlyInAnyOrder("id", "project_slug", "title", "culprit", "level",
+					"first_seen", "last_seen", "events_received_all_time", "application_users_affected");
 		});
-		assertThat(result.path("applied_status").asString()).isEqualTo("unresolved");
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "issues", "caveats");
+		assertThat(result.path("window").propertyNames()).containsExactlyInAnyOrder("from", "to");
 	}
 
 	@Test
-	void findIssuesAppliesItsDefaultsServerSideAndSaysSo() {
-		JsonNode result = call("find_issues", Map.of());
+	void listIssuesAppliesItsDefaultsServerSideAndSaysSo() {
+		JsonNode result = call("list_issues", Map.of());
 
-		assertThat(result.path("applied_status").asString()).isEqualTo("unresolved");
-		assertThat(result.path("window").path("defaulted").asBoolean()).isTrue();
 		assertThat(Instant.parse(result.path("window").path("from").asString()))
 			.isBefore(Instant.now().minus(Duration.ofDays(13)));
 		assertThat(caveats(result))
@@ -197,36 +202,39 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void findIssuesFiltersByStatusAndRejectsAStatusItCannotAnswer() {
-		assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
+	void listIssuesFiltersByStatusAndRejectsAStatusItCannotAnswer() {
+		assertThat(call("list_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
 
-		assertThat(error("find_issues", Map.of("status", "any"))).contains("status must be one of", "unresolved",
+		assertThat(error("list_issues", Map.of("status", "any"))).contains("status must be one of", "unresolved",
 				"resolved", "muted");
 	}
 
 	@Test
-	void findIssuesLeavesMutedIssuesOutUnlessAskedForThemAndReturnsThemWhateverTheWindow() {
+	void listIssuesLeavesMutedIssuesOutUnlessAskedForThemAndReturnsThemWhateverTheWindow() {
 		jdbc.sql("UPDATE issue SET status = 'muted', drops_new_events = true, dropped_event_count = 3 WHERE id = ?")
 			.param(issueId)
 			.update();
 		try {
-			assertThat(call("find_issues", Map.of()).path("issues")).isEmpty();
-			JsonNode muted = call("find_issues", Map.of("status", "muted"));
+			assertThat(call("list_issues", Map.of()).path("issues")).isEmpty();
+			JsonNode muted = call("list_issues", Map.of("status", "muted"));
 			assertThat(muted.path("issues")).singleElement().satisfies(issue -> {
 				assertThat(issue.path("id").asLong()).isEqualTo(issueId);
 				assertThat(issue.path("drops_new_events").asBoolean()).isTrue();
 				assertThat(issue.path("events_dropped").asLong()).isEqualTo(3);
 			});
 			assertThat(caveats(muted))
-				.anySatisfy(caveat -> assertThat(caveat).contains("every muted Issue").contains("from/to were not applied"));
+				.anySatisfy(caveat -> assertThat(caveat).contains("every muted Issue", "from and to were not applied",
+						"no window is returned"))
+				.noneSatisfy(caveat -> assertThat(caveat).contains("from was not supplied"));
+			assertThat(muted.has("window")).isFalse();
 
 			String beforeTheIssue = base.minus(Duration.ofDays(1)).toString();
-			assertThat(call("find_issues", Map.of("status", "muted", "to", beforeTheIssue)).path("issues")).hasSize(1);
-			assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
+			assertThat(call("list_issues", Map.of("status", "muted", "to", beforeTheIssue)).path("issues")).hasSize(1);
+			assertThat(call("list_issues", Map.of("status", "resolved")).path("issues")).isEmpty();
 			jdbc.sql("UPDATE issue SET status = 'resolved', drops_new_events = false WHERE id = ?").param(issueId).update();
-			assertThat(call("find_issues", Map.of("status", "resolved")).path("issues")).singleElement()
+			assertThat(call("list_issues", Map.of("status", "resolved")).path("issues")).singleElement()
 				.satisfies(issue -> assertThat(issue.has("drops_new_events")).isFalse());
-			assertThat(caveats(call("find_issues", Map.of("status", "resolved", "to", beforeTheIssue))))
+			assertThat(caveats(call("list_issues", Map.of("status", "resolved", "to", beforeTheIssue))))
 				.anySatisfy(caveat -> assertThat(caveat).contains("No Issue matched").contains("gone quiet"))
 				.noneSatisfy(caveat -> assertThat(caveat).contains("dropped"));
 		}
@@ -239,26 +247,26 @@ class McpToolsIntegrationTest {
 
 	@Test
 	void anUnknownProjectSlugIsRefusedRatherThanIgnored() {
-		String message = error("find_issues", Map.of("project_slugs", List.of("nope")));
+		String message = error("list_issues", Map.of("project_slugs", List.of("nope")));
 
 		assertThat(message).contains("no Project has the slug 'nope'").contains("list_projects");
 	}
 
 	@Test
 	void anUnknownEnvironmentOrReleaseIsRefusedRatherThanBound() {
-		assertThat(error("find_issues", Map.of("environments", List.of("production"))))
+		assertThat(error("list_issues", Map.of("environments", List.of("production"))))
 			.contains("no telemetry has arrived under an Environment named 'production'")
 			.contains("list_projects");
-		assertThat(error("find_issues", Map.of("release", "shop-1.0.0")))
+		assertThat(error("list_issues", Map.of("release", "shop-1.0.0")))
 			.contains("no Project has received telemetry for a release 'shop-1.0.0'")
 			.contains("matched exactly");
 
-		assertThat(call("find_issues", Map.of("release", "shop@1.0.0")).path("issues")).hasSize(1);
-		assertThat(call("find_issues", Map.of("environments", List.of("staging"))).path("issues")).isEmpty();
+		assertThat(call("list_issues", Map.of("release", "shop@1.0.0")).path("issues")).hasSize(1);
+		assertThat(call("list_issues", Map.of("environments", List.of("staging"))).path("issues")).isEmpty();
 
-		Map<String, Map<String, Object>> others = Map.of("search_logs", Map.of(), "list_log_attributes",
+		Map<String, Map<String, Object>> others = Map.of("list_log_records", Map.of(), "list_log_attribute_values",
 				Map.of("key", "order.id"), "performance_overview", Map.of(),
-				"find_transactions", Map.of("project_slug", "shop", "name", CHECKOUT));
+				"list_transactions", Map.of("project_slug", "shop", "name", CHECKOUT));
 		others.forEach((tool, required) -> {
 			assertThat(error(tool, with(required, "environments", List.of("production")))).as(tool)
 				.contains("no telemetry has arrived under an Environment named 'production'");
@@ -268,27 +276,26 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void findIssuesMatchesSearchTextAsALiteralSubstring() {
-		assertThat(call("find_issues", Map.of("query", "NO CUSTOMER")).path("issues")).hasSize(1);
-		assertThat(call("find_issues", Map.of("query", "nothing matches this")).path("issues")).isEmpty();
-		assertThat(call("find_issues", Map.of("query", "_")).path("issues")).isEmpty();
+	void listIssuesMatchesTitleContainsAsALiteralSubstringOfTheTitle() {
+		assertThat(call("list_issues", Map.of("title_contains", "NO CUSTOMER")).path("issues")).hasSize(1);
+		assertThat(call("list_issues", Map.of("title_contains", "nothing matches this")).path("issues")).isEmpty();
+		assertThat(call("list_issues", Map.of("title_contains", "_")).path("issues")).isEmpty();
 	}
 
 	@Test
-	void findIssuesAcceptsADurationAsTheStartOfTheWindow() {
-		JsonNode window = call("find_issues", Map.of("from", "PT1H")).path("window");
+	void listIssuesAcceptsADurationAsTheStartOfTheWindow() {
+		JsonNode window = call("list_issues", Map.of("from", "PT1H")).path("window");
 
-		assertThat(window.path("defaulted").asBoolean()).isFalse();
 		assertThat(Duration.between(Instant.parse(window.path("from").asString()),
 				Instant.parse(window.path("to").asString())))
 			.isEqualTo(Duration.ofHours(1));
 
-		assertThat(error("find_issues", Map.of("from", "PT0S"))).contains("must be positive");
+		assertThat(error("list_issues", Map.of("from", "PT0S"))).contains("must be positive");
 	}
 
 	@Test
-	void searchLogsReturnsRecordsNewestFirstWithTheirProjectAndAttributes() {
-		JsonNode result = call("search_logs", Map.of("project_slugs", List.of("shop")));
+	void listLogRecordsReturnsRecordsNewestFirstWithTheirProjectAndAttributes() {
+		JsonNode result = call("list_log_records", Map.of("project_slugs", List.of("shop")));
 
 		assertThat(result.path("log_records")).hasSize(2);
 		JsonNode newest = result.path("log_records").get(0);
@@ -297,11 +304,11 @@ class McpToolsIntegrationTest {
 		assertThat(newest.path("trace_id").asString()).isEqualTo(TRACE_ID);
 		assertThat(newest.path("attributes").path("order.id").asString()).isEqualTo("4711");
 
-		assertThat(result.path("common").path("project_slug").asString()).isEqualTo("shop");
+		assertThat(result.path("same_for_all").path("project_slug").asString()).isEqualTo("shop");
 		assertThat(newest.has("project_slug")).isFalse();
-		assertThat(result.path("common").path("environment").asString()).isEqualTo("prod");
+		assertThat(result.path("same_for_all").path("environment").asString()).isEqualTo("prod");
 		assertThat(newest.has("environment")).isFalse();
-		assertThat(result.path("common").path("release").asString()).isEqualTo("shop@1.0.0");
+		assertThat(result.path("same_for_all").path("release").asString()).isEqualTo("shop@1.0.0");
 		assertThat(newest.has("release")).isFalse();
 		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("body was longer"))
 			.noneSatisfy(caveat -> assertThat(caveat).contains("attributes and only the first"));
@@ -311,23 +318,23 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void searchLogsKeepsPerRecordFieldsWhenThereIsNothingToShare() {
-		JsonNode result = call("search_logs", Map.of("levels", List.of("error")));
+	void listLogRecordsKeepsPerRecordFieldsWhenThereIsNothingToShare() {
+		JsonNode result = call("list_log_records", Map.of("levels", List.of("error")));
 
 		assertThat(result.path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("project_slug").asString()).isEqualTo("shop"));
-		assertThat(result.has("common")).isFalse();
+		assertThat(result.has("same_for_all")).isFalse();
 	}
 
 	@Test
-	void searchLogsWithholdsSentryAttributesUnlessTheCallerNamesOne() {
-		JsonNode withheld = call("search_logs", Map.of("levels", List.of("error"))).path("log_records").get(0);
+	void listLogRecordsWithholdsSentryAttributesUnlessTheCallerNamesOne() {
+		JsonNode withheld = call("list_log_records", Map.of("levels", List.of("error"))).path("log_records").get(0);
 
 		assertThat(withheld.path("attributes").has("sentry.environment")).isFalse();
 		assertThat(withheld.path("attributes").has("sentry.message.template")).isFalse();
 		assertThat(withheld.path("attributes").path("order.id").asString()).isEqualTo("4711");
 
-		JsonNode named = call("search_logs",
+		JsonNode named = call("list_log_records",
 				Map.of("levels", List.of("error"), "attribute_filters", List.of("sentry.environment=prod")));
 		assertThat(named.path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("attributes").path("sentry.environment").asString())
@@ -335,46 +342,46 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void searchLogsExcludesRecordsEqualToAnExcludedAttributeFilter() {
-		assertThat(call("search_logs", Map.of("excluded_attribute_filters", List.of("order.id=4711")))
+	void listLogRecordsExcludesRecordsEqualToAnExcludedAttributeFilter() {
+		assertThat(call("list_log_records", Map.of("excluded_attribute_values", List.of("order.id=4711")))
 			.path("log_records")).isEmpty();
 
-		JsonNode kept = call("search_logs",
-				Map.of("excluded_attribute_filters", List.of("order.id=1", "sentry.environment=staging")));
+		JsonNode kept = call("list_log_records",
+				Map.of("excluded_attribute_values", List.of("order.id=1", "sentry.environment=staging")));
 		assertThat(kept.path("log_records")).hasSize(2)
 			.allSatisfy(record -> assertThat(record.path("attributes").path("sentry.environment").asString())
 				.isEqualTo("prod"));
 	}
 
 	@Test
-	void searchLogsAnnouncesWhatItWithheld() {
-		assertThat(caveats(call("search_logs", Map.of("levels", List.of("error")))))
+	void listLogRecordsAnnouncesWhatItWithheld() {
+		assertThat(caveats(call("list_log_records", Map.of("levels", List.of("error")))))
 			.anySatisfy(caveat -> assertThat(caveat).contains("Sentry-prefixed attributes")
 				.doesNotContain("sentry.environment", "sentry.message.template", "sentry.sdk.version")
 				.contains("attribute_filters"));
 	}
 
 	@Test
-	void searchLogsDisclosesItsDefaultLimit() {
-		assertThat(caveats(call("search_logs", Map.of("levels", List.of("error")))))
+	void listLogRecordsDisclosesItsDefaultLimit() {
+		assertThat(caveats(call("list_log_records", Map.of("levels", List.of("error")))))
 			.anySatisfy(caveat -> assertThat(caveat).contains("limit was not supplied")
 				.contains(String.valueOf(LogSearchTool.DEFAULT_LIMIT)));
-		assertThat(caveats(call("search_logs", Map.of("levels", List.of("error"), "limit", 25))))
+		assertThat(caveats(call("list_log_records", Map.of("levels", List.of("error"), "limit", 25))))
 			.noneSatisfy(caveat -> assertThat(caveat).contains("limit was not supplied"));
 	}
 
 	@Test
-	void searchLogsHonoursItsLimitAndPagesFromWhereItStopped() {
+	void listLogRecordsHonoursItsLimitAndPagesFromWhereItStopped() {
 		assertThat(LogSearchTool.DEFAULT_LIMIT).isLessThan(LogController.PAGE_SIZE);
 
-		JsonNode first = call("search_logs", Map.of("limit", 1));
+		JsonNode first = call("list_log_records", Map.of("limit", 1));
 		assertThat(first.path("log_records")).hasSize(1);
 		assertThat(first.path("log_records").get(0).path("body").asString())
 			.isEqualTo("checkout failed for order 4711");
 		assertThat(first.path("next_cursor").asString()).isNotBlank();
 		assertThat(caveats(first)).anySatisfy(caveat -> assertThat(caveat).contains("More Log Records matched"));
 
-		JsonNode second = call("search_logs",
+		JsonNode second = call("list_log_records",
 				Map.of("limit", 1, "cursor", first.path("next_cursor").asString()));
 		assertThat(second.path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("body").asString()).isEqualTo("handling checkout"));
@@ -382,24 +389,24 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void searchLogsFiltersByLevelTraceAndBodySubstring() {
-		assertThat(call("search_logs", Map.of("levels", List.of("error"))).path("log_records")).hasSize(1);
-		assertThat(call("search_logs", Map.of("trace_id", TRACE_ID)).path("log_records")).hasSize(2);
-		assertThat(call("search_logs", Map.of("query", "handling")).path("log_records")).singleElement()
+	void listLogRecordsFiltersByLevelTraceAndBodySubstring() {
+		assertThat(call("list_log_records", Map.of("levels", List.of("error"))).path("log_records")).hasSize(1);
+		assertThat(call("list_log_records", Map.of("trace_id", TRACE_ID)).path("log_records")).hasSize(2);
+		assertThat(call("list_log_records", Map.of("body_contains", "handling")).path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("body").asString()).isEqualTo("handling checkout"));
-		assertThat(call("search_logs", Map.of("query", "nothing matches this")).path("log_records")).isEmpty();
+		assertThat(call("list_log_records", Map.of("body_contains", "nothing matches this")).path("log_records")).isEmpty();
 	}
 
 	@Test
-	void searchLogsCutsABodyLongerThanItsCapAndSaysSo() {
+	void listLogRecordsCutsABodyLongerThanItsCapAndSaysSo() {
 		Map<String, Object> archive = Map.of("project_slugs", List.of("archive"), "from", "P30D");
 
-		JsonNode atTheCap = call("search_logs", with(archive, "query", "aaaa"));
+		JsonNode atTheCap = call("list_log_records", with(archive, "body_contains", "aaaa"));
 		assertThat(atTheCap.path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("body").asString()).hasSize(LogSearchTool.MAX_BODY_CHARS));
 		assertThat(caveats(atTheCap)).noneSatisfy(caveat -> assertThat(caveat).contains("body was longer"));
 
-		JsonNode overTheCap = call("search_logs", with(archive, "query", "bbbb"));
+		JsonNode overTheCap = call("list_log_records", with(archive, "body_contains", "bbbb"));
 		assertThat(overTheCap.path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("body").asString()).hasSize(LogSearchTool.MAX_BODY_CHARS));
 		assertThat(caveats(overTheCap))
@@ -407,9 +414,9 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void searchLogsKeepsTheFirstTwentyFiveAttributesAndSaysSo() {
-		JsonNode result = call("search_logs",
-				Map.of("project_slugs", List.of("archive"), "from", "P30D", "query", "many attributes"));
+	void listLogRecordsKeepsTheFirstTwentyFiveAttributesAndSaysSo() {
+		JsonNode result = call("list_log_records",
+				Map.of("project_slugs", List.of("archive"), "from", "P30D", "body_contains", "many attributes"));
 
 		assertThat(result.path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("attributes").properties()).hasSize(25));
@@ -419,7 +426,7 @@ class McpToolsIntegrationTest {
 
 	@Test
 	void anEmptyLogResultUnderALevelFilterExplainsTheExactMatching() {
-		JsonNode result = call("search_logs", Map.of("levels", List.of("warning")));
+		JsonNode result = call("list_log_records", Map.of("levels", List.of("warning")));
 
 		assertThat(result.path("log_records")).isEmpty();
 		assertThat(caveats(result))
@@ -428,49 +435,51 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void listLogAttributesWithoutAKeyListsTheKeysTheProjectsLoggedInTheWindow() {
-		JsonNode result = call("list_log_attributes", Map.of("project_slugs", List.of("shop")));
+	void listLogAttributeKeysListsTheKeysTheProjectsLoggedSinceTheWindowStarted() {
+		JsonNode result = call("list_log_attribute_keys", Map.of("project_slugs", List.of("shop")));
 
 		assertThat(result.path("keys").valueStream()
-			.map(key -> key.path("key").asString() + "=" + key.path("count").asLong())
+			.map(key -> key.path("key").asString() + "=" + key.path("records_since_first_seen").asLong())
 			.toList()).containsExactly("order.id=2", "sentry.message.template=2");
-		assertThat(result.has("values")).isFalse();
-		assertThat(result.path("window").path("from").asString()).isNotBlank();
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "keys", "caveats");
+		assertThat(result.path("window").propertyNames()).containsExactly("from");
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
-			.contains("only project_slugs and from narrow the keys"))
+			.contains("records_since_first_seen is every record that carried the key"))
+			.anySatisfy(caveat -> assertThat(caveat).contains("from was not supplied"))
 			.noneSatisfy(caveat -> assertThat(caveat).contains("keys carried by the most records are listed"));
 	}
 
 	@Test
-	void listLogAttributesGivenAKeyCountsItsValuesOverTheNewestMatchingRecords() {
-		JsonNode result = call("list_log_attributes", Map.of("key", "order.id"));
+	void listLogAttributeValuesCountsAKeysValuesOverTheNewestMatchingRecords() {
+		JsonNode result = call("list_log_attribute_values", Map.of("key", "order.id"));
 
 		assertThat(result.path("key").asString()).isEqualTo("order.id");
 		assertThat(result.path("values").valueStream()
-			.map(value -> value.path("value").asString() + "=" + value.path("count").asLong())
+			.map(value -> value.path("value").asString() + "=" + value.path("records_in_sample").asLong())
 			.toList()).containsExactly("4711=2");
 		assertThat(result.path("sampled_records").asLong()).isEqualTo(2);
-		assertThat(result.has("keys")).isFalse();
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "key", "values", "sampled_records",
+				"caveats");
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("every one of the 2 Log Records"))
 			.noneSatisfy(caveat -> assertThat(caveat).contains("itself were left out"))
 			.noneSatisfy(caveat -> assertThat(caveat).contains("distinct values were found"));
 	}
 
 	@Test
-	void listLogAttributesAppliesTheSearchFiltersButNotThoseOnTheKeyItself() {
-		JsonNode result = call("list_log_attributes", Map.of("key", "order.id", "levels", List.of("error"),
-				"attribute_filters", List.of("order.id=1"), "excluded_attribute_filters", List.of("order.id=4711")));
+	void listLogAttributeValuesAppliesTheLogRecordFiltersButNotThoseOnTheKeyItself() {
+		JsonNode result = call("list_log_attribute_values", Map.of("key", "order.id", "levels", List.of("error"),
+				"attribute_filters", List.of("order.id=1"), "excluded_attribute_values", List.of("order.id=4711")));
 
 		assertThat(result.path("values").valueStream()
-			.map(value -> value.path("value").asString() + "=" + value.path("count").asLong())
+			.map(value -> value.path("value").asString() + "=" + value.path("records_in_sample").asLong())
 			.toList()).containsExactly("4711=1");
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("Filters on order.id itself were left out"));
 	}
 
 	@Test
-	void listLogAttributesSaysWhenAKeyHasNoValueInTheSample() {
-		JsonNode result = call("list_log_attributes", Map.of("key", "no.such.key"));
+	void listLogAttributeValuesSaysWhenAKeyHasNoValueInTheSample() {
+		JsonNode result = call("list_log_attribute_values", Map.of("key", "no.such.key"));
 
 		assertThat(result.path("values")).isEmpty();
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
@@ -478,10 +487,10 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getIssueContextCapsItsLogRecordsTighterThanTheLogPage() {
+	void getIssueCapsItsLogRecordsTighterThanTheLogPage() {
 		assertThat(IssueContextTool.MAX_LOG_RECORDS).isLessThan(LogController.PAGE_SIZE);
 
-		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId));
+		JsonNode result = call("get_issue", Map.of("issue_id", issueId));
 
 		assertThat(result.path("log_records")).isNotEmpty().hasSizeLessThanOrEqualTo(IssueContextTool.MAX_LOG_RECORDS);
 		assertThat(result.path("log_records").get(0).has("id")).isFalse();
@@ -489,8 +498,8 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getIssueContextNamesTheReleaseOfTheIssuesFirstAndLastEvent() {
-		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId));
+	void getIssueNamesTheReleaseOfTheIssuesFirstAndLastEvent() {
+		JsonNode result = call("get_issue", Map.of("issue_id", issueId));
 
 		assertThat(result.path("issue").path("first_release").asString()).isEqualTo("shop@1.0.0");
 		assertThat(result.path("issue").path("last_release").asString()).isEqualTo("shop@1.0.0");
@@ -498,14 +507,15 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getIssueContextCountsTheIssuesEventsPerBucketOverTheDefaultWindowAndSaysSo() {
-		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId));
+	void getIssueCountsTheIssuesEventsPerBucketOverTheDefaultWindowAndSaysSo() {
+		JsonNode result = call("get_issue", Map.of("issue_id", issueId));
 
 		JsonNode frequency = result.path("event_frequency");
-		assertThat(eventsReceived(frequency)).isEqualTo(1);
+		assertThat(eventsStored(frequency)).isEqualTo(1);
+		assertThat(frequency.propertyNames()).containsExactlyInAnyOrder("window", "bucket_seconds", "buckets");
 		assertThat(frequency.path("buckets").size()).isLessThanOrEqualTo(IssueActivityService.FREQUENCY_MAX_BUCKETS + 1);
-		assertThat(Duration.between(Instant.parse(frequency.path("from").asString()),
-				Instant.parse(frequency.path("to").asString())))
+		assertThat(Duration.between(Instant.parse(frequency.path("window").path("from").asString()),
+				Instant.parse(frequency.path("window").path("to").asString())))
 			.isGreaterThanOrEqualTo(Duration.ofDays(ToolSupport.DEFAULT_WINDOW_DAYS));
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("event_frequency counts the Events of this Issue")
@@ -513,24 +523,24 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getIssueContextReadsEventFrequencyOverTheWindowItWasGiven() {
-		JsonNode result = call("get_issue_context",
+	void getIssueReadsEventFrequencyOverTheWindowItWasGiven() {
+		JsonNode result = call("get_issue",
 				Map.of("issue_id", issueId, "from", "PT1H", "environment", "staging"));
 
 		JsonNode frequency = result.path("event_frequency");
 		assertThat(frequency.path("bucket_seconds").asLong()).isEqualTo(60);
-		assertThat(eventsReceived(frequency)).isZero();
+		assertThat(eventsStored(frequency)).isZero();
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("in Environment 'staging'")
 			.doesNotContain("from was not supplied"));
 	}
 
-	private static long eventsReceived(JsonNode frequency) {
-		return frequency.path("buckets").valueStream().mapToLong(bucket -> bucket.path("events_received").asLong()).sum();
+	private static long eventsStored(JsonNode frequency) {
+		return frequency.path("buckets").valueStream().mapToLong(bucket -> bucket.path("events_stored").asLong()).sum();
 	}
 
 	@Test
-	void getIssueContextReportsWhetherAMutedIssueDropsItsNewEvents() {
-		assertThat(call("get_issue_context", Map.of("issue_id", issueId)).path("issue").has("drops_new_events"))
+	void getIssueReportsWhetherAMutedIssueDropsItsNewEvents() {
+		assertThat(call("get_issue", Map.of("issue_id", issueId)).path("issue").has("drops_new_events"))
 			.isFalse();
 		Instant lastDropped = base.truncatedTo(ChronoUnit.SECONDS);
 		jdbc.sql("UPDATE issue SET status = 'muted', drops_new_events = true, dropped_event_count = 4, "
@@ -539,7 +549,7 @@ class McpToolsIntegrationTest {
 			.param(issueId)
 			.update();
 		try {
-			JsonNode issue = call("get_issue_context", Map.of("issue_id", issueId)).path("issue");
+			JsonNode issue = call("get_issue", Map.of("issue_id", issueId)).path("issue");
 
 			assertThat(issue.path("status").asString()).isEqualTo("muted");
 			assertThat(issue.path("drops_new_events").asBoolean()).isTrue();
@@ -555,8 +565,8 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getIssueContextScopesTheLatestEventToAnEnvironmentAndSaysSo() {
-		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId, "environment", "prod"));
+	void getIssueScopesTheLatestEventToAnEnvironmentAndSaysSo() {
+		JsonNode result = call("get_issue", Map.of("issue_id", issueId, "environment", "prod"));
 
 		assertThat(result.path("latest_event").path("environment").asString()).isEqualTo("prod");
 		assertThat(caveats(result)).anySatisfy(
@@ -564,15 +574,15 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getIssueContextTellsAnEmptyEnvironmentApartFromAnUnknownOne() {
-		JsonNode result = call("get_issue_context", Map.of("issue_id", issueId, "environment", "staging"));
+	void getIssueTellsAnEmptyEnvironmentApartFromAnUnknownOne() {
+		JsonNode result = call("get_issue", Map.of("issue_id", issueId, "environment", "staging"));
 
 		assertThat(result.path("latest_event").isMissingNode() || result.path("latest_event").isNull()).isTrue();
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("no Event in retention for Environment 'staging'")
 			.contains("Omit environment"));
 
-		assertThat(error("get_issue_context", Map.of("issue_id", issueId, "environment", "production")))
+		assertThat(error("get_issue", Map.of("issue_id", issueId, "environment", "production")))
 			.contains("no telemetry has arrived under an Environment named 'production'");
 	}
 
@@ -587,7 +597,12 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("log_records_received").asLong()).isEqualTo(2);
 
 		assertThat(result.path("transactions").get(0).path("name").asString()).isEqualTo(CHECKOUT);
+		assertThat(result.path("transactions").get(0).propertyNames()).containsExactlyInAnyOrder("project_slug",
+				"environment", "release", "span_id", "name", "op", "start_ts", "end_ts", "duration_ms", "span_status");
 		assertThat(result.path("transactions").get(0).path("project_slug").asString()).isEqualTo("shop");
+		assertThat(result.path("transactions").get(0).path("span_status").asString()).isEqualTo("internal_error");
+		assertThat(result.path("spans").get(0).path("span_status").asString()).isEqualTo("ok");
+		assertThat(result.path("spans").get(0).has("status")).isFalse();
 		assertThat(result.path("spans").get(0).path("parent_span_id").asString()).isEqualTo(ROOT_SPAN);
 		assertThat(result.path("error_events").get(0).path("issue_id").asLong()).isEqualTo(issueId);
 		assertThat(result.path("log_records").get(0).path("body").asString()).isEqualTo("handling checkout");
@@ -618,12 +633,15 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getEventRawReturnsTheStoredPayloadWholeAndSaysItIsUnredacted() {
-		JsonNode result = call("get_event_raw", Map.of("event_id", eventId));
+	void getEventPayloadReturnsTheStoredPayloadWholeAndSaysItIsUnredacted() {
+		JsonNode result = call("get_event_payload", Map.of("event_id", eventId));
 
 		assertThat(result.path("issue_id").asLong()).isEqualTo(issueId);
 		assertThat(result.path("project_slug").asString()).isEqualTo("shop");
-		assertThat(result.path("data_bytes").asInt()).isPositive();
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("id", "issue_id", "project_slug", "timestamp",
+				"environment", "release", "level", "exception_type", "application_user", "trace_id",
+				"symbolication_status", "data", "caveats");
+		assertThat(result.path("application_user").asString()).isEqualTo("customer-7");
 		assertThat(result.path("data").path("tags").path("handled").asString()).isEqualTo("no");
 		assertThat(result.path("data").path("contexts").path("runtime").path("name").asString()).isEqualTo("OpenJDK");
 		assertThat(caveats(result))
@@ -631,20 +649,33 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getEventRawRejectsSomethingThatIsNotAnEventId() {
-		assertThat(error("get_event_raw", Map.of("event_id", "not-a-uuid"))).contains("must be a UUID");
-		assertThat(error("get_event_raw", Map.of("event_id", UUID.randomUUID().toString())))
+	void getEventPayloadReturnsOnlyTheKeysItWasAskedForAndRefusesOneThePayloadLacks() {
+		JsonNode result = call("get_event_payload", Map.of("event_id", eventId, "keys", List.of("tags", "contexts")));
+
+		assertThat(result.path("data").propertyNames()).containsExactlyInAnyOrder("tags", "contexts");
+		assertThat(result.path("data").path("tags").path("handled").asString()).isEqualTo("no");
+
+		assertThat(error("get_event_payload", Map.of("event_id", eventId, "keys", List.of("tags", "nope"))))
+			.startsWith("The payload has no key 'nope'. Its keys: ")
+			.contains("tags", "contexts", "breadcrumbs", "exception");
+	}
+
+	@Test
+	void getEventPayloadRejectsSomethingThatIsNotAnEventId() {
+		assertThat(error("get_event_payload", Map.of("event_id", "not-a-uuid"))).contains("must be a UUID");
+		assertThat(error("get_event_payload", Map.of("event_id", UUID.randomUUID().toString())))
 			.contains("no Event with id");
 	}
 
 	@Test
-	void uptimeStatusReportsTheOpenIncidentAndTheChecksBehindIt() {
-		JsonNode result = call("uptime_status", Map.of());
+	void listUptimeMonitorsReportsTheOpenIncidentAndTheChecksBehindIt() {
+		JsonNode result = call("list_uptime_monitors", Map.of());
 
 		assertThat(result.path("monitors")).singleElement().satisfies(monitor -> {
 			assertThat(monitor.path("id").asLong()).isEqualTo(monitorId);
 			assertThat(monitor.path("project_slug").asString()).isEqualTo("shop");
-			assertThat(monitor.path("status").asString()).isEqualTo("down");
+			assertThat(monitor.has("status")).isFalse();
+			assertThat(monitor.path("last_check").asString()).isEqualTo("failed");
 			assertThat(monitor.path("open_incident").path("last_error").asString()).isEqualTo("connect timed out");
 			assertThat(monitor.path("checks_received").asLong()).isEqualTo(10);
 			assertThat(monitor.path("checks_failed").asLong()).isEqualTo(3);
@@ -654,8 +685,8 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void uptimeStatusNamesThePercentageForWhatItActuallyMeasures() {
-		JsonNode result = call("uptime_status", Map.of());
+	void listUptimeMonitorsNamesThePercentageForWhatItActuallyMeasures() {
+		JsonNode result = call("list_uptime_monitors", Map.of());
 
 		JsonNode monitor = result.path("monitors").get(0);
 		assertThat(monitor.has("uptime_pct")).isFalse();
@@ -665,33 +696,43 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void uptimeStatusSaysWhenItReadItsDefaultHistory() {
-		JsonNode defaulted = call("uptime_status", Map.of());
-		assertThat(defaulted.path("window_days").asInt()).isEqualTo(7);
+	void listUptimeMonitorsSaysWhenItReadItsDefaultHistory() {
+		JsonNode defaulted = call("list_uptime_monitors", Map.of());
+		assertThat(defaulted.propertyNames()).containsExactlyInAnyOrder("window", "monitors", "caveats");
+		assertThat(firstDay(defaulted)).isEqualTo(LocalDate.now(ZoneOffset.UTC).minusDays(6));
 		assertThat(caveats(defaulted))
 			.anySatisfy(caveat -> assertThat(caveat).contains("days was not supplied, so the default of 7 days"));
 
-		JsonNode longest = call("uptime_status", Map.of("days", 90));
-		assertThat(longest.path("window_days").asInt()).isEqualTo(90);
+		JsonNode longest = call("list_uptime_monitors", Map.of("days", 90));
+		assertThat(firstDay(longest)).isEqualTo(LocalDate.now(ZoneOffset.UTC).minusDays(89));
 		assertThat(caveats(longest)).noneSatisfy(caveat -> assertThat(caveat).contains("days was not supplied"));
 	}
 
 	@Test
-	void uptimeStatusReadsOnlyTheHistoryItWasAskedFor() {
-		JsonNode result = call("uptime_status", Map.of("days", 1));
+	void listUptimeMonitorsReadsOnlyTheHistoryItWasAskedFor() {
+		JsonNode result = call("list_uptime_monitors", Map.of("days", 1));
 
-		assertThat(result.path("window_days").asInt()).isEqualTo(1);
+		assertThat(firstDay(result)).isEqualTo(LocalDate.now(ZoneOffset.UTC));
 		assertThat(result.path("monitors").get(0).path("days")).hasSize(1);
 		assertThat(result.path("monitors").get(0).path("checks_received").asLong()).isEqualTo(10);
 	}
 
+	private static LocalDate firstDay(JsonNode result) {
+		Instant from = Instant.parse(result.path("window").path("from").asString());
+		LocalDate day = from.atZone(ZoneOffset.UTC).toLocalDate();
+		assertThat(from).isEqualTo(day.atStartOfDay().toInstant(ZoneOffset.UTC));
+		assertThat(Instant.parse(result.path("window").path("to").asString())).isBetween(
+				Instant.now().minus(Duration.ofMinutes(1)), Instant.now());
+		return day;
+	}
+
 	@Test
-	void uptimeStatusFiltersByProject() {
-		JsonNode result = call("uptime_status", Map.of("project_slugs", List.of("billing")));
+	void listUptimeMonitorsFiltersByProject() {
+		JsonNode result = call("list_uptime_monitors", Map.of("project_slugs", List.of("billing")));
 
 		assertThat(result.path("monitors")).isEmpty();
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("No Uptime Monitor matched"));
-		assertThat(caveats(call("uptime_status", Map.of())))
+		assertThat(caveats(call("list_uptime_monitors", Map.of())))
 			.noneSatisfy(caveat -> assertThat(caveat).contains("No Uptime Monitor matched"));
 	}
 
@@ -704,12 +745,14 @@ class McpToolsIntegrationTest {
 			assertThat(group.path("op").asString()).isEqualTo("http.server");
 			assertThat(group.path("project_slug").asString()).isEqualTo("shop");
 			assertThat(group.path("transactions_received").asLong()).isEqualTo(CHECKOUT_TRANSACTIONS);
-			assertThat(Instant.parse(group.path("last_seen").asString())).isBefore(Instant.now());
+			assertThat(Instant.parse(group.path("last_transaction_at").asString())).isBefore(Instant.now());
+			assertThat(group.has("last_seen")).isFalse();
 			assertThat(group.path("p95_ms").asDouble()).isPositive();
 			assertThat(group.path("total_ms").asDouble()).isPositive();
 		});
-		assertThat(result.path("sorted_by").asString()).isEqualTo("total_ms");
-		assertThat(result.path("range_clamped").asBoolean()).isFalse();
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "groups_ranked",
+				"groups_below_5_transactions", "more_groups_matched", "transaction_groups", "caveats");
+		assertThat(result.path("window").propertyNames()).containsExactlyInAnyOrder("from", "to");
 		assertThat(result.path("more_groups_matched").asBoolean()).isFalse();
 		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("More Transaction Groups matched"))
 			.noneSatisfy(caveat -> assertThat(caveat).contains("No Transaction Group is in this result"))
@@ -728,6 +771,7 @@ class McpToolsIntegrationTest {
 
 		JsonNode cut = call("performance_overview", Map.of("from", "P30D", "limit", 1));
 		assertThat(cut.path("transaction_groups")).hasSize(1);
+		assertThat(cut.path("groups_ranked").asLong()).isEqualTo(2);
 		assertThat(cut.path("more_groups_matched").asBoolean()).isTrue();
 		assertThat(caveats(cut)).anySatisfy(caveat -> assertThat(caveat).contains("More Transaction Groups matched"));
 	}
@@ -744,19 +788,33 @@ class McpToolsIntegrationTest {
 	@Test
 	void theThirtyDayCapOnTransactionGroupStatisticsIsDisclosed() {
 		JsonNode overview = call("performance_overview", Map.of("from", "P60D"));
-		assertThat(overview.path("range_clamped").asBoolean()).isTrue();
+		assertThat(windowLength(overview)).isEqualTo(Duration.ofDays(30));
 		assertThat(caveats(overview)).anySatisfy(caveat -> assertThat(caveat).contains("clamped to the 30 days"));
 
-		JsonNode transactions = call("find_transactions",
+		JsonNode transactions = call("list_transactions",
 				Map.of("project_slug", "shop", "name", CHECKOUT, "op", "http.server", "from", "P60D"));
+		assertThat(windowLength(transactions)).isEqualTo(Duration.ofDays(30));
 		assertThat(caveats(transactions)).anySatisfy(caveat -> assertThat(caveat).contains("clamped to the 30 days"));
+	}
+
+	private static Duration windowLength(JsonNode result) {
+		JsonNode window = result.path("window");
+		return Duration.between(Instant.parse(window.path("from").asString()),
+				Instant.parse(window.path("to").asString()));
+	}
+
+	@Test
+	void performanceOverviewNarrowsToTheNamesThatContainAText() {
+		assertThat(call("performance_overview", Map.of("name_contains", "CHECKOUT")).path("transaction_groups")).hasSize(1);
+		assertThat(call("performance_overview", Map.of("name_contains", "invoice")).path("transaction_groups")).isEmpty();
 	}
 
 	@Test
 	void performanceOverviewDisclosesTheSampleFloorAndTheCardinalityBehindIt() {
 		JsonNode result = call("performance_overview", Map.of("project_slugs", List.of("shop")));
 
-		assertThat(result.path("distinct_transaction_groups").asLong()).isEqualTo(2);
+		assertThat(result.path("groups_ranked").asLong()).isEqualTo(1);
+		assertThat(result.path("groups_below_5_transactions").asLong()).isEqualTo(1);
 		assertThat(result.path("transaction_groups")).hasSize(1);
 		assertThat(caveats(result))
 			.anySatisfy(caveat -> assertThat(caveat).contains("fewer than 5 Transactions").contains("are excluded from this ranking"))
@@ -775,47 +833,54 @@ class McpToolsIntegrationTest {
 	@Test
 	void performanceOverviewRanksByEveryOrderItOffersAndRefusesTheRest() {
 		for (String sort : List.of("total_ms", "p95_ms", "p50_ms", "transactions_received")) {
-			assertThat(call("performance_overview", Map.of("sort", sort)).path("sorted_by").asString())
-				.isEqualTo(sort);
+			List<Double> ranked = call("performance_overview", Map.of("sort", sort, "from", "P30D")).path("transaction_groups")
+				.valueStream()
+				.map(group -> group.path(sort).asDouble())
+				.toList();
+			assertThat(ranked).as(sort).hasSize(2).isSortedAccordingTo(Comparator.reverseOrder());
 		}
 		assertThat(error("performance_overview", Map.of("sort", "p95"))).contains("sort must be one of", "total_ms", "p95_ms",
 				"p50_ms", "transactions_received");
 	}
 
 	@Test
-	void findTransactionsListsAGroupsMembersSlowestFirstWithTheirTraceIds() {
-		JsonNode result = call("find_transactions",
+	void listTransactionsListsAGroupsMembersSlowestFirstWithTheirTraceIds() {
+		JsonNode result = call("list_transactions",
 				Map.of("project_slug", "shop", "name", CHECKOUT, "op", "http.server"));
 
 		assertThat(result.path("transactions")).hasSize(CHECKOUT_TRANSACTIONS);
-		assertThat(result.path("sorted_by").asString()).isEqualTo("duration_ms");
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "project_slug", "name", "op",
+				"transactions_in_traces_with_errors", "transactions", "more_transactions_matched", "caveats");
+		assertThat(result.path("transactions").get(0).propertyNames()).containsExactlyInAnyOrder("trace_id",
+				"environment", "release", "start_ts", "duration_ms", "span_status");
+		assertThat(result.path("transactions").get(0).path("span_status").asString()).isEqualTo("internal_error");
 		assertThat(result.path("more_transactions_matched").asBoolean()).isFalse();
 		List<Double> durations = result.path("transactions")
 			.valueStream()
 			.map(txn -> txn.path("duration_ms").asDouble())
 			.toList();
-		assertThat(durations).isSortedAccordingTo(java.util.Comparator.reverseOrder());
+		assertThat(durations).isSortedAccordingTo(Comparator.reverseOrder());
 		assertThat(result.path("transactions").get(0).path("trace_id").asString()).isEqualTo(TRACE_ID);
 		assertThat(result.path("transactions").get(0).path("environment").asString()).isEqualTo("prod");
-		assertThat(result.path("transactions_with_errors").asLong()).isEqualTo(CHECKOUT_TRANSACTIONS);
+		assertThat(result.path("transactions_in_traces_with_errors").asLong()).isEqualTo(CHECKOUT_TRANSACTIONS);
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("not the requests served")
 			.contains("stores no sample rate"));
 	}
 
 	@Test
-	void findTransactionsCountsNoErrorsForAGroupWhoseTracesRecordedNone() {
-		JsonNode result = call("find_transactions",
+	void listTransactionsCountsNoErrorsForAGroupWhoseTracesRecordedNone() {
+		JsonNode result = call("list_transactions",
 				Map.of("project_slug", "shop", "name", RARE, "op", "http.server"));
 
 		assertThat(result.path("transactions")).hasSize(1);
-		assertThat(result.path("transactions_with_errors").asLong()).isZero();
+		assertThat(result.path("transactions_in_traces_with_errors").asLong()).isZero();
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("whose Trace recorded"));
 	}
 
 	@Test
-	void findTransactionsCapsItsPayloadAndSaysTheCutIsNotTheWholeGroup() {
-		JsonNode result = call("find_transactions",
+	void listTransactionsCapsItsPayloadAndSaysTheCutIsNotTheWholeGroup() {
+		JsonNode result = call("list_transactions",
 				Map.of("project_slug", "shop", "name", CHECKOUT, "op", "http.server", "limit", 2));
 
 		assertThat(result.path("transactions")).hasSize(2);
@@ -825,8 +890,8 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void findTransactionsSaysNothingWasCutWhenTheLimitHoldsTheWholeGroup() {
-		JsonNode result = call("find_transactions", Map.of("project_slug", "shop", "name", CHECKOUT, "op",
+	void listTransactionsSaysNothingWasCutWhenTheLimitHoldsTheWholeGroup() {
+		JsonNode result = call("list_transactions", Map.of("project_slug", "shop", "name", CHECKOUT, "op",
 				"http.server", "limit", CHECKOUT_TRANSACTIONS));
 
 		assertThat(result.path("transactions")).hasSize(CHECKOUT_TRANSACTIONS);
@@ -839,7 +904,7 @@ class McpToolsIntegrationTest {
 		for (Map<String, Object> arguments : List.of(
 				Map.<String, Object>of("project_slug", "shop", "name", "POST /api/checkout/"),
 				Map.<String, Object>of("project_slug", "shop", "name", CHECKOUT))) {
-			JsonNode result = call("find_transactions", arguments);
+			JsonNode result = call("list_transactions", arguments);
 
 			assertThat(result.path("transactions")).isEmpty();
 			assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
@@ -914,7 +979,7 @@ class McpToolsIntegrationTest {
 	private String errorEnvelope() {
 		String event = """
 				{"event_id":"%s","timestamp":"%s","platform":"java","level":"error","environment":"prod",\
-				"release":"shop@1.0.0","tags":{"handled":"no"},\
+				"release":"shop@1.0.0","tags":{"handled":"no"},"user":{"id":"customer-7"},\
 				"contexts":{"runtime":{"name":"OpenJDK"},"trace":{"trace_id":"%s","span_id":"%s"}},\
 				"breadcrumbs":{"values":[{"timestamp":"%s","type":"http","category":"request",\
 				"level":"info","message":"POST /api/checkout"}]},\

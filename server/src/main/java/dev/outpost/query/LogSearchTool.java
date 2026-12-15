@@ -19,12 +19,12 @@ import tools.jackson.databind.ObjectMapper;
 class LogSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record LogSearchResult(ToolSupport.Window window, @Nullable Common common,
+	public record LogSearchResult(ToolSupport.Window window, @Nullable SameForAll same_for_all,
 			List<LogRecordPayload> log_records, @Nullable String next_cursor, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record Common(@Nullable String project_slug, @Nullable String environment, @Nullable String release) {
+	public record SameForAll(@Nullable String project_slug, @Nullable String environment, @Nullable String release) {
 
 		boolean isEmpty() {
 			return project_slug == null && environment == null && release == null;
@@ -65,7 +65,7 @@ class LogSearchTool implements Tool {
 			"Exact release version, e.g. shop@1.4.2; list_projects "
 			+ "shows each Project's recent versions.");
 
-	private static final ToolInput<String> QUERY = ToolInput.text("query",
+	private static final ToolInput<String> BODY_CONTAINS = ToolInput.text("body_contains",
 			"Case-insensitive substring of the Log Record body.");
 
 	private static final ToolInput<List<String>> ATTRIBUTE_FILTERS = ToolInput.texts("attribute_filters",
@@ -73,7 +73,7 @@ class LogSearchTool implements Tool {
 			+ "records that carry it at all. Attribute names are visible on returned records, and a key "
 			+ "named here is returned even when it would otherwise be withheld.");
 
-	private static final ToolInput<List<String>> EXCLUDED_ATTRIBUTE_FILTERS = ToolInput.texts("excluded_attribute_filters",
+	private static final ToolInput<List<String>> EXCLUDED_ATTRIBUTE_VALUES = ToolInput.texts("excluded_attribute_values",
 			"Attribute values to exclude, as key=value. A record is "
 			+ "excluded when the attribute equals the value under the same matching as attribute_filters, so "
 			+ "42 excludes both the number and the string. A record without the attribute is kept. Several "
@@ -96,15 +96,14 @@ class LogSearchTool implements Tool {
 
 	private static final ToolInput<String> CURSOR = ToolInput.text("cursor", "next_cursor from a previous call.");
 
-	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("search_logs", """
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_log_records", """
 			Log Records matching a filter, newest first. Filters are combined with AND. Pass trace_id to \
-			read everything logged during one Trace, and excluded_attribute_filters to drop the records whose \
+			read everything logged during one Trace, and excluded_attribute_values to drop the records whose \
 			attribute equals a value, such as a noisy logger. Results are paged: pass the returned next_cursor back \
 			as cursor for the next page. Any of project_slug, environment and release that every returned \
-			record shared is reported once in `common` and omitted from the records themselves. Read the \
-			`caveats` array. It names the window that was applied, any body or attribute truncation, and \
-			any attributes withheld.""",
-			PROJECT_SLUGS, ENVIRONMENTS, LEVELS, TRACE_ID, RELEASE, QUERY, ATTRIBUTE_FILTERS, EXCLUDED_ATTRIBUTE_FILTERS, FROM, TO, LIMIT, CURSOR);
+			record shared is reported once in `same_for_all` and omitted from the records themselves. Read the \
+			`caveats` array.""",
+			PROJECT_SLUGS, ENVIRONMENTS, LEVELS, TRACE_ID, RELEASE, BODY_CONTAINS, ATTRIBUTE_FILTERS, EXCLUDED_ATTRIBUTE_VALUES, FROM, TO, LIMIT, CURSOR);
 
 	private final JdbcTemplate jdbc;
 
@@ -129,7 +128,7 @@ class LogSearchTool implements Tool {
 		List<String> levels = arguments.get(LEVELS);
 		String release = arguments.get(RELEASE);
 		List<String> attributeFilters = arguments.get(ATTRIBUTE_FILTERS);
-		List<String> excludedAttributeFilters = arguments.get(EXCLUDED_ATTRIBUTE_FILTERS);
+		List<String> excludedAttributeValues = arguments.get(EXCLUDED_ATTRIBUTE_VALUES);
 		String cursor = arguments.get(CURSOR);
 		List<String> caveats = new ArrayList<>();
 		ToolSupport.Window window = ToolSupport.window(arguments, FROM, TO, caveats);
@@ -140,7 +139,7 @@ class LogSearchTool implements Tool {
 		int size = ToolSupport.limit(arguments, LIMIT, "Log Records", caveats);
 
 		LogRecordFilter filter = LogRecordFilter.of(projectIds, environments, levels, arguments.get(TRACE_ID), release,
-				arguments.get(QUERY), attributeFilters, excludedAttributeFilters, window.timeWindow());
+				arguments.get(BODY_CONTAINS), attributeFilters, excludedAttributeValues, window.timeWindow());
 		SearchQuery search = ToolSupport.readingCursor(cursor, () -> buildLogSearchQuery(filter, cursor));
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
 			Map<String, Object> mapped = new LinkedHashMap<>();
@@ -164,16 +163,16 @@ class LogSearchTool implements Tool {
 					+ "limit to at most " + MAX_LIMIT + ".");
 		}
 
-		Common common = page.rows().size() < 2 ? null
-				: new Common(constant(page.rows(), row -> projects.slug((Long) row.get("project_id"))),
+		SameForAll sameForAll = page.rows().size() < 2 ? null
+				: new SameForAll(constant(page.rows(), row -> projects.slug((Long) row.get("project_id"))),
 						constant(page.rows(), row -> (String) row.get("environment")),
 						constant(page.rows(), row -> (String) row.get("release")));
-		if (common != null && common.isEmpty()) {
-			common = null;
+		if (sameForAll != null && sameForAll.isEmpty()) {
+			sameForAll = null;
 		}
 
 		Set<String> requestedAttributes = requestedAttributes(attributeFilters);
-		requestedAttributes.addAll(requestedAttributes(excludedAttributeFilters));
+		requestedAttributes.addAll(requestedAttributes(excludedAttributeValues));
 		boolean bodyTruncated = false;
 		boolean attributesTruncated = false;
 		boolean attributesWithheld = false;
@@ -188,10 +187,10 @@ class LogSearchTool implements Tool {
 			String environment = (String) row.get("environment");
 			String recordRelease = (String) row.get("release");
 			records.add(new LogRecordPayload(row.get("timestamp").toString(),
-					common != null && common.project_slug() != null ? null : slug,
-					common != null && common.environment() != null ? null : environment, (String) row.get("level"),
+					sameForAll != null && sameForAll.project_slug() != null ? null : slug,
+					sameForAll != null && sameForAll.environment() != null ? null : environment, (String) row.get("level"),
 					ToolSupport.truncate(body, MAX_BODY_CHARS), (String) row.get("trace_id"),
-					(String) row.get("span_id"), common != null && common.release() != null ? null : recordRelease,
+					(String) row.get("span_id"), sameForAll != null && sameForAll.release() != null ? null : recordRelease,
 					attributes.kept()));
 		}
 		if (bodyTruncated) {
@@ -213,7 +212,7 @@ class LogSearchTool implements Tool {
 									+ "different levels, so a level filter that misses may be spelled differently "
 									+ "than the records are; the level field is visible on any unfiltered result."));
 		}
-		return new LogSearchResult(window, common, records, page.nextCursor(), caveats);
+		return new LogSearchResult(window, sameForAll, records, page.nextCursor(), caveats);
 	}
 
 	static SearchQuery buildLogSearchQuery(LogRecordFilter filter, String cursor) {

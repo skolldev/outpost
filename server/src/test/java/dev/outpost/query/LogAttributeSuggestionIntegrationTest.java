@@ -212,7 +212,7 @@ class LogAttributeSuggestionIntegrationTest {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setBearerAuth(ApiTokenRows.insert(jdbc, "agent-" + slug, ApiTokenService.SCOPE_TELEMETRY_READ));
-		ResponseEntity<Map> response = rest.exchange(url("/api/agent/tools/list_log_attributes"), HttpMethod.POST,
+		ResponseEntity<Map> response = rest.exchange(url("/api/agent/tools/list_log_attribute_values"), HttpMethod.POST,
 				new HttpEntity<>(Map.of("key", key, "project_slugs", List.of(slug)), headers), Map.class);
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		return cast(response.getBody());

@@ -21,8 +21,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.SortedSet;
@@ -182,40 +180,37 @@ class McpSurfaceCapsTest {
 
 	private List<Call> widestCalls() {
 		return List.of(new Call("list_projects", ProjectListTool.ProjectListResult.class, Map.of()),
-				new Call("find_issues", IssueSearchTool.IssueSearchResult.class, Map.of("from", WIDEST_WINDOW, "limit", IssueSearchTool.MAX_LIMIT)),
-				new Call("find_issues", IssueSearchTool.IssueSearchResult.class,
+				new Call("list_issues", IssueSearchTool.IssueSearchResult.class, Map.of("from", WIDEST_WINDOW, "limit", IssueSearchTool.MAX_LIMIT)),
+				new Call("list_issues", IssueSearchTool.IssueSearchResult.class,
 						Map.of("from", WIDEST_WINDOW, "limit", IssueSearchTool.MAX_LIMIT, "status", "muted")),
-				new Call("get_issue_context", IssueContextTool.IssueContextResult.class, Map.of("issue_id", seeded.issueId(), "from", WIDEST_WINDOW,
+				new Call("get_issue", IssueContextTool.IssueContextResult.class, Map.of("issue_id", seeded.issueId(), "from", WIDEST_WINDOW,
 						"log_window_minutes", IssueContextTool.MAX_LOG_WINDOW_MINUTES)),
-				new Call("get_event_raw", EventRawTool.EventRawResult.class, Map.of("event_id", largestEvent())),
-				new Call("search_logs", LogSearchTool.LogSearchResult.class, Map.of("from", WIDEST_WINDOW, "limit", LogSearchTool.MAX_LIMIT)),
-				new Call("list_log_attributes", LogAttributesTool.LogAttributesResult.class, Map.of("from", WIDEST_WINDOW)),
-				new Call("list_log_attributes", LogAttributesTool.LogAttributesResult.class,
+				new Call("get_event_payload", EventRawTool.EventRawResult.class, Map.of("event_id", largestEvent())),
+				new Call("list_log_records", LogSearchTool.LogSearchResult.class, Map.of("from", WIDEST_WINDOW, "limit", LogSearchTool.MAX_LIMIT)),
+				new Call("list_log_attribute_keys", LogAttributeKeysTool.LogAttributeKeysResult.class, Map.of("from", WIDEST_WINDOW)),
+				new Call("list_log_attribute_values", LogAttributeValuesTool.LogAttributeValuesResult.class,
 						Map.of("from", WIDEST_WINDOW, "key", TelemetrySeeder.ATTRIBUTE_KEY)),
 				new Call("get_trace", TraceTool.TraceResult.class, Map.of("trace_id", largestTrace())),
 				new Call("performance_overview", PerformanceOverviewTool.PerformanceOverviewResult.class,
 						Map.of("from", WIDEST_WINDOW, "limit", TransactionGroupController.maxGroups())),
-				new Call("find_transactions", TransactionSearchTool.TransactionSearchResult.class,
+				new Call("list_transactions", TransactionSearchTool.TransactionSearchResult.class,
 						Map.of("project_slug", "seed-0", "name", TelemetrySeeder.KNOWN_TRANSACTION_NAME, "op",
 								TelemetrySeeder.KNOWN_TRANSACTION_OP, "from", WIDEST_WINDOW, "limit",
 								TransactionSearchTool.MAX_LIMIT)),
-				new Call("uptime_status", UptimeStatusTool.UptimeStatusResult.class, Map.of("days", UptimeStatusService.WINDOW_DAYS)),
-				new Call("list_uptime_incidents", UptimeIncidentsTool.UptimeIncidentsResult.class, Map.of("monitor_id", monitor, "limit", UptimeIncidentsTool.MAX_LIMIT)),
-				new Call("find_failed_uptime_checks", UptimeFailedChecksTool.UptimeFailedChecksResult.class,
-						Map.of("monitor_id", monitor, "limit", UptimeFailedChecksTool.MAX_LIMIT)));
+				new Call("list_uptime_monitors", UptimeStatusTool.UptimeStatusResult.class, Map.of("days", UptimeStatusService.WINDOW_DAYS)),
+				new Call("list_uptime_incidents", UptimeIncidentsTool.UptimeIncidentsResult.class, Map.of("from", WIDEST_WINDOW, "limit", UptimeIncidentsTool.MAX_LIMIT)),
+				new Call("list_failed_uptime_checks", UptimeFailedChecksTool.UptimeFailedChecksResult.class,
+						Map.of("monitor_id", monitor, "from", WIDEST_WINDOW, "limit", UptimeFailedChecksTool.MAX_LIMIT)));
 	}
 
 	private List<Call> callsWhoseFieldsTheWidestOnesLeaveOut() {
-		String day = LocalDate.now(ZoneOffset.UTC).minusDays(2).toString();
 		long incident = jdbc.sql("SELECT max(incident_id) FROM uptime_check").query(Long.class).single();
 		return List.of(
-				new Call("search_logs", LogSearchTool.LogSearchResult.class,
+				new Call("list_log_records", LogSearchTool.LogSearchResult.class,
 						Map.of("from", WIDEST_WINDOW, "project_slugs", List.of("seed-0"), "environments",
 								List.of("production"), "release", "app@1.0.0")),
-				new Call("list_uptime_incidents", UptimeIncidentsTool.UptimeIncidentsResult.class,
-						Map.of("monitor_id", monitor, "day", day)),
-				new Call("find_failed_uptime_checks", UptimeFailedChecksTool.UptimeFailedChecksResult.class,
-						Map.of("monitor_id", monitor, "day", day, "incident_id", incident)));
+				new Call("list_failed_uptime_checks", UptimeFailedChecksTool.UptimeFailedChecksResult.class,
+						Map.of("monitor_id", monitor, "incident_id", incident)));
 	}
 
 	private String resultText(McpSyncClient client, Call call) {

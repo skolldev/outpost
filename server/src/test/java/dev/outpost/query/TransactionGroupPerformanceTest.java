@@ -125,7 +125,7 @@ class TransactionGroupPerformanceTest {
 		Shape widest = uiShapes().get(0);
 
 		int ranked = leaderboard(widest).rows(jdbc).size();
-		long distinct = (long) cardinality(widest).rows(jdbc).get(0).get("count");
+		long distinct = (long) cardinality(widest).rows(jdbc).get(0).get("distinct_groups");
 
 		assertThat(ranked).as("ranked groups at the 30-day cap — the floor left too few to certify a plan")
 			.isGreaterThan(100);

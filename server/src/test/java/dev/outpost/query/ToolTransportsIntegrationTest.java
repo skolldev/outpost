@@ -110,7 +110,7 @@ class ToolTransportsIntegrationTest {
 	void everyToolListsOnlyWhatAnAgentNeedsToCallIt() {
 		JsonNode tools = client.rpc(token, "tools/list", Map.of()).path("tools");
 
-		assertThat(tools.size()).isEqualTo(12);
+		assertThat(tools.size()).isEqualTo(13);
 		assertThat(tools.valueStream()).allSatisfy(tool -> {
 			assertThat(tool.propertyNames()).containsExactlyInAnyOrder("name", "description", "inputSchema",
 					"annotations");
@@ -127,33 +127,37 @@ class ToolTransportsIntegrationTest {
 
 	@Test
 	void aSchemaCarriesItsDefaultsBoundsAndChoices() {
-		assertThat(schema("find_issues").path("properties").path("limit")).isEqualTo(mapper.readTree("""
+		assertThat(schema("list_issues").path("properties").path("limit")).isEqualTo(mapper.readTree("""
 				{"type": "integer", "default": 25, "minimum": 1, "maximum": 50,
 				 "description": "Issues to return. Defaults to 25, at most 50."}"""));
-		JsonNode status = schema("find_issues").path("properties").path("status");
+		JsonNode status = schema("list_issues").path("properties").path("status");
 		assertThat(status.path("enum")).isEqualTo(mapper.readTree("""
 				["unresolved", "resolved", "muted"]"""));
 		assertThat(status.path("default").asString()).isEqualTo("unresolved");
-		assertThat(schema("find_issues").path("properties").path("from").path("default").asString()).isEqualTo("P14D");
-		assertThat(schema("find_issues").path("properties").path("project_slugs").path("items"))
+		assertThat(schema("list_issues").path("properties").path("from").path("default").asString()).isEqualTo("P14D");
+		assertThat(schema("list_issues").path("properties").path("project_slugs").path("items"))
 			.isEqualTo(mapper.readTree("""
 					{"type": "string"}"""));
-		assertThat(bounds("search_logs", "limit")).containsExactly(25, 1, 100);
-		assertThat(bounds("find_transactions", "limit")).containsExactly(10, 1, 50);
+		assertThat(bounds("list_log_records", "limit")).containsExactly(25, 1, 100);
+		assertThat(bounds("list_transactions", "limit")).containsExactly(10, 1, 50);
 		assertThat(bounds("performance_overview", "limit")).containsExactly(20, 1, 100);
 		assertThat(bounds("list_uptime_incidents", "limit")).containsExactly(20, 1, 100);
-		assertThat(bounds("find_failed_uptime_checks", "limit")).containsExactly(10, 1, 50);
-		assertThat(bounds("get_issue_context", "log_window_minutes")).containsExactly(5, 1, 60);
-		assertThat(bounds("uptime_status", "days")).containsExactly(7, 1, 90);
+		assertThat(bounds("list_failed_uptime_checks", "limit")).containsExactly(10, 1, 50);
+		assertThat(bounds("get_issue", "log_window_minutes")).containsExactly(5, 1, 60);
+		assertThat(bounds("list_uptime_monitors", "days")).containsExactly(7, 1, 90);
 	}
 
 	@Test
 	void aSchemaNamesItsRequiredInputsOnlyWhenItHasSome() {
-		assertThat(schema("find_transactions").path("required")).isEqualTo(mapper.readTree("""
+		assertThat(schema("list_transactions").path("required")).isEqualTo(mapper.readTree("""
 				["project_slug", "name"]"""));
 		assertThat(schema("get_trace").path("required")).isEqualTo(mapper.readTree("""
 				["trace_id"]"""));
-		assertThat(schema("find_issues").has("required")).isFalse();
+		assertThat(schema("list_log_attribute_values").path("required")).isEqualTo(mapper.readTree("""
+				["key"]"""));
+		assertThat(schema("list_log_attribute_keys").path("properties").propertyNames())
+			.containsExactlyInAnyOrder("project_slugs", "from");
+		assertThat(schema("list_issues").has("required")).isFalse();
 		assertThat(schema("list_projects")).isEqualTo(mapper.readTree("""
 				{"type": "object", "properties": {}, "additionalProperties": false}"""));
 	}
@@ -164,16 +168,18 @@ class ToolTransportsIntegrationTest {
 		String to = at.plusSeconds(3600).toString();
 		Map<String, Object> window = Map.of("from", from, "to", to);
 		Map<String, Map<String, Object>> calls = Map.ofEntries(Map.entry("list_projects", Map.of()),
-				Map.entry("find_issues", window),
-				Map.entry("get_issue_context", Map.of("issue_id", issueId, "from", from, "to", to)),
-				Map.entry("get_event_raw", Map.of("event_id", eventId.toString())), Map.entry("search_logs", window),
-				Map.entry("list_log_attributes", window), Map.entry("get_trace", Map.of("trace_id", TRACE_ID)),
+				Map.entry("list_issues", window),
+				Map.entry("get_issue", Map.of("issue_id", issueId, "from", from, "to", to)),
+				Map.entry("get_event_payload", Map.of("event_id", eventId.toString())), Map.entry("list_log_records", window),
+				Map.entry("list_log_attribute_keys", Map.of("from", from)),
+				Map.entry("list_log_attribute_values", Map.of("key", "order.id", "from", from, "to", to)), Map.entry("get_trace", Map.of("trace_id", TRACE_ID)),
 				Map.entry("performance_overview", window),
-				Map.entry("find_transactions",
+				Map.entry("list_transactions",
 						Map.of("project_slug", "shop", "name", CHECKOUT, "op", "http.server", "from", from, "to", to)),
-				Map.entry("uptime_status", Map.of()),
-				Map.entry("list_uptime_incidents", Map.of("monitor_id", monitorId)),
-				Map.entry("find_failed_uptime_checks", Map.of("monitor_id", monitorId)));
+				Map.entry("list_uptime_monitors", Map.of()),
+				Map.entry("list_uptime_incidents", window),
+				Map.entry("list_failed_uptime_checks",
+						Map.of("monitor_id", monitorId, "from", from, "to", to)));
 
 		List<String> listed = client.rpc(token, "tools/list", Map.of())
 			.path("tools")
@@ -184,15 +190,27 @@ class ToolTransportsIntegrationTest {
 		calls.forEach((tool, arguments) -> {
 			Answer overHttp = overHttp(tool, arguments);
 			assertThat(overHttp.status()).as("%s: %s", tool, overHttp.text()).isEqualTo(HttpStatus.OK);
-			assertThat(overHttp.text()).as(tool).isEqualTo(overMcp(tool, arguments, false));
+			String overMcp = overMcp(tool, arguments, false);
+			if (tool.equals("list_uptime_monitors")) {
+				assertThat(withoutWindowEnd(overHttp.text())).as(tool).isEqualTo(withoutWindowEnd(overMcp));
+			}
+			else {
+				assertThat(overHttp.text()).as(tool).isEqualTo(overMcp);
+			}
 			assertThat(overHttp.text()).as("%s is compact", tool).startsWith("{\"").doesNotContain("\n");
 		});
 	}
 
+	private static String withoutWindowEnd(String uptimeMonitors) {
+		String without = uptimeMonitors.replaceFirst("\"to\":\"[^\"]+\"", "");
+		assertThat(without).isNotEqualTo(uptimeMonitors);
+		return without;
+	}
+
 	@Test
 	void anInputTheToolDoesNotTakeIsRefusedWithTheOnesItTakes() {
-		assertThat(refusal("find_issues", Map.of("project_slug", "shop"))).isEqualTo("Unknown input 'project_slug'. "
-				+ "find_issues takes: project_slugs, environments, status, release, query, from, to, sort, limit, cursor.");
+		assertThat(refusal("list_issues", Map.of("project_slug", "shop"))).isEqualTo("Unknown input 'project_slug'. "
+				+ "list_issues takes: project_slugs, environments, status, release, title_contains, from, to, sort, limit, cursor.");
 		assertThat(refusal("list_projects", Map.of("limit", 5)))
 			.isEqualTo("Unknown input 'limit'. list_projects takes no inputs.");
 	}
@@ -207,36 +225,34 @@ class ToolTransportsIntegrationTest {
 		omitted.put("from", " ");
 		omitted.put("sort", "");
 
-		answers("find_issues", omitted).forEach(result -> {
+		answers("list_issues", omitted).forEach(result -> {
 			assertThat(result.path("issues").size()).isEqualTo(1);
-			assertThat(result.path("applied_sort").asString()).isEqualTo("last_seen");
-			assertThat(result.path("window").path("defaulted").asBoolean()).isTrue();
-			assertThat(result.path("caveats").toString()).contains("limit was not supplied");
+			assertThat(result.path("caveats").toString()).contains("limit was not supplied", "from was not supplied");
 		});
 	}
 
 	@Test
 	void aRequiredInputThatIsMissingOrBlankIsRefused() {
 		assertThat(refusal("get_trace", Map.of())).isEqualTo("trace_id is required: 32-character hex Trace ID.");
-		assertThat(refusal("find_transactions", Map.of("project_slug", "shop", "name", " ")))
+		assertThat(refusal("list_transactions", Map.of("project_slug", "shop", "name", " ")))
 			.startsWith("name is required: ");
 	}
 
 	@Test
 	void aWholeNumberMayArriveAsDigitsInAString() {
 		for (Object two : List.of(2, "2", " 2 ", 2.0)) {
-			answers("search_logs", Map.of("limit", two, "project_slugs", List.of("shop")))
+			answers("list_log_records", Map.of("limit", two, "project_slugs", List.of("shop")))
 				.forEach(result -> assertThat(result.path("log_records").size()).as("%s", two).isEqualTo(2));
 		}
-		answers("search_logs", Map.of("limit", "1"))
+		answers("list_log_records", Map.of("limit", "1"))
 			.forEach(result -> assertThat(result.path("log_records").size()).isEqualTo(1));
-		answers("get_issue_context", Map.of("issue_id", String.valueOf(issueId)))
+		answers("get_issue", Map.of("issue_id", String.valueOf(issueId)))
 			.forEach(result -> assertThat(result.path("issue").path("id").asLong()).isEqualTo(issueId));
 	}
 
 	@Test
 	void twentyFiveAsAStringIsReadAsTheLimitTwentyFive() {
-		answers("find_issues", Map.of("limit", "25")).forEach(result -> {
+		answers("list_issues", Map.of("limit", "25")).forEach(result -> {
 			assertThat(result.path("issues").size()).isEqualTo(1);
 			assertThat(result.path("caveats").toString()).doesNotContain("limit was not supplied");
 		});
@@ -244,85 +260,142 @@ class ToolTransportsIntegrationTest {
 
 	@Test
 	void anythingElseForAWholeNumberIsRefused() {
-		assertThat(refusal("find_issues", Map.of("limit", "many")))
+		assertThat(refusal("list_issues", Map.of("limit", "many")))
 			.isEqualTo("limit must be an integer from 1 to 50; got \"many\".");
 		for (Object wrong : List.of(2.5, "2.5", "+2", "٢", true, List.of(2), 1e300, "9".repeat(19), "9".repeat(40))) {
-			assertThat(refusal("find_issues", Map.of("limit", wrong))).as("%s", wrong)
+			assertThat(refusal("list_issues", Map.of("limit", wrong))).as("%s", wrong)
 				.startsWith("limit must be an integer from 1 to 50; got ");
 		}
-		assertThat(refusal("get_issue_context", Map.of("issue_id", "SHOP-1")))
+		assertThat(refusal("get_issue", Map.of("issue_id", "SHOP-1")))
 			.isEqualTo("issue_id must be an integer; got \"SHOP-1\".");
 	}
 
 	@Test
 	void aWholeNumberOutsideItsBoundsIsRefusedRatherThanClamped() {
-		assertThat(refusal("find_issues", Map.of("limit", 500)))
+		assertThat(refusal("list_issues", Map.of("limit", 500)))
 			.isEqualTo("limit must be an integer from 1 to 50; got 500.");
-		assertThat(refusal("find_issues", Map.of("limit", 51))).startsWith("limit must be");
-		assertThat(refusal("find_issues", Map.of("limit", 0))).startsWith("limit must be");
-		assertThat(refusal("find_issues", Map.of("limit", 4_294_967_297L))).startsWith("limit must be");
+		assertThat(refusal("list_issues", Map.of("limit", 51))).startsWith("limit must be");
+		assertThat(refusal("list_issues", Map.of("limit", 0))).startsWith("limit must be");
+		assertThat(refusal("list_issues", Map.of("limit", 4_294_967_297L))).startsWith("limit must be");
 		assertThat(refusal("performance_overview", Map.of("limit", 101)))
 			.isEqualTo("limit must be an integer from 1 to 100; got 101.");
-		assertThat(refusal("uptime_status", Map.of("days", 91)))
+		assertThat(refusal("list_uptime_monitors", Map.of("days", 91)))
 			.isEqualTo("days must be an integer from 1 to 90; got 91.");
-		assertThat(refusal("get_issue_context", Map.of("issue_id", issueId, "log_window_minutes", 61)))
+		assertThat(refusal("get_issue", Map.of("issue_id", issueId, "log_window_minutes", 61)))
 			.isEqualTo("log_window_minutes must be an integer from 1 to 60; got 61.");
 
-		answers("find_issues", Map.of("limit", 50))
+		answers("list_issues", Map.of("limit", 50))
 			.forEach(result -> assertThat(result.path("issues").size()).isEqualTo(1));
-		answers("find_issues", Map.of("limit", 1))
+		answers("list_issues", Map.of("limit", 1))
 			.forEach(result -> assertThat(result.path("issues").size()).isEqualTo(1));
 	}
 
 	@Test
 	void aBareStringIsReadAsAListOfOne() {
-		answers("find_issues", Map.of("project_slugs", "shop"))
+		answers("list_issues", Map.of("project_slugs", "shop"))
 			.forEach(result -> assertThat(result.path("issues").size()).isEqualTo(1));
-		answers("find_issues", Map.of("project_slugs", "billing"))
+		answers("list_issues", Map.of("project_slugs", "billing"))
 			.forEach(result -> assertThat(result.path("issues").size()).isZero());
 	}
 
 	@Test
 	void jsonInsideAStringAndListsOfAnythingButStringsAreRefused() {
-		assertThat(refusal("find_issues", Map.of("project_slugs", "[\"shop\"]"))).isEqualTo(
+		assertThat(refusal("list_issues", Map.of("project_slugs", "[\"shop\"]"))).isEqualTo(
 				"project_slugs must be a list of strings, such as [\"shop\"]; got \"[\\\"shop\\\"]\".");
 		for (Object wrong : List.of(" {\"slug\": \"shop\"}", 7, Map.of("slug", "shop"), List.of("shop", 7),
 				List.of("shop", " "))) {
-			assertThat(refusal("find_issues", Map.of("project_slugs", wrong))).as("%s", wrong)
+			assertThat(refusal("list_issues", Map.of("project_slugs", wrong))).as("%s", wrong)
 				.startsWith("project_slugs must be a list of strings");
 		}
-		assertThat(refusal("find_issues", Map.of("query", List.of("customer"))))
-			.isEqualTo("query must be a string; got [\"customer\"].");
+		assertThat(refusal("list_issues", Map.of("title_contains", List.of("customer"))))
+			.isEqualTo("title_contains must be a string; got [\"customer\"].");
+	}
+
+	@Test
+	void anIssueCountsTheApplicationUsersItAffectedInTheListAndOnItsOwn() {
+		answers("list_issues", Map.of()).forEach(result -> assertThat(result.path("issues").get(0)
+			.path("application_users_affected").asLong()).isEqualTo(3));
+		answers("get_issue", Map.of("issue_id", issueId))
+			.forEach(result -> assertThat(result.path("issue").path("application_users_affected").asLong()).isEqualTo(3));
+	}
+
+	@Test
+	void aPageOfIssuesTooLargeToReturnEndsEarlyAndTheNextPageGoesOnFromThere() {
+		long project = project("verbose");
+		for (int i = 0; i < 12; i++) {
+			jdbc.sql("""
+					INSERT INTO issue (project_id, fingerprint, title, level, status, first_seen, last_seen, event_count)
+					VALUES (?, ?, ?, 'error', 'unresolved', ?, ?, 1)
+					""")
+				.param(project)
+				.param("verbose-" + i)
+				.param(i + " " + "é".repeat(1_000))
+				.param(Timestamp.from(at))
+				.param(Timestamp.from(at))
+				.update();
+		}
+		try {
+			Map<String, Object> verbose = Map.of("project_slugs", "verbose", "limit", 50);
+			JsonNode first = answers("list_issues", verbose).getFirst();
+			assertThat(first.path("issues").size()).isEqualTo(7);
+			assertThat(first.path("issues").toString().getBytes(StandardCharsets.UTF_8).length).isLessThan(17_500);
+			assertThat(first.path("caveats").toString()).contains("More Issues matched than the 7 returned");
+
+			JsonNode second = answers("list_issues", Map.of("project_slugs", "verbose", "limit", 50, "cursor",
+					first.path("next_cursor").asString()))
+				.getFirst();
+			assertThat(second.path("issues").size()).isEqualTo(5);
+			assertThat(second.has("next_cursor")).isFalse();
+			assertThat(Stream.of(first, second)
+				.flatMap(page -> page.path("issues").valueStream())
+				.map(issue -> issue.path("id").asLong())
+				.distinct()).hasSize(12);
+
+			jdbc.sql("UPDATE issue SET title = repeat('x', 18000) WHERE project_id = ?").param(project).update();
+			assertThat(answers("list_issues", verbose).getFirst().path("issues").size()).isEqualTo(1);
+		}
+		finally {
+			jdbc.sql("DELETE FROM issue WHERE project_id = ?").param(project).update();
+			jdbc.sql("DELETE FROM project WHERE id = ?").param(project).update();
+		}
+	}
+
+	@Test
+	void titleContainsAlsoMatchesTheCulprit() {
+		answers("list_issues", Map.of("title_contains", "orderservice"))
+			.forEach(result -> assertThat(result.path("issues").size()).isEqualTo(1));
 	}
 
 	@Test
 	void aValueThatIsNotOneOfTheChoicesIsRefused() {
-		assertThat(refusal("find_issues", Map.of("status", "any")))
+		assertThat(refusal("list_issues", Map.of("status", "any")))
 			.isEqualTo("status must be one of unresolved, resolved, muted; got 'any'.");
-		answers("find_issues", Map.of("status", " resolved "))
-			.forEach(result -> assertThat(result.path("applied_status").asString()).isEqualTo("resolved"));
+		answers("list_issues", Map.of("status", " resolved "))
+			.forEach(result -> assertThat(result.path("issues").size()).isZero());
 	}
 
 	@Test
 	void everyStringIsTrimmed() {
-		answers("find_issues", Map.of("project_slugs", List.of(" shop "), "environments", " prod ", "release",
-				" shop@1.0.0\n", "query", " customer "))
+		answers("list_issues", Map.of("project_slugs", List.of(" shop "), "environments", " prod ", "release",
+				" shop@1.0.0\n", "title_contains", " customer "))
 			.forEach(result -> assertThat(result.path("issues").size()).isEqualTo(1));
-		answers("find_transactions", Map.of("project_slug", " shop ", "name", " " + CHECKOUT, "op", "http.server "))
+		answers("list_transactions", Map.of("project_slug", " shop ", "name", " " + CHECKOUT, "op", "http.server "))
 			.forEach(result -> {
 				assertThat(result.path("transactions").size()).isEqualTo(5);
 				assertThat(result.path("project_slug").asString()).isEqualTo("shop");
+				assertThat(result.path("name").asString()).isEqualTo(CHECKOUT);
+				assertThat(result.path("op").asString()).isEqualTo("http.server");
 			});
 	}
 
 	@Test
 	void aNulCharacterIsRefused() {
 		for (Object wrong : List.of("cust\0omer", "\0")) {
-			assertThat(refusal("find_issues", Map.of("query", wrong)))
-				.isEqualTo("query contains a NUL character, which no stored value can hold; remove it.");
+			assertThat(refusal("list_issues", Map.of("title_contains", wrong)))
+				.isEqualTo("title_contains contains a NUL character, which no stored value can hold; remove it.");
 		}
-		assertThat(refusal("find_issues", Map.of("project_slugs", "shop\0"))).startsWith("project_slugs contains a NUL");
-		assertThat(refusal("find_issues", Map.of("project_slugs", List.of("shop\0"))))
+		assertThat(refusal("list_issues", Map.of("project_slugs", "shop\0"))).startsWith("project_slugs contains a NUL");
+		assertThat(refusal("list_issues", Map.of("project_slugs", List.of("shop\0"))))
 			.startsWith("project_slugs contains a NUL");
 	}
 
@@ -331,24 +404,24 @@ class ToolTransportsIntegrationTest {
 		String upperCase = TRACE_ID.toUpperCase(Locale.ROOT);
 		answers("get_trace", Map.of("trace_id", upperCase))
 			.forEach(result -> assertThat(result.path("transactions_received").asInt()).isEqualTo(1));
-		answers("search_logs", Map.of("trace_id", upperCase))
+		answers("list_log_records", Map.of("trace_id", upperCase))
 			.forEach(result -> assertThat(result.path("log_records").size()).isEqualTo(2));
-		answers("list_log_attributes", Map.of("key", "order.id", "trace_id", upperCase))
+		answers("list_log_attribute_values", Map.of("key", "order.id", "trace_id", upperCase))
 			.forEach(result -> assertThat(result.path("sampled_records").asInt()).isEqualTo(2));
 
 		assertThat(refusal("get_trace", Map.of("trace_id", "C0FFEE")))
 			.isEqualTo("trace_id must be 32 hex characters; got 'C0FFEE'.");
-		assertThat(refusal("search_logs", Map.of("trace_id", "g".repeat(32)))).startsWith("trace_id must be 32 hex");
+		assertThat(refusal("list_log_records", Map.of("trace_id", "g".repeat(32)))).startsWith("trace_id must be 32 hex");
 	}
 
 	@Test
 	void anEventIdMayLeaveOutItsDashesButNotItsDigits() {
 		String dashed = eventId.toString();
 		for (String accepted : List.of(dashed, dashed.replace("-", ""), dashed.toUpperCase(Locale.ROOT))) {
-			answers("get_event_raw", Map.of("event_id", accepted))
+			answers("get_event_payload", Map.of("event_id", accepted))
 				.forEach(result -> assertThat(result.path("id").asString()).isEqualTo(dashed));
 		}
-		assertThat(refusal("get_event_raw", Map.of("event_id", "1-2-3-4-5"))).isEqualTo(
+		assertThat(refusal("get_event_payload", Map.of("event_id", "1-2-3-4-5"))).isEqualTo(
 				"event_id must be a UUID: 32 hex characters, with or without dashes; got '1-2-3-4-5'.");
 	}
 
@@ -356,7 +429,7 @@ class ToolTransportsIntegrationTest {
 	void fromTakesADurationInWeeksDaysAndClockTime() {
 		Map<String, Duration> accepted = Map.of("P2W", Duration.ofDays(14), "p1w2d", Duration.ofDays(9), "PT1H",
 				Duration.ofHours(1), "P1DT12H", Duration.ofHours(36));
-		accepted.forEach((from, expected) -> answers("find_issues", Map.of("from", from)).forEach(result -> {
+		accepted.forEach((from, expected) -> answers("list_issues", Map.of("from", from)).forEach(result -> {
 			JsonNode window = result.path("window");
 			assertThat(Duration.between(Instant.parse(window.path("from").asString()),
 					Instant.parse(window.path("to").asString())))
@@ -368,7 +441,7 @@ class ToolTransportsIntegrationTest {
 	@Test
 	void fromInMonthsOrYearsIsRefused() {
 		for (String from : List.of("P1M", "P1Y", "P1Y-12M2D")) {
-			assertThat(refusal("find_issues", Map.of("from", from))).isEqualTo(
+			assertThat(refusal("list_issues", Map.of("from", from))).isEqualTo(
 					"from takes weeks, days, hours, minutes or seconds, such as P30D; got '" + from + "'");
 		}
 	}
@@ -376,43 +449,45 @@ class ToolTransportsIntegrationTest {
 	@Test
 	void aTimeThatCannotBeReadIsRefused() {
 		for (String from : List.of("P", "P1DT", "PTH", "P99999999999999D", "yesterday", "2026-08-29")) {
-			assertThat(refusal("find_issues", Map.of("from", from))).as(from)
+			assertThat(refusal("list_issues", Map.of("from", from))).as(from)
 				.startsWith("from must be an ISO-8601 instant in UTC")
 				.endsWith("got '" + from + "'");
 		}
 		for (String from : List.of("PT0S", "P-2D", "P0W")) {
-			assertThat(refusal("find_issues", Map.of("from", from))).as(from).contains("must be positive");
+			assertThat(refusal("list_issues", Map.of("from", from))).as(from).contains("must be positive");
 		}
-		assertThat(refusal("find_issues", Map.of("to", "PT1H"))).startsWith("to must be an ISO-8601 instant in UTC");
+		assertThat(refusal("list_issues", Map.of("to", "PT1H"))).startsWith("to must be an ISO-8601 instant in UTC");
 	}
 
 	@Test
 	void aTimePostgresCannotStoreIsRefusedBeforeAnyStatementRuns() {
 		for (String from : List.of("P3000000D", "PT9223372036854775807S", "P1DT9223372036854775807S",
 				"1969-12-31T23:59:59Z", "+300000-01-01T00:00:00Z")) {
-			assertThat(refusal("find_issues", Map.of("from", from, "project_slugs", "nope"))).as(from)
+			assertThat(refusal("list_issues", Map.of("from", from, "project_slugs", "nope"))).as(from)
 				.isEqualTo("from is out of range; use a time between 1970 and 9999; got '" + from + "'");
 		}
-		assertThat(refusal("find_issues", Map.of("to", "+10000-01-01T00:00:00Z", "project_slugs", "nope")))
+		assertThat(refusal("list_issues", Map.of("to", "+10000-01-01T00:00:00Z", "project_slugs", "nope")))
 			.isEqualTo("to is out of range; use a time between 1970 and 9999; got '+10000-01-01T00:00:00Z'");
-		assertThat(refusal("get_issue_context", Map.of("issue_id", -1, "from", "P3000000D")))
+		assertThat(refusal("get_issue", Map.of("issue_id", -1, "from", "P3000000D")))
 			.startsWith("from is out of range");
 
-		answers("find_issues", Map.of("from", "1970-01-01T00:00:00Z", "to", "9999-12-31T23:59:59.999Z"))
+		answers("list_issues", Map.of("from", "1970-01-01T00:00:00Z", "to", "9999-12-31T23:59:59.999Z"))
 			.forEach(result -> assertThat(result.path("issues").size()).isEqualTo(1));
 	}
 
 	@Test
 	void aWindowWiderThanTheToolReadsIsStillClamped() {
 		answers("performance_overview", Map.of("from", "P60D"))
-			.forEach(result -> assertThat(result.path("range_clamped").asBoolean()).isTrue());
+			.forEach(result -> assertThat(Duration.between(Instant.parse(result.path("window").path("from").asString()),
+					Instant.parse(result.path("window").path("to").asString())))
+				.isEqualTo(Duration.ofDays(30)));
 	}
 
 	@Test
 	void aCursorTheToolDidNotReturnIsRefused() {
 		String withoutASeparator = Base64.getUrlEncoder().encodeToString("nope".getBytes(StandardCharsets.UTF_8));
 		String withoutATime = Base64.getUrlEncoder().encodeToString("nope|1".getBytes(StandardCharsets.UTF_8));
-		for (String tool : List.of("find_issues", "search_logs")) {
+		for (String tool : List.of("list_issues", "list_log_records")) {
 			for (String cursor : List.of("%%%", withoutASeparator, withoutATime)) {
 				assertThat(refusal(tool, Map.of("cursor", cursor))).isEqualTo("cursor '" + cursor + "' is not a "
 						+ "next_cursor this Tool returned; pass next_cursor back unchanged, or omit cursor for the first page");
@@ -431,14 +506,14 @@ class ToolTransportsIntegrationTest {
 			int locker = backend.getInt(1);
 			try {
 				CompletableFuture<Answer> overHttp = CompletableFuture
-					.supplyAsync(() -> overHttp("list_log_attributes", Map.of()));
+					.supplyAsync(() -> overHttp("list_log_attribute_keys", Map.of()));
 				cancelWhatWaitsFor(locker);
 				Answer answer = overHttp.get(10, TimeUnit.SECONDS);
 				assertThat(answer.status()).as(answer.text()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 				answers.add(sentence(answer));
 
 				CompletableFuture<String> overMcp = CompletableFuture
-					.supplyAsync(() -> overMcp("list_log_attributes", Map.of(), true));
+					.supplyAsync(() -> overMcp("list_log_attribute_keys", Map.of(), true));
 				cancelWhatWaitsFor(locker);
 				answers.add(overMcp.get(10, TimeUnit.SECONDS));
 			}
@@ -455,7 +530,7 @@ class ToolTransportsIntegrationTest {
 
 	@Test
 	void aStatementIsCancelledOnceItHasRunForTheLimit() {
-		ToolSupport oneSecond = new ToolSupport(dataSource, 1);
+		ToolSupport oneSecond = new ToolSupport(dataSource, mapper, 1);
 
 		assertThatThrownBy(() -> oneSecond.jdbc().queryForList("SELECT pg_sleep(5)"))
 			.isInstanceOf(StatementTimeoutException.class)
@@ -468,8 +543,8 @@ class ToolTransportsIntegrationTest {
 		Answer overHttp;
 		String overMcp;
 		try {
-			overHttp = overHttp("list_log_attributes", Map.of());
-			overMcp = overMcp("list_log_attributes", Map.of(), true);
+			overHttp = overHttp("list_log_attribute_keys", Map.of());
+			overMcp = overMcp("list_log_attribute_keys", Map.of(), true);
 		}
 		finally {
 			jdbc.sql("ALTER TABLE log_attribute_key_away RENAME TO log_attribute_key").update();
@@ -481,15 +556,15 @@ class ToolTransportsIntegrationTest {
 				.compile("Outpost failed to answer \\(reference ([0-9a-f]{8})\\)\\. Calling again may work\\.")
 				.matcher(sentence);
 			assertThat(matcher.matches()).as(sentence).isTrue();
-			assertThat(output.getAll()).containsSubsequence("Tool list_log_attributes failed (reference "
-					+ matcher.group(1) + ")", "BadSqlGrammarException", "at dev.outpost.query.LogAttributesTool.call");
+			assertThat(output.getAll()).containsSubsequence("Tool list_log_attribute_keys failed (reference "
+					+ matcher.group(1) + ")", "BadSqlGrammarException", "at dev.outpost.query.LogAttributeKeysTool.call");
 		}
 	}
 
 	@Test
 	void aBodyThatIsNotAJsonObjectIsABadRequestWithItsOwnSentence() {
 		for (String body : List.of("[]", "null", "\"shop\"", "7", "{", "{\"limit\": 1} {}", "nonsense")) {
-			Answer answer = postBody("find_issues", body);
+			Answer answer = postBody("list_issues", body);
 
 			assertThat(answer.status()).as(body).isEqualTo(HttpStatus.BAD_REQUEST);
 			assertThat(sentence(answer)).as(body)
@@ -588,8 +663,9 @@ class ToolTransportsIntegrationTest {
 	private void seedTelemetry(long project) {
 		Timestamp when = Timestamp.from(at);
 		issueId = jdbc.sql("""
-				INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, event_count)
-				VALUES (?, 'fp-1', 'IllegalStateException: no customer', 'OrderService', 'error', 'unresolved', ?, ?, 1)
+				INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, event_count,
+				                   users_affected)
+				VALUES (?, 'fp-1', 'IllegalStateException: no customer', 'OrderService', 'error', 'unresolved', ?, ?, 1, 3)
 				RETURNING id
 				""").param(project).param(when).param(when).query(Long.class).single();
 		jdbc.sql("INSERT INTO issue_env_stats (issue_id, environment, event_count, last_seen) VALUES (?, 'prod', 1, ?)")

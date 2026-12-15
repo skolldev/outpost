@@ -131,7 +131,7 @@ were removed under ADR-0031. The rules live here instead:
   setting off the next test's pooled connection.
 - **Assert on the SQL text where the plan can't differ.** Two hundred issues fit
   in ten blocks, and Postgres reads them end to end whatever the predicates, so
-  `find_issues` and `uptime_status` guards check that the index-leading
+  `list_issues` and `list_uptime_monitors` guards check that the index-leading
   predicates are in the statement rather than in the plan.
 - **A "read nothing" assertion needs a non-empty result beside it.** A plan over
   a key matching nothing, or a grouping that produced no buckets, passes every
