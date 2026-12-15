@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
-record ToolInput<T>(String name, boolean required, @Nullable T defaultValue, Map<String, Object> schema,
+record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaultValue, Map<String, Object> schema,
 		Function<Object, T> reader) {
 
 	private static final Pattern WHOLE_NUMBER = Pattern.compile("-?\\d{1,19}");
@@ -81,18 +81,22 @@ record ToolInput<T>(String name, boolean required, @Nullable T defaultValue, Map
 		});
 	}
 
-	ToolInput<T> asRequired() {
-		return new ToolInput<>(name, true, defaultValue, schema, reader);
+	ToolInput<T> required(String whatToPass) {
+		return new ToolInput<>(name, whatToPass, defaultValue, schema, reader);
+	}
+
+	boolean isRequired() {
+		return whatToPass != null;
 	}
 
 	ToolInput<T> withDefault(T value) {
-		return new ToolInput<>(name, required, value, with("default", value).schema(), reader);
+		return new ToolInput<>(name, whatToPass, value, with("default", value).schema(), reader);
 	}
 
 	private ToolInput<T> with(String keyword, Object value) {
 		Map<String, Object> extended = new LinkedHashMap<>(schema);
 		extended.put(keyword, value);
-		return new ToolInput<>(name, required, defaultValue, extended, reader);
+		return new ToolInput<>(name, whatToPass, defaultValue, extended, reader);
 	}
 
 	@Nullable
@@ -100,15 +104,15 @@ record ToolInput<T>(String name, boolean required, @Nullable T defaultValue, Map
 		if (!omitted(value)) {
 			return reader.apply(value);
 		}
-		if (required) {
-			throw new RefusedInputException(name + " is required: " + schema.get("description"));
+		if (isRequired()) {
+			throw new RefusedInputException(name + " is required: " + whatToPass + ".");
 		}
 		return null;
 	}
 
 	private static <T> ToolInput<T> declare(String name, String type, String description,
 			Function<Object, T> reader) {
-		return new ToolInput<>(name, false, null, Map.of("type", type), reader).with("description", description);
+		return new ToolInput<>(name, null, null, Map.of("type", type), reader).with("description", description);
 	}
 
 	private static boolean omitted(@Nullable Object value) {

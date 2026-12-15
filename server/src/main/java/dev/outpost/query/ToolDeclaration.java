@@ -16,7 +16,7 @@ record ToolDeclaration(String name, String description, List<ToolInput<?>> input
 	Map<String, Object> inputSchema() {
 		Map<String, Object> properties = new LinkedHashMap<>();
 		inputs.forEach(input -> properties.put(input.name(), input.schema()));
-		List<String> required = inputs.stream().filter(ToolInput::required).map(ToolInput::name).toList();
+		List<String> required = inputs.stream().filter(ToolInput::isRequired).map(ToolInput::name).toList();
 		Map<String, Object> schema = new LinkedHashMap<>();
 		schema.put("type", "object");
 		schema.put("properties", properties);

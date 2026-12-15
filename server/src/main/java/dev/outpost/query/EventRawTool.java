@@ -38,7 +38,8 @@ class EventRawTool implements Tool {
 
 	private static final int MOST_OMITTED_KEYS_LISTED = 50;
 
-	private static final ToolInput<UUID> EVENT_ID = ToolInput.eventId("Event id as a UUID, from get_issue or get_trace.").asRequired();
+	private static final ToolInput<UUID> EVENT_ID = ToolInput.eventId("Event id as a UUID, from get_issue or get_trace.")
+		.required("an Event id from get_issue or get_trace");
 
 	private static final ToolInput<List<String>> KEYS = ToolInput.texts("keys", "Top-level payload keys to return.");
 
@@ -62,6 +63,11 @@ class EventRawTool implements Tool {
 	@Override
 	public ToolDeclaration declaration() {
 		return DECLARATION;
+	}
+
+	@Override
+	public boolean canBeNarrowed() {
+		return false;
 	}
 
 	@Override
@@ -93,9 +99,8 @@ class EventRawTool implements Tool {
 		}, id)
 			.stream()
 			.findFirst()
-			.orElseThrow(() -> new RefusedInputException("no Event with id " + id
-					+ ". Events are bounded by the retention policy while the Issues that group them are not, "
-					+ "so an Event named by an older result may already have been deleted."));
+			.orElseThrow(() -> new RefusedInputException("No Event has the id " + id
+					+ ". get_issue and get_trace return Event ids; retention may have removed it."));
 		Map<String, JsonNode> data = data(stored.payload(), keys);
 		return data.size() == 1 ? cutToFit(stored.event(), data) : keysThatFit(stored.event(), data);
 	}
@@ -158,7 +163,7 @@ class EventRawTool implements Tool {
 		for (String key : keys) {
 			if (!data.containsKey(key)) {
 				throw new RefusedInputException("The payload has no key '" + key + "'. Its keys: "
-						+ String.join(", ", data.keySet()) + ".");
+						+ (data.isEmpty() ? "none" : String.join(", ", data.keySet())) + ".");
 			}
 			chosen.put(key, data.get(key));
 		}

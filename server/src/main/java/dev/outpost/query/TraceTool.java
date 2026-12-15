@@ -62,7 +62,8 @@ class TraceTool implements Tool {
 	private static final ToolInput<String> CURSOR = ToolInput.text("cursor",
 			"next_cursor from the previous call; pages the Spans.");
 
-	private static final ToolInput<String> TRACE_ID = ToolInput.traceId("32-character hex Trace ID.").asRequired();
+	private static final ToolInput<String> TRACE_ID = ToolInput.traceId("32-character hex Trace ID.")
+		.required("a Trace ID from get_issue, list_log_records or list_transactions");
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_trace", """
 			Get one Trace: its Transactions, Spans and error Events across all Projects. list_log_records with \
@@ -84,6 +85,11 @@ class TraceTool implements Tool {
 	}
 
 	@Override
+	public boolean canBeNarrowed() {
+		return false;
+	}
+
+	@Override
 	public TraceResult call(ToolArguments arguments) {
 		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
 		String traceId = arguments.get(TRACE_ID);
@@ -93,9 +99,8 @@ class TraceTool implements Tool {
 						rs.getLong("error_events_received"), rs.getLong("log_records_received")),
 				traceId, traceId, traceId, traceId);
 		if (counts.nothingReceived()) {
-			throw new RefusedInputException("no Trace with trace_id " + traceId
-					+ "; nothing has been received carrying it. Trace IDs are 32 hex characters and Traces age "
-					+ "out with the retention policy.");
+			throw new RefusedInputException("Nothing received carries the Trace ID " + traceId
+					+ ". It may not have been sampled, or retention may have removed it.");
 		}
 
 		ToolSupport.Projects projects = support.projects();

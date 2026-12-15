@@ -27,6 +27,8 @@ class ReleaseQueryPerformanceTest {
 
 	private static final int FULL_PAGE_COST_MULTIPLE = 10;
 
+	private static final int PLAN_NODES_PER_NODE_OF_A_COUNT = 2;
+
 	private static final int BUSY_PROJECT_ISSUES = 100;
 
 	private static final int ARTIFACTS_PER_BUNDLE = 4;
@@ -129,6 +131,19 @@ class ReleaseQueryPerformanceTest {
 			.as("blocks for a 1-release page against the %d reading every project's rollup rows costs%n%s", wholeRollup,
 					facts.plan())
 			.isLessThan(wholeRollup);
+	}
+
+	@Test
+	void suggestingVersionsReadsTheReleaseTableOnceAndNothingElse() {
+		long wholeTable = warm(new QueryPlans.Built("SELECT count(created_at) FROM release", List.of())).logicalIo();
+		QueryPlans.Built suggestions = QueryPlans.newestVersionsStartingWith("app@1.0.", 10);
+		PlanFacts facts = warm(suggestions);
+
+		assertThat(suggestions.rows(jdbc)).as("versions suggested").hasSize(10);
+		assertThat(facts.relationsScanned()).as("relations read%n%s", facts.plan()).containsExactly("release");
+		assertThat(facts.logicalIo()).as("blocks against the %d the whole table holds%n%s", wholeTable, facts.plan())
+			.isLessThanOrEqualTo(PLAN_NODES_PER_NODE_OF_A_COUNT * wholeTable);
+		QueryGuard.assertNoTempFiles(facts, "the suggested versions");
 	}
 
 	private PlanFacts warm(QueryPlans.Built built) {

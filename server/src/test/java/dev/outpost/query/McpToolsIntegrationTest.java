@@ -241,33 +241,9 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void anUnknownProjectSlugIsRefusedRatherThanIgnored() {
-		String message = error("list_issues", Map.of("project_slugs", List.of("nope")));
-
-		assertThat(message).contains("no Project has the slug 'nope'").contains("list_projects");
-	}
-
-	@Test
-	void anUnknownEnvironmentOrReleaseIsRefusedRatherThanBound() {
-		assertThat(error("list_issues", Map.of("environments", List.of("production"))))
-			.contains("no telemetry has arrived under an Environment named 'production'")
-			.contains("list_projects");
-		assertThat(error("list_issues", Map.of("release", "shop-1.0.0")))
-			.contains("no Project has received telemetry for a release 'shop-1.0.0'")
-			.contains("matched exactly");
-
+	void aKnownReleaseFiltersAndAKnownEnvironmentWithoutIssuesAnswersEmpty() {
 		assertThat(call("list_issues", Map.of("release", "shop@1.0.0")).path("issues")).hasSize(1);
 		assertThat(call("list_issues", Map.of("environments", List.of("staging"))).path("issues")).isEmpty();
-
-		Map<String, Map<String, Object>> others = Map.of("list_log_records", Map.of(), "list_log_attribute_values",
-				Map.of("key", "order.id"), "performance_overview", Map.of(),
-				"list_transactions", Map.of("project_slug", "shop", "name", CHECKOUT));
-		others.forEach((tool, required) -> {
-			assertThat(error(tool, with(required, "environments", List.of("production")))).as(tool)
-				.contains("no telemetry has arrived under an Environment named 'production'");
-			assertThat(error(tool, with(required, "release", "shop-1.0.0"))).as(tool)
-				.contains("no Project has received telemetry for a release 'shop-1.0.0'");
-		});
 	}
 
 	@Test
@@ -284,8 +260,6 @@ class McpToolsIntegrationTest {
 		assertThat(Duration.between(Instant.parse(window.path("from").asString()),
 				Instant.parse(window.path("to").asString())))
 			.isEqualTo(Duration.ofHours(1));
-
-		assertThat(error("list_issues", Map.of("from", "PT0S"))).contains("must be positive");
 	}
 
 	@Test
@@ -437,14 +411,17 @@ class McpToolsIntegrationTest {
 
 	@Test
 	void listLogAttributeValuesAppliesTheLogRecordFiltersButNotThoseOnTheKeyItself() {
-		JsonNode result = call("list_log_attribute_values", Map.of("key", "order.id", "levels", List.of("error"),
-				"attribute_filters", List.of("order.id=1"), "excluded_attribute_values", List.of("order.id=4711")));
+		for (Map<String, Object> onTheKey : List.<Map<String, Object>>of(Map.of("attribute_filters", "order.id=1"),
+				Map.of("excluded_attribute_values", "order.id=4711"))) {
+			JsonNode result = call("list_log_attribute_values",
+					with(with(onTheKey, "key", "order.id"), "levels", List.of("error")));
 
-		assertThat(result.path("values").valueStream()
-			.map(value -> value.path("value").asString() + "=" + value.path("records_in_sample").asLong())
-			.toList()).containsExactly("4711=1");
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
-			.contains("Filters on order.id itself were left out"));
+			assertThat(result.path("values").valueStream()
+				.map(value -> value.path("value").asString() + "=" + value.path("records_in_sample").asLong())
+				.toList()).as("%s", onTheKey).containsExactly("4711=1");
+			assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
+				.contains("Filters on order.id itself were left out"));
+		}
 	}
 
 	@Test
@@ -549,7 +526,7 @@ class McpToolsIntegrationTest {
 			.contains("Omit environment"));
 
 		assertThat(error("get_issue", Map.of("issue_id", issueId, "environment", "production")))
-			.contains("no telemetry has arrived under an Environment named 'production'");
+			.contains("No telemetry has arrived under the Environment Name 'production'");
 	}
 
 	@Test
@@ -585,13 +562,6 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void anUnknownTraceIdIsAToolErrorThatSaysWhyItMightBeMissing() {
-		String message = error("get_trace", Map.of("trace_id", "f".repeat(32)));
-
-		assertThat(message).contains("no Trace with trace_id").contains("retention");
-	}
-
-	@Test
 	void getEventPayloadReturnsTheStoredPayloadWhole() {
 		JsonNode result = call("get_event_payload", Map.of("event_id", eventId));
 
@@ -622,7 +592,7 @@ class McpToolsIntegrationTest {
 	void getEventPayloadRejectsSomethingThatIsNotAnEventId() {
 		assertThat(error("get_event_payload", Map.of("event_id", "not-a-uuid"))).contains("must be a UUID");
 		assertThat(error("get_event_payload", Map.of("event_id", UUID.randomUUID().toString())))
-			.contains("no Event with id");
+			.contains("No Event has the id");
 	}
 
 	@Test

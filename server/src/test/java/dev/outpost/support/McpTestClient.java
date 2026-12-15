@@ -81,6 +81,21 @@ public final class McpTestClient {
 		return text;
 	}
 
+	public String refusal(String token, String name, Map<String, Object> arguments) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setBearerAuth(token);
+		ResponseEntity<byte[]> response = rest.exchange(url("/api/agent/tools/" + name), HttpMethod.POST,
+				new HttpEntity<>(mapper.writeValueAsString(arguments), headers), byte[].class);
+		String body = new String(response.getBody(), StandardCharsets.UTF_8);
+		assertThat(response.getStatusCode()).as("%s %s: %s", name, arguments, body).isEqualTo(HttpStatus.BAD_REQUEST);
+		JsonNode error = mapper.readTree(body);
+		assertThat(error.propertyNames()).as(body).containsExactly("error");
+		String text = callToolExpectingError(token, name, arguments);
+		assertThat(error.path("error").asString()).isEqualTo(text);
+		return text;
+	}
+
 	public ResponseEntity<String> post(Map<String, Object> body, String token) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.APPLICATION_JSON);

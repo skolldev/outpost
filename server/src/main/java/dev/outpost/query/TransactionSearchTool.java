@@ -57,11 +57,13 @@ class TransactionSearchTool implements Tool {
 
 	private static final ToolInput<String> PROJECT_SLUG = ToolInput.text("project_slug",
 			"Project slug from list_projects. One Project, because a Transaction Group "
-			+ "belongs to one.").asRequired();
+			+ "belongs to one.")
+		.required("a slug from list_projects");
 
 	private static final ToolInput<String> NAME = ToolInput.text("name",
 			"The Transaction Group's exact name, as performance_overview reports "
-			+ "it.").asRequired();
+			+ "it.")
+		.required("a Transaction Group name from performance_overview");
 
 	private static final ToolInput<String> OP = ToolInput.text("op",
 			"The group's op, exactly as performance_overview reports "

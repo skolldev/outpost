@@ -17,11 +17,9 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -233,9 +231,10 @@ class ToolTransportsIntegrationTest {
 
 	@Test
 	void aRequiredInputThatIsMissingOrBlankIsRefused() {
-		assertThat(refusal("get_trace", Map.of())).isEqualTo("trace_id is required: 32-character hex Trace ID.");
+		assertThat(refusal("get_trace", Map.of())).isEqualTo(
+				"trace_id is required: a Trace ID from get_issue, list_log_records or list_transactions.");
 		assertThat(refusal("list_transactions", Map.of("project_slug", "shop", "name", " ")))
-			.startsWith("name is required: ");
+			.isEqualTo("name is required: a Transaction Group name from performance_overview.");
 	}
 
 	@Test
@@ -393,32 +392,34 @@ class ToolTransportsIntegrationTest {
 	void fromInMonthsOrYearsIsRefused() {
 		for (String from : List.of("P1M", "P1Y", "P1Y-12M2D")) {
 			assertThat(refusal("list_issues", Map.of("from", from))).isEqualTo(
-					"from takes weeks, days, hours, minutes or seconds, such as P30D; got '" + from + "'");
+					"from takes weeks, days, hours, minutes or seconds, such as P30D; got '" + from + "'.");
 		}
 	}
 
 	@Test
 	void aTimeThatCannotBeReadIsRefused() {
-		for (String from : List.of("P", "P1DT", "PTH", "P99999999999999D", "yesterday", "2026-08-29")) {
+		for (String from : List.of("P", "P1DT", "PTH", "yesterday", "2026-08-29")) {
 			assertThat(refusal("list_issues", Map.of("from", from))).as(from)
-				.startsWith("from must be an ISO-8601 instant in UTC")
-				.endsWith("got '" + from + "'");
+				.startsWith("from must be an ISO-8601 instant such as 2026-12-01T00:00:00Z, or a duration such as ")
+				.endsWith("got '" + from + "'.");
 		}
 		for (String from : List.of("PT0S", "P-2D", "P0W")) {
-			assertThat(refusal("list_issues", Map.of("from", from))).as(from).contains("must be positive");
+			assertThat(refusal("list_issues", Map.of("from", from, "to", "2026-12-01T00:00:00Z"))).as(from)
+				.startsWith("from (2026-12-0")
+				.endsWith(") must be before to (2026-12-01T00:00:00Z).");
 		}
-		assertThat(refusal("list_issues", Map.of("to", "PT1H"))).startsWith("to must be an ISO-8601 instant in UTC");
+		assertThat(refusal("list_issues", Map.of("to", "PT1H"))).startsWith("to must be an ISO-8601 instant");
 	}
 
 	@Test
 	void aTimePostgresCannotStoreIsRefusedBeforeAnyStatementRuns() {
-		for (String from : List.of("P3000000D", "PT9223372036854775807S", "P1DT9223372036854775807S",
+		for (String from : List.of("P3000000D", "P99999999999999D", "PT99999999999999999999S", "PT9223372036854775807S", "P1DT9223372036854775807S",
 				"1969-12-31T23:59:59Z", "+300000-01-01T00:00:00Z")) {
 			assertThat(refusal("list_issues", Map.of("from", from, "project_slugs", "nope"))).as(from)
-				.isEqualTo("from is out of range; use a time between 1970 and 9999; got '" + from + "'");
+				.isEqualTo("from is out of range; use a time between 1970 and 9999; got '" + from + "'.");
 		}
 		assertThat(refusal("list_issues", Map.of("to", "+10000-01-01T00:00:00Z", "project_slugs", "nope")))
-			.isEqualTo("to is out of range; use a time between 1970 and 9999; got '+10000-01-01T00:00:00Z'");
+			.isEqualTo("to is out of range; use a time between 1970 and 9999; got '+10000-01-01T00:00:00Z'.");
 		assertThat(refusal("get_issue", Map.of("issue_id", -1, "from", "P3000000D")))
 			.startsWith("from is out of range");
 
@@ -447,36 +448,43 @@ class ToolTransportsIntegrationTest {
 	}
 
 	@Test
-	void aCancelledStatementIsServiceUnavailableAndSaysToNarrowTheRequest() throws Exception {
-		Set<String> answers = new HashSet<>();
+	void aCancelledStatementIsServiceUnavailableAndSaysWhatMayHelp() throws Exception {
+		String cancelled = "The query ran for 15 seconds, Outpost's limit for Tools, and was cancelled. ";
+		String narrow = cancelled + "Narrow it, such as with a shorter window or fewer Projects.";
+		String later = cancelled + "Calling again later may work.";
+
+		assertCancelled("log_attribute_key", "list_log_attribute_keys", Map.of(), narrow);
+		assertCancelled("uptime_monitor", "list_uptime_monitors", Map.of(), narrow);
+		assertCancelled("issue", "get_issue", Map.of("issue_id", issueId), later);
+		assertCancelled("event", "get_event_payload", Map.of("event_id", eventId.toString()), later);
+		assertCancelled("span", "get_trace", Map.of("trace_id", TRACE_ID), later);
+		assertCancelled("release", "list_projects", Map.of(), later);
+	}
+
+	private void assertCancelled(String lockedTable, String tool, Map<String, Object> arguments, String expected)
+			throws Exception {
 		try (Connection lock = dataSource.getConnection(); Statement statement = lock.createStatement()) {
 			lock.setAutoCommit(false);
-			statement.execute("LOCK TABLE log_attribute_key IN ACCESS EXCLUSIVE MODE");
+			statement.execute("LOCK TABLE " + lockedTable + " IN ACCESS EXCLUSIVE MODE");
 			ResultSet backend = statement.executeQuery("SELECT pg_backend_pid()");
 			backend.next();
 			int locker = backend.getInt(1);
 			try {
-				CompletableFuture<Answer> overHttp = CompletableFuture
-					.supplyAsync(() -> overHttp("list_log_attribute_keys", Map.of()));
+				CompletableFuture<Answer> overHttp = CompletableFuture.supplyAsync(() -> overHttp(tool, arguments));
 				cancelWhatWaitsFor(locker);
 				Answer answer = overHttp.get(10, TimeUnit.SECONDS);
 				assertThat(answer.status()).as(answer.text()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-				answers.add(sentence(answer));
+				assertThat(sentence(answer)).as(tool).isEqualTo(expected);
 
-				CompletableFuture<String> overMcp = CompletableFuture
-					.supplyAsync(() -> overMcp("list_log_attribute_keys", Map.of(), true));
+				CompletableFuture<String> overMcp = CompletableFuture.supplyAsync(() -> overMcp(tool, arguments, true));
 				cancelWhatWaitsFor(locker);
-				answers.add(overMcp.get(10, TimeUnit.SECONDS));
+				assertThat(overMcp.get(10, TimeUnit.SECONDS)).as(tool).isEqualTo(expected);
 			}
 			finally {
 				lock.rollback();
 				lock.setAutoCommit(true);
 			}
 		}
-		assertThat(answers).singleElement()
-			.satisfies(sentence -> assertThat(sentence).startsWith("the query was cancelled after running for 15 seconds")
-				.contains("Narrow the request")
-				.doesNotContain("SELECT"));
 	}
 
 	@Test
@@ -485,7 +493,8 @@ class ToolTransportsIntegrationTest {
 
 		assertThatThrownBy(() -> oneSecond.jdbc().queryForList("SELECT pg_sleep(5)"))
 			.isInstanceOf(StatementTimeoutException.class)
-			.hasMessageStartingWith("the query was cancelled after running for 1 seconds");
+			.extracting(timeout -> ((StatementTimeoutException) timeout).limitSeconds())
+			.isEqualTo(1);
 	}
 
 	@Test

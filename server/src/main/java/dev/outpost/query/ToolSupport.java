@@ -7,12 +7,13 @@ import java.time.Instant;
 import java.time.Period;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -34,6 +35,10 @@ class ToolSupport {
 
 	private static final Instant AFTER_LATEST = Instant.parse("+10000-01-01T00:00:00Z");
 
+	private static final int MOST_KNOWN_VALUES_LISTED = 20;
+
+	private static final int MOST_VERSIONS_SUGGESTED = 10;
+
 	private static final String POSTGRES_QUERY_CANCELED = "57014";
 
 	private final JdbcTemplate jdbc;
@@ -46,8 +51,7 @@ class ToolSupport {
 		this.jdbc.setQueryTimeout(queryTimeoutSeconds);
 		SQLExceptionTranslator translator = jdbc.getExceptionTranslator();
 		this.jdbc.setExceptionTranslator((task, sql, e) -> POSTGRES_QUERY_CANCELED.equals(e.getSQLState())
-				? new StatementTimeoutException("the query was cancelled after running for " + queryTimeoutSeconds + " seconds, the limit for Tools, because they share the database that receives telemetry. Narrow the request, for example "
-						+ "with a shorter window or fewer Projects, and call again.")
+				? new StatementTimeoutException(queryTimeoutSeconds, e)
 				: translator.translate(task, sql, e));
 	}
 
@@ -77,8 +81,8 @@ class ToolSupport {
 			for (String slug : slugs) {
 				Long id = idBySlug.get(slug);
 				if (id == null) {
-					throw new RefusedInputException("no Project has the slug '" + slug
-							+ "'; call list_projects for the slugs this installation has");
+					throw new RefusedInputException("No Project has the slug '" + slug + "'. Slugs: "
+							+ allIfFew(idBySlug.keySet()) + ".");
 				}
 				ids.add(id);
 			}
@@ -96,15 +100,14 @@ class ToolSupport {
 			return;
 		}
 		SearchQuery search = ProjectController.buildEnvironmentsQuery(List.of());
-		Set<String> known = new HashSet<>();
+		Set<String> known = new TreeSet<>();
 		jdbc.query(search.sql(), rs -> {
 			known.add(rs.getString("name"));
 		}, search.params().toArray());
 		for (String environment : environments) {
 			if (!known.contains(environment)) {
-				throw new RefusedInputException("no telemetry has arrived under an Environment named '" + environment
-						+ "'. Environment Names are matched exactly; list_projects shows the names this "
-						+ "installation has received.");
+				throw new RefusedInputException("No telemetry has arrived under the Environment Name '" + environment
+						+ "'. Names: " + allIfFew(known) + ".");
 			}
 		}
 	}
@@ -116,10 +119,38 @@ class ToolSupport {
 		SearchQuery search = ReleaseController.buildKnownReleaseQuery(release);
 		Long matches = jdbc.queryForObject(search.sql(), Long.class, search.params().toArray());
 		if (matches == null || matches == 0) {
-			throw new RefusedInputException("no Project has received telemetry for a release '" + release
-					+ "'. Release versions are matched exactly, e.g. shop@1.4.2; list_projects shows each "
-					+ "Project's most recent versions.");
+			String start = beforeTheLastDigits(release);
+			SearchQuery similar = ReleaseController.buildNewestVersionsStartingWithQuery(start, MOST_VERSIONS_SUGGESTED);
+			List<String> versions = jdbc.queryForList(similar.sql(), String.class, similar.params().toArray());
+			throw new RefusedInputException("No telemetry has arrived for the Release '" + release
+					+ "'. Known versions" + (start.isEmpty() ? "" : " starting with '" + start + "'") + ": "
+					+ (versions.isEmpty() ? "list_projects lists each Project's recent ones" : String.join(", ", versions))
+					+ ".");
 		}
+	}
+
+	private static String allIfFew(Collection<String> known) {
+		return known.isEmpty() || known.size() > MOST_KNOWN_VALUES_LISTED ? "list_projects lists them"
+				: String.join(", ", known);
+	}
+
+	private static String beforeTheLastDigits(String version) {
+		int end = version.length();
+		while (end > 0 && !isDigit(version.charAt(end - 1))) {
+			end--;
+		}
+		if (end == 0) {
+			return version;
+		}
+		int start = end;
+		while (start > 0 && isDigit(version.charAt(start - 1))) {
+			start--;
+		}
+		return version.substring(0, start);
+	}
+
+	private static boolean isDigit(char character) {
+		return character >= '0' && character <= '9';
 	}
 
 	Projects projects() {
@@ -168,7 +199,7 @@ class ToolSupport {
 	static Instant windowStart(ToolArguments arguments, ToolInput<String> from, Instant upper) {
 		Instant lower = from(arguments.get(from), upper);
 		if (!lower.isBefore(upper)) {
-			throw new RefusedInputException("from (" + lower + ") must be before to (" + upper + ")");
+			throw new RefusedInputException("from (" + lower + ") must be before to (" + upper + ").");
 		}
 		return lower;
 	}
@@ -187,11 +218,7 @@ class ToolSupport {
 			return instant("from", value);
 		}
 		try {
-			Duration back = duration(value);
-			if (!back.isPositive()) {
-				throw new RefusedInputException("a duration for from must be positive; got '" + value + "'");
-			}
-			return storable("from", value, upper.minus(back));
+			return storable("from", value, upper.minus(duration(value)));
 		}
 		catch (DateTimeException | ArithmeticException e) {
 			throw outOfRange("from", value);
@@ -207,12 +234,11 @@ class ToolSupport {
 			clock = time < 0 ? Duration.ZERO : Duration.parse("P" + value.substring(time));
 		}
 		catch (DateTimeParseException e) {
-			throw new RefusedInputException("from must be an ISO-8601 instant in UTC, such as 2026-08-29T14:30:00Z, "
-					+ "or an ISO-8601 duration such as PT1H; got '" + value + "'");
+			throw e.getCause() == null ? unreadable("from", value) : outOfRange("from", value);
 		}
 		if (days.getYears() != 0 || days.getMonths() != 0) {
 			throw new RefusedInputException("from takes weeks, days, hours, minutes or seconds, such as P30D; got '"
-					+ value + "'");
+					+ value + "'.");
 		}
 		return clock.plusDays(days.getDays());
 	}
@@ -232,8 +258,7 @@ class ToolSupport {
 			instant = Instant.parse(value);
 		}
 		catch (DateTimeParseException e) {
-			throw new RefusedInputException(input + " must be an ISO-8601 instant in UTC, such as "
-					+ "2026-08-29T14:30:00Z; got '" + value + "'");
+			throw unreadable(input, value);
 		}
 		return storable(input, value, instant);
 	}
@@ -256,7 +281,12 @@ class ToolSupport {
 
 	private static RefusedInputException outOfRange(String input, String value) {
 		return new RefusedInputException(
-				input + " is out of range; use a time between 1970 and 9999; got '" + value + "'");
+				input + " is out of range; use a time between 1970 and 9999; got '" + value + "'.");
+	}
+
+	private static RefusedInputException unreadable(String input, String value) {
+		return new RefusedInputException(input + " must be an ISO-8601 instant such as 2026-12-01T00:00:00Z"
+				+ (input.equals("from") ? ", or a duration such as PT1H, P7D or P2W" : "") + "; got '" + value + "'.");
 	}
 
 }
