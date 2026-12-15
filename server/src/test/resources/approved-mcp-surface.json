@@ -260,7 +260,7 @@
     },
     {
       "name": "list_log_attribute_values",
-      "description": "List the values of one Attribute key, ranked by how many of the newest matching Log Records hold them. Takes the filters list_log_records takes.",
+      "description": "List the values of one Attribute key, ranked by how many of the newest matching Log Records hold them. Takes the filters list_log_records takes. With trace_id it reads Log Records from any time unless `from` is set.",
       "inputSchema": {
         "type": "object",
         "properties": {

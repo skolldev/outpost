@@ -24,7 +24,8 @@ class LogAttributeValuesTool implements Tool {
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_log_attribute_values", """
 			List the values of one Attribute key, ranked by how many of the newest matching Log Records hold \
-			them. Takes the filters list_log_records takes.""",
+			them. Takes the filters list_log_records takes. With trace_id it reads Log Records from any time \
+			unless `from` is set.""",
 			KEY, CommonInputs.PROJECT_SLUGS, CommonInputs.ENVIRONMENTS, LogRecordInputs.LEVELS, LogRecordInputs.TRACE_ID,
 			CommonInputs.RELEASE, LogRecordInputs.BODY_CONTAINS, LogRecordInputs.ATTRIBUTE_FILTERS,
 			LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, CommonInputs.FROM, CommonInputs.TO);
