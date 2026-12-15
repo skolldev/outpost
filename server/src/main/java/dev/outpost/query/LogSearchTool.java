@@ -47,6 +47,8 @@ class LogSearchTool implements Tool {
 
 	static final int MAX_ATTRIBUTES = 25;
 
+	private static final int MOST_LEVELS_NAMED = 20;
+
 	static final int DEFAULT_LIMIT = 25;
 
 	static final int MAX_LIMIT = LogController.PAGE_SIZE;
@@ -62,8 +64,7 @@ class LogSearchTool implements Tool {
 			Log Records matching a filter, newest first. Filters are combined with AND. Pass trace_id to \
 			read everything logged during one Trace, and excluded_attribute_values to drop the records whose \
 			attribute equals a value, such as a noisy logger. With trace_id and no from, Log Records of any age \
-			are read. Any of project_slug, environment and release that every returned record shared is reported \
-			once in `same_for_all`. Read the `caveats` array.""",
+			are read. Read the `caveats` array.""",
 			LogRecordInputs.PROJECT_SLUGS, LogRecordInputs.ENVIRONMENTS, LogRecordInputs.LEVELS,
 			LogRecordInputs.TRACE_ID, LogRecordInputs.RELEASE, LogRecordInputs.BODY_CONTAINS,
 			LogRecordInputs.ATTRIBUTE_FILTERS, LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, LogRecordInputs.FROM,
@@ -159,10 +160,19 @@ class LogSearchTool implements Tool {
 			return List.of(nothing);
 		}
 		SearchQuery levels = LogController.buildNewestLevelsQuery(filter.atAnyLevel());
-		List<String> seen = jdbc.queryForList(levels.sql(), String.class, levels.params().toArray());
-		return List.of(seen.isEmpty() ? nothing
-				: nothing + " The other filters match Log Records at these levels, most common first: "
-						+ String.join(", ", seen) + ".");
+		Map<String, Long> recordsByLevel = new LinkedHashMap<>();
+		jdbc.query(levels.sql(), rs -> {
+			recordsByLevel.put(rs.getString("level"), rs.getLong("records"));
+		}, levels.params().toArray());
+		if (recordsByLevel.isEmpty()) {
+			return List.of(nothing);
+		}
+		String seen = String.join(", ", recordsByLevel.keySet().stream().limit(MOST_LEVELS_NAMED).toList()) + ".";
+		long sampled = recordsByLevel.values().stream().mapToLong(Long::longValue).sum();
+		return List.of(nothing + (sampled < LogController.NEWEST_LEVELS_SAMPLE
+				? " The other filters match Log Records at these levels, most common first: " + seen
+				: " The newest " + LogController.NEWEST_LEVELS_SAMPLE + " Log Records the other filters match are at these levels, most common first: "
+						+ seen + " An older one may be at another level."));
 	}
 
 	static SearchQuery buildLogSearchQuery(LogRecordFilter filter, String cursor) {

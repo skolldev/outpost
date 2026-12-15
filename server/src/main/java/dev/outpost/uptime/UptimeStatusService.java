@@ -64,13 +64,6 @@ public class UptimeStatusService {
 	public record IncidentHistory(List<IncidentEntry> incidents) {
 	}
 
-	public static final class InvalidCursorException extends RuntimeException {
-
-		InvalidCursorException(Throwable cause) {
-			super("invalid cursor", cause);
-		}
-	}
-
 	public static final int FAILED_CHECK_PAGE_SIZE = 50;
 
 	public static final int INCIDENT_PAGE_SIZE = 100;
@@ -117,13 +110,7 @@ public class UptimeStatusService {
 
 	public FailedCheckPage failedChecks(JdbcClient jdbc, long monitorId, Instant from, Instant to, Long incidentId,
 			String cursor, int pageSize) {
-		UptimeQuery query;
-		try {
-			query = buildFailedCheckQuery(monitorId, from, to, incidentId, cursor, pageSize);
-		}
-		catch (IllegalArgumentException | java.time.DateTimeException e) {
-			throw new InvalidCursorException(e);
-		}
+		UptimeQuery query = buildFailedCheckQuery(monitorId, from, to, incidentId, cursor, pageSize);
 		List<Map<String, Object>> rows = jdbc.sql(query.sql()).params(query.params()).query((rs, i) -> {
 			FailedCheck check = new FailedCheck(rs.getLong("id"), rs.getTimestamp("checked_at").toInstant(),
 					(Integer) rs.getObject("status_code"), rs.getInt("latency_ms"), rs.getString("error"),
@@ -155,14 +142,7 @@ public class UptimeStatusService {
 	}
 
 	public IncidentHistory incidentPage(JdbcClient jdbc, Long monitorId, Instant from, Instant to, String cursor) {
-		UptimeQuery query;
-		try {
-			query = buildIncidentPageQuery(monitorId, from, to, cursor);
-		}
-		catch (IllegalArgumentException e) {
-			throw new InvalidCursorException(e);
-		}
-		return incidents(jdbc, query);
+		return incidents(jdbc, buildIncidentPageQuery(monitorId, from, to, cursor));
 	}
 
 	public static String cursorAfter(IncidentEntry incident) {

@@ -1,4 +1,4 @@
-agent-api 16214
+agent-api 15988
 instructions 634
 response/get_event_payload 15535
 response/get_issue 20000
@@ -16,14 +16,14 @@ response/performance_overview 20000
 tool/get_event_payload 538
 tool/get_issue 1828
 tool/get_trace 523
-tool/list_failed_uptime_checks 1199
+tool/list_failed_uptime_checks 1088
 tool/list_issues 2070
 tool/list_log_attribute_keys 573
 tool/list_log_attribute_values 1397
-tool/list_log_records 1808
+tool/list_log_records 1693
 tool/list_projects 529
 tool/list_transactions 2026
 tool/list_uptime_incidents 873
 tool/list_uptime_monitors 884
 tool/performance_overview 2031
-tools/list 16303
+tools/list 16077

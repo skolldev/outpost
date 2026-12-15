@@ -23,9 +23,11 @@ record ResponseBudget(ObjectMapper mapper) {
 
 	private static final int LONGER_THAN_ANY_ID_OR_TIME = 64;
 
+	private static final String NOT_RETRIEVABLE = ", not retrievable";
+
 	private static final String NEXT_CURSOR = "next_cursor";
 
-	private static final Pattern CUT = Pattern.compile("…\\[\\+(\\d{1,9}) chars(?:, not retrievable)?]$");
+	private static final Pattern CUT = Pattern.compile("…\\[\\+(\\d{1,9}) chars(, not retrievable)?]$");
 
 	<R, A> A page(List<R> rows, int limit, Function<List<R>, A> answer) {
 		int available = Math.min(rows.size(), limit);
@@ -80,7 +82,7 @@ record ResponseBudget(ObjectMapper mapper) {
 
 	@Nullable
 	static String cut(@Nullable String text, int max) {
-		return cut(text, max, ", not retrievable");
+		return cut(text, max, NOT_RETRIEVABLE);
 	}
 
 	@Nullable
@@ -112,7 +114,7 @@ record ResponseBudget(ObjectMapper mapper) {
 	}
 
 	private static String whereTheRestIs(String field, Set<String> returnedElsewhere) {
-		return returnedElsewhere.contains(field) ? "" : ", not retrievable";
+		return returnedElsewhere.contains(field) ? "" : NOT_RETRIEVABLE;
 	}
 
 	@Nullable
@@ -127,7 +129,9 @@ record ResponseBudget(ObjectMapper mapper) {
 		if (kept > 0 && Character.isHighSurrogate(text.charAt(kept - 1))) {
 			kept--;
 		}
-		return text.substring(0, kept) + "…[+" + (length - kept) + " chars" + whereTheRestIs + "]";
+		boolean lostBefore = cutBefore && earlierCut.group(2) != null;
+		return text.substring(0, kept) + "…[+" + (length - kept) + " chars"
+				+ (lostBefore ? NOT_RETRIEVABLE : whereTheRestIs) + "]";
 	}
 
 }

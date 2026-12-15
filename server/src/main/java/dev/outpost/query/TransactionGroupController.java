@@ -172,14 +172,18 @@ public class TransactionGroupController {
 
 	record GroupPosition(double sortValue, long projectId, String name, @Nullable String op) {
 
+		private static final String GROUP = "(project_id, name, op IS NULL, coalesce(op, ''))";
+
+		private static final String NOT_THIS_GROUP_AGAIN_IF_ITS_SUM_ROUNDS_DIFFERENTLY = GROUP + " <> (?, ?, ?, ?)";
+
 		private void appendAfter(StringBuilder sql, String order, List<Object> params) {
-			sql.append("\nWHERE (%s < ? OR (%s = ? AND (project_id, name, op IS NULL, coalesce(op, '')) > (?, ?, ?, ?)))"
-				.formatted(order, order));
+			List<Object> group = List.of(projectId, name, op == null, op == null ? "" : op);
+			sql.append("\nWHERE (%s < ? OR (%s = ? AND %s > (?, ?, ?, ?)))".formatted(order, order, GROUP));
 			params.add(sortValue);
 			params.add(sortValue);
-			params.addAll(List.of(projectId, name, op == null, op == null ? "" : op));
-			sql.append("\n  AND (project_id, name, op IS NULL, coalesce(op, '')) <> (?, ?, ?, ?)");
-			params.addAll(List.of(projectId, name, op == null, op == null ? "" : op));
+			params.addAll(group);
+			sql.append("\n  AND ").append(NOT_THIS_GROUP_AGAIN_IF_ITS_SUM_ROUNDS_DIFFERENTLY);
+			params.addAll(group);
 		}
 	}
 

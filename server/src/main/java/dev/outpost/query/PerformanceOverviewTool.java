@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToDoubleFunction;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -26,28 +27,22 @@ class PerformanceOverviewTool implements Tool {
 	public record TransactionGroupPayload(@Nullable String project_slug, String name, @Nullable String op,
 			long transactions_received, String last_transaction_at, double total_ms, double avg_ms, double max_ms,
 			double p50_ms, double p95_ms, double p99_ms) {
-
-		double sortedBy(String sort) {
-			return switch (sort) {
-				case "p95_ms" -> p95_ms;
-				case "p50_ms" -> p50_ms;
-				case "transactions_received" -> transactions_received;
-				default -> total_ms;
-			};
-		}
 	}
 
 	private record RankedGroup(long projectId, TransactionGroupPayload group) {
 	}
 
-	private static final Map<String, String> SORTS = sorts();
+	private record Ranking(String controllerSort, ToDoubleFunction<TransactionGroupPayload> value) {
+	}
 
-	private static Map<String, String> sorts() {
-		Map<String, String> sorts = new LinkedHashMap<>();
-		sorts.put("total_ms", "total_ms");
-		sorts.put("p95_ms", "p95");
-		sorts.put("p50_ms", "p50");
-		sorts.put("transactions_received", "count");
+	private static final Map<String, Ranking> SORTS = sorts();
+
+	private static Map<String, Ranking> sorts() {
+		Map<String, Ranking> sorts = new LinkedHashMap<>();
+		sorts.put("total_ms", new Ranking("total_ms", TransactionGroupPayload::total_ms));
+		sorts.put("p95_ms", new Ranking("p95", TransactionGroupPayload::p95_ms));
+		sorts.put("p50_ms", new Ranking("p50", TransactionGroupPayload::p50_ms));
+		sorts.put("transactions_received", new Ranking("count", TransactionGroupPayload::transactions_received));
 		return Collections.unmodifiableMap(sorts);
 	}
 
@@ -125,13 +120,14 @@ class PerformanceOverviewTool implements Tool {
 		List<Long> projectIds = projects.resolve(arguments.get(PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		String sort = arguments.get(SORT);
+		Ranking ranking = SORTS.get(arguments.get(SORT));
 
 		List<String> caveats = new ArrayList<>();
 		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
 		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(arguments.get(NAME_CONTAINS));
 
-		SearchQuery search = buildPerformanceOverviewQuery(filter, SORTS.get(sort), cursor.reading(() -> position(cursor)));
+		SearchQuery search = buildPerformanceOverviewQuery(filter, ranking.controllerSort(),
+				cursor.reading(() -> position(cursor)));
 		List<RankedGroup> groups = jdbc.query(search.sql(), (rs, row) -> {
 			Array percentiles = rs.getArray("percentiles");
 			Double[] p = (Double[]) percentiles.getArray();
@@ -155,7 +151,7 @@ class PerformanceOverviewTool implements Tool {
 		return support.budget().page(groups, arguments.get(LIMIT),
 				shown -> new PerformanceOverviewResult(ToolSupport.Window.of(window), matched.matched(),
 						matched.matchedAtLeast(), belowTheFloor, shown.stream().map(RankedGroup::group).toList(),
-						shown.size() < groups.size() ? cursor.after(position(shown.getLast(), sort)) : null, caveats));
+						shown.size() < groups.size() ? cursor.after(position(shown.getLast(), ranking)) : null, caveats));
 	}
 
 	private TransactionGroupController.@Nullable GroupPosition position(PageCursor cursor) {
@@ -170,8 +166,8 @@ class PerformanceOverviewTool implements Tool {
 		}
 	}
 
-	private String position(RankedGroup last, String sort) {
-		return mapper.writeValueAsString(new TransactionGroupController.GroupPosition(last.group().sortedBy(sort),
+	private String position(RankedGroup last, Ranking ranking) {
+		return mapper.writeValueAsString(new TransactionGroupController.GroupPosition(ranking.value().applyAsDouble(last.group()),
 				last.projectId(), last.group().name(), last.group().op()));
 	}
 
@@ -189,7 +185,7 @@ class PerformanceOverviewTool implements Tool {
 	}
 
 	static String controllerSort(String sort) {
-		return SORTS.get(sort);
+		return SORTS.get(sort).controllerSort();
 	}
 
 }

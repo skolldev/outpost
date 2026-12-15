@@ -11,6 +11,7 @@ import dev.outpost.uptime.UptimeStatusService;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -119,7 +120,7 @@ class McpToolPerformanceTest {
 		for (String status : QueryPlans.toolIssueStatuses()) {
 			for (QueryPlans.Built built : List.of(QueryPlans.listIssuesCount(status, null, from, to),
 					QueryPlans.listIssuesCount(status, "order", from, to),
-					QueryPlans.listIssuesSeenSince(status, from, null, to))) {
+					QueryPlans.listIssuesReceivingEventsSince(status, from, null, to))) {
 				PlanFacts facts = built.explain(jdbc);
 
 				assertThat(facts.ran("Limit")).as("count of list_issues, status=%s%n%s", status, facts.plan()).isTrue();
@@ -284,16 +285,18 @@ class McpToolPerformanceTest {
 		TimeWindow window = QueryPlans.performanceWindow(from, to);
 
 		for (String sort : QueryPlans.listTransactionsSorts()) {
-			PlanFacts facts = QueryPlans
-				.listTransactions(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
-						TelemetrySeeder.KNOWN_TRANSACTION_OP, null, null, sort, window.from(), window.to(), null)
-				.explain(jdbc);
-			String what = "list_transactions sorted by " + sort;
+			for (String cursor : Arrays.asList(null, QueryPlans.listTransactionsCursorAt(sort, to, 200))) {
+				PlanFacts facts = QueryPlans
+					.listTransactions(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
+							TelemetrySeeder.KNOWN_TRANSACTION_OP, null, null, sort, window.from(), window.to(), cursor)
+					.explain(jdbc);
+				String what = "list_transactions sorted by " + sort + ", cursor=" + cursor;
 
-			QueryGuard.assertUnderCeiling(facts, MAX_PERFORMANCE_BLOCKS, what);
-			QueryGuard.assertNoTempFiles(facts, what);
-			QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
-			QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.TXN, window.from(), what);
+				QueryGuard.assertUnderCeiling(facts, MAX_PERFORMANCE_BLOCKS, what);
+				QueryGuard.assertNoTempFiles(facts, what);
+				QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+				QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.TXN, window.from(), what);
+			}
 		}
 	}
 
@@ -396,7 +399,8 @@ class McpToolPerformanceTest {
 	void listUptimeIncidentsNeverScansTheChecksBehindThem() {
 		for (Long monitor : Arrays.asList(null, seededMonitor())) {
 			for (QueryPlans.Built built : List.of(QueryPlans.uptimeIncidentHistory(monitor),
-					QueryPlans.uptimeIncidentPage(monitor, null), QueryPlans.uptimeIncidentCount(monitor))) {
+					QueryPlans.uptimeIncidentPage(monitor, null),
+					QueryPlans.uptimeIncidentPage(monitor, QueryPlans.uptimeIncidentCursorAt(to)), QueryPlans.uptimeIncidentCount(monitor))) {
 				PlanFacts facts = built.explain(jdbc);
 
 				assertThat(facts.sequentialScansOf("uptime_check"))
@@ -411,7 +415,10 @@ class McpToolPerformanceTest {
 	}
 
 	private List<QueryPlans.Built> getTrace() {
-		return QueryPlans.getTrace(seeded.traceId(), null);
+		return Stream
+			.concat(QueryPlans.getTrace(seeded.traceId(), null).stream(),
+					QueryPlans.getTrace(seeded.traceId(), QueryPlans.spanCursorAt(seeded.windowStart())).stream())
+			.toList();
 	}
 
 	private PlanFacts listIssues(String status) {

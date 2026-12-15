@@ -1,6 +1,7 @@
 package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -25,6 +26,14 @@ class TransactionSearchTool implements Tool {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionPayload(String trace_id, String environment, @Nullable String release,
 			String start_ts, double duration_ms, @Nullable String span_status) {
+	}
+
+	private record TransactionRow(UUID id, Instant startTs, TransactionPayload transaction) {
+
+		String position(String sort) {
+			return SORTS.get(sort)
+				.cursorAfter(Map.of("id", id, "start_ts", startTs, "duration_ms", transaction.duration_ms()));
+		}
 	}
 
 	static final int DEFAULT_LIMIT = 10;
@@ -129,16 +138,12 @@ class TransactionSearchTool implements Tool {
 		TransactionFilter group = TransactionFilter.of(List.of(projectId), environments, release, window)
 			.inGroup(name, NO_OP.equals(op) ? null : op);
 		SearchQuery search = cursor.reading(() -> buildTransactionSearchQuery(group, sort, cursor.position()));
-		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
-			Map<String, Object> mapped = new LinkedHashMap<>();
-			mapped.put("id", rs.getObject("id", UUID.class));
-			mapped.put("start_ts", rs.getTimestamp("start_ts").toInstant());
-			mapped.put("duration_ms", rs.getDouble("duration_ms"));
-			mapped.put("transaction", new TransactionPayload(rs.getString("trace_id"), rs.getString("environment"),
-					rs.getString("release"), rs.getTimestamp("start_ts").toInstant().toString(),
-					rs.getDouble("duration_ms"), rs.getString("status")));
-			return mapped;
-		}, search.params().toArray());
+		List<TransactionRow> rows = jdbc.query(search.sql(),
+				(rs, row) -> new TransactionRow(rs.getObject("id", UUID.class), rs.getTimestamp("start_ts").toInstant(),
+						new TransactionPayload(rs.getString("trace_id"), rs.getString("environment"), rs.getString("release"),
+								rs.getTimestamp("start_ts").toInstant().toString(), rs.getDouble("duration_ms"),
+								rs.getString("status"))),
+				search.params().toArray());
 		if (rows.isEmpty()) {
 			caveats.add("No Transaction matched between " + window.from() + " and " + window.to() + ". The group is "
 					+ "matched exactly: name and op must be character-for-character what performance_overview reported.");
@@ -150,8 +155,8 @@ class TransactionSearchTool implements Tool {
 		return support.budget().page(rows, arguments.get(LIMIT),
 				shown -> new TransactionSearchResult(ToolSupport.Window.of(window), projectSlug, name, op, matched.matched(),
 						matched.matchedAtLeast(), withErrors,
-						shown.stream().map(row -> (TransactionPayload) row.get("transaction")).toList(),
-						shown.size() < rows.size() ? cursor.after(SORTS.get(sort).cursorAfter(shown.getLast())) : null,
+						shown.stream().map(TransactionRow::transaction).toList(),
+						shown.size() < rows.size() ? cursor.after(shown.getLast().position(sort)) : null,
 						caveats));
 	}
 
@@ -196,6 +201,10 @@ class TransactionSearchTool implements Tool {
 
 	static SearchQuery buildErrorCountQuery(TransactionFilter filter) {
 		return TransactionGroupController.buildErrorQuery(filter);
+	}
+
+	static KeysetPage pageSortedBy(String sort) {
+		return SORTS.get(sort);
 	}
 
 	static List<String> sortKeys() {

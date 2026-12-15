@@ -1,8 +1,8 @@
 package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +19,13 @@ class TraceTool implements Tool {
 			long error_events_received, long log_records_received, @Nullable List<TransactionPayload> transactions,
 			@Nullable List<ErrorEventPayload> error_events, List<SpanPayload> spans, @Nullable String next_cursor,
 			List<String> caveats) {
+	}
+
+	private record SpanRow(UUID id, Instant startTs, SpanPayload span) {
+
+		String position() {
+			return TraceController.spanPage().cursorAfter(Map.of("start_ts", startTs, "id", id));
+		}
 	}
 
 	private record Counts(long transactions, long spans, long errorEvents, long logRecords) {
@@ -92,16 +99,14 @@ class TraceTool implements Tool {
 		}
 
 		ToolSupport.Projects projects = support.projects();
-		List<Map<String, Object>> spans = jdbc.query(search.sql(), (rs, row) -> {
-			Map<String, Object> mapped = new LinkedHashMap<>();
-			mapped.put("id", rs.getObject("id", UUID.class));
-			mapped.put("start_ts", rs.getTimestamp("start_ts").toInstant());
-			mapped.put("span", new SpanPayload(projects.slug(rs.getLong("project_id")), rs.getString("span_id"),
-					rs.getString("parent_span_id"), rs.getString("op"), rs.getString("description"),
-					rs.getTimestamp("start_ts").toInstant().toString(), rs.getTimestamp("end_ts").toInstant().toString(),
-					rs.getDouble("duration_ms"), rs.getString("status")));
-			return mapped;
-		}, search.params().toArray());
+		List<SpanRow> spans = jdbc.query(search.sql(),
+				(rs, row) -> new SpanRow(rs.getObject("id", UUID.class), rs.getTimestamp("start_ts").toInstant(),
+						new SpanPayload(projects.slug(rs.getLong("project_id")), rs.getString("span_id"),
+								rs.getString("parent_span_id"), rs.getString("op"), rs.getString("description"),
+								rs.getTimestamp("start_ts").toInstant().toString(),
+								rs.getTimestamp("end_ts").toInstant().toString(), rs.getDouble("duration_ms"),
+								rs.getString("status"))),
+				search.params().toArray());
 		int pageSize = TraceController.spanPage().pageSize();
 		if (!cursor.isFirstPage()) {
 			return support.budget().page(spans, pageSize, shown -> answer(traceId, counts, null, null, spans, shown, cursor));
@@ -109,7 +114,7 @@ class TraceTool implements Tool {
 
 		List<TransactionPayload> transactions = transactions(traceId, projects);
 		List<ErrorEventPayload> errors = errorEvents(traceId, projects);
-		List<Map<String, Object>> spansToKeep = spans.subList(0, Math.min(spans.size(), SPANS_KEPT_ON_THE_FIRST_PAGE));
+		List<SpanRow> spansToKeep = spans.subList(0, Math.min(spans.size(), SPANS_KEPT_ON_THE_FIRST_PAGE));
 		int percent = support.budget().most(1, 100, share -> support.budget().withReadableText(answer(traceId, counts,
 				ResponseBudget.share(transactions, share), ResponseBudget.share(errors, share), spans, spansToKeep, cursor)));
 		return support.budget().page(spans, pageSize, shown -> answer(traceId, counts,
@@ -122,7 +127,7 @@ class TraceTool implements Tool {
 	}
 
 	private static TraceResult answer(String traceId, Counts counts, @Nullable List<TransactionPayload> transactions,
-			@Nullable List<ErrorEventPayload> errors, List<Map<String, Object>> spans, List<Map<String, Object>> shown,
+			@Nullable List<ErrorEventPayload> errors, List<SpanRow> spans, List<SpanRow> shown,
 			PageCursor cursor) {
 		List<String> caveats = new ArrayList<>();
 		if (transactions == null || errors == null) {
@@ -139,8 +144,8 @@ class TraceTool implements Tool {
 			caveats.add("Span Attributes were left out; no Tool returns them.");
 		}
 		return new TraceResult(traceId, counts.transactions(), counts.spans(), counts.errorEvents(), counts.logRecords(),
-				transactions, errors, shown.stream().map(row -> (SpanPayload) row.get("span")).toList(),
-				shown.size() < spans.size() ? cursor.after(TraceController.spanPage().cursorAfter(shown.getLast())) : null,
+				transactions, errors, shown.stream().map(SpanRow::span).toList(),
+				shown.size() < spans.size() ? cursor.after(shown.getLast().position()) : null,
 				caveats);
 	}
 

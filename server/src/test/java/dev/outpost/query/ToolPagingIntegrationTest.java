@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.db.PartitionManager;
+import dev.outpost.ingest.IngestQueue;
 import dev.outpost.support.ApiTokenRows;
+import dev.outpost.support.IngestDrain;
 import dev.outpost.support.McpTestClient;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,6 +29,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -41,6 +48,8 @@ class ToolPagingIntegrationTest {
 
 	private static final String TRACE_ID = "ab".repeat(16);
 
+	private static final String PUBLIC_KEY = "0123456789abcdef0123456789abcdef";
+
 	private static final String ANOTHER_QUERY = "This cursor belongs to a different query. Pass next_cursor with the same "
 			+ "other inputs, or omit cursor for the first page.";
 
@@ -55,6 +64,9 @@ class ToolPagingIntegrationTest {
 
 	@Autowired
 	PartitionManager partitions;
+
+	@Autowired
+	IngestQueue ingestQueue;
 
 	McpTestClient client;
 
@@ -73,6 +85,7 @@ class ToolPagingIntegrationTest {
 		}
 		at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
 		shop = project("shop");
+		jdbc.sql("INSERT INTO project_key (project_id, public_key) VALUES (?, ?)").param(shop).param(PUBLIC_KEY).update();
 		token = ApiTokenRows.insert(jdbc, "paging", ApiTokenService.SCOPE_TELEMETRY_READ);
 		for (String table : PartitionManager.TABLES) {
 			partitions.ensurePartitions(table, List.of(at, at.minus(Duration.ofDays(7))));
@@ -109,26 +122,32 @@ class ToolPagingIntegrationTest {
 	}
 
 	@Test
-	void anEventForAnUnreadIssueIsReportedOnTheLaterPagesThatMayMissIt() {
-		issues(4, "Crash");
+	void anEventForAnUnreadIssueIsReportedOnTheLaterPagesThatMayMissItHoweverLateItArrives() throws InterruptedException {
+		for (String fault : List.of("one", "two", "three", "four")) {
+			ingest(fault, at);
+		}
 		JsonNode first = call("list_issues", Map.of("limit", 2));
 		assertThat(caveats(first)).isEmpty();
 		JsonNode undisturbed = call("list_issues", Map.of("limit", 2, "cursor", cursor(first)));
 		assertThat(caveats(undisturbed)).isEmpty();
 
-		long unread = undisturbed.path("issues").get(0).path("id").asLong();
-		jdbc.sql("UPDATE issue SET last_seen = now() + interval '1 second', event_count = event_count + 1 WHERE id = ?")
-			.param(unread)
-			.update();
+		JsonNode unread = undisturbed.path("issues").get(0);
+		ingest(unread.path("title").asString().replace("Boom: ", ""), at.plusSeconds(60));
 
 		JsonNode second = call("list_issues", Map.of("limit", 2, "cursor", cursor(first)));
-		assertThat(second.path("issues").valueStream().map(issue -> issue.path("id").asLong())).doesNotContain(unread);
+		assertThat(second.path("issues").valueStream().map(issue -> issue.path("id").asLong()))
+			.doesNotContain(unread.path("id").asLong());
 		assertThat(caveats(second)).containsExactly("1 matching Issues received Events after the first page was read and "
 				+ "may be missing from these pages; omit cursor to read from the start.");
 		assertThat(caveats(call("list_issues", Map.of("limit", 2)))).isEmpty();
 
-		JsonNode elsewhere = call("list_issues", Map.of("limit", 2, "title_contains", "Crash 1"));
-		assertThat(caveats(elsewhere)).isEmpty();
+		JsonNode others = call("list_issues", Map.of("limit", 1, "environments", "production"));
+		ingest("five", at.plusSeconds(120));
+		assertThat(caveats(call("list_issues", Map.of("limit", 1, "environments", "production", "cursor", cursor(others)))))
+			.singleElement()
+			.satisfies(caveat -> assertThat(caveat).startsWith("1 matching Issues received Events"));
+		assertThat(caveats(call("list_issues", Map.of("limit", 1, "title_contains", "nothing")))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("No Issue matched"));
 	}
 
 	@Test
@@ -266,17 +285,64 @@ class ToolPagingIntegrationTest {
 	}
 
 	@Test
-	void noToolNarratesTheDefaultsItApplied() {
+	void anAnswerThatCutAndLeftOutNothingHasNoCaveats() {
 		issues(1, "Crash");
 		logs(1, "a line");
+		group(shop, "GET /orders", "http.server", 5, 100);
+		long monitor = monitor("https://shop.example.invalid");
+		incidents(monitor, 1, "HTTP 503");
 
-		for (String tool : List.of("list_issues", "list_log_records", "list_log_attribute_keys", "performance_overview",
-				"list_uptime_monitors", "list_uptime_incidents")) {
-			assertThat(caveats(call(tool, Map.of()))).as(tool)
-				.noneSatisfy(caveat -> assertThat(caveat).contains("was not supplied"));
+		for (String tool : List.of("list_issues", "list_log_records", "performance_overview", "list_uptime_monitors",
+				"list_uptime_incidents")) {
+			assertThat(caveats(call(tool, Map.of()))).as(tool).isEmpty();
 		}
-		assertThat(caveats(call("list_issues", Map.of()))).isEmpty();
-		assertThat(caveats(call("list_log_records", Map.of()))).isEmpty();
+		assertThat(caveats(call("list_transactions", Map.of("project_slug", "shop", "name", "GET /orders")))).isEmpty();
+	}
+
+	@Test
+	void theLevelsComeFromTheNewestRecordsAndSayWhenThatIsNotAllOfThem() {
+		jdbc.sql("""
+				INSERT INTO log_record (id, project_id, environment, "timestamp", level, body)
+				SELECT gen_random_uuid(), ?, 'production', ?, 'info', 'x' FROM generate_series(1, 9999) g
+				""").param(shop).param(Timestamp.from(at)).update();
+		assertThat(caveats(call("list_log_records", Map.of("levels", "warning")))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).endsWith("The other filters match Log Records at these levels, most "
+					+ "common first: info."));
+
+		log(at.minusSeconds(60), "info", "the last of the sample", null);
+		log(at.minusSeconds(61), "warn", "older than the sample", null);
+		assertThat(caveats(call("list_log_records", Map.of("levels", "warning")))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).endsWith("The newest 10000 Log Records the other filters match are at "
+					+ "these levels, most common first: info. An older one may be at another level."));
+	}
+
+	@Test
+	void aProjectWithThousandsOfEnvironmentsStillFits() {
+		jdbc.sql("INSERT INTO environment (project_id, name) SELECT ?, 'pr-' || g FROM generate_series(10000, 12999) g")
+			.param(shop)
+			.update();
+
+		JsonNode result = call("list_projects", Map.of());
+
+		int listed = result.path("projects").get(0).path("environments").size();
+		assertThat(listed).isBetween(1_000, 2_999);
+		assertThat(caveats(result)).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("environments lists only the first " + listed));
+	}
+
+	@Test
+	void anIncidentIsSaidToReachOutsideTheWindowOnlyWhenItDoes() {
+		long monitor = monitor("https://shop.example.invalid");
+		failedChecks(monitor, 5, "HTTP 503");
+		incidents(monitor, 1, "HTTP 503");
+		long incident = jdbc.sql("UPDATE uptime_check SET incident_id = (SELECT max(id) FROM uptime_incident) "
+				+ "RETURNING incident_id").query(Long.class).list().getFirst();
+
+		assertThat(caveats(call("list_failed_uptime_checks", Map.of("monitor_id", monitor, "incident_id", incident))))
+			.isEmpty();
+		assertThat(caveats(call("list_failed_uptime_checks", Map.of("monitor_id", monitor, "incident_id", incident, "from",
+				at.minusSeconds(3).toString()))))
+			.containsExactly("This Incident has 5 failed Uptime Checks, and 3 of them are in the window.");
 	}
 
 	@Test
@@ -295,7 +361,6 @@ class ToolPagingIntegrationTest {
 			assertThat(pages).as(sort).hasSize(5).allSatisfy(page -> {
 				assertThat(page.path("matched").asInt()).isEqualTo(9);
 				assertThat(page.path("groups_below_5_transactions").asInt()).isEqualTo(1);
-				assertThat(page.has("more_groups_matched")).isFalse();
 			});
 			List<String> groups = pages.stream()
 				.flatMap(page -> page.path("transaction_groups").valueStream())
@@ -343,10 +408,9 @@ class ToolPagingIntegrationTest {
 			List<JsonNode> pages = pages("list_transactions",
 					Map.of("project_slug", "shop", "name", "GET /orders", "sort", sort, "limit", 3), "transactions");
 
-			assertThat(pages).as(sort).hasSize(3).allSatisfy(page -> {
-				assertThat(page.path("matched").asInt()).isEqualTo(7);
-				assertThat(page.has("more_transactions_matched")).isFalse();
-			});
+			assertThat(pages).as(sort)
+				.hasSize(3)
+				.allSatisfy(page -> assertThat(page.path("matched").asInt()).isEqualTo(7));
 			assertThat(pages.stream()
 				.flatMap(page -> page.path("transactions").valueStream())
 				.map(transaction -> transaction.path("trace_id").asString())
@@ -733,6 +797,22 @@ class ToolPagingIntegrationTest {
 	private static String cursor(JsonNode page) {
 		assertThat(page.path("next_cursor").asString("")).isNotBlank();
 		return page.path("next_cursor").asString();
+	}
+
+	private void ingest(String fault, Instant timestamp) throws InterruptedException {
+		String event = """
+				{"event_id":"%s","timestamp":"%s","platform":"java","level":"error","environment":"production",\
+				"fingerprint":["%s"],"exception":{"values":[{"type":"Boom","value":"%s"}]}}"""
+			.formatted(UUID.randomUUID().toString().replace("-", ""), timestamp, fault, fault);
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("Content-Type", "application/x-sentry-envelope");
+		assertThat(client.rest()
+			.exchange(client.url("/api/" + shop + "/envelope/?sentry_key=" + PUBLIC_KEY), HttpMethod.POST,
+					new HttpEntity<>(("{}\n{\"type\":\"event\",\"length\":" + event.getBytes(StandardCharsets.UTF_8).length
+							+ "}\n" + event + "\n").getBytes(StandardCharsets.UTF_8), headers),
+					String.class)
+			.getStatusCode()).isEqualTo(HttpStatus.OK);
+		IngestDrain.awaitIdle(ingestQueue::outstanding, Duration.ofSeconds(10));
 	}
 
 	private static List<Long> ids(List<JsonNode> pages, String rows) {

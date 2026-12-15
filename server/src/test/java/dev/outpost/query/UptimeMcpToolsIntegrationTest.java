@@ -286,20 +286,11 @@ class UptimeMcpToolsIntegrationTest {
 		assertThat(stray.has("incident_id")).isFalse();
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("without incident_id")
 			.contains("opened no Incident"));
-		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("fewer than its checks_failed"));
 
 		JsonNode beforeTheLast = call("list_failed_uptime_checks",
 				Map.of("monitor_id", monitorId, "from", at(openDay, 8, 1).toInstant().toString(), "to",
 						at(openDay, 12, OPEN_INCIDENT_CHECKS - 1).toInstant().toString(), "limit", 50));
 		assertThat(beforeTheLast.path("failed_checks")).hasSize(OPEN_INCIDENT_CHECKS - 1);
-	}
-
-	@Test
-	void listFailedUptimeChecksWarnsThatAnOldIncidentMayReturnFewerChecksThanItCounts() {
-		JsonNode result = call("list_failed_uptime_checks",
-				Map.of("monitor_id", monitorId, "incident_id", closedIncidentId));
-
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("fewer than its checks_failed"));
 	}
 
 	@Test

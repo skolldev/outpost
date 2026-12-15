@@ -1,6 +1,5 @@
 package dev.outpost.query;
 
-import dev.outpost.uptime.UptimeStatusService;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -68,7 +67,7 @@ record PageCursor(String tool, String query, Instant firstReadAt, @Nullable Stri
 		try {
 			return statement.get();
 		}
-		catch (KeysetPage.InvalidCursorException | UptimeStatusService.InvalidCursorException e) {
+		catch (KeysetPage.InvalidCursorException e) {
 			throw notFrom(tool);
 		}
 	}

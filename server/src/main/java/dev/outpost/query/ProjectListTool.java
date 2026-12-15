@@ -19,13 +19,19 @@ class ProjectListTool implements Tool {
 	public record ProjectPayload(String slug, String name, @Nullable String platform,
 			List<String> environments, List<String> recent_releases) {
 
-		ProjectPayload withReleases(int most) {
-			return new ProjectPayload(slug, name, platform, environments,
-					recent_releases.subList(0, Math.min(most, recent_releases.size())));
+		ProjectPayload listing(int environmentsEach, int releasesEach) {
+			return new ProjectPayload(slug, name, platform, first(environmentsEach, environments),
+					first(releasesEach, recent_releases));
+		}
+
+		private static List<String> first(int most, List<String> names) {
+			return names.subList(0, Math.min(most, names.size()));
 		}
 	}
 
 	static final int MAX_RECENT_RELEASES = 10;
+
+	private static final int ENVIRONMENTS_KEPT_BEFORE_RELEASES = 50;
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_projects", """
 			Every Project in this Outpost installation, with the Environment Names telemetry has arrived \
@@ -69,11 +75,17 @@ class ProjectListTool implements Tool {
 						rs.getString("platform"), environmentsByProject.getOrDefault(rs.getLong("id"), List.of()),
 						releasesByProject.getOrDefault(rs.getLong("id"), List.of())),
 				projects.params().toArray());
-		int releasesEach = support.budget().most(0, MAX_RECENT_RELEASES, most -> answer(payloads, payloads.size(), most));
-		return support.budget().page(payloads, payloads.size(), shown -> answer(shown, payloads.size(), releasesEach));
+		int releasesEach = support.budget()
+			.most(0, MAX_RECENT_RELEASES, most -> answer(payloads, payloads.size(), ENVIRONMENTS_KEPT_BEFORE_RELEASES, most));
+		int mostEnvironments = payloads.stream().mapToInt(project -> project.environments().size()).max().orElse(0);
+		int environmentsEach = support.budget()
+			.most(0, mostEnvironments, most -> answer(payloads, payloads.size(), most, releasesEach));
+		return support.budget()
+			.page(payloads, payloads.size(), shown -> answer(shown, payloads.size(), environmentsEach, releasesEach));
 	}
 
-	private static ProjectListResult answer(List<ProjectPayload> projects, int all, int releasesEach) {
+	private static ProjectListResult answer(List<ProjectPayload> projects, int all, int environmentsEach,
+			int releasesEach) {
 		List<String> caveats = new ArrayList<>();
 		if (projects.isEmpty()) {
 			caveats.add("This installation has no Projects, so no telemetry can have been received. "
@@ -83,6 +95,10 @@ class ProjectListTool implements Tool {
 			caveats.add("An empty environments list means no telemetry carrying an Environment Name has been "
 					+ "received for that Project yet, not that it has no environments.");
 		}
+		if (projects.stream().anyMatch(project -> project.environments().size() > environmentsEach)) {
+			caveats.add("environments lists only the first " + environmentsEach + " Environment Names per Project. The others "
+					+ "remain valid filters.");
+		}
 		if (projects.stream().anyMatch(project -> project.recent_releases().size() > releasesEach)) {
 			caveats.add("recent_releases lists only the " + releasesEach + " most recently created release "
 					+ "versions per Project. Older versions still exist and remain valid release filters.");
@@ -91,7 +107,7 @@ class ProjectListTool implements Tool {
 			caveats.add("Only " + projects.size() + " of " + all + " Projects fit in this answer. The slugs of the others "
 					+ "remain valid filters.");
 		}
-		return new ProjectListResult(projects.stream().map(project -> project.withReleases(releasesEach)).toList(), caveats);
+		return new ProjectListResult(projects.stream().map(project -> project.listing(environmentsEach, releasesEach)).toList(), caveats);
 	}
 
 }

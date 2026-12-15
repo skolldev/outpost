@@ -106,7 +106,7 @@ public class IssueController {
 				FROM issue WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
-		appendIssueFilter(sql, params, project, environment, status, release, from, to, query);
+		new IssueFilter(project, environment, status, release, from, to, query).appendTo(sql, params);
 
 		KeysetPage.Tail tail = issuePage(sort).build(cursor);
 		sql.append(tail.sql());
@@ -114,65 +114,20 @@ public class IssueController {
 		return new SearchQuery(sql.toString(), params);
 	}
 
-	static SearchQuery buildIssueCountQuery(List<Long> project, List<String> environment, String status, String release,
-			Instant from, Instant to, String query) {
+	static SearchQuery buildIssueCountQuery(IssueFilter filter) {
 		StringBuilder sql = new StringBuilder("SELECT 1 FROM issue WHERE 1=1");
 		List<Object> params = new ArrayList<>();
-		appendIssueFilter(sql, params, project, environment, status, release, from, to, query);
+		filter.appendTo(sql, params);
 		return new SearchQuery(BoundedCount.of(sql.toString()), params);
 	}
 
-	static SearchQuery buildIssuesSeenSinceQuery(List<Long> project, List<String> environment, String status,
-			String release, Instant from, Instant to, String query, Instant since) {
+	static SearchQuery buildIssuesReceivingEventsSinceQuery(IssueFilter filter, Instant since) {
 		StringBuilder sql = new StringBuilder("SELECT 1 FROM issue WHERE 1=1");
 		List<Object> params = new ArrayList<>();
-		appendIssueFilter(sql, params, project, environment, status, release, from, to, query);
-		sql.append(" AND last_seen > ?");
+		filter.appendTo(sql, params);
+		sql.append(" AND last_received_at > ?");
 		params.add(java.sql.Timestamp.from(since));
 		return new SearchQuery(BoundedCount.of(sql.toString()), params);
-	}
-
-	private static void appendIssueFilter(StringBuilder sql, List<Object> params, List<Long> project,
-			List<String> environment, String status, String release, Instant from, Instant to, String query) {
-		QuerySupport.appendInClause(sql, "project_id", project, params);
-		if (status != null && !status.isBlank()) {
-			sql.append(" AND status = ?");
-			params.add(status);
-		}
-		if (environment != null && !environment.isEmpty()) {
-			sql.append(" AND EXISTS (SELECT 1 FROM issue_env_stats s WHERE s.issue_id = issue.id AND s.environment IN ("
-					+ QuerySupport.placeholders(environment.size()) + "))");
-			params.addAll(environment);
-		}
-		if (release != null && !release.isBlank()) {
-			sql.append(" AND EXISTS (SELECT 1 FROM issue_release_stats s WHERE s.issue_id = issue.id AND s.release = ?)");
-			params.add(release);
-		}
-		boolean windowed = !MUTED.equals(status);
-		if (windowed && from != null) {
-			java.sql.Timestamp since = java.sql.Timestamp.from(from);
-			if (canReturnDropping(status)) {
-				sql.append(" AND (last_seen >= ? OR (drops_new_events AND last_dropped_at >= ?))");
-				params.add(since);
-			}
-			else {
-				sql.append(" AND last_seen >= ?");
-			}
-			params.add(since);
-		}
-		if (windowed && to != null) {
-			sql.append(" AND first_seen <= ?");
-			params.add(java.sql.Timestamp.from(to));
-		}
-		if (query != null && !query.isBlank()) {
-			sql.append(" AND (title ILIKE ? OR culprit ILIKE ?)");
-			params.add(QuerySupport.containing(query));
-			params.add(QuerySupport.containing(query));
-		}
-	}
-
-	private static boolean canReturnDropping(String status) {
-		return status == null || status.isBlank();
 	}
 
 	static SearchQuery buildSparklineQuery(List<Long> issueIds, Instant since) {

@@ -227,11 +227,12 @@ public final class QueryPlans {
 	}
 
 	public static Built listIssuesCount(String status, String query, Instant from, Instant to) {
-		return Built.of(IssueController.buildIssueCountQuery(List.of(), null, status, null, from, to, query));
+		return Built.of(IssueController.buildIssueCountQuery(new IssueFilter(List.of(), null, status, null, from, to, query)));
 	}
 
-	public static Built listIssuesSeenSince(String status, Instant from, Instant to, Instant since) {
-		return Built.of(IssueController.buildIssuesSeenSinceQuery(List.of(), null, status, null, from, to, null, since));
+	public static Built listIssuesReceivingEventsSince(String status, Instant from, Instant to, Instant since) {
+		return Built.of(IssueController.buildIssuesReceivingEventsSinceQuery(
+				new IssueFilter(List.of(), null, status, null, from, to, null), since));
 	}
 
 	public static Built listLogRecordsCount(String traceId, String query, Instant from, Instant to) {
@@ -247,6 +248,10 @@ public final class QueryPlans {
 	public static Built listLogAttributeValues(String key, String traceId, Instant from, Instant to) {
 		return Built.of(LogAttributeSuggestions.buildAttributeValuesQuery(key, LogRecordFilter.of(List.of(), null, null,
 				traceId, null, null, null, null, TimeWindow.between(from, to))));
+	}
+
+	public static String spanCursorAt(Instant start) {
+		return TraceController.spanPage().cursorAfter(Map.of("start_ts", start, "id", new UUID(0, 0)));
 	}
 
 	public static int mostRowsCounted() {
@@ -294,6 +299,11 @@ public final class QueryPlans {
 			String release, String sort, Instant from, Instant to, String cursor) {
 		return Built.of(TransactionSearchTool
 			.buildTransactionSearchQuery(group(project, name, op, environment, release, from, to), sort, cursor));
+	}
+
+	public static String listTransactionsCursorAt(String sort, Instant start, double duration) {
+		return TransactionSearchTool.pageSortedBy(sort)
+			.cursorAfter(Map.of("start_ts", start, "duration_ms", duration, "id", new UUID(0, 0)));
 	}
 
 	public static Built listTransactionsCount(long project, String name, String op, Instant from, Instant to) {
@@ -358,6 +368,11 @@ public final class QueryPlans {
 		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildIncidentPageQuery(monitor, uptimeEarliest(),
 				Instant.now(), cursor);
 		return new Built(query.sql(), query.params());
+	}
+
+	public static String uptimeIncidentCursorAt(Instant opened) {
+		return UptimeStatusService
+			.cursorAfter(new UptimeStatusService.IncidentEntry(0, 0, opened, null, null, null, 0));
 	}
 
 	public static Built uptimeIncidentCount(Long monitor) {

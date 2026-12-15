@@ -141,13 +141,13 @@ class IssueSearchTool implements Tool {
 			return mapped;
 		}, search.params().toArray());
 
-		BoundedCount matched = support.matched(IssueController.buildIssueCountQuery(projectIds, environments, status,
-				release, window.fromInstant(), window.toInstant(), title));
+		IssueFilter filter = new IssueFilter(projectIds, environments, status, release, window.fromInstant(),
+				window.toInstant(), title);
+		BoundedCount matched = support.matched(IssueController.buildIssueCountQuery(filter));
 		List<String> caveats = new ArrayList<>();
 		if (!cursor.isFirstPage()) {
-			BoundedCount changed = support.matched(IssueController.buildIssuesSeenSinceQuery(projectIds, environments, status,
-					release, window.fromInstant(), arguments.omits(TO) ? null : window.toInstant(), title,
-					cursor.firstReadAt()));
+			BoundedCount changed = support.matched(IssueController.buildIssuesReceivingEventsSinceQuery(
+					arguments.omits(TO) ? filter.until(null) : filter, cursor.firstReadAt()));
 			caveats.addAll(changedSinceTheFirstPage(changed));
 		}
 		if (muted) {

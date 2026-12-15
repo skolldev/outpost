@@ -89,6 +89,14 @@ class ResponseBudgetTest {
 	}
 
 	@Test
+	void whatNoToolReturnsStaysIrretrievableWhenItIsCutAgain() {
+		String cutOnce = ResponseBudget.cut("q".repeat(30_000), 25_000);
+
+		assertThat(mapper.readTree(budget.write(Map.of("body", cutOnce), Set.of("body"))).path("body").asString())
+			.matches("q+…\\[\\+\\d+ chars, not retrievable]");
+	}
+
+	@Test
 	void theNextCursorIsNeverCut() {
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("title", "t".repeat(30_000));
