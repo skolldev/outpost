@@ -398,7 +398,7 @@ class ToolTransportsIntegrationTest {
 
 	@Test
 	void aTimeThatCannotBeReadIsRefused() {
-		for (String from : List.of("P", "P1DT", "PTH", "P99999999999999D", "yesterday", "2026-08-29")) {
+		for (String from : List.of("P", "P1DT", "PTH", "yesterday", "2026-08-29")) {
 			assertThat(refusal("list_issues", Map.of("from", from))).as(from)
 				.startsWith("from must be an ISO-8601 instant such as 2026-12-01T00:00:00Z, or a duration such as ")
 				.endsWith("got '" + from + "'.");
@@ -413,7 +413,7 @@ class ToolTransportsIntegrationTest {
 
 	@Test
 	void aTimePostgresCannotStoreIsRefusedBeforeAnyStatementRuns() {
-		for (String from : List.of("P3000000D", "PT9223372036854775807S", "P1DT9223372036854775807S",
+		for (String from : List.of("P3000000D", "P99999999999999D", "PT99999999999999999999S", "PT9223372036854775807S", "P1DT9223372036854775807S",
 				"1969-12-31T23:59:59Z", "+300000-01-01T00:00:00Z")) {
 			assertThat(refusal("list_issues", Map.of("from", from, "project_slugs", "nope"))).as(from)
 				.isEqualTo("from is out of range; use a time between 1970 and 9999; got '" + from + "'.");

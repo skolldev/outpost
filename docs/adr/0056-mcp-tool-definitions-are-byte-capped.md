@@ -66,7 +66,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
 - **An error says what was wrong and what to pass instead.**
   - Unknown inputs name the inputs the Tool takes. Unknown slugs and Environment Names list the known ones when there are few. An unknown Release lists versions that start the same way.
-  - A missing Issue, Event, Trace or Monitor names the Tool that lists them.
+  - A missing Issue, Event, Monitor or Incident names the Tool that returns its id. No Tool lists Traces, so a missing Trace says why it may be absent.
   - No library, JDBC or SQL text reaches an agent. Every unexpected failure gets one fixed sentence with a log reference.
   - Error kinds are types, not text matches. On the Agent API they map to statuses: refused input 400, unknown Tool 404 (listing the Tools), statement timeout 503, any other failure 500.
 

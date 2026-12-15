@@ -17,6 +17,8 @@ class Tools {
 
 	private static final int REFERENCE_LENGTH = 8;
 
+	private static final int LONGEST_REFUSAL_CHARS = 5_000;
+
 	private final Map<String, Tool> byName = new LinkedHashMap<>();
 
 	private final ResponseBudget budget;
@@ -40,7 +42,8 @@ class Tools {
 			return new ToolAnswer(ToolAnswer.Kind.ANSWERED, budget.write(result, tool.fieldsAnotherToolReturnsWhole()));
 		}
 		catch (RefusedInputException e) {
-			return new ToolAnswer(ToolAnswer.Kind.REFUSED, e.getMessage());
+			return new ToolAnswer(ToolAnswer.Kind.REFUSED,
+					ResponseBudget.cut(e.getMessage(), LONGEST_REFUSAL_CHARS));
 		}
 		catch (StatementTimeoutException e) {
 			return new ToolAnswer(ToolAnswer.Kind.TIMED_OUT,

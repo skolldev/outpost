@@ -123,7 +123,7 @@ class ToolSupport {
 			SearchQuery similar = ReleaseController.buildNewestVersionsStartingWithQuery(start, MOST_VERSIONS_SUGGESTED);
 			List<String> versions = jdbc.queryForList(similar.sql(), String.class, similar.params().toArray());
 			throw new RefusedInputException("No telemetry has arrived for the Release '" + release
-					+ "'. Known versions starting with '" + start + "': "
+					+ "'. Known versions" + (start.isEmpty() ? "" : " starting with '" + start + "'") + ": "
 					+ (versions.isEmpty() ? "list_projects lists each Project's recent ones" : String.join(", ", versions))
 					+ ".");
 		}
@@ -134,7 +134,7 @@ class ToolSupport {
 				: String.join(", ", known);
 	}
 
-	static String beforeTheLastDigits(String version) {
+	private static String beforeTheLastDigits(String version) {
 		int end = version.length();
 		while (end > 0 && !isDigit(version.charAt(end - 1))) {
 			end--;
@@ -234,7 +234,7 @@ class ToolSupport {
 			clock = time < 0 ? Duration.ZERO : Duration.parse("P" + value.substring(time));
 		}
 		catch (DateTimeParseException e) {
-			throw unreadable("from", value);
+			throw e.getCause() == null ? unreadable("from", value) : outOfRange("from", value);
 		}
 		if (days.getYears() != 0 || days.getMonths() != 0) {
 			throw new RefusedInputException("from takes weeks, days, hours, minutes or seconds, such as P30D; got '"

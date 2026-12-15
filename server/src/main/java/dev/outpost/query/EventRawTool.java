@@ -163,7 +163,7 @@ class EventRawTool implements Tool {
 		for (String key : keys) {
 			if (!data.containsKey(key)) {
 				throw new RefusedInputException("The payload has no key '" + key + "'. Its keys: "
-						+ String.join(", ", data.keySet()) + ".");
+						+ (data.isEmpty() ? "none" : String.join(", ", data.keySet())) + ".");
 			}
 			chosen.put(key, data.get(key));
 		}

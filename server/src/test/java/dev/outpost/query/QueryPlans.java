@@ -432,6 +432,10 @@ public final class QueryPlans {
 		return Built.of(ReleaseController.buildReleaseListQuery(project));
 	}
 
+	public static Built newestVersionsStartingWith(String start, int limit) {
+		return Built.of(ReleaseController.buildNewestVersionsStartingWithQuery(start, limit));
+	}
+
 	public static List<Built> traceDetail(String traceId) {
 		return TraceController.traceDetailQueries()
 			.stream()

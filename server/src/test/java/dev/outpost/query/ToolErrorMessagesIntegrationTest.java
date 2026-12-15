@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +38,9 @@ class ToolErrorMessagesIntegrationTest {
 	private static final String EVENT_ID = "0f4c2f4e-9b3a-4a1e-8f2b-6d5c1a2b3c4d";
 
 	private static final Instant AT = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(60);
+
+	private static final Pattern JAVA_CLASS_NAME = Pattern
+		.compile("\\b(?:[a-z]\\w*\\.)+[A-Z]\\w*|\\b[A-Z][a-z]+(?:[A-Z][a-z]+)+");
 
 	private static final long UNKNOWN_ID = 999_999_999_999L;
 
@@ -166,6 +170,8 @@ class ToolErrorMessagesIntegrationTest {
 		assertThat(refusal("list_issues", Map.of("release", "shop@1.0.0"))).isEqualTo(
 				"No telemetry has arrived for the Release 'shop@1.0.0'. Known versions starting with 'shop@1.0.': "
 						+ "list_projects lists each Project's recent ones.");
+		assertThat(refusal("list_issues", Map.of("release", "20261201"))).startsWith(
+				"No telemetry has arrived for the Release '20261201'. Known versions: ").contains("main-build", "web_1%-rc7");
 	}
 
 	@Test
@@ -333,6 +339,18 @@ class ToolErrorMessagesIntegrationTest {
 
 		assertThat(refusal("get_event_payload", Map.of("event_id", EVENT_ID, "keys", List.of("tags", "nope"))))
 			.isEqualTo("The payload has no key 'nope'. Its keys: tags, user.");
+
+		jdbc.sql("UPDATE event SET data = '{}'::jsonb").update();
+		assertThat(refusal("get_event_payload", Map.of("event_id", EVENT_ID, "keys", "tags")))
+			.isEqualTo("The payload has no key 'tags'. Its keys: none.");
+	}
+
+	@Test
+	void aRefusalThatRepeatsALongInputIsCut() {
+		String slug = "s".repeat(6_000);
+
+		assertThat(refusal("list_issues", Map.of("project_slugs", slug)))
+			.isEqualTo("No Project has the slug '" + "s".repeat(4_975) + "…[+1049 chars, not retrievable]");
 	}
 
 	@Test
@@ -378,7 +396,9 @@ class ToolErrorMessagesIntegrationTest {
 
 		assertThat(refused).allSatisfy(call -> assertThat(refusal(call.tool(), call.arguments())).endsWith(".")
 			.doesNotContain("SQL", "Exception", "PreparedStatement")
-			.doesNotContainPattern("\\b(?:[a-z]\\w*\\.)+[A-Z]\\w*"));
+			.doesNotContainPattern(JAVA_CLASS_NAME));
+		assertThat(List.of("java.lang.Long", "got a LinkedHashMap"))
+			.allSatisfy(leak -> assertThat(leak).containsPattern(JAVA_CLASS_NAME));
 	}
 
 	private static List<Call> logTools() {
