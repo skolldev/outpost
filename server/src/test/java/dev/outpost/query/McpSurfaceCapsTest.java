@@ -21,6 +21,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.SortedSet;
@@ -91,6 +93,8 @@ class McpSurfaceCapsTest {
 		seedAFullPageOfMutedIssues();
 		seedAFullStackAndBreadcrumbsOnTheLatestEvent();
 		seedTheSpanOfEachErrorInTheLargestTrace();
+		seedMorePagesOfSpansInTheLargestTrace();
+		seedAKeyTooLargeToReturnInTheLargestEvent();
 		seedMoreReleasesThanAProjectLists();
 		monitor = jdbc.sql("SELECT min(id) FROM uptime_monitor").query(Long.class).single();
 		seedAFullPageOfIncidentsWithTheirFailedChecks();
@@ -164,6 +168,8 @@ class McpSurfaceCapsTest {
 				ResultFields.filledIn(mapper.readTree(text)).forEach(field -> filledIn.add(call.tool() + " " + field));
 			}
 			fieldsNoResponseFilledIn.removeAll(filledIn);
+			fieldsNoResponseFilledIn.removeIf(field -> field.endsWith(" matched_at_least")
+					&& filledIn.contains(field.replace(" matched_at_least", " matched")));
 		}
 		return sizes;
 	}
@@ -210,7 +216,14 @@ class McpSurfaceCapsTest {
 						Map.of("from", WIDEST_WINDOW, "project_slugs", List.of("seed-0"), "environments",
 								List.of("production"), "release", "app@1.0.0")),
 				new Call("list_failed_uptime_checks", UptimeFailedChecksTool.UptimeFailedChecksResult.class,
-						Map.of("monitor_id", monitor, "incident_id", incident)));
+						Map.of("monitor_id", monitor, "incident_id", incident)),
+				new Call("list_failed_uptime_checks", UptimeFailedChecksTool.UptimeFailedChecksResult.class,
+						Map.of("monitor_id", monitor, "limit", 1)),
+				new Call("list_log_records", LogSearchTool.LogSearchResult.class, Map.of("levels", "nothing-logs-at-this")),
+				new Call("list_log_attribute_keys", LogAttributeKeysTool.LogAttributeKeysResult.class,
+						Map.of("from", "PT0.001S")),
+				new Call("list_uptime_incidents", UptimeIncidentsTool.UptimeIncidentsResult.class,
+						Map.of("from", "P1D", "to", Instant.now().minus(Duration.ofDays(80)).toString())));
 	}
 
 	private String resultText(McpSyncClient client, Call call) {
@@ -333,6 +346,21 @@ class McpSurfaceCapsTest {
 				UPDATE event SET data = jsonb_set(data, '{contexts,trace}', '{"span_id":"00000000000003e9"}')
 				WHERE trace_id = ?
 				""").param(largestTrace()).update();
+	}
+
+	private void seedMorePagesOfSpansInTheLargestTrace() {
+		jdbc.sql("""
+				INSERT INTO span (id, txn_id, project_id, trace_id, span_id, parent_span_id, op, description, start_ts, end_ts,
+				                  duration_ms, status)
+				SELECT gen_random_uuid(), gen_random_uuid(), ?, ?, lpad(to_hex(g), 16, 'a'), lpad(to_hex(g), 16, 'b'),
+				       'db.sql.query', 'SELECT * FROM orders WHERE id = $1', now(), now(), 40, 'ok'
+				FROM generate_series(1, 500) g
+				""").param(seeded.projectId()).param(largestTrace()).update();
+	}
+
+	private void seedAKeyTooLargeToReturnInTheLargestEvent() {
+		jdbc.sql("UPDATE event SET data = data || jsonb_build_object('request', jsonb_build_object('data', repeat('r', 30000))) "
+				+ "WHERE id = ?::uuid").param(largestEvent()).update();
 	}
 
 	private void seedMoreReleasesThanAProjectLists() {

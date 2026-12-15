@@ -2,7 +2,7 @@ package dev.outpost.uptime;
 
 import dev.outpost.uptime.UptimeProber.ProbeResult;
 import dev.outpost.uptime.UptimeStatusService.IncidentHistory;
-import dev.outpost.uptime.UptimeStatusService.InvalidCursorException;
+import dev.outpost.query.KeysetPage.InvalidCursorException;
 import dev.outpost.uptime.UptimeStatusService.Monitor;
 import dev.outpost.uptime.UptimeStatusService.MonitorOverview;
 import dev.outpost.uptime.UptimeStatusService.Overview;

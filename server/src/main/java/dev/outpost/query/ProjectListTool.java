@@ -18,9 +18,20 @@ class ProjectListTool implements Tool {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record ProjectPayload(String slug, String name, @Nullable String platform,
 			List<String> environments, List<String> recent_releases) {
+
+		ProjectPayload listing(int environmentsEach, int releasesEach) {
+			return new ProjectPayload(slug, name, platform, first(environmentsEach, environments),
+					first(releasesEach, recent_releases));
+		}
+
+		private static List<String> first(int most, List<String> names) {
+			return names.subList(0, Math.min(most, names.size()));
+		}
 	}
 
 	static final int MAX_RECENT_RELEASES = 10;
+
+	private static final int ENVIRONMENTS_KEPT_BEFORE_RELEASES = 50;
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_projects", """
 			Every Project in this Outpost installation, with the Environment Names telemetry has arrived \
@@ -30,8 +41,11 @@ class ProjectListTool implements Tool {
 
 	private final JdbcTemplate jdbc;
 
+	private final ToolSupport support;
+
 	ProjectListTool(ToolSupport support) {
 		this.jdbc = support.jdbc();
+		this.support = support;
 	}
 
 	@Override
@@ -56,39 +70,44 @@ class ProjectListTool implements Tool {
 			releasesByProject.computeIfAbsent(rs.getLong("project_id"), id -> new ArrayList<>())
 				.add(rs.getString("version"));
 		}, releases.params().toArray());
-		boolean releasesTruncated = truncate(releasesByProject);
-
 		List<ProjectPayload> payloads = jdbc.query(projects.sql(),
 				(rs, row) -> new ProjectPayload(rs.getString("slug"), rs.getString("name"),
 						rs.getString("platform"), environmentsByProject.getOrDefault(rs.getLong("id"), List.of()),
 						releasesByProject.getOrDefault(rs.getLong("id"), List.of())),
 				projects.params().toArray());
+		int releasesEach = support.budget()
+			.most(0, MAX_RECENT_RELEASES, most -> answer(payloads, payloads.size(), ENVIRONMENTS_KEPT_BEFORE_RELEASES, most));
+		int mostEnvironments = payloads.stream().mapToInt(project -> project.environments().size()).max().orElse(0);
+		int environmentsEach = support.budget()
+			.most(0, mostEnvironments, most -> answer(payloads, payloads.size(), most, releasesEach));
+		return support.budget()
+			.page(payloads, payloads.size(), shown -> answer(shown, payloads.size(), environmentsEach, releasesEach));
+	}
 
+	private static ProjectListResult answer(List<ProjectPayload> projects, int all, int environmentsEach,
+			int releasesEach) {
 		List<String> caveats = new ArrayList<>();
-		if (payloads.isEmpty()) {
+		if (projects.isEmpty()) {
 			caveats.add("This installation has no Projects, so no telemetry can have been received. "
 					+ "Every other Tool will return nothing until one is created in the Outpost UI.");
 		}
-		else if (payloads.stream().anyMatch(project -> project.environments().isEmpty())) {
+		else if (projects.stream().anyMatch(project -> project.environments().isEmpty())) {
 			caveats.add("An empty environments list means no telemetry carrying an Environment Name has been "
 					+ "received for that Project yet, not that it has no environments.");
 		}
-		if (releasesTruncated) {
-			caveats.add("recent_releases lists only the " + MAX_RECENT_RELEASES + " most recently created release "
+		if (projects.stream().anyMatch(project -> project.environments().size() > environmentsEach)) {
+			caveats.add("environments lists only the first " + environmentsEach + " Environment Names per Project. The others "
+					+ "remain valid filters.");
+		}
+		if (projects.stream().anyMatch(project -> project.recent_releases().size() > releasesEach)) {
+			caveats.add("recent_releases lists only the " + releasesEach + " most recently created release "
 					+ "versions per Project. Older versions still exist and remain valid release filters.");
 		}
-		return new ProjectListResult(payloads, caveats);
-	}
-
-	private static boolean truncate(Map<Long, List<String>> releasesByProject) {
-		boolean truncated = false;
-		for (Map.Entry<Long, List<String>> entry : releasesByProject.entrySet()) {
-			if (entry.getValue().size() > MAX_RECENT_RELEASES) {
-				truncated = true;
-				entry.setValue(List.copyOf(entry.getValue().subList(0, MAX_RECENT_RELEASES)));
-			}
+		if (projects.size() < all) {
+			caveats.add("Only " + projects.size() + " of " + all + " Projects fit in this answer. The slugs of the others "
+					+ "remain valid filters.");
 		}
-		return truncated;
+		return new ProjectListResult(projects.stream().map(project -> project.listing(environmentsEach, releasesEach)).toList(), caveats);
 	}
 
 }

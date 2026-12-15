@@ -226,6 +226,45 @@ public final class QueryPlans {
 				cursor));
 	}
 
+	public static Built listIssuesCount(String status, String query, Instant from, Instant to) {
+		return Built.of(IssueController.buildIssueCountQuery(new IssueFilter(List.of(), null, status, null, from, to, query)));
+	}
+
+	public static Built listIssuesReceivingEventsSince(String status, Instant from, Instant to, Instant since) {
+		return Built.of(IssueController.buildIssuesReceivingEventsSinceQuery(
+				new IssueFilter(List.of(), null, status, null, from, to, null), since));
+	}
+
+	public static Built listLogRecordsCount(String traceId, String query, Instant from, Instant to) {
+		return Built.of(LogController.buildLogCountQuery(LogRecordFilter.of(List.of(), null, null, traceId, null, query, null,
+				null, TimeWindow.between(from, to))));
+	}
+
+	public static Built listLogRecordsLevels(String traceId, Instant from, Instant to) {
+		return Built.of(LogController.buildNewestLevelsQuery(LogRecordFilter.of(List.of(), null, null, traceId, null, null,
+				null, null, TimeWindow.between(from, to))));
+	}
+
+	public static Built listLogAttributeValues(String key, String traceId, Instant from, Instant to) {
+		return Built.of(LogAttributeSuggestions.buildAttributeValuesQuery(key, LogRecordFilter.of(List.of(), null, null,
+				traceId, null, null, null, null, TimeWindow.between(from, to))));
+	}
+
+	public static String spanCursorAt(Instant start) {
+		return TraceController.spanPage().cursorAfter(Map.of("start_ts", start, "id", new UUID(0, 0)));
+	}
+
+	public static int mostRowsCounted() {
+		return (int) BoundedCount.CEILING + 1;
+	}
+
+	public static List<Built> getTrace(String traceId, String spanCursor) {
+		return List.of(new Built(TraceController.TRACE_COUNTS, List.of(traceId, traceId, traceId, traceId)),
+				Built.of(TraceController.buildSpanPageQuery(traceId, spanCursor)),
+				new Built(TraceController.TRANSACTIONS_BY_TRACE, List.of(traceId)),
+				new Built(TraceController.EVENTS_BY_TRACE, List.of(traceId)));
+	}
+
 	public static Built eventPayload(UUID id) {
 		return new Built(IssueController.EVENT_BY_ID, List.of(id));
 	}
@@ -233,7 +272,13 @@ public final class QueryPlans {
 	public static Built performanceOverview(List<Long> project, List<String> environment, String release, String query,
 			String sort, Instant from, Instant to) {
 		return Built.of(PerformanceOverviewTool
-			.buildPerformanceOverviewQuery(groups(project, environment, release, query, from, to), sort));
+			.buildPerformanceOverviewQuery(groups(project, environment, release, query, from, to), sort, null));
+	}
+
+	public static Built performanceOverviewAfter(long project, String name, String op, double sortValue, String sort,
+			Instant from, Instant to) {
+		return Built.of(PerformanceOverviewTool.buildPerformanceOverviewQuery(groups(List.of(), null, null, null, from, to),
+				sort, new TransactionGroupController.GroupPosition(sortValue, project, name, op)));
 	}
 
 	public static Built performanceCardinality(List<Long> project, List<String> environment, String release,
@@ -251,9 +296,22 @@ public final class QueryPlans {
 	}
 
 	public static Built listTransactions(long project, String name, String op, List<String> environment,
-			String release, String sort, Instant from, Instant to, int limit) {
+			String release, String sort, Instant from, Instant to, String cursor) {
 		return Built.of(TransactionSearchTool
-			.buildTransactionSearchQuery(group(project, name, op, environment, release, from, to), sort, limit));
+			.buildTransactionSearchQuery(group(project, name, op, environment, release, from, to), sort, cursor));
+	}
+
+	public static String listTransactionsCursorAt(String sort, Instant start, double duration) {
+		return TransactionSearchTool.pageSortedBy(sort)
+			.cursorAfter(Map.of("start_ts", start, "duration_ms", duration, "id", new UUID(0, 0)));
+	}
+
+	public static Built listTransactionsCount(long project, String name, String op, Instant from, Instant to) {
+		return Built.of(TransactionSearchTool.buildTransactionCountQuery(group(project, name, op, null, null, from, to)));
+	}
+
+	public static Built listTransactionsOps(long project, String name, Instant from, Instant to) {
+		return Built.of(TransactionSearchTool.buildOpsOfNameQuery(project, name, TimeWindow.between(from, to)));
 	}
 
 	public static Built listTransactionsErrors(long project, String name, String op, Instant from, Instant to) {
@@ -262,10 +320,6 @@ public final class QueryPlans {
 
 	public static List<String> listTransactionsSorts() {
 		return TransactionSearchTool.sortKeys();
-	}
-
-	public static int listTransactionsDefaultFetch() {
-		return TransactionSearchTool.DEFAULT_LIMIT + 1;
 	}
 
 	public static List<Built> listUptimeMonitors(List<Long> project, int days) {
@@ -298,18 +352,37 @@ public final class QueryPlans {
 		return List.of(UptimeFailedChecksTool.DEFAULT_LIMIT, UptimeFailedChecksTool.MAX_LIMIT);
 	}
 
-	public static Built uptimeIncidentHistory(Long monitor, Integer limit) {
+	public static Built uptimeFailedChecksCount(long monitor, Long incident) {
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildFailedCheckCountQuery(monitor, uptimeEarliest(),
+				null, incident);
+		return new Built(query.sql(), query.params());
+	}
+
+	public static Built uptimeIncidentHistory(Long monitor) {
 		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildIncidentHistoryQuery(monitor, uptimeEarliest(),
-				Instant.now(), limit);
+				Instant.now());
+		return new Built(query.sql(), query.params());
+	}
+
+	public static Built uptimeIncidentPage(Long monitor, String cursor) {
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildIncidentPageQuery(monitor, uptimeEarliest(),
+				Instant.now(), cursor);
+		return new Built(query.sql(), query.params());
+	}
+
+	public static String uptimeIncidentCursorAt(Instant opened) {
+		return UptimeStatusService
+			.cursorAfter(new UptimeStatusService.IncidentEntry(0, 0, opened, null, null, null, 0));
+	}
+
+	public static Built uptimeIncidentCount(Long monitor) {
+		UptimeStatusService.UptimeQuery query = UptimeStatusService.buildIncidentCountQuery(monitor, uptimeEarliest(),
+				Instant.now());
 		return new Built(query.sql(), query.params());
 	}
 
 	public static Instant uptimeEarliest() {
 		return Instant.now().minus(Duration.ofDays(UptimeStatusService.WINDOW_DAYS));
-	}
-
-	public static int uptimeIncidentsMaxFetch() {
-		return UptimeIncidentsTool.MAX_LIMIT + 1;
 	}
 
 	public static int uptimeDefaultDays() {

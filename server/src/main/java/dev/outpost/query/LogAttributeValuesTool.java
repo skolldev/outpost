@@ -1,5 +1,7 @@
 package dev.outpost.query;
 
+import dev.outpost.db.PartitionManager;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -26,8 +28,11 @@ class LogAttributeValuesTool implements Tool {
 
 	private final ToolSupport support;
 
-	LogAttributeValuesTool(ToolSupport support) {
+	private final PartitionManager partitions;
+
+	LogAttributeValuesTool(ToolSupport support, PartitionManager partitions) {
 		this.support = support;
+		this.partitions = partitions;
 	}
 
 	@Override
@@ -38,35 +43,40 @@ class LogAttributeValuesTool implements Tool {
 	@Override
 	public LogAttributeValuesResult call(ToolArguments arguments) {
 		String key = arguments.get(KEY);
-		List<String> caveats = new ArrayList<>();
-		ToolSupport.Window window = ToolSupport.window(arguments, LogRecordInputs.FROM, LogRecordInputs.TO, caveats);
+		ToolSupport.Window window = LogRecordInputs.window(arguments, Instant.now(), partitions);
 		LogRecordFilter filter = LogRecordInputs.filter(arguments, support, support.projects(), window);
 		LogAttributeSuggestions.SampledValues sampled = LogAttributeSuggestions.readValues(support.jdbc(),
 				LogAttributeSuggestions.buildAttributeValuesQuery(key, filter));
-		if (filter.withoutAttribute(key).attributes().size() < filter.attributes().size()) {
-			caveats.add("Filters on " + key + " itself were left out, so the values are those the other filters "
-					+ "allow.");
-		}
-		caveats.add(sampled.sampledRecords() < LogAttributeSuggestions.SAMPLE_SIZE
-				? "Values were counted over every one of the " + sampled.sampledRecords()
-						+ " Log Records matching the filters in the window."
-				: "Values were counted over the newest " + LogAttributeSuggestions.SAMPLE_SIZE + " Log Records "
-						+ "matching the filters, not the whole window, so a value only older records hold is missing "
-						+ "and each count is of the sample.");
-		caveats.add("Values are text, as attribute_filters reads them: the number 42 and the string \"42\" are "
-				+ "counted together as 42. Objects, arrays and null are not counted, because no filter can match them.");
-		if (sampled.values().isEmpty()) {
-			caveats.add("None of the " + sampled.sampledRecords() + " Log Records read held a string, number or "
-					+ "boolean under " + key + ". Keys are case-sensitive; list_log_attribute_keys lists them.");
-		}
-		if (sampled.more()) {
-			caveats.add("More than " + LogAttributeSuggestions.MAX_VALUES + " distinct values were found, and only "
-					+ "the " + LogAttributeSuggestions.MAX_VALUES + " held by the most records are returned.");
-		}
+		boolean ownFiltersLeftOut = filter.withoutAttribute(key).attributes().size() < filter.attributes().size();
 		List<AttributeValuePayload> values = sampled.values()
 			.stream()
 			.map(value -> new AttributeValuePayload(value.value(), value.count()))
 			.toList();
-		return new LogAttributeValuesResult(window, key, values, sampled.sampledRecords(), caveats);
+		return support.budget().page(values, LogAttributeSuggestions.MAX_VALUES,
+				shown -> new LogAttributeValuesResult(window, key, shown, sampled.sampledRecords(),
+						caveats(key, sampled, ownFiltersLeftOut, shown.size())));
 	}
+
+	private static List<String> caveats(String key, LogAttributeSuggestions.SampledValues sampled,
+			boolean ownFiltersLeftOut, int shown) {
+		List<String> caveats = new ArrayList<>();
+		if (ownFiltersLeftOut) {
+			caveats.add("Filters on " + key + " itself were left out, so the values are those the other filters "
+					+ "allow.");
+		}
+		if (sampled.sampledRecords() >= LogAttributeSuggestions.SAMPLE_SIZE) {
+			caveats.add("Only the newest " + LogAttributeSuggestions.SAMPLE_SIZE + " Log Records matching the filters were "
+					+ "read, so a value only older records hold is missing.");
+		}
+		if (sampled.values().isEmpty()) {
+			caveats.add("None of the " + sampled.sampledRecords() + " Log Records read held a string, number or "
+					+ "boolean under " + key + ". Keys are case-sensitive; list_log_attribute_keys lists them.");
+		}
+		if (sampled.more() || shown < sampled.values().size()) {
+			caveats.add("More distinct values were found than the " + shown + " returned, which are the ones held by the "
+					+ "most records.");
+		}
+		return caveats;
+	}
+
 }

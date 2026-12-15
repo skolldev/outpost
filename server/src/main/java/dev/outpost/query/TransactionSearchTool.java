@@ -1,11 +1,14 @@
 package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -15,8 +18,9 @@ class TransactionSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionSearchResult(ToolSupport.Window window, String project_slug, String name,
-			@Nullable String op, long transactions_in_traces_with_errors, List<TransactionPayload> transactions,
-			boolean more_transactions_matched, List<String> caveats) {
+			@Nullable String op, @Nullable Long matched, @Nullable Long matched_at_least,
+			long transactions_in_traces_with_errors, List<TransactionPayload> transactions, @Nullable String next_cursor,
+			List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -24,16 +28,28 @@ class TransactionSearchTool implements Tool {
 			String start_ts, double duration_ms, @Nullable String span_status) {
 	}
 
+	private record TransactionRow(UUID id, Instant startTs, TransactionPayload transaction) {
+
+		String position(String sort) {
+			return SORTS.get(sort)
+				.cursorAfter(Map.of("id", id, "start_ts", startTs, "duration_ms", transaction.duration_ms()));
+		}
+	}
+
 	static final int DEFAULT_LIMIT = 10;
 
 	static final int MAX_LIMIT = 50;
 
-	private static final Map<String, String> SORTS = sorts();
+	static final String NO_OP = "(none)";
 
-	private static Map<String, String> sorts() {
-		Map<String, String> sorts = new LinkedHashMap<>();
-		sorts.put("duration_ms", "duration_ms DESC");
-		sorts.put("start_ts", "start_ts DESC");
+	private static final Map<String, KeysetPage> SORTS = sorts();
+
+	private static Map<String, KeysetPage> sorts() {
+		Map<String, KeysetPage> sorts = new LinkedHashMap<>();
+		sorts.put("duration_ms", KeysetPage.of(KeysetPage.KeyColumn.doubles("duration_ms"),
+				KeysetPage.KeyColumn.uuid("id"), MAX_LIMIT));
+		sorts.put("start_ts", KeysetPage.of(KeysetPage.KeyColumn.instant("start_ts"), KeysetPage.KeyColumn.uuid("id"),
+				MAX_LIMIT));
 		return Collections.unmodifiableMap(sorts);
 	}
 
@@ -49,7 +65,7 @@ class TransactionSearchTool implements Tool {
 
 	private static final ToolInput<String> OP = ToolInput.text("op",
 			"The group's op, exactly as performance_overview reports "
-			+ "it. Omit only when the group reports no op. A group's identity is (name, op).");
+			+ "it, or (none) for a group without one. May be omitted when the name has one op.");
 
 	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
 			"Environment Names from list_projects. Matched exactly. "
@@ -81,11 +97,11 @@ class TransactionSearchTool implements Tool {
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_transactions", """
 			The Transactions received for one Transaction Group, slowest first: the drill-down behind \
-			performance_overview. Each row carries the trace_id to pass to get_trace, which is how "this \
-			group is slow" becomes "this is what a slow request did". Identify the group by the exact name \
-			and op performance_overview reported; omit op only when the group reported none. Read the \
-			`caveats` array. These are received Transactions, a sample whenever the SDK samples traces.""",
-			PROJECT_SLUG, NAME, OP, ENVIRONMENTS, RELEASE, SORT, FROM, TO, LIMIT);
+			performance_overview. Each row carries the trace_id to pass to get_trace, to see what a \
+			slow request did. Identify the group by the exact name \
+			and op performance_overview reported. These are received Transactions, a sample whenever the SDK \
+			samples traces.""",
+			PROJECT_SLUG, NAME, OP, ENVIRONMENTS, RELEASE, SORT, FROM, TO, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 
@@ -103,68 +119,92 @@ class TransactionSearchTool implements Tool {
 
 	@Override
 	public TransactionSearchResult call(ToolArguments arguments) {
+		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
 		String projectSlug = arguments.get(PROJECT_SLUG);
 		String name = arguments.get(NAME);
-		String op = arguments.get(OP);
 		List<String> environments = arguments.get(ENVIRONMENTS);
 		String release = arguments.get(RELEASE);
-		List<String> caveats = new ArrayList<>();
-		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, caveats);
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, cursor.firstReadAt());
 		ToolSupport.Projects projects = support.projects();
 		long projectId = projects.resolve(List.of(projectSlug)).get(0);
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		String sortedBy = arguments.get(SORT);
-		int size = arguments.get(LIMIT);
+		String sort = arguments.get(SORT);
 
+		List<String> caveats = new ArrayList<>();
 		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
+		String op = arguments.omits(OP) ? onlyOp(projectId, name, window) : arguments.get(OP);
 
-		TransactionFilter groupFilter = TransactionFilter.of(List.of(projectId), environments, release, window)
-			.inGroup(name, op);
-		SearchQuery search = buildTransactionSearchQuery(groupFilter, sortedBy, size + 1);
-		List<TransactionPayload> rows = jdbc.query(search.sql(),
-				(rs, row) -> new TransactionPayload(rs.getString("trace_id"), rs.getString("environment"),
-						rs.getString("release"), rs.getTimestamp("start_ts").toInstant().toString(),
-						rs.getDouble("duration_ms"), rs.getString("status")),
+		TransactionFilter group = TransactionFilter.of(List.of(projectId), environments, release, window)
+			.inGroup(name, NO_OP.equals(op) ? null : op);
+		SearchQuery search = cursor.reading(() -> buildTransactionSearchQuery(group, sort, cursor.position()));
+		List<TransactionRow> rows = jdbc.query(search.sql(),
+				(rs, row) -> new TransactionRow(rs.getObject("id", UUID.class), rs.getTimestamp("start_ts").toInstant(),
+						new TransactionPayload(rs.getString("trace_id"), rs.getString("environment"), rs.getString("release"),
+								rs.getTimestamp("start_ts").toInstant().toString(), rs.getDouble("duration_ms"),
+								rs.getString("status"))),
 				search.params().toArray());
+		if (rows.isEmpty()) {
+			caveats.add("No Transaction matched between " + window.from() + " and " + window.to() + ". The group is "
+					+ "matched exactly: name and op must be character-for-character what performance_overview reported.");
+		}
 
-		boolean more = rows.size() > size;
-		List<TransactionPayload> transactions = rows.subList(0, Math.min(rows.size(), size));
-		if (more) {
-			caveats.add("More Transactions matched than the " + size + " returned; this is the "
-					+ ("duration_ms".equals(sortedBy) ? "slowest " : "most recent ") + size + " of them.");
-		}
-		if (transactions.isEmpty()) {
-			caveats.add("No Transaction matched between " + window.from() + " and " + window.to() + ". The group key "
-					+ "is matched exactly: name and op must be character-for-character what performance_overview "
-					+ "reported, and op must be supplied whenever the group reports one.");
-		}
-		SearchQuery errors = buildErrorCountQuery(groupFilter);
+		BoundedCount matched = support.matched(buildTransactionCountQuery(group));
+		SearchQuery errors = buildErrorCountQuery(group);
 		long withErrors = jdbc.queryForObject(errors.sql(), Long.class, errors.params().toArray());
-		caveats.add("transactions_in_traces_with_errors counts every Transaction in the group and window, not only those "
-				+ "returned, whose Trace recorded at least one error event, from any Project and at any time. It "
-				+ "is not the Transaction's own span_status. Divide by performance_overview's transactions_received "
-				+ "for the same filters to get a rate; get_trace shows a Trace's errors.");
-		caveats.add("These are the Transactions Outpost received, not the requests served. Sentry SDKs sample "
-				+ "traces and Outpost stores no sample rate, so the slowest received Transaction is not "
-				+ "necessarily the slowest request served.");
-		return new TransactionSearchResult(ToolSupport.Window.of(window), projectSlug, name, op, withErrors,
-				transactions, more, caveats);
+		return support.budget().page(rows, arguments.get(LIMIT),
+				shown -> new TransactionSearchResult(ToolSupport.Window.of(window), projectSlug, name, op, matched.matched(),
+						matched.matchedAtLeast(), withErrors,
+						shown.stream().map(TransactionRow::transaction).toList(),
+						shown.size() < rows.size() ? cursor.after(shown.getLast().position(sort)) : null,
+						caveats));
 	}
 
-	static SearchQuery buildTransactionSearchQuery(TransactionFilter filter, String sort, int limit) {
+	@Nullable
+	private String onlyOp(long projectId, String name, TimeWindow window) {
+		SearchQuery search = buildOpsOfNameQuery(projectId, name, window);
+		List<String> ops = jdbc.query(search.sql(), (rs, row) -> Objects.requireNonNullElse(rs.getString("op"), NO_OP),
+				search.params().toArray());
+		if (ops.size() > 1) {
+			throw new RefusedInputException("The Transaction Group name '" + name + "' has several ops in this window: "
+					+ String.join(", ", ops) + ". Pass one as op.");
+		}
+		return ops.isEmpty() ? null : ops.getFirst();
+	}
+
+	static SearchQuery buildOpsOfNameQuery(long projectId, String name, TimeWindow window) {
+		StringBuilder sql = new StringBuilder("SELECT op FROM txn WHERE 1=1");
+		List<Object> params = new ArrayList<>();
+		TransactionFilter.of(List.of(projectId), null, null, window).named(name, TransactionFilter.Op.ANY).appendTo(sql, params);
+		sql.append(" GROUP BY op ORDER BY op NULLS LAST");
+		return new SearchQuery(sql.toString(), params);
+	}
+
+	static SearchQuery buildTransactionSearchQuery(TransactionFilter filter, String sort, @Nullable String cursor) {
 		StringBuilder sql = new StringBuilder("""
-				SELECT trace_id, environment, release, start_ts, duration_ms, status
+				SELECT id, trace_id, environment, release, start_ts, duration_ms, status
 				FROM txn WHERE 1=1""");
 		List<Object> params = new ArrayList<>();
 		filter.appendTo(sql, params);
-		sql.append(" ORDER BY ").append(SORTS.get(sort)).append(" LIMIT ?");
-		params.add(limit);
+		KeysetPage.Tail tail = SORTS.get(sort).build(cursor);
+		sql.append(tail.sql());
+		params.addAll(tail.params());
 		return new SearchQuery(sql.toString(), params);
+	}
+
+	static SearchQuery buildTransactionCountQuery(TransactionFilter filter) {
+		StringBuilder sql = new StringBuilder("SELECT 1 FROM txn WHERE 1=1");
+		List<Object> params = new ArrayList<>();
+		filter.appendTo(sql, params);
+		return new SearchQuery(BoundedCount.of(sql.toString()), params);
 	}
 
 	static SearchQuery buildErrorCountQuery(TransactionFilter filter) {
 		return TransactionGroupController.buildErrorQuery(filter);
+	}
+
+	static KeysetPage pageSortedBy(String sort) {
+		return SORTS.get(sort);
 	}
 
 	static List<String> sortKeys() {

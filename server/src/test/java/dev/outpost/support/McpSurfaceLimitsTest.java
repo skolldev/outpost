@@ -122,6 +122,13 @@ class McpSurfaceLimitsTest {
 	}
 
 	@Test
+	void theSpareOfAResponseWithinItsAdrCapNeverLiftsItsLimitOverThatCap() {
+		McpSurfaceLimits limits = McpSurfaceLimits.read(ADR, "response/get_trace 5000\n");
+
+		assertThat(limits.loweredTo(Map.of("response/get_trace", 1990)).limit("response/get_trace")).isEqualTo(2000);
+	}
+
+	@Test
 	void updatingDropsAnItemThatIsNoLongerMeasured() {
 		assertThat(McpSurfaceLimits.read(ADR, "tool/gone 3400\n").loweredTo(Map.of()).baselineText()).isEmpty();
 	}

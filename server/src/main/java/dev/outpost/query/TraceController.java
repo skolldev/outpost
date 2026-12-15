@@ -198,6 +198,32 @@ public class TraceController {
 			FROM span WHERE trace_id = ? ORDER BY start_ts
 			""";
 
+	private static final KeysetPage SPAN_PAGE = KeysetPage
+		.of(KeysetPage.KeyColumn.instant("start_ts"), KeysetPage.KeyColumn.uuid("id"), 200)
+		.ascending();
+
+	static final String TRACE_COUNTS = """
+			SELECT (SELECT count(*) FROM txn WHERE trace_id = ?) AS transactions_received,
+			       (SELECT count(*) FROM span WHERE trace_id = ?) AS spans_received,
+			       (SELECT count(*) FROM event WHERE trace_id = ?) AS error_events_received,
+			       (SELECT count(*) FROM log_record WHERE trace_id = ?) AS log_records_received
+			""";
+
+	static KeysetPage spanPage() {
+		return SPAN_PAGE;
+	}
+
+	static SearchQuery buildSpanPageQuery(String traceId, String cursor) {
+		StringBuilder sql = new StringBuilder("""
+				SELECT id, project_id, span_id, parent_span_id, op, description, start_ts, end_ts, duration_ms, status
+				FROM span WHERE trace_id = ?""");
+		List<Object> params = new ArrayList<>(List.of(traceId));
+		KeysetPage.Tail tail = SPAN_PAGE.build(cursor);
+		sql.append(tail.sql());
+		params.addAll(tail.params());
+		return new SearchQuery(sql.toString(), params);
+	}
+
 	static final String EVENTS_BY_TRACE = """
 			SELECT id, project_id, issue_id, environment, "timestamp", trace_id, level, message, exception_type,
 			       data #>> '{contexts,trace,span_id}' AS span_id

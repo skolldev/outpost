@@ -36,11 +36,13 @@ public class EventStore {
 	}
 
 	private static final String ISSUE_UPSERT = """
-			INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, event_count)
-			VALUES (?, ?, ?, ?, ?, 'unresolved', ?, ?, 1)
+			INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, last_received_at,
+			                   event_count)
+			VALUES (?, ?, ?, ?, ?, 'unresolved', ?, ?, ?, 1)
 			ON CONFLICT (project_id, fingerprint) DO UPDATE SET
 			    first_seen = LEAST(issue.first_seen, EXCLUDED.first_seen),
 			    last_seen = GREATEST(issue.last_seen, EXCLUDED.last_seen),
+			    last_received_at = EXCLUDED.last_received_at,
 			    title = EXCLUDED.title,
 			    culprit = EXCLUDED.culprit,
 			    level = EXCLUDED.level,
@@ -164,7 +166,7 @@ public class EventStore {
 			IssueUpsert upsert = jdbc.queryForObject(ISSUE_UPSERT,
 					(rs, i) -> new IssueUpsert(rs.getLong("id"), rs.getBoolean("inserted")), event.projectId(),
 					event.fingerprint(), event.title(), event.culprit(), event.level(),
-					Timestamp.from(event.timestamp()), Timestamp.from(event.timestamp()));
+					Timestamp.from(event.timestamp()), Timestamp.from(event.timestamp()), Timestamp.from(Instant.now()));
 			long issueId = upsert.id();
 			if (upsert.inserted()) {
 				newIssues.add(new NotificationOccurrence.NewIssue(event.projectId(), issueId, event.title(),

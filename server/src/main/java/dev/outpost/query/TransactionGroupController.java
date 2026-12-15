@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -169,7 +170,28 @@ public class TransactionGroupController {
 		return new Trend(TimeBuckets.alignDown(window.from(), bucket), bucket.toSeconds(), points);
 	}
 
+	record GroupPosition(double sortValue, long projectId, String name, @Nullable String op) {
+
+		private static final String GROUP = "(project_id, name, op IS NULL, coalesce(op, ''))";
+
+		private static final String NOT_THIS_GROUP_AGAIN_IF_ITS_SUM_ROUNDS_DIFFERENTLY = GROUP + " <> (?, ?, ?, ?)";
+
+		private void appendAfter(StringBuilder sql, String order, List<Object> params) {
+			List<Object> group = List.of(projectId, name, op == null, op == null ? "" : op);
+			sql.append("\nWHERE (%s < ? OR (%s = ? AND %s > (?, ?, ?, ?)))".formatted(order, order, GROUP));
+			params.add(sortValue);
+			params.add(sortValue);
+			params.addAll(group);
+			sql.append("\n  AND ").append(NOT_THIS_GROUP_AGAIN_IF_ITS_SUM_ROUNDS_DIFFERENTLY);
+			params.addAll(group);
+		}
+	}
+
 	static SearchQuery buildLeaderboardQuery(TransactionFilter filter, String sort) {
+		return buildLeaderboardQuery(filter, sort, null);
+	}
+
+	static SearchQuery buildLeaderboardQuery(TransactionFilter filter, String sort, @Nullable GroupPosition after) {
 
 		String order = SORTS.get(sort);
 		if (order == null) {
@@ -189,10 +211,15 @@ public class TransactionGroupController {
 
 				GROUP BY project_id, name, op
 				HAVING count(*) >= %d
-				) g
+				) g""".formatted(MIN_SAMPLES));
+		if (after != null) {
+			after.appendAfter(sql, order, params);
+		}
+		sql.append("""
+
 				ORDER BY %s DESC, project_id, name, op
 				LIMIT %d
-				""".formatted(MIN_SAMPLES, order, MAX_GROUPS + 1));
+				""".formatted(order, MAX_GROUPS + 1));
 		return new SearchQuery(sql.toString(), params);
 	}
 

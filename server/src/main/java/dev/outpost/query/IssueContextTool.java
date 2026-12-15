@@ -3,6 +3,7 @@ package dev.outpost.query;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 import dev.outpost.symbolication.Symbolicator;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -11,10 +12,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -90,11 +91,6 @@ class IssueContextTool implements Tool {
 			@Nullable String span_status, String start_ts, String end_ts, double duration_ms) {
 	}
 
-	static final String EDGE_RELEASES_CAVEAT = "first_release and last_release are the releases of the Events "
-			+ "received at first_seen and last_seen, in any Environment; they are absent when that Event carried no "
-			+ "release or is no longer stored. Once retention removes an Issue's oldest Events, first_seen moves to "
-			+ "the oldest Event kept, and first_release with it.";
-
 	static final int DEFAULT_LOG_WINDOW_MINUTES = 5;
 
 	static final int MAX_LOG_WINDOW_MINUTES = 60;
@@ -138,11 +134,11 @@ class IssueContextTool implements Tool {
 			latest Event (optionally the latest within one Environment), that Event's exception and stack \
 			frames, the breadcrumbs leading up to it, the Log Records recorded around it, and a summary of \
 			its Trace, the release of its first and last Event, and how many of its Events were stored in each \
-			bucket of a window. The Issue's status is unresolved, resolved, or muted; a muted Issue also reports \
+			non-empty bucket of a window. The Issue's status is unresolved, resolved, or muted; a muted Issue also reports \
 			drops_new_events, and when that is true its new Events are counted in events_dropped and not \
 			stored. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
-			array: it names what was truncated, defaulted, or omitted, including which parts of the raw \
-			event payload are not returned here.""",
+			array: it names what was truncated or omitted, including the Event payload keys \
+			not returned here.""",
 			ISSUE_ID, ENVIRONMENT, LOG_WINDOW_MINUTES, FROM, TO);
 
 	private final JdbcTemplate jdbc;
@@ -169,8 +165,7 @@ class IssueContextTool implements Tool {
 	public IssueContextResult call(ToolArguments arguments) {
 		long issueId = arguments.get(ISSUE_ID);
 		String environment = arguments.get(ENVIRONMENT);
-		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, new ArrayList<>());
-		boolean defaulted = arguments.omits(FROM);
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, Instant.now());
 		if (environment != null) {
 			support.requireKnownEnvironments(List.of(environment));
 		}
@@ -180,50 +175,102 @@ class IssueContextTool implements Tool {
 			.findFirst()
 			.orElseThrow(() -> new RefusedInputException("no Issue with id " + issueId));
 
-		List<String> caveats = new ArrayList<>();
 		IssuePayload issue = context.issue().withEdgeReleases(activity.edgeReleases(issueId));
-		caveats.add(EDGE_RELEASES_CAVEAT);
-		EventFrequencyPayload frequency = frequency(issueId, environment, requested, defaulted, caveats);
+		EventFrequencyPayload frequency = frequency(issueId, environment, requested);
 		if (context.eventId() == null) {
-			caveats.add(environment == null
-					? "This Issue has no Event left in retention, so no Event, stack, breadcrumbs, Log Records or "
-							+ "Trace are returned. The Issue's own counters are cumulative and still stand."
-					: "This Issue has no Event in retention for Environment '" + environment + "'. It may "
-							+ "never have occurred there, or those Events may have aged out. Omit environment for "
-							+ "the Issue's latest Event overall.");
-			return new IssueContextResult(issue, null, null, List.of(), null, List.of(), null, frequency, caveats);
-		}
-		if (environment != null) {
-			caveats.add("latest_event is the latest Event received in Environment '" + environment
-					+ "', not the Issue's latest overall. Omit environment for that one.");
+			return new IssueContextResult(issue, null, null, List.of(), null, List.of(), null, frequency,
+					List.of(whyNoEvent(environment)));
 		}
 
-		ExceptionPayload exception = exception(context, caveats);
-		List<BreadcrumbPayload> breadcrumbs = breadcrumbs(context.data(), caveats);
-		Window window = window(context.eventTimestamp(), arguments, caveats);
-		LogWindowPayload logWindow = new LogWindowPayload(window.start().toString(), window.end().toString(),
-				window.minutes());
-		List<LogRecordPayload> logRecords = logRecords(context, window, caveats);
-		TracePayload trace = trace(context.traceId(), caveats);
-		caveats.addAll(omittedEventDataKeys(context.data()));
-		return new IssueContextResult(issue, context.event(), exception, breadcrumbs, logWindow, logRecords, trace,
-				frequency, caveats);
+		int minutes = arguments.get(LOG_WINDOW_MINUTES);
+		Instant logsFrom = context.eventTimestamp().minus(Duration.ofMinutes(minutes));
+		LogWindowPayload logWindow = new LogWindowPayload(logsFrom.toString(), context.eventTimestamp().toString(),
+				minutes);
+		Evidence evidence = new Evidence(framesNearestTheThrowSite(context), newestBreadcrumbs(context),
+				newestLogRecords(context, logsFrom));
+		TracePayload trace = trace(context.traceId());
+
+		IntFunction<IssueContextResult> holding = percent -> {
+			Evidence kept = evidence.share(percent);
+			return new IssueContextResult(issue, context.event(), exception(context.data(), kept.frames().rows()),
+					kept.breadcrumbs().rows().reversed(), logWindow, kept.logRecords().rows().reversed(), trace, frequency,
+					caveats(context, environment, kept, trace));
+		};
+		ResponseBudget budget = support.budget();
+		return holding.apply(budget.most(1, 100, percent -> budget.withReadableText(holding.apply(percent))));
 	}
 
-	private EventFrequencyPayload frequency(long issueId, @Nullable String environment, ToolSupport.Window window,
-			boolean defaulted, List<String> caveats) {
+	@Override
+	public Set<String> fieldsAnotherToolReturnsWhole() {
+		return Set.of("message", "value", "type", "module", "function", "filename", "abs_path", "context_line",
+				"category", "application_user", "body");
+	}
+
+	private record Nearest<R>(List<R> rows, int available) {
+
+		Nearest<R> share(int percent) {
+			return new Nearest<>(ResponseBudget.share(rows, percent), available);
+		}
+
+		boolean incomplete() {
+			return rows.size() < available;
+		}
+	}
+
+	private record Evidence(Nearest<FramePayload> frames, Nearest<BreadcrumbPayload> breadcrumbs,
+			Nearest<LogRecordPayload> logRecords) {
+
+		Evidence share(int percent) {
+			return new Evidence(frames.share(percent), breadcrumbs.share(percent), logRecords.share(percent));
+		}
+	}
+
+	private static String whyNoEvent(@Nullable String environment) {
+		return environment == null
+				? "This Issue has no Event left in retention, so no Event, stack, breadcrumbs, Log Records or "
+						+ "Trace are returned. The Issue's own counters are cumulative and still stand."
+				: "This Issue has no Event in retention for Environment '" + environment + "'. It may "
+						+ "never have occurred there, or those Events may have aged out. Omit environment for "
+						+ "the Issue's latest Event overall.";
+	}
+
+	private static List<String> caveats(Context context, @Nullable String environment, Evidence kept,
+			@Nullable TracePayload trace) {
+		List<String> caveats = new ArrayList<>();
+		if (environment != null) {
+			caveats.add("latest_event is the latest Event received in Environment '" + environment
+					+ "', not the Issue's latest overall, and event_frequency counts only that Environment. Omit "
+					+ "environment for both.");
+		}
+		caveats.addAll(unsymbolicated(context));
+		if (kept.frames().incomplete()) {
+			caveats.add("Only the " + kept.frames().rows().size() + " frames nearest the throw site are returned, of "
+					+ kept.frames().available() + " in the stack.");
+		}
+		if (kept.breadcrumbs().incomplete()) {
+			caveats.add("Only the " + kept.breadcrumbs().rows().size() + " breadcrumbs immediately before the Event are "
+					+ "returned, of " + kept.breadcrumbs().available() + " recorded.");
+		}
+		if (kept.logRecords().incomplete()) {
+			caveats.add("Only the " + kept.logRecords().rows().size() + " Log Records closest to the Event are returned; "
+					+ "more were received in log_window. list_log_records pages through them.");
+		}
+		if (trace == null) {
+			caveats.add(context.hasTraceId() ? "The Event carries trace_id " + context.traceId()
+					+ " but no Transaction has arrived for it, so no Trace summary is available."
+					: "The Event carries no trace_id, so it cannot be placed in a Trace.");
+		}
+		caveats.addAll(omittedEventDataKeys(context.data()));
+		return caveats;
+	}
+
+	private EventFrequencyPayload frequency(long issueId, @Nullable String environment, ToolSupport.Window window) {
 		IssueActivityService.EventFrequency frequency = activity.eventFrequency(issueId,
 				environment == null ? null : List.of(environment), window.fromInstant(), window.toInstant());
-		caveats.add("event_frequency counts the Events of this Issue stored in each bucket"
-				+ (environment == null ? "" : " in Environment '" + environment + "'") + ", from "
-				+ frequency.from() + " to " + frequency.to()
-				+ (defaulted ? " (from was not supplied, so the last " + ToolSupport.DEFAULT_WINDOW_DAYS
-						+ " days were read)" : "")
-				+ ". The first bucket starts at or before `from` and counts only Events from `from` "
-				+ "on. Events a muted Issue dropped, and Events past retention, are not counted.");
 		return new EventFrequencyPayload(window, frequency.bucketSeconds(),
 				frequency.buckets()
 					.stream()
+					.filter(bucket -> bucket.count() > 0)
 					.map(bucket -> new FrequencyBucketPayload(bucket.start().toString(), bucket.count()))
 					.toList());
 	}
@@ -269,113 +316,79 @@ class IssueContextTool implements Tool {
 				LogRecordFilter.inEnvironment(projectId, environment, TimeWindow.between(from, to)), null);
 	}
 
-	private static ExceptionPayload exception(Context context, List<String> caveats) {
+	private static List<String> unsymbolicated(Context context) {
 		String status = context.symbolicationStatus();
-		if (Symbolicator.STATUS_PARTIAL.equals(status) || Symbolicator.STATUS_MISSING_SOURCEMAP.equals(status)) {
-			String release = context.event().release();
-			caveats.add("The stack is not symbolicated (symbolication_status=" + status
-					+ "). Frames may name generated files, minified function names and generated line numbers "
-					+ "rather than source, so do not treat them as source locations. "
-					+ (release == null || release.isBlank()
-							? "The Event carries no release, and stored Events are re-symbolicated by release, so "
-									+ "source maps uploaded later do not change this stack."
-							: "This is recoverable: uploading source maps for release " + release
-									+ " re-symbolicates the stored Events of that release."));
+		if (!Symbolicator.STATUS_PARTIAL.equals(status) && !Symbolicator.STATUS_MISSING_SOURCEMAP.equals(status)) {
+			return List.of();
 		}
+		String release = context.event().release();
+		return List.of("The stack is not symbolicated (symbolication_status=" + status
+				+ "). Frames may name generated files, minified function names and generated line numbers "
+				+ "rather than source, so do not treat them as source locations. "
+				+ (release == null || release.isBlank()
+						? "The Event carries no release, and stored Events are re-symbolicated by release, so "
+								+ "source maps uploaded later do not change this stack."
+						: "This is recoverable: uploading source maps for release " + release
+								+ " re-symbolicates the stored Events of that release."));
+	}
 
-		JsonNode values = context.data().path("exception").path("values");
-		if (!values.isArray() || values.isEmpty()) {
+	@Nullable
+	private static ExceptionPayload exception(JsonNode data, List<FramePayload> frames) {
+		JsonNode values = exceptionValues(data);
+		if (values.isEmpty()) {
 			return null;
 		}
 		JsonNode primary = values.get(values.size() - 1);
-		JsonNode frames = primary.path("stacktrace").path("frames");
-
 		return new ExceptionPayload(text(primary, "type"), text(primary, "value"), text(primary, "module"),
-				values.size() - 1, frames.isArray() ? frames.size() : 0, frames(frames, caveats));
+				values.size() - 1, primary.path("stacktrace").path("frames").size(), frames);
 	}
 
-	private static List<FramePayload> frames(JsonNode frames, List<String> caveats) {
-		if (!frames.isArray() || frames.isEmpty()) {
-			return List.of();
-		}
-		List<FramePayload> kept = new ArrayList<>();
-		for (int i = frames.size() - 1; i >= 0 && kept.size() < MAX_STACK_FRAMES; i--) {
+	private static JsonNode exceptionValues(JsonNode data) {
+		JsonNode values = data.path("exception").path("values");
+		return values.isArray() ? values : JsonNodeFactory.instance.arrayNode();
+	}
+
+	private static Nearest<FramePayload> framesNearestTheThrowSite(Context context) {
+		JsonNode values = exceptionValues(context.data());
+		JsonNode frames = values.path(values.size() - 1).path("stacktrace").path("frames");
+		List<FramePayload> nearest = new ArrayList<>();
+		for (int i = frames.size() - 1; i >= 0 && nearest.size() < MAX_STACK_FRAMES; i--) {
 			JsonNode frame = frames.get(i);
-			kept.add(new FramePayload(text(frame, "function"), text(frame, "module"), text(frame, "filename"),
+			nearest.add(new FramePayload(text(frame, "function"), text(frame, "module"), text(frame, "filename"),
 					text(frame, "abs_path"), number(frame, "lineno"), number(frame, "colno"),
 					frame.hasNonNull("in_app") ? frame.get("in_app").asBoolean() : null,
 					text(frame, "context_line")));
 		}
-		if (frames.size() > kept.size()) {
-			caveats.add("Only the " + kept.size() + " frames nearest the throw site are returned, of "
-					+ frames.size() + " in the stack.");
-		}
-		return kept;
+		return new Nearest<>(nearest, frames.size());
 	}
 
-	private static List<BreadcrumbPayload> breadcrumbs(JsonNode data, List<String> caveats) {
-		JsonNode raw = data.path("breadcrumbs");
+	private static Nearest<BreadcrumbPayload> newestBreadcrumbs(Context context) {
+		JsonNode raw = context.data().path("breadcrumbs");
 		JsonNode values = raw.isArray() ? raw : raw.path("values");
-		if (!values.isArray() || values.isEmpty()) {
-			return List.of();
-		}
-		int from = Math.max(0, values.size() - MAX_BREADCRUMBS);
-		List<BreadcrumbPayload> kept = new ArrayList<>();
-		for (int i = from; i < values.size(); i++) {
+		List<BreadcrumbPayload> newest = new ArrayList<>();
+		for (int i = values.size() - 1; i >= 0 && newest.size() < MAX_BREADCRUMBS; i--) {
 			JsonNode crumb = values.get(i);
-			kept.add(new BreadcrumbPayload(time(crumb, "timestamp"), text(crumb, "type"), text(crumb, "category"),
+			newest.add(new BreadcrumbPayload(time(crumb, "timestamp"), text(crumb, "type"), text(crumb, "category"),
 					text(crumb, "level"), text(crumb, "message")));
 		}
-		if (from > 0) {
-			caveats.add("Only the " + kept.size() + " breadcrumbs immediately before the Event are returned, of "
-					+ values.size() + " recorded.");
-		}
-		return kept;
+		return new Nearest<>(newest, values.size());
 	}
 
-	private List<LogRecordPayload> logRecords(Context context, Window window, List<String> caveats) {
-		SearchQuery search = buildSurroundingLogQuery(context.projectId(), context.event().environment(), window.start(),
-				exclusiveLogWindowEnd(window.end()));
-		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, i) -> {
-			Map<String, Object> row = new LinkedHashMap<>();
-			row.put("id", rs.getObject("id", UUID.class).toString());
-			row.put("timestamp", rs.getTimestamp("timestamp").toInstant().toString());
-			row.put("environment", rs.getString("environment"));
-			row.put("level", rs.getString("level"));
-			row.put("body", rs.getString("body"));
-			row.put("trace_id", rs.getString("trace_id"));
-			row.put("span_id", rs.getString("span_id"));
-			return row;
-		}, search.params().toArray());
-
-		KeysetPage.Page page = LogController.logPage().paginate(rows, MAX_LOG_RECORDS);
-		if (page.nextCursor() != null) {
-			caveats.add("Only the " + page.rows().size() + " Log Records closest to the Event are returned; "
-					+ "more matched the window, and the earliest of them were dropped. Narrow "
-					+ "log_window_minutes to be sure of reaching further back without truncation.");
-		}
-		List<Map<String, Object>> chronological = new ArrayList<>(page.rows());
-		Collections.reverse(chronological);
-		boolean bodyTruncated = false;
-		List<LogRecordPayload> records = new ArrayList<>();
-		for (Map<String, Object> row : chronological) {
-			String body = (String) row.get("body");
-			bodyTruncated |= body != null && body.length() > LogSearchTool.MAX_BODY_CHARS;
-			records.add(new LogRecordPayload((String) row.get("timestamp"), (String) row.get("environment"),
-					(String) row.get("level"), ToolSupport.truncate(body, LogSearchTool.MAX_BODY_CHARS),
-					(String) row.get("trace_id"), (String) row.get("span_id")));
-		}
-		if (bodyTruncated) {
-			caveats.add("At least one Log Record body was longer than " + LogSearchTool.MAX_BODY_CHARS
-					+ " characters and was cut off at that length. The kept text is the start of what was "
-					+ "received, verbatim.");
-		}
-		return records;
+	private Nearest<LogRecordPayload> newestLogRecords(Context context, Instant from) {
+		SearchQuery search = buildSurroundingLogQuery(context.projectId(), context.event().environment(), from,
+				exclusiveLogWindowEnd(context.eventTimestamp()));
+		List<LogRecordPayload> newest = jdbc.query(search.sql(),
+				(rs, i) -> new LogRecordPayload(rs.getTimestamp("timestamp").toInstant().toString(),
+						rs.getString("environment"), rs.getString("level"),
+						ResponseBudget.cut(rs.getString("body"), LogSearchTool.MAX_BODY_CHARS), rs.getString("trace_id"),
+						rs.getString("span_id")),
+				search.params().toArray());
+		return new Nearest<>(newest.subList(0, Math.min(newest.size(), MAX_LOG_RECORDS)), newest.size());
 	}
 
-	private TracePayload trace(String traceId, List<String> caveats) {
+	@Nullable
+	private TracePayload trace(@Nullable String traceId) {
 		if (traceId == null || traceId.isBlank()) {
-			caveats.add("The Event carries no trace_id, so it cannot be placed in a Trace.");
 			return null;
 		}
 		SearchQuery search = buildTraceSummaryQuery(traceId);
@@ -387,12 +400,7 @@ class IssueContextTool implements Tool {
 						rs.getTimestamp("end_ts").toInstant().toString(), rs.getDouble("duration_ms")),
 				rs.getLong("transactions_received"), rs.getLong("spans_received"),
 				rs.getLong("error_events_received")), search.params().toArray());
-		if (rows.isEmpty()) {
-			caveats.add("The Event carries trace_id " + traceId
-					+ " but no Transaction has arrived for it, so no Trace summary is available.");
-			return null;
-		}
-		return rows.get(0);
+		return rows.isEmpty() ? null : rows.getFirst();
 	}
 
 	private static List<String> omittedEventDataKeys(JsonNode data) {
@@ -410,26 +418,18 @@ class IssueContextTool implements Tool {
 				+ "projected; these keys were present and are not included: " + String.join(", ", omitted) + ".");
 	}
 
-	private record Window(Instant start, Instant end, int minutes) {
-	}
-
 	private static final Duration POSTGRES_TIMESTAMP_RESOLUTION = Duration.of(1, ChronoUnit.MICROS);
 
 	static Instant exclusiveLogWindowEnd(Instant eventTimestamp) {
 		return eventTimestamp.plus(POSTGRES_TIMESTAMP_RESOLUTION);
 	}
 
-	private static Window window(Instant eventTimestamp, ToolArguments arguments, List<String> caveats) {
-		int minutes = arguments.get(LOG_WINDOW_MINUTES);
-		if (arguments.omits(LOG_WINDOW_MINUTES)) {
-			caveats.add("log_window_minutes was not supplied, so the default of " + DEFAULT_LOG_WINDOW_MINUTES
-					+ " minutes before the Event was applied.");
-		}
-		return new Window(eventTimestamp.minus(Duration.ofMinutes(minutes)), eventTimestamp, minutes);
-	}
-
 	private record Context(IssuePayload issue, EventPayload event, long projectId, UUID eventId,
 			Instant eventTimestamp, String traceId, String symbolicationStatus, JsonNode data) {
+
+		boolean hasTraceId() {
+			return traceId != null && !traceId.isBlank();
+		}
 	}
 
 	private Context mapContext(ResultSet rs, int rowNum) throws SQLException {

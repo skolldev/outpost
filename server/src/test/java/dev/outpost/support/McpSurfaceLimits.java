@@ -84,8 +84,12 @@ public record McpSurfaceLimits(Caps caps, SortedMap<String, Integer> baseline) {
 		return new McpSurfaceLimits(caps, lowered);
 	}
 
-	private static int recorded(String item, int bytes) {
-		return item.startsWith(RESPONSE) ? bytes + bytes * RESPONSE_HEADROOM_PERCENT / 100 : bytes;
+	private int recorded(String item, int bytes) {
+		if (!item.startsWith(RESPONSE)) {
+			return bytes;
+		}
+		int withSpare = bytes + bytes * RESPONSE_HEADROOM_PERCENT / 100;
+		return bytes <= caps.response() ? Math.min(withSpare, caps.response()) : withSpare;
 	}
 
 	public String baselineText() {

@@ -6,7 +6,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
 - **Four byte caps, enforced by a failing test.** `McpSurfaceCapsTest` connects with the MCP Java SDK's own `McpSyncClient` over streamable HTTP. It reads the caps from the table below, so raising one means amending this ADR in the same diff.
   - It also reads `GET /api/agent`, which serves the same text.
-  - Each Tool is called at its widest settings against `GuardDataset`, and every response must fit the response cap. A result field that no measured response fills in fails the test, so no response is measured with fields missing.
+  - Each Tool is called at its widest settings against `GuardDataset`, and every response must fit the response cap. A result field that no measured response fills in fails the test, so no response is measured with fields missing. `matched_at_least` is exempt where `matched` was filled in, because it takes that field's place.
   - When it fails, the message names the size, the cap and the largest Tools, and says to cut a sentence or move a fact into a result, caveat or error, not to raise the cap.
 
   Bytes are counted as compact UTF-8 JSON, because tokens depend on the tokenizer.
@@ -53,9 +53,11 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   - `op: "(none)"` selects the Transaction Group without an op; it is the Tools' spelling of ADR-0049's third op state.
 
 - **Results explain themselves.**
-  - Every list returns `matched` (exact up to 10,000, otherwise `matched_at_least`), its rows, and `next_cursor` while more remain.
-  - A cursor carries a hash of its Tool, sort and filters, and is refused with any other query.
-  - Pages of Issues report how many matching Issues changed since the first page, because a keyset cursor over a changing sort key can skip them.
+  - The lists that page are `list_issues`, `list_log_records`, `performance_overview`, `list_transactions`, `list_uptime_incidents` and `list_failed_uptime_checks`. Each returns `matched` (exact up to 10,000, otherwise `matched_at_least`), its rows, and `next_cursor` while more remain.
+  - A cursor carries a hash of its Tool, sort and filters, and is refused with any other query. It also carries the time of the first page, so a window that defaults to ending now stays where the first page put it.
+  - Spans page on their start time and row id, not their `span_id`: an SDK can send the same `span_id` twice in a Trace, and a page that ended between the two would skip one.
+  - The other lists take no cursor. Over the cap they list less of each row, then fewer rows, and a caveat says what was left out.
+  - Pages of Issues report how many matching Issues received Events since the first page, because a keyset cursor over a changing sort key can skip them. `issue.last_received_at` records that arrival, because `last_seen` is the SDK's timestamp and a late Event moves an Issue without reaching it.
   - A response stays under the response cap at run time: a list stops early and returns `next_cursor`, so paging always moves forward and cannot loop. A cut string ends `…[+N chars]`, or `…[+N chars, not retrievable]` when no Tool returns the rest. `get_event_payload` lists the top-level keys too large to return, with their sizes, and fetches them through `keys`.
   - The window is always `window: {from, to}`. `list_log_attribute_keys` returns `window: {from}`, because it reads a catalogue that only a start can narrow. A muted list of Issues has no `window`, because none is applied.
   - Ids appear only where a Tool takes them (ADR-0027).

@@ -98,7 +98,7 @@ class McpToolQueryReuseTest {
 			.containing("checkout");
 
 		for (String sort : TransactionGroupController.sortKeys()) {
-			assertThat(PerformanceOverviewTool.buildPerformanceOverviewQuery(filter, sort))
+			assertThat(PerformanceOverviewTool.buildPerformanceOverviewQuery(filter, sort, null))
 				.as("performance_overview sorted by %s", sort)
 				.isEqualTo(TransactionGroupController.buildLeaderboardQuery(filter, sort));
 		}
@@ -146,6 +146,11 @@ class McpToolQueryReuseTest {
 	@Test
 	void theSampleFloorIsTheOnePerformanceOverviewNamesInItsField() {
 		assertThat(TransactionGroupController.minSamples()).as("groups_below_5_transactions").isEqualTo(5);
+	}
+
+	@Test
+	void theGuardsOfListTransactionsCoverBothItsOrders() {
+		assertThat(TransactionSearchTool.sortKeys()).containsExactly("duration_ms", "start_ts");
 	}
 
 	@Test

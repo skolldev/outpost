@@ -227,7 +227,7 @@ class ToolTransportsIntegrationTest {
 
 		answers("list_issues", omitted).forEach(result -> {
 			assertThat(result.path("issues").size()).isEqualTo(1);
-			assertThat(result.path("caveats").toString()).contains("limit was not supplied", "from was not supplied");
+			assertThat(result.path("matched").asInt()).isEqualTo(1);
 		});
 	}
 
@@ -248,14 +248,6 @@ class ToolTransportsIntegrationTest {
 			.forEach(result -> assertThat(result.path("log_records").size()).isEqualTo(1));
 		answers("get_issue", Map.of("issue_id", String.valueOf(issueId)))
 			.forEach(result -> assertThat(result.path("issue").path("id").asLong()).isEqualTo(issueId));
-	}
-
-	@Test
-	void twentyFiveAsAStringIsReadAsTheLimitTwentyFive() {
-		answers("list_issues", Map.of("limit", "25")).forEach(result -> {
-			assertThat(result.path("issues").size()).isEqualTo(1);
-			assertThat(result.path("caveats").toString()).doesNotContain("limit was not supplied");
-		});
 	}
 
 	@Test
@@ -317,79 +309,6 @@ class ToolTransportsIntegrationTest {
 			.path("application_users_affected").asLong()).isEqualTo(3));
 		answers("get_issue", Map.of("issue_id", issueId))
 			.forEach(result -> assertThat(result.path("issue").path("application_users_affected").asLong()).isEqualTo(3));
-	}
-
-	@Test
-	void aPageOfIssuesTooLargeToReturnEndsEarlyAndTheNextPageGoesOnFromThere() {
-		long project = project("verbose");
-		for (int i = 0; i < 12; i++) {
-			jdbc.sql("""
-					INSERT INTO issue (project_id, fingerprint, title, level, status, first_seen, last_seen, event_count)
-					VALUES (?, ?, ?, 'error', 'unresolved', ?, ?, 1)
-					""")
-				.param(project)
-				.param("verbose-" + i)
-				.param(i + " " + "é".repeat(1_000))
-				.param(Timestamp.from(at))
-				.param(Timestamp.from(at))
-				.update();
-		}
-		try {
-			Map<String, Object> verbose = Map.of("project_slugs", "verbose", "limit", 50);
-			JsonNode first = answers("list_issues", verbose).getFirst();
-			assertThat(first.path("issues").size()).isEqualTo(7);
-			assertThat(first.path("issues").toString().getBytes(StandardCharsets.UTF_8).length).isLessThan(17_500);
-			assertThat(first.path("caveats").toString()).contains("More Issues matched than the 7 returned")
-				.doesNotContain("raise limit");
-			assertThat(answers("list_issues", Map.of("project_slugs", "verbose", "limit", 2)).getFirst().path("caveats")
-				.toString()).contains("raise limit to at most 50");
-
-			JsonNode second = answers("list_issues", Map.of("project_slugs", "verbose", "limit", 50, "cursor",
-					first.path("next_cursor").asString()))
-				.getFirst();
-			assertThat(second.path("issues").size()).isEqualTo(5);
-			assertThat(second.has("next_cursor")).isFalse();
-			assertThat(Stream.of(first, second)
-				.flatMap(page -> page.path("issues").valueStream())
-				.map(issue -> issue.path("id").asLong())
-				.distinct()).hasSize(12);
-
-			jdbc.sql("UPDATE issue SET title = repeat('x', 18000) WHERE project_id = ?").param(project).update();
-			assertThat(answers("list_issues", verbose).getFirst().path("issues").size()).isEqualTo(1);
-		}
-		finally {
-			jdbc.sql("DELETE FROM issue WHERE project_id = ?").param(project).update();
-			jdbc.sql("DELETE FROM project WHERE id = ?").param(project).update();
-		}
-	}
-
-	@Test
-	void rowsFitUpToTheByteBudgetCountingTheCommaAfterEach() {
-		ToolSupport support = new ToolSupport(dataSource, mapper, 1);
-		String fillsHalf = "x".repeat(8_747);
-
-		assertThat(support.rowsThatFit(List.of(fillsHalf, fillsHalf), 50)).isEqualTo(2);
-		assertThat(support.rowsThatFit(List.of(fillsHalf, fillsHalf + "x"), 50)).isEqualTo(1);
-	}
-
-	@Test
-	void aFullPageOfIssuesDoesNotAdviseALimitHigherThanThereIs() {
-		long project = project("crowded");
-		jdbc.sql("""
-				INSERT INTO issue (project_id, fingerprint, title, level, status, first_seen, last_seen, event_count)
-				SELECT ?, 'crowded-' || g, 'Crowded', 'error', 'unresolved', ?, ?, 1 FROM generate_series(1, 51) g
-				""").param(project).param(Timestamp.from(at)).param(Timestamp.from(at)).update();
-		try {
-			answers("list_issues", Map.of("project_slugs", "crowded", "limit", 50)).forEach(result -> {
-				assertThat(result.path("issues").size()).isEqualTo(50);
-				assertThat(result.path("caveats").toString()).contains("More Issues matched than the 50 returned")
-					.doesNotContain("raise limit");
-			});
-		}
-		finally {
-			jdbc.sql("DELETE FROM issue WHERE project_id = ?").param(project).update();
-			jdbc.sql("DELETE FROM project WHERE id = ?").param(project).update();
-		}
 	}
 
 	@Test
@@ -521,8 +440,8 @@ class ToolTransportsIntegrationTest {
 		String withoutATime = Base64.getUrlEncoder().encodeToString("nope|1".getBytes(StandardCharsets.UTF_8));
 		for (String tool : List.of("list_issues", "list_log_records")) {
 			for (String cursor : List.of("%%%", withoutASeparator, withoutATime)) {
-				assertThat(refusal(tool, Map.of("cursor", cursor))).isEqualTo("cursor '" + cursor + "' is not a "
-						+ "next_cursor this Tool returned; pass next_cursor back unchanged, or omit cursor for the first page");
+				assertThat(refusal(tool, Map.of("cursor", cursor))).isEqualTo("cursor is not a next_cursor from " + tool
+						+ "; omit it for the first page.");
 			}
 		}
 	}

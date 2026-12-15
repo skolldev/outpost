@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,15 +36,13 @@ class ToolSupport {
 
 	private static final String POSTGRES_QUERY_CANCELED = "57014";
 
-	private static final int MAX_LIST_BYTES = 17_500;
-
 	private final JdbcTemplate jdbc;
 
-	private final ObjectMapper mapper;
+	private final ResponseBudget budget;
 
 	ToolSupport(DataSource dataSource, ObjectMapper mapper, @Value("${outpost.mcp.query-timeout-seconds:15}") int queryTimeoutSeconds) {
 		this.jdbc = new JdbcTemplate(dataSource);
-		this.mapper = mapper;
+		this.budget = new ResponseBudget(mapper);
 		this.jdbc.setQueryTimeout(queryTimeoutSeconds);
 		SQLExceptionTranslator translator = jdbc.getExceptionTranslator();
 		this.jdbc.setExceptionTranslator((task, sql, e) -> POSTGRES_QUERY_CANCELED.equals(e.getSQLState())
@@ -61,17 +59,12 @@ class ToolSupport {
 		return JdbcClient.create(jdbc);
 	}
 
-	int rowsThatFit(List<?> rows, int limit) {
-		int bytes = 0;
-		int fitting = 0;
-		for (Object row : rows.subList(0, Math.min(rows.size(), limit))) {
-			bytes += mapper.writeValueAsBytes(row).length + 1;
-			if (fitting > 0 && bytes > MAX_LIST_BYTES) {
-				break;
-			}
-			fitting++;
-		}
-		return fitting;
+	ResponseBudget budget() {
+		return budget;
+	}
+
+	BoundedCount matched(SearchQuery count) {
+		return BoundedCount.of(jdbc.queryForObject(count.sql(), Long.class, count.params().toArray()));
 	}
 
 	record Projects(Map<String, Long> idBySlug, Map<Long, String> slugById, Map<Long, String> nameById) {
@@ -163,19 +156,19 @@ class ToolSupport {
 		}
 	}
 
-	static Window window(ToolArguments arguments, ToolInput<String> from, ToolInput<String> to, List<String> caveats) {
-		Instant upper = arguments.omits(to) ? Instant.now() : instant("to", arguments.get(to));
-		return new Window(windowStart(arguments, from, upper, caveats).toString(), upper.toString());
+	static Window window(ToolArguments arguments, ToolInput<String> from, ToolInput<String> to, Instant now) {
+		Instant upper = windowEnd(arguments, to, now);
+		return new Window(windowStart(arguments, from, upper).toString(), upper.toString());
 	}
 
-	static Instant windowStart(ToolArguments arguments, ToolInput<String> from, Instant upper, List<String> caveats) {
+	static Instant windowEnd(ToolArguments arguments, ToolInput<String> to, Instant now) {
+		return arguments.omits(to) ? now : instant("to", arguments.get(to));
+	}
+
+	static Instant windowStart(ToolArguments arguments, ToolInput<String> from, Instant upper) {
 		Instant lower = from(arguments.get(from), upper);
 		if (!lower.isBefore(upper)) {
 			throw new RefusedInputException("from (" + lower + ") must be before to (" + upper + ")");
-		}
-		if (arguments.omits(from)) {
-			caveats.add("from was not supplied, so the default window of the last " + DEFAULT_WINDOW_DAYS
-					+ " days was applied and nothing older than " + lower + " was read. Supply from to read further back.");
 		}
 		return lower;
 	}
@@ -224,33 +217,13 @@ class ToolSupport {
 		return clock.plusDays(days.getDays());
 	}
 
-	static int limit(ToolArguments arguments, ToolInput<Integer> limit, String rows, List<String> caveats) {
-		int applied = arguments.get(limit);
-		if (arguments.omits(limit)) {
-			caveats.add("limit was not supplied, so at most " + applied + " " + rows + " are returned per call. "
-					+ "Supply limit to return between " + limit.schema().get("minimum") + " and "
-					+ limit.schema().get("maximum") + ".");
-		}
-		return applied;
-	}
-
-	static <T> T readingCursor(String cursor, Supplier<T> query) {
-		try {
-			return query.get();
-		}
-		catch (KeysetPage.InvalidCursorException e) {
-			throw refusedCursor(cursor);
-		}
-	}
-
-	static RefusedInputException refusedCursor(String cursor) {
-		return new RefusedInputException("cursor '" + cursor + "' is not a next_cursor this Tool returned; pass "
-				+ "next_cursor back unchanged, or omit cursor for the first page");
-	}
-
 	@Nullable
-	static String truncate(@Nullable String text, int max) {
-		return text != null && text.length() > max ? text.substring(0, max) : text;
+	static <R> String sameForAll(List<R> rows, Function<R, @Nullable String> field) {
+		if (rows.size() < 2) {
+			return null;
+		}
+		String first = field.apply(rows.getFirst());
+		return first != null && rows.stream().allMatch(row -> first.equals(field.apply(row))) ? first : null;
 	}
 
 	private static Instant instant(String input, String value) {

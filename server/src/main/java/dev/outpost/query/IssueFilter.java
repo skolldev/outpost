@@ -1,0 +1,61 @@
+package dev.outpost.query;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+
+record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environment, @Nullable String status,
+		@Nullable String release, @Nullable Instant from, @Nullable Instant to, @Nullable String text) {
+
+	IssueFilter until(@Nullable Instant to) {
+		return new IssueFilter(project, environment, status, release, from, to, text);
+	}
+
+	void appendTo(StringBuilder sql, List<Object> params) {
+		QuerySupport.appendInClause(sql, "project_id", project, params);
+		if (!blank(status)) {
+			sql.append(" AND status = ?");
+			params.add(status);
+		}
+		if (environment != null && !environment.isEmpty()) {
+			sql.append(" AND EXISTS (SELECT 1 FROM issue_env_stats s WHERE s.issue_id = issue.id AND s.environment IN ("
+					+ QuerySupport.placeholders(environment.size()) + "))");
+			params.addAll(environment);
+		}
+		if (!blank(release)) {
+			sql.append(" AND EXISTS (SELECT 1 FROM issue_release_stats s WHERE s.issue_id = issue.id AND s.release = ?)");
+			params.add(release);
+		}
+		boolean windowed = !IssueController.MUTED.equals(status);
+		if (windowed && from != null) {
+			appendSince(sql, params, Timestamp.from(from));
+		}
+		if (windowed && to != null) {
+			sql.append(" AND first_seen <= ?");
+			params.add(Timestamp.from(to));
+		}
+		if (!blank(text)) {
+			sql.append(" AND (title ILIKE ? OR culprit ILIKE ?)");
+			params.add(QuerySupport.containing(text));
+			params.add(QuerySupport.containing(text));
+		}
+	}
+
+	private void appendSince(StringBuilder sql, List<Object> params, Timestamp since) {
+		boolean canReturnDropping = blank(status);
+		if (canReturnDropping) {
+			sql.append(" AND (last_seen >= ? OR (drops_new_events AND last_dropped_at >= ?))");
+			params.add(since);
+		}
+		else {
+			sql.append(" AND last_seen >= ?");
+		}
+		params.add(since);
+	}
+
+	private static boolean blank(@Nullable String value) {
+		return value == null || value.isBlank();
+	}
+
+}

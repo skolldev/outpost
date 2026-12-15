@@ -126,14 +126,6 @@ class UptimeMcpToolsIntegrationTest {
 	}
 
 	@Test
-	void listUptimeIncidentsExplainsThatDowntimeCountsFromRecognition() {
-		JsonNode result = call("list_uptime_incidents", Map.of("monitor_id", monitorId));
-
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("downtime is measured from opened_at")
-			.contains("first_failed_at"));
-	}
-
-	@Test
 	void listUptimeIncidentsReturnsTheOnesUnderwayInTheWindow() {
 		JsonNode closedOnly = incidentsBetween(at(closedDay, 12, 0), at(openDay, 0, 0));
 		assertThat(incidentIds(closedOnly)).containsExactly(closedIncidentId);
@@ -172,42 +164,6 @@ class UptimeMcpToolsIntegrationTest {
 	}
 
 	@Test
-	void incidentsTooLargeToReturnTogetherEndEarlyAndSaySo() {
-		String stored = jdbc.sql("SELECT last_error FROM uptime_incident WHERE id = ?").param(openIncidentId)
-			.query(String.class).single();
-		jdbc.sql("UPDATE uptime_incident SET last_error = repeat('x', 18000) WHERE id = ?").param(openIncidentId).update();
-		try {
-			JsonNode result = call("list_uptime_incidents", Map.of("monitor_id", monitorId));
-
-			assertThat(incidentIds(result)).containsExactly(openIncidentId);
-			assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("more Incidents than the 1 newest")
-				.doesNotContain("raise limit"));
-		}
-		finally {
-			jdbc.sql("UPDATE uptime_incident SET last_error = ? WHERE id = ?").param(stored).param(openIncidentId).update();
-		}
-	}
-
-	@Test
-	void aFullPageOfIncidentsDoesNotAdviseALimitHigherThanThereIs() {
-		jdbc.sql("""
-				INSERT INTO uptime_incident (monitor_id, opened_at, closed_at)
-				SELECT ?, ?, ? FROM generate_series(1, 101)
-				""").param(recoveredMonitorId).param(at(closedDay, 9, 0)).param(at(closedDay, 9, 5)).update();
-		try {
-			JsonNode result = call("list_uptime_incidents", Map.of("monitor_id", recoveredMonitorId, "limit", 100));
-
-			assertThat(result.path("incidents")).hasSize(100);
-			assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
-				.contains("more Incidents than the 100 newest")
-				.doesNotContain("raise limit"));
-		}
-		finally {
-			jdbc.sql("DELETE FROM uptime_incident WHERE monitor_id = ?").param(recoveredMonitorId).update();
-		}
-	}
-
-	@Test
 	void theUptimeToolsReadTheLastFourteenDaysUnlessToldOtherwise() {
 		for (String tool : List.of("list_uptime_incidents", "list_failed_uptime_checks")) {
 			JsonNode result = call(tool, Map.of("monitor_id", monitorId));
@@ -215,7 +171,6 @@ class UptimeMcpToolsIntegrationTest {
 			assertThat(windowLength(result)).as(tool).isEqualTo(Duration.ofDays(14));
 			assertThat(result.has("window_days")).as(tool).isFalse();
 			assertThat(result.has("day")).as(tool).isFalse();
-			assertThat(caveats(result)).as(tool).anySatisfy(caveat -> assertThat(caveat).contains("from was not supplied"));
 		}
 	}
 
@@ -245,29 +200,17 @@ class UptimeMcpToolsIntegrationTest {
 	}
 
 	@Test
-	void listUptimeIncidentsHonoursItsLimitAndSaysWhenItCut() {
+	void listUptimeIncidentsHonoursItsLimitAndPagesOnOnlyWhenItCut() {
 		JsonNode result = call("list_uptime_incidents", Map.of("monitor_id", monitorId, "limit", 1));
 
 		assertThat(result.path("incidents")).singleElement()
 			.satisfies(incident -> assertThat(incident.path("id").asLong()).isEqualTo(openIncidentId));
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("more Incidents")
-			.contains("earlier to", "raise limit to at most 100"));
-	}
+		assertThat(result.path("matched").asInt()).isEqualTo(2);
+		assertThat(result.has("next_cursor")).isTrue();
 
-	@Test
-	void listUptimeIncidentsSaysNothingWasCutWhenTheLimitHoldsThemAll() {
-		JsonNode result = call("list_uptime_incidents", Map.of("monitor_id", monitorId, "limit", 2));
-
-		assertThat(result.path("incidents")).hasSize(2);
-		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("more Incidents"));
-	}
-
-	@Test
-	void listUptimeIncidentsSaysWhenItAppliedItsDefaultLimit() {
-		assertThat(caveats(call("list_uptime_incidents", Map.of("monitor_id", monitorId))))
-			.anySatisfy(caveat -> assertThat(caveat).contains("at most " + UptimeIncidentsTool.DEFAULT_LIMIT));
-		assertThat(caveats(call("list_uptime_incidents", Map.of("monitor_id", monitorId, "limit", 20))))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("limit was not supplied"));
+		JsonNode both = call("list_uptime_incidents", Map.of("monitor_id", monitorId, "limit", 2));
+		assertThat(both.path("incidents")).hasSize(2);
+		assertThat(both.has("next_cursor")).isFalse();
 	}
 
 	@Test
@@ -293,11 +236,12 @@ class UptimeMcpToolsIntegrationTest {
 		assertThat(check.path("failure_kind").asString()).isEqualTo("http_status");
 		assertThat(check.path("status_code").asInt()).isEqualTo(503);
 		assertThat(check.path("latency_ms").asInt()).isEqualTo(87);
-		assertThat(check.path("requested_url").asString()).isEqualTo("http://shop.example.invalid/health");
-		assertThat(check.path("final_url").asString()).isEqualTo("https://shop.example.invalid/health");
+		JsonNode shared = result.path("same_for_all");
+		assertThat(shared.path("requested_url").asString()).isEqualTo("http://shop.example.invalid/health");
+		assertThat(shared.path("final_url").asString()).isEqualTo("https://shop.example.invalid/health");
 		assertThat(check.path("response_excerpt").asString()).isEqualTo("upstream connect error");
 		assertThat(check.path("response_headers").path("retry-after").asString()).isEqualTo("120");
-		assertThat(check.path("error").asString()).isEqualTo("HTTP 503");
+		assertThat(shared.path("error").asString()).isEqualTo("HTTP 503");
 		assertThat(check.path("incident_id").asLong()).isEqualTo(closedIncidentId);
 		assertThat(result.has("next_cursor")).isFalse();
 	}
@@ -320,7 +264,7 @@ class UptimeMcpToolsIntegrationTest {
 		JsonNode first = call("list_failed_uptime_checks", Map.of("monitor_id", monitorId, "incident_id", openIncidentId));
 
 		assertThat(first.path("failed_checks")).hasSize(UptimeFailedChecksTool.DEFAULT_LIMIT);
-		assertThat(caveats(first)).anySatisfy(caveat -> assertThat(caveat).contains("next_cursor"));
+		assertThat(first.path("matched").asInt()).isEqualTo(OPEN_INCIDENT_CHECKS);
 		JsonNode second = call("list_failed_uptime_checks", Map.of("monitor_id", monitorId, "incident_id",
 				openIncidentId, "cursor", first.path("next_cursor").asString()));
 
@@ -342,7 +286,6 @@ class UptimeMcpToolsIntegrationTest {
 		assertThat(stray.has("incident_id")).isFalse();
 		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("without incident_id")
 			.contains("opened no Incident"));
-		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("fewer than its checks_failed"));
 
 		JsonNode beforeTheLast = call("list_failed_uptime_checks",
 				Map.of("monitor_id", monitorId, "from", at(openDay, 8, 1).toInstant().toString(), "to",
@@ -351,27 +294,11 @@ class UptimeMcpToolsIntegrationTest {
 	}
 
 	@Test
-	void listFailedUptimeChecksWarnsThatAnOldIncidentMayReturnFewerChecksThanItCounts() {
-		JsonNode result = call("list_failed_uptime_checks",
-				Map.of("monitor_id", monitorId, "incident_id", closedIncidentId));
-
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("fewer than its checks_failed"));
-	}
-
-	@Test
 	void listFailedUptimeChecksOnlyExplainsChecksWithoutAnIncidentWhenThereAreSome() {
 		JsonNode result = call("list_failed_uptime_checks",
 				Map.of("monitor_id", monitorId, "incident_id", closedIncidentId));
 
 		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("without incident_id"));
-	}
-
-	@Test
-	void listFailedUptimeChecksSaysWhenItAppliedItsDefaultLimit() {
-		assertThat(caveats(call("list_failed_uptime_checks", Map.of("monitor_id", monitorId))))
-			.anySatisfy(caveat -> assertThat(caveat).contains("at most " + UptimeFailedChecksTool.DEFAULT_LIMIT));
-		assertThat(caveats(call("list_failed_uptime_checks", Map.of("monitor_id", monitorId, "limit", 10))))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("limit was not supplied"));
 	}
 
 	@Test

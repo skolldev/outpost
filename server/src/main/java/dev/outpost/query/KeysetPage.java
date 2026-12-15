@@ -27,6 +27,10 @@ public final class KeysetPage {
 			return new KeyColumn(column, column, Long::parseLong, String::valueOf);
 		}
 
+		public static KeyColumn doubles(String column) {
+			return new KeyColumn(column, column, Double::parseDouble, String::valueOf);
+		}
+
 		public static KeyColumn uuid(String column) {
 			return new KeyColumn(column, column, UUID::fromString, Object::toString);
 		}
@@ -63,6 +67,10 @@ public final class KeysetPage {
 
 	public KeysetPage ascending() {
 		return new KeysetPage(sort, id, pageSize, true);
+	}
+
+	int pageSize() {
+		return pageSize;
 	}
 
 	public Tail build(String cursor) {
@@ -103,11 +111,13 @@ public final class KeysetPage {
 		List<Map<String, Object>> pageRows = hasMore ? rows.subList(0, trim) : rows;
 		String nextCursor = null;
 		if (hasMore && !pageRows.isEmpty()) {
-			Map<String, Object> last = pageRows.get(pageRows.size() - 1);
-			nextCursor = encode(sort.format().apply(last.get(sort.key())),
-					id.format().apply(last.get(id.key())));
+			nextCursor = cursorAfter(pageRows.get(pageRows.size() - 1));
 		}
 		return new Page(pageRows, nextCursor);
+	}
+
+	public String cursorAfter(Map<String, Object> row) {
+		return encode(sort.format().apply(row.get(sort.key())), id.format().apply(row.get(id.key())));
 	}
 
 	private static String encode(String sortValue, String id) {
