@@ -107,7 +107,8 @@ class IssueContextTool implements Tool {
 			"environment", "release", "message", "logentry");
 
 	private static final ToolInput<Long> ISSUE_ID = ToolInput.id("issue_id",
-			"Outpost Issue id, as shown in the issue URL.").asRequired();
+			"Outpost Issue id, as shown in the issue URL.")
+		.required("an Issue id from list_issues");
 
 	private static final ToolInput<String> ENVIRONMENT = ToolInput.text("environment",
 			"Environment Name from list_projects; scopes latest_event "
@@ -162,6 +163,11 @@ class IssueContextTool implements Tool {
 	}
 
 	@Override
+	public boolean canBeNarrowed() {
+		return false;
+	}
+
+	@Override
 	public IssueContextResult call(ToolArguments arguments) {
 		long issueId = arguments.get(ISSUE_ID);
 		String environment = arguments.get(ENVIRONMENT);
@@ -173,7 +179,8 @@ class IssueContextTool implements Tool {
 		Context context = jdbc.query(search.sql(), this::mapContext, search.params().toArray())
 			.stream()
 			.findFirst()
-			.orElseThrow(() -> new RefusedInputException("no Issue with id " + issueId));
+			.orElseThrow(() -> new RefusedInputException("No Issue has the id " + issueId
+					+ ". list_issues lists them; retention may have removed it."));
 
 		IssuePayload issue = context.issue().withEdgeReleases(activity.edgeReleases(issueId));
 		EventFrequencyPayload frequency = frequency(issueId, environment, requested);

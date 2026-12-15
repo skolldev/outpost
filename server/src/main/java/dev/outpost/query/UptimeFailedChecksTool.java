@@ -52,7 +52,8 @@ class UptimeFailedChecksTool implements Tool {
 	static final int MAX_LIMIT = UptimeStatusService.FAILED_CHECK_PAGE_SIZE;
 
 	private static final ToolInput<Long> MONITOR_ID = ToolInput.id("monitor_id",
-			"From list_uptime_monitors.").asRequired();
+			"From list_uptime_monitors.")
+		.required("a Monitor id from list_uptime_monitors");
 
 	private static final ToolInput<String> FROM = UptimeToolArguments.FROM;
 
@@ -135,11 +136,11 @@ class UptimeFailedChecksTool implements Tool {
 
 	private void requireIncidentOf(long monitorId, long incidentId) {
 		long owner = uptime.incidentMonitor(support.jdbcClient(), incidentId)
-			.orElseThrow(() -> new RefusedInputException("no Incident has the id " + incidentId
-					+ "; take the id of an Incident from list_uptime_incidents"));
+			.orElseThrow(() -> new RefusedInputException("No Incident has the id " + incidentId
+					+ ". list_uptime_incidents lists a Monitor's Incidents."));
 		if (owner != monitorId) {
 			throw new RefusedInputException("Incident " + incidentId + " belongs to Uptime Monitor " + owner
-					+ ", not " + monitorId + "; pass monitor_id " + owner + " to read its failed Checks");
+					+ ", not " + monitorId + "; pass monitor_id " + owner + ".");
 		}
 	}
 

@@ -54,6 +54,11 @@ class ProjectListTool implements Tool {
 	}
 
 	@Override
+	public boolean canBeNarrowed() {
+		return false;
+	}
+
+	@Override
 	public ProjectListResult call(ToolArguments arguments) {
 		SearchQuery projects = ProjectController.buildProjectListQuery();
 		SearchQuery environments = ProjectController.buildEnvironmentsQuery(List.of());

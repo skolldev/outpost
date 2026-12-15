@@ -218,7 +218,7 @@ class UptimeMcpToolsIntegrationTest {
 		long unknown = otherMonitorId + 1_000;
 
 		assertThat(error("list_uptime_incidents", Map.of("monitor_id", unknown)))
-			.contains("no Uptime Monitor has the id " + unknown)
+			.contains("No Uptime Monitor has the id " + unknown)
 			.contains("list_uptime_monitors");
 	}
 
@@ -313,14 +313,14 @@ class UptimeMcpToolsIntegrationTest {
 		long unknown = otherIncidentId + 1_000;
 
 		assertThat(error("list_failed_uptime_checks", Map.of("monitor_id", monitorId, "incident_id", unknown)))
-			.contains("no Incident has the id " + unknown)
+			.contains("No Incident has the id " + unknown)
 			.contains("list_uptime_incidents");
 	}
 
 	@Test
 	void listFailedUptimeChecksRefusesWhatListUptimeIncidentsRefuses() {
 		assertThat(error("list_failed_uptime_checks", Map.of("monitor_id", otherMonitorId + 1_000)))
-			.contains("no Uptime Monitor has the id");
+			.contains("No Uptime Monitor has the id");
 		assertThat(error("list_failed_uptime_checks", Map.of("monitor_id", monitorId, "from", "yesterday")))
 			.contains("from must be an ISO-8601 instant");
 	}

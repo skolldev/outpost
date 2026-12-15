@@ -43,7 +43,10 @@ class Tools {
 			return new ToolAnswer(ToolAnswer.Kind.REFUSED, e.getMessage());
 		}
 		catch (StatementTimeoutException e) {
-			return new ToolAnswer(ToolAnswer.Kind.TIMED_OUT, e.getMessage());
+			return new ToolAnswer(ToolAnswer.Kind.TIMED_OUT,
+					"The query ran for " + e.limitSeconds() + " seconds, Outpost's limit for Tools, and was cancelled. "
+							+ (tool.canBeNarrowed() ? "Narrow it, such as with a shorter window or fewer Projects."
+									: "Calling again later may work."));
 		}
 		catch (RuntimeException e) {
 			String reference = UUID.randomUUID().toString().substring(0, REFERENCE_LENGTH);

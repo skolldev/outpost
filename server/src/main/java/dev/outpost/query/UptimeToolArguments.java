@@ -20,8 +20,8 @@ final class UptimeToolArguments {
 
 	static void requireMonitor(UptimeStatusService uptime, ToolSupport support, long monitorId) {
 		if (uptime.monitor(support.jdbcClient(), monitorId).isEmpty()) {
-			throw new RefusedInputException("no Uptime Monitor has the id " + monitorId
-					+ "; take the id of a Monitor from list_uptime_monitors");
+			throw new RefusedInputException("No Uptime Monitor has the id " + monitorId
+					+ ". list_uptime_monitors lists them.");
 		}
 	}
 
@@ -35,7 +35,7 @@ final class UptimeToolArguments {
 		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, now);
 		if (!requested.toInstant().isAfter(earliest)) {
 			throw new RefusedInputException("to (" + requested.to() + ") is more than " + UptimeStatusService.WINDOW_DAYS
-					+ " days back, which is as far as Uptime Checks and Incidents are read");
+					+ " days back, which is as far as Uptime Checks and Incidents are read; pass a later to.");
 		}
 		if (!requested.fromInstant().isBefore(earliest)) {
 			return requested;

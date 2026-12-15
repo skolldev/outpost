@@ -16,7 +16,8 @@ class LogAttributeValuesTool implements Tool {
 	public record AttributeValuePayload(String value, long records_in_sample) {
 	}
 
-	private static final ToolInput<String> KEY = ToolInput.text("key", "From list_log_attribute_keys.").asRequired();
+	private static final ToolInput<String> KEY = ToolInput.text("key", "From list_log_attribute_keys.")
+		.required("a key from list_log_attribute_keys");
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_log_attribute_values", """
 			List the values of one Attribute key, ranked by how many of the newest matching Log Records hold them. \
