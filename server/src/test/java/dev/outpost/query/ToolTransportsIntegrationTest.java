@@ -1,6 +1,7 @@
 package dev.outpost.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
@@ -450,6 +451,15 @@ class ToolTransportsIntegrationTest {
 			.satisfies(sentence -> assertThat(sentence).startsWith("the query was cancelled after running for 15 seconds")
 				.contains("Narrow the request")
 				.doesNotContain("SELECT"));
+	}
+
+	@Test
+	void aStatementIsCancelledOnceItHasRunForTheLimit() {
+		ToolSupport oneSecond = new ToolSupport(dataSource, 1);
+
+		assertThatThrownBy(() -> oneSecond.jdbc().queryForList("SELECT pg_sleep(5)"))
+			.isInstanceOf(StatementTimeoutException.class)
+			.hasMessageStartingWith("the query was cancelled after running for 1 seconds");
 	}
 
 	@Test

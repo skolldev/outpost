@@ -61,6 +61,7 @@ class McpToolQueryReuseTest {
 
 	@Test
 	void everyFindIssuesSortReachesAnOrderOfItsOwn() {
+		assertThat(IssueSearchTool.sortKeys()).containsExactly("last_seen", "events_received", "first_seen");
 		assertThat(IssueSearchTool.sortKeys().stream()
 			.map(IssueSearchTool::controllerSort)
 			.map(IssueController::issuePage)
