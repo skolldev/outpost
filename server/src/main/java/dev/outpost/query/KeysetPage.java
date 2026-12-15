@@ -2,6 +2,7 @@ package dev.outpost.query;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -28,6 +29,13 @@ public final class KeysetPage {
 
 		public static KeyColumn uuid(String column) {
 			return new KeyColumn(column, column, UUID::fromString, Object::toString);
+		}
+	}
+
+	public static final class InvalidCursorException extends IllegalArgumentException {
+
+		InvalidCursorException(RuntimeException cause) {
+			super("invalid cursor", cause);
 		}
 	}
 
@@ -65,15 +73,24 @@ public final class KeysetPage {
 		StringBuilder sql = new StringBuilder();
 		List<Object> params = new ArrayList<>();
 		if (cursor != null && !cursor.isBlank()) {
-			String[] parts = decode(cursor);
+			List<Object> position = position(cursor);
 			sql.append(" AND (").append(sort.column()).append(", ").append(id.column()).append(ascending ? ") > (?, ?)" : ") < (?, ?)");
-			params.add(sort.bind().apply(parts[0]));
-			params.add(id.bind().apply(parts[1]));
+			params.addAll(position);
 		}
 		String direction = ascending ? " ASC" : " DESC";
 		sql.append(" ORDER BY ").append(sort.column()).append(direction).append(", ").append(id.column()).append(direction)
 			.append(" LIMIT ").append(rows);
 		return new Tail(sql.toString(), params);
+	}
+
+	private List<Object> position(String cursor) {
+		try {
+			String[] parts = decode(cursor);
+			return List.of(sort.bind().apply(parts[0]), id.bind().apply(parts[1]));
+		}
+		catch (IllegalArgumentException | DateTimeException e) {
+			throw new InvalidCursorException(e);
+		}
 	}
 
 	public Page paginate(List<Map<String, Object>> rows) {

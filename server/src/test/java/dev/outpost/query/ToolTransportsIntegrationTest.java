@@ -545,7 +545,7 @@ class ToolTransportsIntegrationTest {
 	private String overMcp(String tool, Map<String, Object> arguments, boolean refused) {
 		JsonNode result = client.rpc(token, "tools/call", Map.of("name", tool, "arguments", arguments));
 		assertThat(result.path("isError").asBoolean(false)).as("%s: %s", tool, result).isEqualTo(refused);
-		assertThat(result.has("structuredContent")).as(tool).isFalse();
+		assertThat(result.propertyNames()).as(tool).containsExactlyInAnyOrder("content", "isError");
 		assertThat(result.path("content").size()).as(tool).isEqualTo(1);
 		return result.path("content").get(0).path("text").asString();
 	}

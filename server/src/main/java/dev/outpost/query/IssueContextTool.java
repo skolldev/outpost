@@ -149,11 +149,11 @@ class IssueContextTool implements Tool {
 
 	private final IssueActivityService activity;
 
-	IssueContextTool(ToolSupport support, ObjectMapper mapper, IssueActivityService activity) {
+	IssueContextTool(ToolSupport support, ObjectMapper mapper) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 		this.mapper = mapper;
-		this.activity = activity;
+		this.activity = new IssueActivityService(support.jdbc());
 	}
 
 	@Override

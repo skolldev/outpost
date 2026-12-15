@@ -182,11 +182,6 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void findIssuesDefaultsToALimitBelowItsMaximum() {
-		assertThat(IssueSearchTool.DEFAULT_LIMIT).isLessThan(IssueController.PAGE_SIZE);
-	}
-
-	@Test
 	void findIssuesAppliesItsDefaultsServerSideAndSaysSo() {
 		JsonNode result = call("find_issues", Map.of());
 

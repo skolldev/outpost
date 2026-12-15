@@ -214,7 +214,7 @@ class ToolSupport {
 		try {
 			return query.get();
 		}
-		catch (IllegalArgumentException | DateTimeException e) {
+		catch (KeysetPage.InvalidCursorException e) {
 			throw refusedCursor(cursor);
 		}
 	}
