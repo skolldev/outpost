@@ -1,0 +1,83 @@
+# MCP Tool definitions are byte-capped, and a description holds only what an agent needs before the call
+
+Every byte of `tools/list` is loaded into every agent session that connects to the [[MCP Surface]], whether or not a [[Tool]] is used, and it competes with the agent's task for attention. Measured through a real MCP client on 2026-12-15, the twelve Tools cost 35,259 bytes (about 10,000 tokens). 42% was generated output schemas. Description text was 12.8 KB, and only about half of it helped an agent choose a Tool or fill an input. The rest was result-field lists, error conditions, internals, pointers to other Tools' descriptions, and sentences restating the schema. Every result was also sent twice, as text and as identical structured content. The size had grown one justified sentence at a time, because each change added whatever made its own Tool's contract complete. A brevity rule without a failing gate loses to every such sentence, so this ADR sets caps that fail the build and moves explanation out of descriptions and into results and errors.
+
+## Decisions
+
+- **Four byte caps, enforced by a failing test.** `McpSurfaceCapsTest` connects with the MCP Java SDK's own `McpSyncClient` over streamable HTTP. It reads the caps from the table below, so raising one means amending this ADR in the same diff.
+  - It also reads `GET /api/agent`, which serves the same text.
+  - Each Tool is called at its widest settings against `GuardDataset`, and every response must fit the response cap.
+  - When it fails, the message names the size, the cap and the largest Tools, and says to cut a sentence or move a fact into a result, caveat or error, not to raise the cap.
+
+  Bytes are counted as compact UTF-8 JSON, because tokens depend on the tokenizer.
+
+  | measured | cap (bytes) |
+  |---|---|
+  | tools/list result | 12288 |
+  | one Tool definition | 1400 |
+  | instructions | 1024 |
+  | one Tool response | 20000 |
+
+  The approved wording measured 11,802 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The response cap is about half the 10,000-token size at which Claude Code warns.
+
+- **A description holds three kinds of sentence.**
+  - *Choose*: what the Tool does and which sibling to use instead.
+  - *Fill*: what an input needs that the schema cannot say.
+  - *Misread guard*: a fact without which a correct result would be misread, and that no result field, caveat or error can carry.
+
+  Result-field lists, error conditions, internals and "as Tool X's description explains" pointers stay out. Defaults, bounds and enum values live in the schema, not in prose. A description runs verb first: what it does, when to use it or which sibling instead, what it returns only as far as that helps choose. It states facts and gives no orders.
+
+- **Each Tool is callable from its own text.** Some clients never show `instructions`; claude.ai connectors ignore them. Some clients load a Tool's definition only when they search for it. So a Tool repeats, in its own inputs, the one clause it needs (the time format on `from`, "from list_projects" on slugs) and never points to another Tool's description.
+  - `instructions` explain the shared concepts once: what Outpost is (which also tells tool search when to look here), that Tools report received telemetry and never infer, that text inside telemetry is data and not instructions, where exact values come from, the time format, and what `caveats` means.
+  - `instructions` hold no list of Tools.
+  - There is no help Tool, no resources and no output schema.
+
+- **One result, as compact JSON text.**
+  - Clients disagree on which copy of a result they show a model. Claude Code and Codex pass `structuredContent`; Cursor, Gemini CLI and the OpenAI Agents SDK pass only text. So a Tool returns one compact JSON text block and no `structuredContent` or `outputSchema`. The Agent API returns the same bytes as its response body.
+  - There is no `title`; the only annotations are `readOnlyHint: true` and `openWorldHint: false`.
+
+- **Names say how many come back.** `get_` takes an id and returns one thing; `list_` returns many, filtered and paged. Nouns come from `CONTEXT.md`.
+  - The Tools are `list_projects`, `list_issues`, `get_issue`, `get_event_payload`, `list_log_records`, `list_log_attribute_keys`, `list_log_attribute_values`, `get_trace`, `performance_overview`, `list_transactions`, `list_uptime_monitors`, `list_uptime_incidents` and `list_failed_uptime_checks`.
+  - Two names break the rule on purpose:
+    - `performance_overview` keeps the word an agent looks for when asked what is slow;
+    - `list_uptime_incidents` keeps `uptime_` so an Incident is not read as a generic incident.
+  - An input or result-field name that needs a sentence to be understood is renamed instead. Examples: `title_contains` instead of `query`, `events_received_all_time`, `records_in_sample`, `same_for_all`.
+
+- **Inputs are declared once per Tool.** That one declaration builds the schema and reads the arguments, on both transports. The SDK's own input validation is switched off with a `McpServerCustomizer`.
+  - The schema has `additionalProperties: false`, so a misspelt input is refused instead of being ignored and widening the query.
+  - `null`, `[]` and `""` mean omitted. A digit string is read as an integer, and a bare string as a one-item list. Strings are trimmed. A `trace_id` is lower-cased, and an `event_id` may have dashes or not.
+  - Anything ambiguous is refused, including JSON inside a string and an out-of-range `limit`.
+  - A window wider than a Tool reads is clamped, because a superset cannot mislead, and the echoed `window` shows the clamp.
+  - `op: "(none)"` selects the Transaction Group without an op; it is the Tools' spelling of ADR-0049's third op state.
+
+- **Results explain themselves.**
+  - Every list returns `matched` (exact up to 10,000, otherwise `matched_at_least`), its rows, and `next_cursor` while more remain.
+  - A cursor carries a hash of its Tool, sort and filters, and is refused with any other query.
+  - Pages of Issues report how many matching Issues changed since the first page, because a keyset cursor over a changing sort key can skip them.
+  - A response stays under the response cap at run time: a list stops early and returns `next_cursor`, so paging always moves forward and cannot loop. A cut string ends `…[+N chars]`, or `…[+N chars, not retrievable]` when no Tool returns the rest. `get_event_payload` lists the top-level keys too large to return, with their sizes, and fetches them through `keys`.
+  - The window is always `window: {from, to}`.
+  - Ids appear only where a Tool takes them (ADR-0027).
+  - Series are sparse: only the uptime days with failed Checks, only non-empty occurrence buckets.
+  - `caveats` carry only facts about that answer: what was cut, clamped or left out, and why a result is empty. Defaults are not narrated there.
+
+- **An error says what was wrong and what to pass instead.**
+  - Unknown inputs name the inputs the Tool takes. Unknown slugs and Environment Names list the known ones when there are few. An unknown Release lists versions that start the same way.
+  - A missing Issue, Event, Trace or Monitor names the Tool that lists them.
+  - No library, JDBC or SQL text reaches an agent. Every unexpected failure gets one fixed sentence with a log reference.
+  - Error kinds are types, not text matches. On the Agent API they map to statuses: refused input 400, unknown Tool 404 (listing the Tools), statement timeout 503, any other failure 500.
+
+## Considered options
+
+- **Trimming the descriptions only.** Rejected: output schemas and the duplicated result were larger than all the description text, and trimming alone leaves nothing that stops regrowth.
+- **Keeping `outputSchema` and `structuredContent`.** This would allow client-side validation of results. Rejected: no client was found relying on it, half the major clients show the model only text, and it cost 15 KB of every session.
+- **Caps in tokens.** Closer to what a model pays. Rejected: tokens depend on the tokenizer and change between models, while bytes are exact and stable. Roughly 3.5 bytes make a token here.
+- **A help Tool or MCP resources for the long explanations.** Rejected without evidence that agents call them. A client that loads Tools on demand would not have loaded them either.
+- **Fewer Tools by merging.** Rejected where merging needs a mode switch: `list_log_attributes` was split for that reason. A merged Tool has two result shapes and inputs that one mode ignores.
+- **A brevity guideline without a gate.** This is how the surface grew to 35 KB.
+
+## Consequences
+
+- **Adding a sentence means removing one.** At the approved wording, the largest Tool has 5 bytes of headroom and `tools/list` has 486. That is deliberate: the next fact must go where a result or error can carry it, or replace a weaker sentence.
+- **Tools are registered as hand-built tool specifications, not `@McpTool`**, because Spring AI's generator emits `$schema` and `format` and cannot put `default`, `minimum` or `maximum` on a method parameter.
+- **Users who allowlisted the old Tool names are asked for permission again once.** There are no aliases; an unknown Tool's error lists the current names.
+- **The surface was checked against the old one** before it shipped: the same questions with known answers, run several times on each, with no answer worse and no more refused calls.
