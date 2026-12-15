@@ -28,7 +28,7 @@ public class TransactionGroupController {
 
 	private static final int MIN_SAMPLES = 5;
 
-	private static final Duration MAX_WINDOW = Duration.ofDays(30);
+	static final Duration MAX_WINDOW = Duration.ofDays(30);
 
 	private static final Map<String, String> SORTS = sorts();
 

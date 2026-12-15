@@ -34,15 +34,13 @@ class UptimeIncidentsTool implements Tool {
 
 	private static final ToolInput<String> FROM = UptimeToolArguments.FROM;
 
-	private static final ToolInput<String> TO = CommonInputs.TO;
-
 	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT)
 		.withDefault(DEFAULT_LIMIT);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_uptime_incidents", """
 			List Incidents, newest first, open or closed, for every Uptime Monitor or one. An Incident opens \
 			after three consecutive failed Uptime Checks and closes at the next success.""",
-			MONITOR_ID, FROM, TO, LIMIT, PageCursor.INPUT);
+			MONITOR_ID, FROM, CommonInputs.TO, LIMIT, PageCursor.INPUT);
 
 	private final UptimeStatusService uptime;
 
