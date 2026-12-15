@@ -151,7 +151,7 @@ class LogAttributeSuggestionIntegrationTest {
 		assertThat(values).hasSize(LogAttributeSuggestions.MAX_VALUES);
 		assertThat(values.getFirst()).containsEntry("value", "r-01").containsEntry("count", 2);
 		assertThat(caveats(tool(busy, "request.id"))).anySatisfy(caveat -> assertThat(caveat)
-			.contains("More than " + LogAttributeSuggestions.MAX_VALUES + " distinct values were found"));
+			.contains("More distinct values were found than the " + LogAttributeSuggestions.MAX_VALUES + " returned"));
 	}
 
 	@Test

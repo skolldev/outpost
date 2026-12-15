@@ -54,7 +54,8 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
 - **Results explain themselves.**
   - Every list returns `matched` (exact up to 10,000, otherwise `matched_at_least`), its rows, and `next_cursor` while more remain.
-  - A cursor carries a hash of its Tool, sort and filters, and is refused with any other query.
+  - A cursor carries a hash of its Tool, sort and filters, and is refused with any other query. It also carries the time of the first page, so a window that defaults to ending now stays where the first page put it.
+  - Spans page on their start time and row id, not their `span_id`: an SDK can send the same `span_id` twice in a Trace, and a page that ended between the two would skip one.
   - Pages of Issues report how many matching Issues changed since the first page, because a keyset cursor over a changing sort key can skip them.
   - A response stays under the response cap at run time: a list stops early and returns `next_cursor`, so paging always moves forward and cannot loop. A cut string ends `…[+N chars]`, or `…[+N chars, not retrievable]` when no Tool returns the rest. `get_event_payload` lists the top-level keys too large to return, with their sizes, and fetches them through `keys`.
   - The window is always `window: {from, to}`. `list_log_attribute_keys` returns `window: {from}`, because it reads a catalogue that only a start can narrow. A muted list of Issues has no `window`, because none is applied.

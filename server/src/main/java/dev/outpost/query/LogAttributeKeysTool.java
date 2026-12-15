@@ -1,7 +1,6 @@
 package dev.outpost.query;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
@@ -42,8 +41,7 @@ class LogAttributeKeysTool implements Tool {
 
 	@Override
 	public LogAttributeKeysResult call(ToolArguments arguments) {
-		List<String> caveats = new ArrayList<>();
-		Instant from = ToolSupport.windowStart(arguments, FROM, Instant.now(), caveats);
+		Instant from = ToolSupport.windowStart(arguments, FROM, Instant.now());
 		List<Long> projectIds = support.projects().resolve(arguments.get(PROJECT_SLUGS));
 
 		List<AttributeKeyPayload> keys = LogAttributeSuggestions
@@ -51,18 +49,18 @@ class LogAttributeKeysTool implements Tool {
 			.stream()
 			.map(key -> new AttributeKeyPayload(key.key(), key.count()))
 			.toList();
-		caveats.add("Keys come from a catalog kept as Log Records arrive, which records for each Project and key "
-				+ "when a record last carried it and how many have. So records_since_first_seen is every record that "
-				+ "carried the key since it was first seen, not a count within the window.");
-		caveats.add("Keys only ever holding objects, arrays or null are not listed, because only strings, "
-				+ "numbers and booleans can match an attribute filter. Neither are "
-				+ String.join(", ", LogAttributeSuggestions.SDK_ALIASES_OF_RECORD_FIELDS)
-				+ ", which restate the environment, the release and the trace that have filters of their own.");
-		if (keys.size() == LogAttributeSuggestions.MAX_KEYS) {
-			caveats.add("Only the " + LogAttributeSuggestions.MAX_KEYS + " keys carried by the most records are "
-					+ "listed. Name a Project or a later from to see the rest.");
+		return support.budget().page(keys, LogAttributeSuggestions.MAX_KEYS,
+				shown -> new LogAttributeKeysResult(new OpenWindow(from.toString()), shown, caveats(shown.size(), keys.size())));
+	}
+
+	private static List<String> caveats(int shown, int read) {
+		if (read == 0) {
+			return List.of("No Log Record has carried an Attribute that can be filtered on in this window.");
 		}
-		return new LogAttributeKeysResult(new OpenWindow(from.toString()), keys, caveats);
+		return shown < read || read == LogAttributeSuggestions.MAX_KEYS
+				? List.of("Only the " + shown + " keys carried by the most records are listed. Name a Project or a later "
+						+ "from to see the rest.")
+				: List.of();
 	}
 
 }

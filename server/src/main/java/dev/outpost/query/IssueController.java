@@ -106,7 +106,34 @@ public class IssueController {
 				FROM issue WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
+		appendIssueFilter(sql, params, project, environment, status, release, from, to, query);
 
+		KeysetPage.Tail tail = issuePage(sort).build(cursor);
+		sql.append(tail.sql());
+		params.addAll(tail.params());
+		return new SearchQuery(sql.toString(), params);
+	}
+
+	static SearchQuery buildIssueCountQuery(List<Long> project, List<String> environment, String status, String release,
+			Instant from, Instant to, String query) {
+		StringBuilder sql = new StringBuilder("SELECT 1 FROM issue WHERE 1=1");
+		List<Object> params = new ArrayList<>();
+		appendIssueFilter(sql, params, project, environment, status, release, from, to, query);
+		return new SearchQuery(BoundedCount.of(sql.toString()), params);
+	}
+
+	static SearchQuery buildIssuesSeenSinceQuery(List<Long> project, List<String> environment, String status,
+			String release, Instant from, Instant to, String query, Instant since) {
+		StringBuilder sql = new StringBuilder("SELECT 1 FROM issue WHERE 1=1");
+		List<Object> params = new ArrayList<>();
+		appendIssueFilter(sql, params, project, environment, status, release, from, to, query);
+		sql.append(" AND last_seen > ?");
+		params.add(java.sql.Timestamp.from(since));
+		return new SearchQuery(BoundedCount.of(sql.toString()), params);
+	}
+
+	private static void appendIssueFilter(StringBuilder sql, List<Object> params, List<Long> project,
+			List<String> environment, String status, String release, Instant from, Instant to, String query) {
 		QuerySupport.appendInClause(sql, "project_id", project, params);
 		if (status != null && !status.isBlank()) {
 			sql.append(" AND status = ?");
@@ -142,11 +169,6 @@ public class IssueController {
 			params.add(QuerySupport.containing(query));
 			params.add(QuerySupport.containing(query));
 		}
-
-		KeysetPage.Tail tail = issuePage(sort).build(cursor);
-		sql.append(tail.sql());
-		params.addAll(tail.params());
-		return new SearchQuery(sql.toString(), params);
 	}
 
 	private static boolean canReturnDropping(String status) {

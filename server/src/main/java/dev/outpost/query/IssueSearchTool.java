@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -15,8 +16,8 @@ import org.springframework.stereotype.Component;
 class IssueSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record IssueSearchResult(ToolSupport.@Nullable Window window, List<IssuePayload> issues,
-			@Nullable String next_cursor, List<String> caveats) {
+	public record IssueSearchResult(ToolSupport.@Nullable Window window, @Nullable Long matched,
+			@Nullable Long matched_at_least, List<IssuePayload> issues, @Nullable String next_cursor, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -84,15 +85,12 @@ class IssueSearchTool implements Tool {
 			+ ", at most " + MAX_LIMIT + ".")
 		.withDefault(DEFAULT_LIMIT);
 
-	private static final ToolInput<String> CURSOR = ToolInput.text("cursor", "next_cursor from a previous call.");
-
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_issues", """
 			Issues matching a filter, newest activity first unless sort says otherwise. An Issue is a \
 			group of Events sharing a fingerprint. Use this to find an issue_id, then call \
 			get_issue for its Event, stack, Log Records and Trace. Filters are combined with \
-			AND. Results are paged: pass the returned next_cursor back as cursor for the next page. \
-			Each call lists one status, so the Issues do not repeat it. Read the `caveats` array.""",
-			PROJECT_SLUGS, ENVIRONMENTS, STATUS, RELEASE, TITLE_CONTAINS, FROM, TO, SORT, LIMIT, CURSOR);
+			AND. Each call lists one status, so the Issues do not repeat it. Read the `caveats` array.""",
+			PROJECT_SLUGS, ENVIRONMENTS, STATUS, RELEASE, TITLE_CONTAINS, FROM, TO, SORT, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 
@@ -110,23 +108,21 @@ class IssueSearchTool implements Tool {
 
 	@Override
 	public IssueSearchResult call(ToolArguments arguments) {
+		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
 		List<String> environments = arguments.get(ENVIRONMENTS);
 		String release = arguments.get(RELEASE);
-		String cursor = arguments.get(CURSOR);
-		boolean muted = IssueController.MUTED.equals(arguments.get(STATUS));
-		List<String> caveats = new ArrayList<>();
-		ToolSupport.Window window = ToolSupport.window(arguments, FROM, TO, muted ? new ArrayList<>() : caveats);
+		String status = arguments.get(STATUS);
+		String title = arguments.get(TITLE_CONTAINS);
+		boolean muted = IssueController.MUTED.equals(status);
+		ToolSupport.Window window = ToolSupport.window(arguments, FROM, TO, cursor.firstReadAt());
 		ToolSupport.Projects projects = support.projects();
 		List<Long> projectIds = projects.resolve(arguments.get(PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		String appliedStatus = status(arguments, caveats);
-		String appliedSort = arguments.get(SORT);
-		int size = ToolSupport.limit(arguments, LIMIT, "Issues", caveats);
+		String sort = SORTS.get(arguments.get(SORT));
 
-		SearchQuery search = ToolSupport.readingCursor(cursor,
-				() -> buildIssueSearchQuery(projectIds, environments, appliedStatus, release, window.fromInstant(),
-						window.toInstant(), arguments.get(TITLE_CONTAINS), SORTS.get(appliedSort), cursor));
+		SearchQuery search = cursor.reading(() -> buildIssueSearchQuery(projectIds, environments, status, release,
+				window.fromInstant(), window.toInstant(), title, sort, cursor.position()));
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
 			Map<String, Object> mapped = new LinkedHashMap<>();
 			mapped.put("id", rs.getLong("id"));
@@ -145,26 +141,43 @@ class IssueSearchTool implements Tool {
 			return mapped;
 		}, search.params().toArray());
 
-		List<IssuePayload> matched = rows.stream().map(row -> payload(row, projects, muted)).toList();
-		int returned = support.rowsThatFit(matched, size);
-		KeysetPage.Page page = IssueController.issuePage(SORTS.get(appliedSort)).paginate(rows, returned);
-		if (page.nextCursor() != null) {
-			caveats.add("More Issues matched than the " + returned + " returned. Pass next_cursor back as cursor to read "
-					+ "the rest" + (returned == size && size < MAX_LIMIT ? ", raise limit to at most " + MAX_LIMIT : "")
-					+ ", or narrow the filter. This page is not the whole answer.");
+		BoundedCount matched = support.matched(IssueController.buildIssueCountQuery(projectIds, environments, status,
+				release, window.fromInstant(), window.toInstant(), title));
+		List<String> caveats = new ArrayList<>();
+		if (!cursor.isFirstPage()) {
+			BoundedCount changed = support.matched(IssueController.buildIssuesSeenSinceQuery(projectIds, environments, status,
+					release, window.fromInstant(), arguments.omits(TO) ? null : window.toInstant(), title,
+					cursor.firstReadAt()));
+			caveats.addAll(changedSinceTheFirstPage(changed));
 		}
-		List<IssuePayload> issues = matched.subList(0, returned);
 		if (muted) {
-			caveats.add((issues.isEmpty() ? "No Issue matched. " : "")
+			caveats.add((rows.isEmpty() ? "No Issue matched. " : "")
 					+ "Muting is a decision, not telemetry in a window, so every muted Issue matching the other "
 					+ "filters is returned, from and to were not applied and no window is returned.");
 		}
-		else if (issues.isEmpty()) {
+		else if (rows.isEmpty()) {
 			caveats.add("No Issue matched. An Issue is in the window when it was last seen after " + window.from()
 					+ " and first seen before " + window.to() + ", so an older Issue that has gone quiet is "
 					+ "outside it rather than absent.");
 		}
-		return new IssueSearchResult(muted ? null : window, issues, page.nextCursor(), caveats);
+		KeysetPage page = IssueController.issuePage(sort);
+		return support.budget().page(rows, arguments.get(LIMIT), shown -> new IssueSearchResult(muted ? null : window,
+				matched.matched(), matched.matchedAtLeast(), shown.stream().map(row -> payload(row, projects, muted)).toList(),
+				shown.size() < rows.size() ? cursor.after(page.cursorAfter(shown.getLast())) : null, caveats));
+	}
+
+	private static List<String> changedSinceTheFirstPage(BoundedCount changed) {
+		if (changed.matched() != null && changed.matched() == 0) {
+			return List.of();
+		}
+		return List.of((changed.matched() != null ? changed.matched() : "Over " + changed.matchedAtLeast())
+				+ " matching Issues received Events after the first page was read and may be missing from these pages; "
+				+ "omit cursor to read from the start.");
+	}
+
+	@Override
+	public Set<String> fieldsAnotherToolReturnsWhole() {
+		return Set.of("title", "culprit");
 	}
 
 	private static IssuePayload payload(Map<String, Object> row, ToolSupport.Projects projects, boolean muted) {
@@ -188,15 +201,6 @@ class IssueSearchTool implements Tool {
 
 	static String controllerSort(String sort) {
 		return SORTS.get(sort);
-	}
-
-	private static String status(ToolArguments arguments, List<String> caveats) {
-		if (arguments.omits(STATUS)) {
-			caveats.add("status was not supplied, so the default of '" + DEFAULT_STATUS
-					+ "' was applied, so resolved and muted Issues are not in this result. Call again with "
-					+ "status=resolved or status=muted to see those.");
-		}
-		return arguments.get(STATUS);
 	}
 
 }

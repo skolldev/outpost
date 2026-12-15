@@ -19,11 +19,11 @@ class Tools {
 
 	private final Map<String, Tool> byName = new LinkedHashMap<>();
 
-	private final ObjectMapper mapper;
+	private final ResponseBudget budget;
 
 	Tools(List<Tool> tools, ObjectMapper mapper) {
 		tools.forEach(tool -> byName.put(tool.declaration().name(), tool));
-		this.mapper = mapper;
+		this.budget = new ResponseBudget(mapper);
 	}
 
 	List<ToolDeclaration> declarations() {
@@ -37,7 +37,7 @@ class Tools {
 	private ToolAnswer answer(Tool tool, Map<String, Object> arguments) {
 		try {
 			Object result = tool.call(tool.declaration().read(arguments));
-			return new ToolAnswer(ToolAnswer.Kind.ANSWERED, mapper.writeValueAsString(result));
+			return new ToolAnswer(ToolAnswer.Kind.ANSWERED, budget.write(result, tool.fieldsAnotherToolReturnsWhole()));
 		}
 		catch (RefusedInputException e) {
 			return new ToolAnswer(ToolAnswer.Kind.REFUSED, e.getMessage());

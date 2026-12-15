@@ -2,7 +2,10 @@ package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -11,10 +14,18 @@ import org.springframework.stereotype.Component;
 @Component
 class TraceTool implements Tool {
 
+	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TraceResult(String trace_id, long transactions_received, long spans_received,
-			long error_events_received, long log_records_received, List<TransactionPayload> transactions,
-			List<SpanPayload> spans, List<ErrorEventPayload> error_events, List<LogRecordPayload> log_records,
+			long error_events_received, long log_records_received, @Nullable List<TransactionPayload> transactions,
+			@Nullable List<ErrorEventPayload> error_events, List<SpanPayload> spans, @Nullable String next_cursor,
 			List<String> caveats) {
+	}
+
+	private record Counts(long transactions, long spans, long errorEvents, long logRecords) {
+
+		boolean nothingReceived() {
+			return transactions + spans + errorEvents + logRecords == 0;
+		}
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -35,28 +46,21 @@ class TraceTool implements Tool {
 			@Nullable String exception_type) {
 	}
 
-	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record LogRecordPayload(String timestamp, @Nullable String project_slug, String environment, String level,
-			String body, @Nullable String span_id) {
-	}
-
 	static final int MAX_TRANSACTIONS = 100;
-
-	static final int MAX_SPANS = 200;
 
 	static final int MAX_ERROR_EVENTS = 50;
 
-	static final int MAX_LOG_RECORDS = 100;
+	private static final int SPANS_KEPT_ON_THE_FIRST_PAGE = 10;
+
+	private static final ToolInput<String> CURSOR = ToolInput.text("cursor",
+			"next_cursor from the previous call; pages the Spans.");
 
 	private static final ToolInput<String> TRACE_ID = ToolInput.traceId("32-character hex Trace ID.").asRequired();
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_trace", """
-			One Trace: every Transaction, Span, error Event and Log Record sharing its Trace ID, across all \
-			Projects. Spans nest by parent_span_id and are ordered by start_ts, so the waterfall can be \
-			rebuilt from them. Trace IDs appear on get_issue's Event and Trace, on list_log_records \
-			records, and on list_transactions results. Long Traces are truncated: compare each list's \
-			length with the matching `*_received` count, and read the `caveats` array.""",
-			TRACE_ID);
+			Get one Trace: its Transactions, Spans and error Events across all Projects. list_log_records with \
+			trace_id lists its Log Records. Spans nest by parent_span_id.""",
+			TRACE_ID, CURSOR);
 
 	private final JdbcTemplate jdbc;
 
@@ -74,66 +78,100 @@ class TraceTool implements Tool {
 
 	@Override
 	public TraceResult call(ToolArguments arguments) {
+		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
 		String traceId = arguments.get(TRACE_ID);
-		ToolSupport.Projects projects = support.projects();
-
-		List<TransactionPayload> transactions = jdbc.query(TraceController.TRANSACTIONS_BY_TRACE,
-				(rs, row) -> new TransactionPayload(projects.slug(rs.getLong("project_id")), rs.getString("environment"), rs.getString("release"),
-						rs.getString("span_id"), rs.getString("parent_span_id"), rs.getString("name"),
-						rs.getString("op"), rs.getTimestamp("start_ts").toInstant().toString(),
-						rs.getTimestamp("end_ts").toInstant().toString(), rs.getDouble("duration_ms"),
-						rs.getString("status")),
-				traceId);
-
-		List<SpanPayload> spans = jdbc.query(TraceController.SPANS_BY_TRACE,
-				(rs, row) -> new SpanPayload(projects.slug(rs.getLong("project_id")), rs.getString("span_id"),
-						rs.getString("parent_span_id"), rs.getString("op"), rs.getString("description"),
-						rs.getTimestamp("start_ts").toInstant().toString(),
-						rs.getTimestamp("end_ts").toInstant().toString(), rs.getDouble("duration_ms"),
-						rs.getString("status")),
-				traceId);
-
-		List<ErrorEventPayload> errors = jdbc.query(TraceController.EVENTS_BY_TRACE,
-				(rs, row) -> new ErrorEventPayload(rs.getObject("id", UUID.class).toString(), rs.getLong("issue_id"),
-						projects.slug(rs.getLong("project_id")), rs.getString("environment"),
-						rs.getTimestamp("timestamp").toInstant().toString(), rs.getString("span_id"),
-						rs.getString("level"), rs.getString("message"), rs.getString("exception_type")),
-				traceId);
-
-		List<LogRecordPayload> logs = jdbc.query(TraceController.LOGS_BY_TRACE,
-				(rs, row) -> new LogRecordPayload(rs.getTimestamp("timestamp").toInstant().toString(),
-						projects.slug(rs.getLong("project_id")), rs.getString("environment"), rs.getString("level"),
-						ToolSupport.truncate(rs.getString("body"), LogSearchTool.MAX_BODY_CHARS),
-						rs.getString("span_id")),
-				traceId);
-
-		if (transactions.isEmpty() && spans.isEmpty() && errors.isEmpty() && logs.isEmpty()) {
+		SearchQuery search = cursor.reading(() -> TraceController.buildSpanPageQuery(traceId, cursor.position()));
+		Counts counts = jdbc.queryForObject(TraceController.TRACE_COUNTS,
+				(rs, row) -> new Counts(rs.getLong("transactions_received"), rs.getLong("spans_received"),
+						rs.getLong("error_events_received"), rs.getLong("log_records_received")),
+				traceId, traceId, traceId, traceId);
+		if (counts.nothingReceived()) {
 			throw new RefusedInputException("no Trace with trace_id " + traceId
 					+ "; nothing has been received carrying it. Trace IDs are 32 hex characters and Traces age "
 					+ "out with the retention policy.");
 		}
 
-		List<String> caveats = new ArrayList<>();
-		if (transactions.isEmpty()) {
-			caveats.add("No Transaction has arrived for this Trace, so it has no root and no duration. The Events "
-					+ "and Log Records below reference the Trace ID without one having been recorded.");
+		ToolSupport.Projects projects = support.projects();
+		List<Map<String, Object>> spans = jdbc.query(search.sql(), (rs, row) -> {
+			Map<String, Object> mapped = new LinkedHashMap<>();
+			mapped.put("id", rs.getObject("id", UUID.class));
+			mapped.put("start_ts", rs.getTimestamp("start_ts").toInstant());
+			mapped.put("span", new SpanPayload(projects.slug(rs.getLong("project_id")), rs.getString("span_id"),
+					rs.getString("parent_span_id"), rs.getString("op"), rs.getString("description"),
+					rs.getTimestamp("start_ts").toInstant().toString(), rs.getTimestamp("end_ts").toInstant().toString(),
+					rs.getDouble("duration_ms"), rs.getString("status")));
+			return mapped;
+		}, search.params().toArray());
+		int pageSize = TraceController.spanPage().pageSize();
+		if (!cursor.isFirstPage()) {
+			return support.budget().page(spans, pageSize, shown -> answer(traceId, counts, null, null, spans, shown, cursor));
 		}
-		caveats.add("Transaction and Span attribute payloads are not returned by this Tool. Only the columns above "
-				+ "are projected; a Span's own attributes, including any recorded statement or URL, are not here.");
 
-		return new TraceResult(traceId, transactions.size(), spans.size(), errors.size(), logs.size(),
-				cap(transactions, MAX_TRANSACTIONS, "Transactions", caveats),
-				cap(spans, MAX_SPANS, "Spans", caveats), cap(errors, MAX_ERROR_EVENTS, "error Events", caveats),
-				cap(logs, MAX_LOG_RECORDS, "Log Records", caveats), caveats);
+		List<TransactionPayload> transactions = transactions(traceId, projects);
+		List<ErrorEventPayload> errors = errorEvents(traceId, projects);
+		List<Map<String, Object>> spansToKeep = spans.subList(0, Math.min(spans.size(), SPANS_KEPT_ON_THE_FIRST_PAGE));
+		int percent = support.budget().most(1, 100, share -> support.budget().withReadableText(answer(traceId, counts,
+				ResponseBudget.share(transactions, share), ResponseBudget.share(errors, share), spans, spansToKeep, cursor)));
+		return support.budget().page(spans, pageSize, shown -> answer(traceId, counts,
+				ResponseBudget.share(transactions, percent), ResponseBudget.share(errors, percent), spans, shown, cursor));
 	}
 
-	private static <T> List<T> cap(List<T> rows, int limit, String what, List<String> caveats) {
-		if (rows.size() <= limit) {
-			return rows;
+	@Override
+	public Set<String> fieldsAnotherToolReturnsWhole() {
+		return Set.of("message", "exception_type");
+	}
+
+	private static TraceResult answer(String traceId, Counts counts, @Nullable List<TransactionPayload> transactions,
+			@Nullable List<ErrorEventPayload> errors, List<Map<String, Object>> spans, List<Map<String, Object>> shown,
+			PageCursor cursor) {
+		List<String> caveats = new ArrayList<>();
+		if (transactions == null || errors == null) {
+			caveats.add("The Transactions and error Events are on the first page only.");
 		}
-		caveats.add("This Trace holds " + rows.size() + " " + what + " and only the earliest " + limit
-				+ " are returned. The full count is reported alongside the list.");
-		return rows.subList(0, limit);
+		else {
+			if (transactions.isEmpty()) {
+				caveats.add("No Transaction has arrived for this Trace, so it has no root and no duration.");
+			}
+			earliestOnly(counts.transactions(), transactions, "Transactions", caveats);
+			earliestOnly(counts.errorEvents(), errors, "error Events", caveats);
+		}
+		if (!shown.isEmpty()) {
+			caveats.add("Span Attributes were left out; no Tool returns them.");
+		}
+		return new TraceResult(traceId, counts.transactions(), counts.spans(), counts.errorEvents(), counts.logRecords(),
+				transactions, errors, shown.stream().map(row -> (SpanPayload) row.get("span")).toList(),
+				shown.size() < spans.size() ? cursor.after(TraceController.spanPage().cursorAfter(shown.getLast())) : null,
+				caveats);
+	}
+
+	private static void earliestOnly(long received, List<?> returned, String what, List<String> caveats) {
+		if (returned.size() < received) {
+			caveats.add("This Trace holds " + received + " " + what + " and only the earliest " + returned.size()
+					+ " are returned.");
+		}
+	}
+
+	private List<TransactionPayload> transactions(String traceId, ToolSupport.Projects projects) {
+		return earliest(jdbc.query(TraceController.TRANSACTIONS_BY_TRACE,
+				(rs, row) -> new TransactionPayload(projects.slug(rs.getLong("project_id")), rs.getString("environment"),
+						rs.getString("release"), rs.getString("span_id"), rs.getString("parent_span_id"),
+						rs.getString("name"), rs.getString("op"), rs.getTimestamp("start_ts").toInstant().toString(),
+						rs.getTimestamp("end_ts").toInstant().toString(), rs.getDouble("duration_ms"),
+						rs.getString("status")),
+				traceId), MAX_TRANSACTIONS);
+	}
+
+	private List<ErrorEventPayload> errorEvents(String traceId, ToolSupport.Projects projects) {
+		return earliest(jdbc.query(TraceController.EVENTS_BY_TRACE,
+				(rs, row) -> new ErrorEventPayload(rs.getObject("id", UUID.class).toString(), rs.getLong("issue_id"),
+						projects.slug(rs.getLong("project_id")), rs.getString("environment"),
+						rs.getTimestamp("timestamp").toInstant().toString(), rs.getString("span_id"),
+						rs.getString("level"), rs.getString("message"), rs.getString("exception_type")),
+				traceId), MAX_ERROR_EVENTS);
+	}
+
+	private static <T> List<T> earliest(List<T> rows, int limit) {
+		return rows.subList(0, Math.min(rows.size(), limit));
 	}
 
 }

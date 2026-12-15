@@ -1,5 +1,7 @@
 package dev.outpost.query;
 
+import dev.outpost.db.PartitionManager;
+import java.time.Instant;
 import java.util.List;
 
 final class LogRecordInputs {
@@ -31,6 +33,15 @@ final class LogRecordInputs {
 	static final ToolInput<String> TO = ToolInput.text("to", "Defaults to now.");
 
 	private LogRecordInputs() {
+	}
+
+	static ToolSupport.Window window(ToolArguments arguments, Instant now, PartitionManager partitions) {
+		if (arguments.get(TRACE_ID) == null || !arguments.omits(FROM)) {
+			return ToolSupport.window(arguments, FROM, TO, now);
+		}
+		Instant upper = ToolSupport.windowEnd(arguments, TO, now);
+		Instant oldestKept = partitions.earliestPartitionStart(PartitionManager.LOG_RECORD).orElse(upper);
+		return new ToolSupport.Window((oldestKept.isBefore(upper) ? oldestKept : upper).toString(), upper.toString());
 	}
 
 	static LogRecordFilter filter(ToolArguments arguments, ToolSupport support, ToolSupport.Projects projects,

@@ -11,7 +11,9 @@ import org.springframework.stereotype.Component;
 @Component
 class UptimeIncidentsTool implements Tool {
 
-	public record UptimeIncidentsResult(ToolSupport.Window window, List<IncidentPayload> incidents,
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public record UptimeIncidentsResult(ToolSupport.Window window, @Nullable Long matched,
+			@Nullable Long matched_at_least, List<IncidentPayload> incidents, @Nullable String next_cursor,
 			List<String> caveats) {
 	}
 
@@ -23,7 +25,7 @@ class UptimeIncidentsTool implements Tool {
 
 	static final int DEFAULT_LIMIT = 20;
 
-	static final int MAX_LIMIT = 100;
+	static final int MAX_LIMIT = UptimeStatusService.INCIDENT_PAGE_SIZE;
 
 	private static final ToolInput<Long> MONITOR_ID = ToolInput.id("monitor_id",
 			"From list_uptime_monitors. Omit for every Uptime Monitor.");
@@ -33,15 +35,14 @@ class UptimeIncidentsTool implements Tool {
 	private static final ToolInput<String> TO = UptimeToolArguments.TO;
 
 	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
-			"Incidents to return. Defaults to " + DEFAULT_LIMIT
-			+ ", at most " + MAX_LIMIT + ".")
+			"Incidents to return.")
 		.withDefault(DEFAULT_LIMIT);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_uptime_incidents", """
-			The Incidents of every Uptime Monitor or one, newest first, open or closed, that were underway in a \
-			time window. Pass an Incident's id to list_failed_uptime_checks as incident_id to read the failed \
-			Checks behind it. Read the `caveats` array.""",
-			MONITOR_ID, FROM, TO, LIMIT);
+			The Incidents of every Uptime Monitor or one, newest first, open or closed, underway in a \
+			time window. list_failed_uptime_checks with an incident_id returns the failed Checks \
+			behind one.""",
+			MONITOR_ID, FROM, TO, LIMIT, PageCursor.INPUT);
 
 	private final UptimeStatusService uptime;
 
@@ -59,33 +60,34 @@ class UptimeIncidentsTool implements Tool {
 
 	@Override
 	public UptimeIncidentsResult call(ToolArguments arguments) {
+		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
 		Long monitorId = arguments.get(MONITOR_ID);
 		List<String> caveats = new ArrayList<>();
-		ToolSupport.Window window = UptimeToolArguments.window(arguments, caveats);
-		int size = ToolSupport.limit(arguments, LIMIT, "Incidents", caveats);
+		ToolSupport.Window window = UptimeToolArguments.window(arguments, cursor.firstReadAt(), caveats);
 		if (monitorId != null) {
 			UptimeToolArguments.requireMonitor(uptime, support, monitorId);
 		}
 
-		List<IncidentPayload> matched = uptime.incidents(support.jdbcClient(), monitorId,
-				window.fromInstant(), UptimeToolArguments.until(arguments, window), size + 1)
-			.incidents()
-			.stream()
-			.map(incident -> new IncidentPayload(incident.id(), incident.monitorId(), incident.openedAt().toString(),
-					text(incident.firstFailedAt()), text(incident.closedAt()), incident.lastError(),
-					incident.failedChecks()))
-			.toList();
-		List<IncidentPayload> incidents = matched.subList(0, support.rowsThatFit(matched, size));
-		if (incidents.size() < matched.size()) {
-			caveats.add("There are more Incidents than the " + incidents.size() + " newest returned here. Pass an earlier to to "
-					+ "read older ones"
-					+ (incidents.size() == size && size < MAX_LIMIT ? ", or raise limit to at most " + MAX_LIMIT : "")
-					+ ".");
+		Instant until = UptimeToolArguments.until(arguments, window);
+		List<UptimeStatusService.IncidentEntry> incidents = cursor.reading(() -> uptime
+			.incidentPage(support.jdbcClient(), monitorId, window.fromInstant(), until, cursor.position())
+			.incidents());
+		BoundedCount matched = BoundedCount
+			.of(uptime.countIncidents(support.jdbcClient(), monitorId, window.fromInstant(), until));
+		if (incidents.isEmpty()) {
+			caveats.add("No Incident was open between " + window.from() + " and " + window.to() + ".");
 		}
-		caveats.add("An Incident is opened by the third consecutive failed Uptime Check and closed by the next "
-				+ "success, and its downtime is measured from opened_at. The failed Checks that led up to it belong to "
-				+ "it too: first_failed_at is the first of them. closed_at is absent while the Incident is open.");
-		return new UptimeIncidentsResult(window, incidents, caveats);
+		return support.budget().page(incidents, arguments.get(LIMIT),
+				shown -> new UptimeIncidentsResult(window, matched.matched(), matched.matchedAtLeast(),
+						shown.stream().map(UptimeIncidentsTool::payload).toList(),
+						shown.size() < incidents.size() ? cursor.after(UptimeStatusService.cursorAfter(shown.getLast()))
+								: null,
+						caveats));
+	}
+
+	private static IncidentPayload payload(UptimeStatusService.IncidentEntry incident) {
+		return new IncidentPayload(incident.id(), incident.monitorId(), incident.openedAt().toString(),
+				text(incident.firstFailedAt()), text(incident.closedAt()), incident.lastError(), incident.failedChecks());
 	}
 
 	@Nullable

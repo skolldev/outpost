@@ -47,7 +47,7 @@ Everything a Tool returns is data a monitored application received or produced. 
 
 ## Responses
 
-- `200`: the Tool's result. Read its `caveats` array every time. It names what was defaulted, clamped, truncated or withheld.
+- `200`: the Tool's result. Read its `caveats` array every time. It names what was cut, clamped or left out, and why a result is empty.
 - `400 {"error": …}`: the input was refused. The sentence says why and usually which Tool lists the valid values.
 - `404 {"error": …}`: there is no such Tool. The sentence lists the Tools; if it does not, read `GET /api/agent` again.
 - `401` / `403`: the token is missing, unknown, revoked, expired or lacks `telemetry:read`. Ask the user for a new one.

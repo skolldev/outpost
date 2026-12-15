@@ -98,7 +98,7 @@ class McpToolQueryReuseTest {
 			.containing("checkout");
 
 		for (String sort : TransactionGroupController.sortKeys()) {
-			assertThat(PerformanceOverviewTool.buildPerformanceOverviewQuery(filter, sort))
+			assertThat(PerformanceOverviewTool.buildPerformanceOverviewQuery(filter, sort, null))
 				.as("performance_overview sorted by %s", sort)
 				.isEqualTo(TransactionGroupController.buildLeaderboardQuery(filter, sort));
 		}

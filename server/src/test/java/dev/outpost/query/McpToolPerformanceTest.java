@@ -27,6 +27,10 @@ class McpToolPerformanceTest {
 
 	private static final long MAX_LIST_LOG_RECORDS_BLOCKS = 4_000;
 
+	private static final long MAX_TRACE_LOG_BLOCKS = 500;
+
+	private static final long MAX_GROUP_LOOKUP_BLOCKS = 500;
+
 	private static final long MAX_TRACE_FANOUT_BLOCKS = 2_000;
 
 	private static final long MAX_EVENT_PAYLOAD_BLOCKS = 1_050;
@@ -111,10 +115,68 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
+	void everyListIssuesCountStopsPastTenThousandWithoutSpilling() {
+		for (String status : QueryPlans.toolIssueStatuses()) {
+			for (QueryPlans.Built built : List.of(QueryPlans.listIssuesCount(status, null, from, to),
+					QueryPlans.listIssuesCount(status, "order", from, to),
+					QueryPlans.listIssuesSeenSince(status, from, null, to))) {
+				PlanFacts facts = built.explain(jdbc);
+
+				assertThat(facts.ran("Limit")).as("count of list_issues, status=%s%n%s", status, facts.plan()).isTrue();
+				QueryGuard.assertNoTempFiles(facts, "count of list_issues, status=" + status);
+				QueryGuard.assertReadsAtMostRows(facts, "issue", seeded.issues(), "count of list_issues, status=" + status);
+			}
+		}
+	}
+
+	@Test
+	void theListLogRecordsCountStopsPastTenThousandInsideItsWindow() {
+		PlanFacts facts = QueryPlans.listLogRecordsCount(null, null, from, to).explain(jdbc);
+		String what = "count of list_log_records";
+
+		assertThat(seeded.logs()).as("the guard dataset is too small for the count to stop early")
+			.isGreaterThan(2L * QueryPlans.mostRowsCounted());
+		QueryGuard.assertReadsAtMostRows(facts, PartitionManager.LOG_RECORD, QueryPlans.mostRowsCounted(), what);
+		QueryGuard.assertUnderCeiling(facts, MAX_LIST_LOG_RECORDS_BLOCKS, what);
+		QueryGuard.assertNoTempFiles(facts, what);
+		QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.LOG_RECORD, from, what);
+	}
+
+	@Test
+	void theLevelsAnEmptyListLogRecordsNamesComeFromTheNewestRecordsInTheWindow() {
+		PlanFacts facts = QueryPlans.listLogRecordsLevels(null, from, to).explain(jdbc);
+		String what = "levels of list_log_records";
+
+		QueryGuard.assertReadsAtMostRows(facts, PartitionManager.LOG_RECORD, LogController.NEWEST_LEVELS_SAMPLE, what);
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+		QueryGuard.assertNoTempFiles(facts, what);
+		QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.LOG_RECORD, from, what);
+	}
+
+	@Test
+	void logRecordsOfATraceAreReadOverTheWholeRetentionPeriodThroughTheTraceIndex() {
+		Instant oldestKept = partitions.earliestPartitionStart(PartitionManager.LOG_RECORD).orElseThrow();
+
+		for (QueryPlans.Built built : List.of(
+				QueryPlans.listLogRecords(List.of(), null, null, seeded.traceId(), null, null, null, oldestKept, to, null),
+				QueryPlans.listLogRecordsCount(seeded.traceId(), null, oldestKept, to),
+				QueryPlans.listLogRecordsLevels(seeded.traceId(), oldestKept, to),
+				QueryPlans.listLogAttributeValues(TelemetrySeeder.ATTRIBUTE_KEY, seeded.traceId(), oldestKept, to))) {
+			PlanFacts facts = built.explain(jdbc);
+			String what = "Log Records of a Trace, unwindowed";
+
+			QueryGuard.assertReadsOnlyIndex(jdbc, facts, PartitionManager.LOG_RECORD, List.of("idx_log_trace"), what);
+			QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+			QueryGuard.assertUnderCeiling(facts, MAX_TRACE_LOG_BLOCKS, what);
+		}
+		QueryGuard.assertCeilingCanFail(jdbc, MAX_TRACE_LOG_BLOCKS, PartitionManager.LOG_RECORD);
+	}
+
+	@Test
 	void everyTraceFanOutStatementStaysUnderItsCeiling() {
 		QueryGuard.assertCeilingCanFail(jdbc, MAX_TRACE_FANOUT_BLOCKS, PartitionManager.TXN);
 
-		for (QueryPlans.Built built : QueryPlans.traceDetail(seeded.traceId())) {
+		for (QueryPlans.Built built : getTrace()) {
 			PlanFacts facts = built.explain(jdbc);
 			String what = "a get_trace fan-out statement";
 
@@ -126,7 +188,7 @@ class McpToolPerformanceTest {
 
 	@Test
 	void theWholeTraceCallSortsInMemoryAndScansNoTelemetrySequentially() {
-		PlanFacts call = QueryPlans.traceDetail(seeded.traceId())
+		PlanFacts call = getTrace()
 			.stream()
 			.map(built -> built.explain(jdbc))
 			.reduce(PlanFacts::merge)
@@ -163,6 +225,41 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
+	void laterPagesOfThePerformanceRankingCostWhatTheFirstDoes() {
+		TimeWindow window = QueryPlans.performanceWindow(from, to);
+		for (String sort : QueryPlans.performanceSorts()) {
+			PlanFacts facts = QueryPlans.performanceOverviewAfter(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
+					null, 300, sort, window.from(), window.to())
+				.explain(jdbc);
+			String what = "a later page of performance_overview sorted by " + sort;
+
+			QueryGuard.assertUnderCeiling(facts, MAX_PERFORMANCE_BLOCKS, what);
+			QueryGuard.assertNoTempFiles(facts, what);
+			QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+			QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.TXN, window.from(), what);
+		}
+	}
+
+	@Test
+	void listTransactionsCountsAndFindsTheOpsOfOneNameNotTheTable() {
+		TimeWindow window = QueryPlans.performanceWindow(from, to);
+		for (QueryPlans.Built built : List.of(
+				QueryPlans.listTransactionsCount(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
+						TelemetrySeeder.KNOWN_TRANSACTION_OP, window.from(), window.to()),
+				QueryPlans.listTransactionsOps(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME, window.from(),
+						window.to()))) {
+			PlanFacts facts = built.explain(jdbc);
+			String what = "the count or the ops of list_transactions";
+
+			QueryGuard.assertUnderCeiling(facts, MAX_GROUP_LOOKUP_BLOCKS, what);
+			QueryGuard.assertNoTempFiles(facts, what);
+			QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+			QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.TXN, window.from(), what);
+		}
+		QueryGuard.assertCeilingCanFail(jdbc, MAX_GROUP_LOOKUP_BLOCKS, PartitionManager.TXN);
+	}
+
+	@Test
 	void thePerformanceCardinalityCountIsGuardedLikeTheRankingItAnnotates() {
 		TimeWindow window = QueryPlans.performanceWindow(from, to);
 		PlanFacts facts = performanceCardinality();
@@ -189,8 +286,7 @@ class McpToolPerformanceTest {
 		for (String sort : QueryPlans.listTransactionsSorts()) {
 			PlanFacts facts = QueryPlans
 				.listTransactions(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
-						TelemetrySeeder.KNOWN_TRANSACTION_OP, null, null, sort, window.from(), window.to(),
-						QueryPlans.listTransactionsDefaultFetch())
+						TelemetrySeeder.KNOWN_TRANSACTION_OP, null, null, sort, window.from(), window.to(), null)
 				.explain(jdbc);
 			String what = "list_transactions sorted by " + sort;
 
@@ -285,13 +381,26 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
+	void theFailedUptimeCheckCountReadsOnlyAnIndexOfFailedOrIncidentChecks() {
+		for (Long incident : Arrays.asList(null, Long.MAX_VALUE)) {
+			PlanFacts facts = QueryPlans.uptimeFailedChecksCount(seededMonitor(), incident).explain(jdbc);
+
+			assertThat(facts.sequentialScansOf("uptime_check")).as("count of failed Uptime Checks%n%s", facts.plan())
+				.isEmpty();
+			QueryGuard.assertReadsOnlyIndex(jdbc, facts, "uptime_check",
+					List.of("idx_uptime_check_failed", "idx_uptime_check_incident"), "count of failed Uptime Checks");
+		}
+	}
+
+	@Test
 	void listUptimeIncidentsNeverScansTheChecksBehindThem() {
 		for (Long monitor : Arrays.asList(null, seededMonitor())) {
-			for (Integer limit : Arrays.asList(null, QueryPlans.uptimeIncidentsMaxFetch())) {
-				PlanFacts facts = QueryPlans.uptimeIncidentHistory(monitor, limit).explain(jdbc);
+			for (QueryPlans.Built built : List.of(QueryPlans.uptimeIncidentHistory(monitor),
+					QueryPlans.uptimeIncidentPage(monitor, null), QueryPlans.uptimeIncidentCount(monitor))) {
+				PlanFacts facts = built.explain(jdbc);
 
 				assertThat(facts.sequentialScansOf("uptime_check"))
-					.as("list_uptime_incidents, monitor=%s limit=%s%n%s", monitor, limit, facts.plan())
+					.as("list_uptime_incidents, monitor=%s%n%s%n%s", monitor, built.sql(), facts.plan())
 					.isEmpty();
 			}
 		}
@@ -299,6 +408,10 @@ class McpToolPerformanceTest {
 
 	private long seededMonitor() {
 		return jdbc.sql("SELECT min(id) FROM uptime_monitor").query(Long.class).single();
+	}
+
+	private List<QueryPlans.Built> getTrace() {
+		return QueryPlans.getTrace(seeded.traceId(), null);
 	}
 
 	private PlanFacts listIssues(String status) {

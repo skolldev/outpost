@@ -30,9 +30,9 @@ final class UptimeToolArguments {
 		return arguments.omits(TO) ? null : window.toInstant();
 	}
 
-	static ToolSupport.Window window(ToolArguments arguments, List<String> caveats) {
-		Instant earliest = Instant.now().minus(Duration.ofDays(UptimeStatusService.WINDOW_DAYS));
-		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, caveats);
+	static ToolSupport.Window window(ToolArguments arguments, Instant now, List<String> caveats) {
+		Instant earliest = now.minus(Duration.ofDays(UptimeStatusService.WINDOW_DAYS));
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, now);
 		if (!requested.toInstant().isAfter(earliest)) {
 			throw new RefusedInputException("to (" + requested.to() + ") is more than " + UptimeStatusService.WINDOW_DAYS
 					+ " days back, which is as far as Uptime Checks and Incidents are read");

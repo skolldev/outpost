@@ -28,6 +28,10 @@ record LogRecordFilter(@Nullable List<Long> project, @Nullable List<String> envi
 				attributes.stream().filter(attribute -> !attribute.key().equals(key)).toList(), window);
 	}
 
+	LogRecordFilter atAnyLevel() {
+		return new LogRecordFilter(project, environment, null, traceId, release, text, attributes, window);
+	}
+
 	void appendTo(StringBuilder sql, List<Object> params) {
 		QuerySupport.appendInClause(sql, "project_id", project, params);
 		QuerySupport.appendInClause(sql, "environment", environment, params);

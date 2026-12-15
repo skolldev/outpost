@@ -220,8 +220,7 @@ class McpSurfaceIntegrationTest {
 		assertThat(context.path("log_records")).singleElement()
 			.satisfies(log -> assertThat(log.path("body").asString()).isEqualTo("handling checkout"));
 		assertThat(caveats(context)).noneSatisfy(caveat -> assertThat(caveat).containsAnyOf("not symbolicated",
-				"frames nearest the throw site", "breadcrumbs immediately before", "Log Records closest to the Event",
-				"cut off"));
+				"frames nearest the throw site", "breadcrumbs immediately before", "Log Records closest to the Event"));
 		assertThat(logWindow(context)).isEqualTo(Duration.ofMinutes(5));
 
 		assertThat(context.path("trace").path("trace_id").asString()).isEqualTo(TRACE_ID);
@@ -255,8 +254,6 @@ class McpSurfaceIntegrationTest {
 		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("The raw event payload is not returned whole")
 			.containsSubsequence("contexts, ", "tags"));
-		assertThat(caveats(context)).anySatisfy(
-				caveat -> assertThat(caveat).contains("log_window_minutes was not supplied"));
 	}
 
 	@Test
@@ -430,7 +427,7 @@ class McpSurfaceIntegrationTest {
 	}
 
 	@Test
-	void aLogBodyOfExactlyTheLimitIsReturnedWholeWithoutACaveat() {
+	void aLogBodyOfExactlyTheLimitIsReturnedWhole() {
 		postEnvelope(errorEnvelope());
 		long issueId = awaitIssue();
 		seedLog(base.minusSeconds(1), "x".repeat(LogSearchTool.MAX_BODY_CHARS));
@@ -440,11 +437,10 @@ class McpSurfaceIntegrationTest {
 
 		assertThat(logBodies(context)).singleElement()
 			.satisfies(body -> assertThat(body).hasSize(LogSearchTool.MAX_BODY_CHARS));
-		assertThat(caveats(context)).noneSatisfy(caveat -> assertThat(caveat).contains("cut off"));
 	}
 
 	@Test
-	void aLogBodyOneCharacterOverTheLimitIsCutOffAndSaysSo() {
+	void aLogBodyOneCharacterOverTheLimitIsCutAndMarked() {
 		postEnvelope(errorEnvelope());
 		long issueId = awaitIssue();
 		seedLog(base.minusSeconds(1), "x".repeat(LogSearchTool.MAX_BODY_CHARS + 1));
@@ -453,9 +449,7 @@ class McpSurfaceIntegrationTest {
 		JsonNode context = callTool(Map.of("issue_id", issueId));
 
 		assertThat(logBodies(context)).singleElement()
-			.satisfies(body -> assertThat(body).hasSize(LogSearchTool.MAX_BODY_CHARS));
-		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
-			.contains("longer than 2000 characters and was cut off"));
+			.isEqualTo("x".repeat(LogSearchTool.MAX_BODY_CHARS) + "…[+1 chars, not retrievable]");
 	}
 
 	@Test
@@ -503,9 +497,7 @@ class McpSurfaceIntegrationTest {
 		JsonNode longest = callTool(Map.of("issue_id", issueId, "log_window_minutes", 60));
 
 		assertThat(logWindow(shortest)).isEqualTo(Duration.ofMinutes(1));
-		assertThat(caveats(shortest)).noneSatisfy(caveat -> assertThat(caveat).contains("log_window_minutes was"));
 		assertThat(logWindow(longest)).isEqualTo(Duration.ofMinutes(60));
-		assertThat(caveats(longest)).noneSatisfy(caveat -> assertThat(caveat).contains("log_window_minutes was"));
 	}
 
 	private List<String> functions(JsonNode context) {

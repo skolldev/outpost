@@ -184,21 +184,17 @@ class McpToolsIntegrationTest {
 			assertThat(issue.propertyNames()).containsExactlyInAnyOrder("id", "project_slug", "title", "culprit", "level",
 					"first_seen", "last_seen", "events_received_all_time", "application_users_affected");
 		});
-		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "issues", "caveats");
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "matched", "issues", "caveats");
 		assertThat(result.path("window").propertyNames()).containsExactlyInAnyOrder("from", "to");
 	}
 
 	@Test
-	void listIssuesAppliesItsDefaultsServerSideAndSaysSo() {
+	void listIssuesAppliesItsDefaultsServerSideAndShowsThemInTheWindow() {
 		JsonNode result = call("list_issues", Map.of());
 
 		assertThat(Instant.parse(result.path("window").path("from").asString()))
 			.isBefore(Instant.now().minus(Duration.ofDays(13)));
-		assertThat(caveats(result))
-			.anySatisfy(caveat -> assertThat(caveat).contains("status was not supplied").contains("unresolved"))
-			.anySatisfy(caveat -> assertThat(caveat).contains("from was not supplied"))
-			.anySatisfy(caveat -> assertThat(caveat).contains("limit was not supplied")
-				.contains(String.valueOf(IssueSearchTool.DEFAULT_LIMIT)));
+		assertThat(caveats(result)).isEmpty();
 	}
 
 	@Test
@@ -224,8 +220,7 @@ class McpToolsIntegrationTest {
 			});
 			assertThat(caveats(muted))
 				.anySatisfy(caveat -> assertThat(caveat).contains("every muted Issue", "from and to were not applied",
-						"no window is returned"))
-				.noneSatisfy(caveat -> assertThat(caveat).contains("from was not supplied"));
+						"no window is returned"));
 			assertThat(muted.has("window")).isFalse();
 
 			String beforeTheIssue = base.minus(Duration.ofDays(1)).toString();
@@ -310,8 +305,7 @@ class McpToolsIntegrationTest {
 		assertThat(newest.has("environment")).isFalse();
 		assertThat(result.path("same_for_all").path("release").asString()).isEqualTo("shop@1.0.0");
 		assertThat(newest.has("release")).isFalse();
-		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("body was longer"))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("attributes and only the first"));
+		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("attributes and only the first"));
 
 		assertThat(newest.has("id")).isFalse();
 		assertThat(newest.has("severity_number")).isFalse();
@@ -362,15 +356,6 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void listLogRecordsDisclosesItsDefaultLimit() {
-		assertThat(caveats(call("list_log_records", Map.of("levels", List.of("error")))))
-			.anySatisfy(caveat -> assertThat(caveat).contains("limit was not supplied")
-				.contains(String.valueOf(LogSearchTool.DEFAULT_LIMIT)));
-		assertThat(caveats(call("list_log_records", Map.of("levels", List.of("error"), "limit", 25))))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("limit was not supplied"));
-	}
-
-	@Test
 	void listLogRecordsHonoursItsLimitAndPagesFromWhereItStopped() {
 		assertThat(LogSearchTool.DEFAULT_LIMIT).isLessThan(LogController.PAGE_SIZE);
 
@@ -379,7 +364,7 @@ class McpToolsIntegrationTest {
 		assertThat(first.path("log_records").get(0).path("body").asString())
 			.isEqualTo("checkout failed for order 4711");
 		assertThat(first.path("next_cursor").asString()).isNotBlank();
-		assertThat(caveats(first)).anySatisfy(caveat -> assertThat(caveat).contains("More Log Records matched"));
+		assertThat(first.path("matched").asInt()).isEqualTo(2);
 
 		JsonNode second = call("list_log_records",
 				Map.of("limit", 1, "cursor", first.path("next_cursor").asString()));
@@ -398,19 +383,17 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void listLogRecordsCutsABodyLongerThanItsCapAndSaysSo() {
+	void listLogRecordsCutsABodyLongerThanItsCapAndMarksTheCut() {
 		Map<String, Object> archive = Map.of("project_slugs", List.of("archive"), "from", "P30D");
 
 		JsonNode atTheCap = call("list_log_records", with(archive, "body_contains", "aaaa"));
 		assertThat(atTheCap.path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("body").asString()).hasSize(LogSearchTool.MAX_BODY_CHARS));
-		assertThat(caveats(atTheCap)).noneSatisfy(caveat -> assertThat(caveat).contains("body was longer"));
 
 		JsonNode overTheCap = call("list_log_records", with(archive, "body_contains", "bbbb"));
 		assertThat(overTheCap.path("log_records")).singleElement()
-			.satisfies(record -> assertThat(record.path("body").asString()).hasSize(LogSearchTool.MAX_BODY_CHARS));
-		assertThat(caveats(overTheCap))
-			.anySatisfy(caveat -> assertThat(caveat).contains("At least one body was longer than 2000"));
+			.satisfies(record -> assertThat(record.path("body").asString())
+				.isEqualTo("b".repeat(LogSearchTool.MAX_BODY_CHARS) + "…[+1 chars, not retrievable]"));
 	}
 
 	@Test
@@ -425,16 +408,6 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void anEmptyLogResultUnderALevelFilterExplainsTheExactMatching() {
-		JsonNode result = call("list_log_records", Map.of("levels", List.of("warning")));
-
-		assertThat(result.path("log_records")).isEmpty();
-		assertThat(caveats(result))
-			.anySatisfy(caveat -> assertThat(caveat).contains("No Log Record matched"))
-			.anySatisfy(caveat -> assertThat(caveat).contains("'warn' and 'warning' are different levels"));
-	}
-
-	@Test
 	void listLogAttributeKeysListsTheKeysTheProjectsLoggedSinceTheWindowStarted() {
 		JsonNode result = call("list_log_attribute_keys", Map.of("project_slugs", List.of("shop")));
 
@@ -443,10 +416,9 @@ class McpToolsIntegrationTest {
 			.toList()).containsExactly("order.id=2", "sentry.message.template=2");
 		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "keys", "caveats");
 		assertThat(result.path("window").propertyNames()).containsExactly("from");
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
-			.contains("records_since_first_seen is every record that carried the key"))
-			.anySatisfy(caveat -> assertThat(caveat).contains("from was not supplied"))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("keys carried by the most records are listed"));
+		assertThat(caveats(result)).isEmpty();
+		assertThat(caveats(call("list_log_attribute_keys", Map.of("project_slugs", List.of("billing"))))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("No Log Record has carried an Attribute"));
 	}
 
 	@Test
@@ -460,9 +432,7 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("sampled_records").asLong()).isEqualTo(2);
 		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "key", "values", "sampled_records",
 				"caveats");
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("every one of the 2 Log Records"))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("itself were left out"))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("distinct values were found"));
+		assertThat(caveats(result)).isEmpty();
 	}
 
 	@Test
@@ -503,11 +473,10 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("issue").path("first_release").asString()).isEqualTo("shop@1.0.0");
 		assertThat(result.path("issue").path("last_release").asString()).isEqualTo("shop@1.0.0");
-		assertThat(caveats(result)).contains(IssueContextTool.EDGE_RELEASES_CAVEAT);
 	}
 
 	@Test
-	void getIssueCountsTheIssuesEventsPerBucketOverTheDefaultWindowAndSaysSo() {
+	void getIssueCountsTheIssuesEventsPerBucketOverTheDefaultWindow() {
 		JsonNode result = call("get_issue", Map.of("issue_id", issueId));
 
 		JsonNode frequency = result.path("event_frequency");
@@ -517,9 +486,6 @@ class McpToolsIntegrationTest {
 		assertThat(Duration.between(Instant.parse(frequency.path("window").path("from").asString()),
 				Instant.parse(frequency.path("window").path("to").asString())))
 			.isGreaterThanOrEqualTo(Duration.ofDays(ToolSupport.DEFAULT_WINDOW_DAYS));
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
-			.contains("event_frequency counts the Events of this Issue")
-			.contains("from was not supplied"));
 	}
 
 	@Test
@@ -530,8 +496,7 @@ class McpToolsIntegrationTest {
 		JsonNode frequency = result.path("event_frequency");
 		assertThat(frequency.path("bucket_seconds").asLong()).isEqualTo(60);
 		assertThat(eventsStored(frequency)).isZero();
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("in Environment 'staging'")
-			.doesNotContain("from was not supplied"));
+		assertThat(frequency.path("buckets")).isEmpty();
 	}
 
 	private static long eventsStored(JsonNode frequency) {
@@ -570,7 +535,8 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("latest_event").path("environment").asString()).isEqualTo("prod");
 		assertThat(caveats(result)).anySatisfy(
-				caveat -> assertThat(caveat).contains("latest Event received in Environment 'prod'"));
+				caveat -> assertThat(caveat).contains("latest Event received in Environment 'prod'",
+						"event_frequency counts only that Environment"));
 	}
 
 	@Test
@@ -605,15 +571,8 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("spans").get(0).has("status")).isFalse();
 		assertThat(result.path("spans").get(0).path("parent_span_id").asString()).isEqualTo(ROOT_SPAN);
 		assertThat(result.path("error_events").get(0).path("issue_id").asLong()).isEqualTo(issueId);
-		assertThat(result.path("log_records").get(0).path("body").asString()).isEqualTo("handling checkout");
-	}
-
-	@Test
-	void getTraceKeepsTheIdsThatLeadSomewhereAndDropsTheOnesThatDoNot() {
-		JsonNode result = call("get_trace", Map.of("trace_id", TRACE_ID));
-
 		assertThat(result.path("error_events").get(0).path("id").asString()).isNotBlank();
-		assertThat(result.path("log_records").get(0).has("id")).isFalse();
+		assertThat(result.has("log_records")).isFalse();
 	}
 
 	@Test
@@ -622,7 +581,7 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("spans").get(0).has("data")).isFalse();
 		assertThat(caveats(result)).anySatisfy(
-				caveat -> assertThat(caveat).contains("attribute payloads are not returned by this Tool"));
+				caveat -> assertThat(caveat).contains("Span Attributes were left out"));
 	}
 
 	@Test
@@ -633,7 +592,7 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void getEventPayloadReturnsTheStoredPayloadWholeAndSaysItIsUnredacted() {
+	void getEventPayloadReturnsTheStoredPayloadWhole() {
 		JsonNode result = call("get_event_payload", Map.of("event_id", eventId));
 
 		assertThat(result.path("issue_id").asLong()).isEqualTo(issueId);
@@ -644,8 +603,7 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("application_user").asString()).isEqualTo("customer-7");
 		assertThat(result.path("data").path("tags").path("handled").asString()).isEqualTo("no");
 		assertThat(result.path("data").path("contexts").path("runtime").path("name").asString()).isEqualTo("OpenJDK");
-		assertThat(caveats(result))
-			.anySatisfy(caveat -> assertThat(caveat).contains("verbatim and unredacted"));
+		assertThat(caveats(result)).isEmpty();
 	}
 
 	@Test
@@ -680,32 +638,19 @@ class McpToolsIntegrationTest {
 			assertThat(monitor.path("checks_received").asLong()).isEqualTo(10);
 			assertThat(monitor.path("checks_failed").asLong()).isEqualTo(3);
 			assertThat(monitor.path("successful_checks_pct").asDouble()).isEqualTo(70.0);
-			assertThat(monitor.path("days")).isNotEmpty();
+			assertThat(monitor.path("days_with_failed_checks")).singleElement()
+				.satisfies(day -> assertThat(day.path("checks_failed").asLong()).isEqualTo(3));
 		});
 	}
 
 	@Test
-	void listUptimeMonitorsNamesThePercentageForWhatItActuallyMeasures() {
-		JsonNode result = call("list_uptime_monitors", Map.of());
-
-		JsonNode monitor = result.path("monitors").get(0);
-		assertThat(monitor.has("uptime_pct")).isFalse();
-		assertThat(monitor.has("successful_checks_pct")).isTrue();
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
-			.contains("share of Uptime Checks that succeeded, not availability"));
-	}
-
-	@Test
-	void listUptimeMonitorsSaysWhenItReadItsDefaultHistory() {
+	void listUptimeMonitorsReadsAWeekUnlessToldOtherwise() {
 		JsonNode defaulted = call("list_uptime_monitors", Map.of());
 		assertThat(defaulted.propertyNames()).containsExactlyInAnyOrder("window", "monitors", "caveats");
 		assertThat(firstDay(defaulted)).isEqualTo(LocalDate.now(ZoneOffset.UTC).minusDays(6));
-		assertThat(caveats(defaulted))
-			.anySatisfy(caveat -> assertThat(caveat).contains("days was not supplied, so the default of 7 days"));
 
 		JsonNode longest = call("list_uptime_monitors", Map.of("days", 90));
 		assertThat(firstDay(longest)).isEqualTo(LocalDate.now(ZoneOffset.UTC).minusDays(89));
-		assertThat(caveats(longest)).noneSatisfy(caveat -> assertThat(caveat).contains("days was not supplied"));
 	}
 
 	@Test
@@ -713,7 +658,7 @@ class McpToolsIntegrationTest {
 		JsonNode result = call("list_uptime_monitors", Map.of("days", 1));
 
 		assertThat(firstDay(result)).isEqualTo(LocalDate.now(ZoneOffset.UTC));
-		assertThat(result.path("monitors").get(0).path("days")).hasSize(1);
+		assertThat(result.path("monitors").get(0).path("days_with_failed_checks")).hasSize(1);
 		assertThat(result.path("monitors").get(0).path("checks_received").asLong()).isEqualTo(10);
 	}
 
@@ -750,20 +695,17 @@ class McpToolsIntegrationTest {
 			assertThat(group.path("p95_ms").asDouble()).isPositive();
 			assertThat(group.path("total_ms").asDouble()).isPositive();
 		});
-		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "groups_ranked",
-				"groups_below_5_transactions", "more_groups_matched", "transaction_groups", "caveats");
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "matched",
+				"groups_below_5_transactions", "transaction_groups", "caveats");
 		assertThat(result.path("window").propertyNames()).containsExactlyInAnyOrder("from", "to");
-		assertThat(result.path("more_groups_matched").asBoolean()).isFalse();
-		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("More Transaction Groups matched"))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("No Transaction Group is in this result"))
-			.noneSatisfy(caveat -> assertThat(caveat).contains("clamped to the 30 days"));
+		assertThat(caveats(result)).isEmpty();
 	}
 
 	@Test
-	void performanceOverviewHonoursItsLimitAndSaysWhenItCut() {
+	void performanceOverviewHonoursItsLimitAndPagesOnOnlyWhenItCut() {
 		JsonNode exactlyEnough = call("performance_overview", Map.of("project_slugs", List.of("shop"), "limit", 1));
 		assertThat(exactlyEnough.path("transaction_groups")).hasSize(1);
-		assertThat(exactlyEnough.path("more_groups_matched").asBoolean()).isFalse();
+		assertThat(exactlyEnough.has("next_cursor")).isFalse();
 
 		JsonNode both = call("performance_overview", Map.of("from", "P30D", "limit", 5));
 		assertThat(both.path("transaction_groups")).extracting(group -> group.path("name").asString())
@@ -771,9 +713,8 @@ class McpToolsIntegrationTest {
 
 		JsonNode cut = call("performance_overview", Map.of("from", "P30D", "limit", 1));
 		assertThat(cut.path("transaction_groups")).hasSize(1);
-		assertThat(cut.path("groups_ranked").asLong()).isEqualTo(2);
-		assertThat(cut.path("more_groups_matched").asBoolean()).isTrue();
-		assertThat(caveats(cut)).anySatisfy(caveat -> assertThat(caveat).contains("More Transaction Groups matched"));
+		assertThat(cut.path("matched").asLong()).isEqualTo(2);
+		assertThat(cut.has("next_cursor")).isTrue();
 	}
 
 	@Test
@@ -782,7 +723,7 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("transaction_groups")).isEmpty();
 		assertThat(caveats(result))
-			.anySatisfy(caveat -> assertThat(caveat).contains("No Transaction Group is in this result"));
+			.anySatisfy(caveat -> assertThat(caveat).contains("No Transaction was received that matches"));
 	}
 
 	@Test
@@ -810,24 +751,12 @@ class McpToolsIntegrationTest {
 	}
 
 	@Test
-	void performanceOverviewDisclosesTheSampleFloorAndTheCardinalityBehindIt() {
+	void performanceOverviewCountsTheGroupsBelowTheSampleFloor() {
 		JsonNode result = call("performance_overview", Map.of("project_slugs", List.of("shop")));
 
-		assertThat(result.path("groups_ranked").asLong()).isEqualTo(1);
+		assertThat(result.path("matched").asLong()).isEqualTo(1);
 		assertThat(result.path("groups_below_5_transactions").asLong()).isEqualTo(1);
 		assertThat(result.path("transaction_groups")).hasSize(1);
-		assertThat(caveats(result))
-			.anySatisfy(caveat -> assertThat(caveat).contains("fewer than 5 Transactions").contains("are excluded from this ranking"))
-			.anySatisfy(caveat -> assertThat(caveat).contains("never normalized"));
-	}
-
-	@Test
-	void performanceOverviewCarriesTheSamplingCaveatTheUiBannerCarries() {
-		JsonNode result = call("performance_overview", Map.of());
-
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
-			.contains("not the requests served")
-			.contains("stores no sample rate"));
 	}
 
 	@Test
@@ -850,11 +779,10 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("transactions")).hasSize(CHECKOUT_TRANSACTIONS);
 		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "project_slug", "name", "op",
-				"transactions_in_traces_with_errors", "transactions", "more_transactions_matched", "caveats");
+				"matched", "transactions_in_traces_with_errors", "transactions", "caveats");
 		assertThat(result.path("transactions").get(0).propertyNames()).containsExactlyInAnyOrder("trace_id",
 				"environment", "release", "start_ts", "duration_ms", "span_status");
 		assertThat(result.path("transactions").get(0).path("span_status").asString()).isEqualTo("internal_error");
-		assertThat(result.path("more_transactions_matched").asBoolean()).isFalse();
 		List<Double> durations = result.path("transactions")
 			.valueStream()
 			.map(txn -> txn.path("duration_ms").asDouble())
@@ -863,9 +791,7 @@ class McpToolsIntegrationTest {
 		assertThat(result.path("transactions").get(0).path("trace_id").asString()).isEqualTo(TRACE_ID);
 		assertThat(result.path("transactions").get(0).path("environment").asString()).isEqualTo("prod");
 		assertThat(result.path("transactions_in_traces_with_errors").asLong()).isEqualTo(CHECKOUT_TRANSACTIONS);
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat)
-			.contains("not the requests served")
-			.contains("stores no sample rate"));
+		assertThat(caveats(result)).isEmpty();
 	}
 
 	@Test
@@ -875,35 +801,13 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("transactions")).hasSize(1);
 		assertThat(result.path("transactions_in_traces_with_errors").asLong()).isZero();
-		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("whose Trace recorded"));
-	}
-
-	@Test
-	void listTransactionsCapsItsPayloadAndSaysTheCutIsNotTheWholeGroup() {
-		JsonNode result = call("list_transactions",
-				Map.of("project_slug", "shop", "name", CHECKOUT, "op", "http.server", "limit", 2));
-
-		assertThat(result.path("transactions")).hasSize(2);
-		assertThat(result.path("more_transactions_matched").asBoolean()).isTrue();
-		assertThat(caveats(result))
-			.anySatisfy(caveat -> assertThat(caveat).contains("More Transactions matched").contains("slowest 2"));
-	}
-
-	@Test
-	void listTransactionsSaysNothingWasCutWhenTheLimitHoldsTheWholeGroup() {
-		JsonNode result = call("list_transactions", Map.of("project_slug", "shop", "name", CHECKOUT, "op",
-				"http.server", "limit", CHECKOUT_TRANSACTIONS));
-
-		assertThat(result.path("transactions")).hasSize(CHECKOUT_TRANSACTIONS);
-		assertThat(result.path("more_transactions_matched").asBoolean()).isFalse();
-		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("More Transactions matched"));
 	}
 
 	@Test
 	void aNearMissOnTheGroupKeyAnswersEmptyWithTheExactMatchingExplained() {
 		for (Map<String, Object> arguments : List.of(
 				Map.<String, Object>of("project_slug", "shop", "name", "POST /api/checkout/"),
-				Map.<String, Object>of("project_slug", "shop", "name", CHECKOUT))) {
+				Map.<String, Object>of("project_slug", "shop", "name", CHECKOUT, "op", "http"))) {
 			JsonNode result = call("list_transactions", arguments);
 
 			assertThat(result.path("transactions")).isEmpty();

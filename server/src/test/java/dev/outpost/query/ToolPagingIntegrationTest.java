@@ -1,0 +1,910 @@
+package dev.outpost.query;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.outpost.TestcontainersConfiguration;
+import dev.outpost.auth.ApiTokenService;
+import dev.outpost.db.PartitionManager;
+import dev.outpost.support.ApiTokenRows;
+import dev.outpost.support.McpTestClient;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
+@Import(TestcontainersConfiguration.class)
+class ToolPagingIntegrationTest {
+
+	private static final int RESPONSE_CAP = 20_000;
+
+	private static final int MORE_PAGES_THAN_ANY_TEST_NEEDS = 60;
+
+	private static final String TRACE_ID = "ab".repeat(16);
+
+	private static final String ANOTHER_QUERY = "This cursor belongs to a different query. Pass next_cursor with the same "
+			+ "other inputs, or omit cursor for the first page.";
+
+	@LocalServerPort
+	int port;
+
+	@Autowired
+	JdbcClient jdbc;
+
+	@Autowired
+	ObjectMapper mapper;
+
+	@Autowired
+	PartitionManager partitions;
+
+	McpTestClient client;
+
+	String token;
+
+	Instant at;
+
+	long shop;
+
+	@BeforeEach
+	void setUp() {
+		for (String table : List.of("uptime_check", "uptime_check_daily", "uptime_incident", "uptime_monitor", "span",
+				"txn", "log_record", "log_attribute_key", "event", "issue", "release", "environment", "project",
+				"api_token")) {
+			jdbc.sql("DELETE FROM " + table).update();
+		}
+		at = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(3600);
+		shop = project("shop");
+		token = ApiTokenRows.insert(jdbc, "paging", ApiTokenService.SCOPE_TELEMETRY_READ);
+		for (String table : PartitionManager.TABLES) {
+			partitions.ensurePartitions(table, List.of(at, at.minus(Duration.ofDays(7))));
+		}
+		client = new McpTestClient(port, mapper).connect(token);
+	}
+
+	@Test
+	void issuesPageToTheEndInEveryOrderWithoutRepeatsEvenWhereTheOrderTies() {
+		issues(7, "Crash");
+
+		for (String sort : List.of("last_seen", "first_seen", "events_received_all_time")) {
+			List<JsonNode> pages = pages("list_issues", Map.of("sort", sort, "limit", 3), "issues");
+
+			assertThat(pages).as(sort).hasSize(3);
+			assertThat(pages).allSatisfy(page -> assertThat(page.path("matched").asInt()).isEqualTo(7));
+			assertThat(ids(pages, "issues")).as(sort).hasSize(7).doesNotHaveDuplicates();
+		}
+	}
+
+	@Test
+	void aListCountsExactlyUpToTenThousandAndSaysAtLeastBeyondThat() {
+		issues(10_000, "Crash");
+		JsonNode exact = call("list_issues", Map.of("limit", 1));
+		assertThat(exact.path("matched").asInt()).isEqualTo(10_000);
+		assertThat(exact.has("matched_at_least")).isFalse();
+
+		issues(1, "One more");
+		JsonNode more = call("list_issues", Map.of("limit", 1));
+		assertThat(more.path("matched_at_least").asInt()).isEqualTo(10_000);
+		assertThat(more.has("matched")).isFalse();
+
+		assertThat(call("list_issues", Map.of("title_contains", "One more")).path("matched").asInt()).isEqualTo(1);
+	}
+
+	@Test
+	void anEventForAnUnreadIssueIsReportedOnTheLaterPagesThatMayMissIt() {
+		issues(4, "Crash");
+		JsonNode first = call("list_issues", Map.of("limit", 2));
+		assertThat(caveats(first)).isEmpty();
+		JsonNode undisturbed = call("list_issues", Map.of("limit", 2, "cursor", cursor(first)));
+		assertThat(caveats(undisturbed)).isEmpty();
+
+		long unread = undisturbed.path("issues").get(0).path("id").asLong();
+		jdbc.sql("UPDATE issue SET last_seen = now() + interval '1 second', event_count = event_count + 1 WHERE id = ?")
+			.param(unread)
+			.update();
+
+		JsonNode second = call("list_issues", Map.of("limit", 2, "cursor", cursor(first)));
+		assertThat(second.path("issues").valueStream().map(issue -> issue.path("id").asLong())).doesNotContain(unread);
+		assertThat(caveats(second)).containsExactly("1 matching Issues received Events after the first page was read and "
+				+ "may be missing from these pages; omit cursor to read from the start.");
+		assertThat(caveats(call("list_issues", Map.of("limit", 2)))).isEmpty();
+
+		JsonNode elsewhere = call("list_issues", Map.of("limit", 2, "title_contains", "Crash 1"));
+		assertThat(caveats(elsewhere)).isEmpty();
+	}
+
+	@Test
+	void theWindowStaysWhereTheFirstPagePutIt() {
+		issues(3, "Crash");
+		logs(3, "a line");
+
+		for (String tool : List.of("list_issues", "list_log_records")) {
+			JsonNode first = call(tool, Map.of("limit", 1, "from", "PT2H"));
+			JsonNode second = call(tool, Map.of("limit", 1, "from", "PT2H", "cursor", cursor(first)));
+
+			assertThat(second.path("window")).as(tool).isEqualTo(first.path("window"));
+			assertThat(windowLength(second)).as(tool).isEqualTo(Duration.ofHours(2));
+		}
+	}
+
+	@Test
+	void aCursorFromAnotherSortFilterOrToolIsRefused() {
+		issues(3, "Crash");
+		logs(3, "a line");
+		String cursor = cursor(call("list_issues", Map.of("limit", 1)));
+
+		assertThat(error("list_issues", Map.of("sort", "first_seen", "cursor", cursor))).isEqualTo(ANOTHER_QUERY);
+		assertThat(error("list_issues", Map.of("project_slugs", "shop", "cursor", cursor))).isEqualTo(ANOTHER_QUERY);
+		assertThat(error("list_log_records", Map.of("cursor", cursor)))
+			.isEqualTo("cursor is not a next_cursor from list_log_records; omit it for the first page.");
+	}
+
+	@Test
+	void issuesWithLongTitlesEndEachPageEarlyAndStillPageToTheEnd() {
+		issues(12, "é".repeat(1_500));
+
+		List<JsonNode> pages = pages("list_issues", Map.of("limit", 50), "issues");
+
+		assertThat(pages).hasSizeGreaterThan(1);
+		assertThat(ids(pages, "issues")).hasSize(12).doesNotHaveDuplicates();
+		assertThat(pages.getFirst().toString()).doesNotContain("chars");
+	}
+
+	@Test
+	void anIssueTooLongForAPageOfItsOwnIsCutAndPointsOn() {
+		issues(3, "t".repeat(30_000));
+
+		List<JsonNode> pages = pages("list_issues", Map.of("limit", 50), "issues");
+
+		assertThat(pages).hasSize(3).allSatisfy(page -> assertThat(page.path("issues").get(0).path("title").asString())
+			.matches("t{10000,}( \\d)?…\\[\\+\\d+ chars]"));
+		assertThat(ids(pages, "issues")).hasSize(3).doesNotHaveDuplicates();
+	}
+
+	@Test
+	void logRecordsPageToTheEndWithinTheBudgetWithoutRepeats() {
+		logs(60, "line ".repeat(100));
+
+		List<JsonNode> pages = pages("list_log_records", Map.of("limit", 100), "log_records");
+
+		assertThat(pages).hasSizeGreaterThan(1).allSatisfy(page -> {
+			assertThat(page.path("matched").asInt()).isEqualTo(60);
+			assertThat(page.path("same_for_all").path("project_slug").asString()).isEqualTo("shop");
+		});
+		assertThat(pages.stream()
+			.flatMap(page -> page.path("log_records").valueStream())
+			.map(record -> record.path("timestamp").asString())
+			.toList()).hasSize(60).doesNotHaveDuplicates();
+	}
+
+	@Test
+	void aLogBodyPastItsCapEndsSayingHowMuchIsGone() {
+		logs(1, "x".repeat(2_000));
+		assertThat(call("list_log_records", Map.of()).path("log_records").get(0).path("body").asString())
+			.isEqualTo("x".repeat(2_000));
+
+		jdbc.sql("UPDATE log_record SET body = repeat('y', 2001)").update();
+		assertThat(call("list_log_records", Map.of()).path("log_records").get(0).path("body").asString())
+			.isEqualTo("y".repeat(2_000) + "…[+1 chars, not retrievable]");
+	}
+
+	@Test
+	void aLogRecordWithEnormousAttributesIsCutToFitItsPage() {
+		logs(2, "x".repeat(5_000));
+		jdbc.sql("""
+				UPDATE log_record SET attributes = (SELECT jsonb_object_agg('key' || g, repeat('v', 4000))
+				                                    FROM generate_series(1, 20) g)
+				""").update();
+
+		List<JsonNode> pages = pages("list_log_records", Map.of(), "log_records");
+
+		assertThat(pages).hasSize(2).allSatisfy(page -> {
+			JsonNode record = page.path("log_records").get(0);
+			assertThat(record.path("attributes").size()).isEqualTo(20);
+			assertThat(record.path("attributes").path("key1").asString()).matches("v+…\\[\\+\\d+ chars, not retrievable]");
+			assertThat(Instant.parse(record.path("timestamp").asString())).isBefore(Instant.now());
+		});
+	}
+
+	@Test
+	void aTraceIdWithoutAStartReadsEveryLogRecordStillKept() {
+		Instant old = at.minus(Duration.ofDays(60));
+		partitions.ensurePartitions(PartitionManager.LOG_RECORD, List.of(old));
+		log(old, "info", "long ago", TRACE_ID);
+		log(at, "info", "just now", TRACE_ID);
+
+		JsonNode whole = call("list_log_records", Map.of("trace_id", TRACE_ID));
+		assertThat(whole.path("matched").asInt()).isEqualTo(2);
+		assertThat(Instant.parse(whole.path("window").path("from").asString())).isBeforeOrEqualTo(old);
+		jdbc.sql("UPDATE log_record SET attributes = '{\"order.id\": 7}'").update();
+		JsonNode values = call("list_log_attribute_values", Map.of("trace_id", TRACE_ID, "key", "order.id"));
+		assertThat(values.path("sampled_records").asInt()).isEqualTo(2);
+		assertThat(values.path("window").path("from")).isEqualTo(whole.path("window").path("from"));
+
+		assertThat(call("list_log_records", Map.of("trace_id", TRACE_ID, "from", "P14D")).path("matched").asInt())
+			.isEqualTo(1);
+		assertThat(call("list_log_records", Map.of()).path("matched").asInt()).isEqualTo(1);
+		assertThat(call("list_log_records", Map.of("trace_id", TRACE_ID, "to", "1980-01-01T00:00:00Z")).path("matched")
+			.asInt()).isZero();
+	}
+
+	@Test
+	void anEmptyAnswerUnderALevelFilterNamesTheLevelsThereAre() {
+		log(at, "warn", "slow", null);
+		log(at, "info", "started", null);
+		log(at.minus(Duration.ofDays(3)), "fatal", "outside the window", null);
+
+		JsonNode result = call("list_log_records", Map.of("levels", "warning", "from", "PT12H"));
+		assertThat(result.path("log_records")).isEmpty();
+		assertThat(caveats(result)).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("No Log Record matched", "info, warn")
+				.doesNotContain("fatal"));
+
+		assertThat(caveats(call("list_log_records", Map.of("levels", "warning", "body_contains", "nowhere"))))
+			.singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("No Log Record matched").doesNotContain("info"));
+		assertThat(caveats(call("list_log_records", Map.of("body_contains", "nowhere")))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("No Log Record matched").doesNotContain("level"));
+	}
+
+	@Test
+	void noToolNarratesTheDefaultsItApplied() {
+		issues(1, "Crash");
+		logs(1, "a line");
+
+		for (String tool : List.of("list_issues", "list_log_records", "list_log_attribute_keys", "performance_overview",
+				"list_uptime_monitors", "list_uptime_incidents")) {
+			assertThat(caveats(call(tool, Map.of()))).as(tool)
+				.noneSatisfy(caveat -> assertThat(caveat).contains("was not supplied"));
+		}
+		assertThat(caveats(call("list_issues", Map.of()))).isEmpty();
+		assertThat(caveats(call("list_log_records", Map.of()))).isEmpty();
+	}
+
+	@Test
+	void transactionGroupsPageToTheEndInEveryOrderWithoutRepeats() {
+		long billing = project("billing");
+		for (String op : new String[] { "http.server", "(none)", "a|b", null }) {
+			group(shop, "GET /same", op, 5, 100);
+			group(billing, "GET /same", op, 5, 100);
+		}
+		group(shop, "GET /slower", "http.server", 6, 900);
+		group(shop, "GET /rare", "http.server", 4, 900);
+
+		for (String sort : List.of("total_ms", "p95_ms", "p50_ms", "transactions_received")) {
+			List<JsonNode> pages = pages("performance_overview", Map.of("sort", sort, "limit", 2), "transaction_groups");
+
+			assertThat(pages).as(sort).hasSize(5).allSatisfy(page -> {
+				assertThat(page.path("matched").asInt()).isEqualTo(9);
+				assertThat(page.path("groups_below_5_transactions").asInt()).isEqualTo(1);
+				assertThat(page.has("more_groups_matched")).isFalse();
+			});
+			List<String> groups = pages.stream()
+				.flatMap(page -> page.path("transaction_groups").valueStream())
+				.map(group -> group.path("project_slug") + " " + group.path("name") + " " + group.path("op"))
+				.toList();
+			assertThat(groups).as(sort).hasSize(9).doesNotHaveDuplicates();
+			assertThat(groups.getFirst()).as(sort).contains("GET /slower");
+		}
+		assertThat(error("performance_overview", Map.of("sort", "p95_ms", "cursor",
+				cursor(call("performance_overview", Map.of("limit", 1))))))
+			.isEqualTo(ANOTHER_QUERY);
+	}
+
+	@Test
+	void transactionGroupsWithEnormousNamesStillFitAndPageToTheEnd() {
+		for (String name : List.of("a", "b", "c")) {
+			group(shop, name.repeat(30_000), "http.server", 5, 100);
+		}
+
+		List<JsonNode> pages = pages("performance_overview", Map.of("limit", 100), "transaction_groups");
+
+		assertThat(pages).hasSize(3).allSatisfy(page -> assertThat(
+				page.path("transaction_groups").get(0).path("name").asString())
+			.matches("(a+|b+|c+)…\\[\\+\\d+ chars, not retrievable]"));
+		assertThat(pages.stream()
+			.map(page -> page.path("transaction_groups").get(0).path("name").asString().substring(0, 1))).containsExactly(
+					"a", "b", "c");
+	}
+
+	@Test
+	void anEmptyRankingSaysWhetherGroupsWereTooSmallOrThereWereNone() {
+		assertThat(caveats(call("performance_overview", Map.of()))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("No Transaction was received"));
+
+		group(shop, "GET /rare", "http.server", 4, 900);
+		assertThat(caveats(call("performance_overview", Map.of()))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("fewer than 5 Transactions"));
+	}
+
+	@Test
+	void transactionsPageToTheEndInBothOrdersWithoutRepeatsWhereDurationsTie() {
+		group(shop, "GET /orders", "http.server", 7, 100);
+
+		for (String sort : List.of("duration_ms", "start_ts")) {
+			List<JsonNode> pages = pages("list_transactions",
+					Map.of("project_slug", "shop", "name", "GET /orders", "sort", sort, "limit", 3), "transactions");
+
+			assertThat(pages).as(sort).hasSize(3).allSatisfy(page -> {
+				assertThat(page.path("matched").asInt()).isEqualTo(7);
+				assertThat(page.has("more_transactions_matched")).isFalse();
+			});
+			assertThat(pages.stream()
+				.flatMap(page -> page.path("transactions").valueStream())
+				.map(transaction -> transaction.path("trace_id").asString())
+				.toList()).as(sort).hasSize(7).doesNotHaveDuplicates();
+		}
+	}
+
+	@Test
+	void theOnlyOpANameHasIsUsedWhenNoneIsGiven() {
+		group(shop, "GET /orders", "http.server", 3, 100);
+		group(shop, "nightly", null, 2, 100);
+		jdbc.sql("""
+				INSERT INTO txn (id, project_id, environment, trace_id, span_id, name, op, start_ts, end_ts, duration_ms)
+				VALUES (gen_random_uuid(), ?, 'production', ?, 'a', 'GET /orders', 'older.op', ?, ?, 1)
+				""")
+			.param(shop)
+			.param(TRACE_ID)
+			.param(Timestamp.from(at.minus(Duration.ofHours(20))))
+			.param(Timestamp.from(at.minus(Duration.ofHours(20))))
+			.update();
+
+		JsonNode orders = call("list_transactions", Map.of("project_slug", "shop", "name", "GET /orders", "from", "PT2H"));
+		assertThat(orders.path("op").asString()).isEqualTo("http.server");
+		assertThat(orders.path("matched").asInt()).isEqualTo(3);
+		JsonNode nightly = call("list_transactions", Map.of("project_slug", "shop", "name", "nightly"));
+		assertThat(nightly.path("op").asString()).isEqualTo("(none)");
+		assertThat(nightly.path("matched").asInt()).isEqualTo(2);
+	}
+
+	@Test
+	void aNameWithSeveralOpsIsRefusedWithThemAndNoneNamesTheGroupWithoutOne() {
+		group(shop, "GET /orders", "http.server", 3, 100);
+		group(shop, "GET /orders", "navigation", 2, 100);
+		group(shop, "GET /orders", null, 1, 100);
+		group(project("billing"), "GET /orders", "elsewhere", 1, 100);
+
+		assertThat(error("list_transactions", Map.of("project_slug", "shop", "name", "GET /orders")))
+			.isEqualTo("The Transaction Group name 'GET /orders' has several ops in this window: http.server, navigation, "
+					+ "(none). Pass one as op.");
+		for (Map.Entry<String, Integer> op : Map.of("http.server", 3, "navigation", 2, "(none)", 1).entrySet()) {
+			JsonNode group = call("list_transactions",
+					Map.of("project_slug", "shop", "name", "GET /orders", "op", op.getKey()));
+			assertThat(group.path("matched").asInt()).as(op.getKey()).isEqualTo(op.getValue());
+			assertThat(group.path("op").asString()).isEqualTo(op.getKey());
+		}
+
+		JsonNode unknown = call("list_transactions", Map.of("project_slug", "shop", "name", "GET /nothing"));
+		assertThat(unknown.path("matched").asInt()).isZero();
+		assertThat(unknown.has("op")).isFalse();
+		assertThat(caveats(unknown)).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("No Transaction matched"));
+	}
+
+	@Test
+	void incidentsPageToTheEndWithoutRepeatsWhereTheyOpenedTogether() {
+		long monitor = monitor("https://shop.example.invalid");
+		incidents(monitor, 5, "HTTP 503");
+
+		List<JsonNode> pages = pages("list_uptime_incidents", Map.of("limit", 2), "incidents");
+
+		assertThat(pages).hasSize(3).allSatisfy(page -> assertThat(page.path("matched").asInt()).isEqualTo(5));
+		assertThat(ids(pages, "incidents")).hasSize(5).doesNotHaveDuplicates();
+		assertThat(error("list_uptime_incidents", Map.of("monitor_id", monitor, "cursor", cursor(pages.getFirst()))))
+			.isEqualTo(ANOTHER_QUERY);
+	}
+
+	@Test
+	void incidentsWithEnormousErrorsStillFitAndPageToTheEnd() {
+		incidents(monitor("https://shop.example.invalid"), 3, "e".repeat(30_000));
+
+		List<JsonNode> pages = pages("list_uptime_incidents", Map.of(), "incidents");
+
+		assertThat(pages).hasSize(3)
+			.allSatisfy(page -> assertThat(page.path("incidents").get(0).path("last_error").asString())
+				.matches("e+…\\[\\+\\d+ chars, not retrievable]"));
+	}
+
+	@Test
+	void failedChecksPageWithinTheBudgetAndStateOnceWhatEveryCheckShares() {
+		long monitor = monitor("https://shop.example.invalid");
+		failedChecks(monitor, 30, "HTTP 503");
+
+		List<JsonNode> pages = pages("list_failed_uptime_checks", Map.of("monitor_id", monitor, "limit", 50),
+				"failed_checks");
+
+		assertThat(pages).hasSizeGreaterThan(1).allSatisfy(page -> {
+			assertThat(page.path("matched").asInt()).isEqualTo(30);
+			assertThat(page.path("same_for_all")).isEqualTo(mapper.readTree("""
+					{"requested_url": "https://shop.example.invalid", "final_url": "https://shop.example.invalid/down",
+					 "error": "HTTP 503"}"""));
+			assertThat(page.path("failed_checks").get(0).propertyNames()).doesNotContain("requested_url", "final_url",
+					"error");
+		});
+		assertThat(pages.stream()
+			.flatMap(page -> page.path("failed_checks").valueStream())
+			.map(check -> check.path("checked_at").asString())
+			.toList()).hasSize(30).doesNotHaveDuplicates();
+	}
+
+	@Test
+	void failedChecksKeepTheFieldsTheyDoNotShare() {
+		long monitor = monitor("https://shop.example.invalid");
+		failedChecks(monitor, 2, "HTTP 503");
+		jdbc.sql("UPDATE uptime_check SET error = 'HTTP 500' WHERE id = (SELECT min(id) FROM uptime_check)").update();
+
+		JsonNode two = call("list_failed_uptime_checks", Map.of("monitor_id", monitor));
+		assertThat(two.path("same_for_all").propertyNames()).containsExactly("requested_url", "final_url");
+		assertThat(two.path("failed_checks").valueStream().map(check -> check.path("error").asString()).toList())
+			.containsExactlyInAnyOrder("HTTP 500", "HTTP 503");
+
+		JsonNode one = call("list_failed_uptime_checks", Map.of("monitor_id", monitor, "limit", 1));
+		assertThat(one.has("same_for_all")).isFalse();
+		assertThat(one.path("failed_checks").get(0).path("requested_url").asString())
+			.isEqualTo("https://shop.example.invalid");
+	}
+
+	@Test
+	void monitorsListOnlyTheDaysWithFailedChecksAndCountThemAll() {
+		long monitor = monitor("https://shop.example.invalid");
+		for (int day = 0; day < 5; day++) {
+			daily(monitor, day, 10, day == 1 || day == 3 ? 2 : 0);
+		}
+
+		JsonNode listed = call("list_uptime_monitors", Map.of("days", 7)).path("monitors").get(0);
+
+		assertThat(listed.has("days")).isFalse();
+		assertThat(listed.path("checks_received").asInt()).isEqualTo(50);
+		assertThat(listed.path("checks_failed").asInt()).isEqualTo(4);
+		assertThat(listed.path("successful_checks_pct").asDouble()).isEqualTo(92.0);
+		assertThat(listed.path("days_with_failed_checks")).hasSize(2);
+		assertThat(listed.path("days_with_failed_checks").get(0)).isEqualTo(mapper.readTree("""
+				{"date": "%s", "checks_received": 10, "checks_failed": 2, "avg_latency_ms": 50}"""
+			.formatted(LocalDate.now(ZoneOffset.UTC).minusDays(3))));
+	}
+
+	@Test
+	void monitorsThatFailedEveryDayListTheirNewestDaysAndThenFewerMonitors() {
+		for (int i = 0; i < 10; i++) {
+			long monitor = monitor("https://" + i + ".example.invalid");
+			for (int day = 0; day < 90; day++) {
+				daily(monitor, day, 10, 1);
+			}
+		}
+
+		JsonNode ninety = call("list_uptime_monitors", Map.of("days", 90));
+		assertThat(ninety.path("monitors")).hasSize(10).allSatisfy(monitor -> {
+			assertThat(monitor.path("checks_failed").asInt()).isEqualTo(90);
+			JsonNode days = monitor.path("days_with_failed_checks");
+			assertThat(days.size()).isBetween(5, 89);
+			assertThat(days.get(days.size() - 1).path("date").asString())
+				.isEqualTo(LocalDate.now(ZoneOffset.UTC).toString());
+		});
+		int days = ninety.path("monitors").get(0).path("days_with_failed_checks").size();
+		assertThat(caveats(ninety)).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("only the " + days + " newest"));
+
+		jdbc.sql("INSERT INTO uptime_monitor (project_id, environment, url, interval_seconds, next_check_at) "
+				+ "SELECT ?, 'production', 'https://many.invalid/' || g, 60, now() + interval '1 day' FROM generate_series(1, 150) g")
+			.param(shop)
+			.update();
+		JsonNode many = call("list_uptime_monitors", Map.of("days", 90));
+		assertThat(many.path("monitors").size()).isBetween(20, 159);
+		assertThat(caveats(many)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("Only " + many.path("monitors").size() + " of 160 Uptime Monitors").contains("project_slugs"));
+	}
+
+	@Test
+	void manyProjectsAreListedWithFewerReleasesBeforeAnyIsLeftOut() {
+		jdbc.sql("INSERT INTO project (slug, name) SELECT 'p-' || g, 'P ' || g FROM generate_series(1, 60) g").update();
+		jdbc.sql("INSERT INTO release (project_id, version) SELECT p.id, p.slug || '@1.0.' || repeat('0', 40) || g "
+				+ "FROM project p, generate_series(1, 11) g").update();
+
+		JsonNode sixty = call("list_projects", Map.of());
+		assertThat(sixty.path("projects")).hasSize(61)
+			.allSatisfy(project -> assertThat(project.path("recent_releases").size()).isBetween(1, 9));
+		int releases = sixty.path("projects").get(0).path("recent_releases").size();
+		assertThat(caveats(sixty))
+			.anySatisfy(caveat -> assertThat(caveat).contains("only the " + releases + " most recently created"));
+
+		jdbc.sql("INSERT INTO project (slug, name) SELECT 'q-' || g, 'Q ' || g FROM generate_series(1, 500) g").update();
+		JsonNode many = call("list_projects", Map.of());
+		assertThat(many.path("projects").size()).isBetween(100, 560);
+		assertThat(caveats(many)).anySatisfy(caveat -> assertThat(caveat)
+			.contains("Only " + many.path("projects").size() + " of 561 Projects"));
+	}
+
+	@Test
+	void aPayloadOverTheBudgetReturnsTheKeysThatFitAndSizesTheRest() {
+		UUID event = event("{\"tags\": {\"handled\": \"no\"}, \"request\": {\"body\": \"" + "r".repeat(25_000)
+				+ "\"}, \"extra\": [\"" + "e".repeat(15_000) + "\"], \"modules\": \"" + "m".repeat(12_000) + "\"}");
+
+		JsonNode whole = call("get_event_payload", Map.of("event_id", event.toString()));
+		assertThat(whole.path("data").propertyNames()).containsExactlyInAnyOrder("tags", "modules");
+		assertThat(whole.path("omitted_keys")).isEqualTo(mapper.readTree("""
+				{"extra": 15004, "request": 25011}"""));
+		assertThat(caveats(whole)).singleElement().satisfies(caveat -> assertThat(caveat).contains("omitted_keys", "keys"));
+
+		JsonNode extra = call("get_event_payload", Map.of("event_id", event.toString(), "keys", "extra"));
+		assertThat(extra.path("data").propertyNames()).containsExactly("extra");
+		assertThat(extra.path("data").path("extra").get(0).asString()).isEqualTo("e".repeat(15_000));
+		assertThat(extra.has("omitted_keys")).isFalse();
+
+		JsonNode request = call("get_event_payload", Map.of("event_id", event.toString(), "keys", List.of("request")));
+		assertThat(request.path("data").path("request").path("body").asString())
+			.matches("r{15000,}…\\[\\+\\d+ chars, not retrievable]");
+
+		assertThat(error("get_event_payload", Map.of("event_id", event.toString(), "keys", List.of("tags", "nope"))))
+			.isEqualTo("The payload has no key 'nope'. Its keys: tags, extra, modules, request.");
+	}
+
+	@Test
+	void aKeyOfManySmallValuesIsCutAsTextRatherThanShredded() {
+		UUID event = event("{\"exception\": ["
+				+ IntStream.range(0, 2_000).mapToObj(i -> "{\"function\": \"frame" + i + "\"}").collect(Collectors.joining(","))
+				+ "]}");
+
+		JsonNode cut = call("get_event_payload", Map.of("event_id", event.toString()));
+
+		assertThat(cut.path("data").path("exception").asString()).startsWith("[{\"function\":\"frame0\"},")
+			.contains("frame400")
+			.matches("(?s).*…\\[\\+\\d+ chars, not retrievable]");
+	}
+
+	@Test
+	void aPayloadOfNothingButHugeKeysNamesThemAll() {
+		UUID event = event("{\"a\": \"" + "a".repeat(30_000) + "\", \"b\": \"" + "b".repeat(30_000) + "\"}");
+
+		JsonNode result = call("get_event_payload", Map.of("event_id", event.toString()));
+
+		assertThat(result.path("data").isObject()).isTrue();
+		assertThat(result.path("data")).isEmpty();
+		assertThat(result.path("omitted_keys").propertyNames()).containsExactly("a", "b");
+	}
+
+	@Test
+	void aPayloadOfThousandsOfKeysStillFits() {
+		jdbc.sql("INSERT INTO project (slug, name) VALUES ('keys', 'Keys')").update();
+		UUID event = event(IntStream.range(0, 3_000).mapToObj(i -> "\"key" + i + "\": \"" + "v".repeat(50) + "\"")
+			.collect(Collectors.joining(",", "{", "}")));
+
+		JsonNode result = call("get_event_payload", Map.of("event_id", event.toString()));
+
+		assertThat(result.path("data").size()).isGreaterThan(50);
+		assertThat(caveats(result)).anySatisfy(caveat -> assertThat(caveat).contains("of 3000 keys"));
+	}
+
+	@Test
+	void aTracePagesItsSpansWithoutRepeatsEvenWhereASpanIdRepeats() {
+		transaction(TRACE_ID, "GET /orders");
+		spans(TRACE_ID, 450, "SELECT 1");
+		errorEvent(TRACE_ID, "boom");
+
+		List<JsonNode> pages = pages("get_trace", Map.of("trace_id", TRACE_ID), "spans");
+
+		assertThat(pages).hasSizeGreaterThan(2).allSatisfy(page -> {
+			assertThat(page.path("spans_received").asInt()).isEqualTo(450);
+			assertThat(page.path("spans").size()).isLessThanOrEqualTo(200);
+			assertThat(page.has("log_records")).isFalse();
+		});
+		assertThat(pages.stream()
+			.flatMap(page -> page.path("spans").valueStream())
+			.map(span -> span.path("description").asString())
+			.toList()).hasSize(450).doesNotHaveDuplicates();
+		assertThat(pages.getFirst().path("transactions")).hasSize(1);
+		assertThat(pages.getFirst().path("error_events")).hasSize(1);
+		assertThat(pages.get(1).has("transactions")).isFalse();
+		assertThat(pages.get(1).has("error_events")).isFalse();
+		assertThat(caveats(pages.get(1))).anySatisfy(caveat -> assertThat(caveat).contains("first page"));
+		assertThat(error("get_trace", Map.of("trace_id", "cd".repeat(16), "cursor", cursor(pages.getFirst()))))
+			.isEqualTo(ANOTHER_QUERY);
+	}
+
+	@Test
+	void aTraceWithMoreOfEverythingThanFitsStillReturnsSomeOfEach() {
+		for (int i = 0; i < 120; i++) {
+			transaction(TRACE_ID, "GET /orders/" + i);
+			errorEvent(TRACE_ID, "boom " + "m".repeat(300));
+		}
+		spans(TRACE_ID, 300, "SELECT " + "s".repeat(200));
+
+		JsonNode first = call("get_trace", Map.of("trace_id", TRACE_ID));
+
+		assertThat(first.path("transactions_received").asInt()).isEqualTo(120);
+		assertThat(first.path("error_events_received").asInt()).isEqualTo(120);
+		assertThat(first.path("transactions").size()).isBetween(5, 99);
+		assertThat(first.path("error_events").size()).isBetween(2, 49);
+		assertThat(first.path("spans").size()).isGreaterThanOrEqualTo(10);
+		assertThat(caveats(first))
+			.anySatisfy(caveat -> assertThat(caveat)
+				.contains("120 Transactions and only the earliest " + first.path("transactions").size()))
+			.anySatisfy(caveat -> assertThat(caveat)
+				.contains("120 error Events and only the earliest " + first.path("error_events").size()));
+		assertThat(pages("get_trace", Map.of("trace_id", TRACE_ID), "spans").stream()
+			.mapToInt(page -> page.path("spans").size())
+			.sum()).isEqualTo(300);
+	}
+
+	@Test
+	void aTraceOnlyLogRecordsCarryIsAnsweredWithTheirCount() {
+		log(at, "info", "a line", TRACE_ID);
+		log(at, "info", "another", TRACE_ID);
+
+		JsonNode trace = call("get_trace", Map.of("trace_id", TRACE_ID));
+
+		assertThat(trace.path("log_records_received").asInt()).isEqualTo(2);
+		assertThat(trace.path("transactions_received").asInt()).isZero();
+		assertThat(trace.path("spans")).isEmpty();
+		assertThat(trace.has("log_records")).isFalse();
+	}
+
+	@Test
+	void anIssueWhoseEventIsFullOfLongTextKeepsTheRowsNearestTheFailure() {
+		UUID event = event("""
+				{"exception": {"values": [{"type": "Boom", "value": "%s", "stacktrace": {"frames": [%s]}}]},
+				 "breadcrumbs": [%s]}""".formatted("v".repeat(30_000),
+				IntStream.range(0, 60)
+					.mapToObj(i -> "{\"function\": \"frame" + i + "\", \"context_line\": \"" + "c".repeat(900) + "\"}")
+					.collect(Collectors.joining(",")),
+				IntStream.range(0, 30)
+					.mapToObj(i -> "{\"message\": \"crumb" + i + " " + "b".repeat(900) + "\"}")
+					.collect(Collectors.joining(","))));
+		for (int i = 0; i < 30; i++) {
+			log(at.minusSeconds(i), "info", "line" + i + " " + "l".repeat(3_000), null);
+		}
+		long issue = jdbc.sql("SELECT issue_id FROM event WHERE id = ?").param(event).query(Long.class).single();
+
+		JsonNode result = call("get_issue", Map.of("issue_id", issue));
+
+		JsonNode frames = result.path("exception").path("frames");
+		assertThat(frames.size()).isBetween(5, 39);
+		assertThat(frames.get(0).path("function").asString()).isEqualTo("frame59");
+		assertThat(frames.get(0).path("context_line").asString()).matches("c{400,}…\\[\\+\\d+ chars]");
+		JsonNode crumbs = result.path("breadcrumbs");
+		assertThat(crumbs.size()).isBetween(2, 19);
+		assertThat(crumbs.get(crumbs.size() - 1).path("message").asString()).startsWith("crumb29 ");
+		JsonNode lines = result.path("log_records");
+		assertThat(lines.size()).isBetween(2, 24);
+		assertThat(lines.get(lines.size() - 1).path("body").asString()).startsWith("line0 ");
+		assertThat(caveats(result))
+			.anySatisfy(caveat -> assertThat(caveat).contains("Only the " + frames.size() + " frames nearest", "of 60"))
+			.anySatisfy(caveat -> assertThat(caveat).contains("Only the " + crumbs.size() + " breadcrumbs", "of 30"))
+			.anySatisfy(caveat -> assertThat(caveat).contains("Only the " + lines.size() + " Log Records closest"));
+	}
+
+	@Test
+	void anIssuesOccurrencesListOnlyTheBucketsThatHoldEvents() {
+		UUID event = event("{}");
+		long issue = jdbc.sql("SELECT issue_id FROM event WHERE id = ?").param(event).query(Long.class).single();
+
+		JsonNode frequency = call("get_issue", Map.of("issue_id", issue)).path("event_frequency");
+
+		assertThat(frequency.path("bucket_seconds").asLong()).isPositive();
+		assertThat(frequency.path("buckets")).singleElement().satisfies(bucket -> {
+			assertThat(bucket.path("events_stored").asInt()).isEqualTo(1);
+			assertThat(Instant.parse(bucket.path("start").asString()))
+				.isBetween(at.minusSeconds(frequency.path("bucket_seconds").asLong()), at);
+		});
+	}
+
+	private List<JsonNode> pages(String tool, Map<String, Object> arguments, String rows) {
+		List<JsonNode> pages = new ArrayList<>();
+		Map<String, Object> next = new HashMap<>(arguments);
+		do {
+			JsonNode page = call(tool, next);
+			assertThat(page.path(rows)).as("%s page %d", tool, pages.size() + 1).isNotEmpty();
+			pages.add(page);
+			next.put("cursor", page.path("next_cursor").asString(""));
+			assertThat(pages).as("%s never ends", tool).hasSizeLessThan(MORE_PAGES_THAN_ANY_TEST_NEEDS);
+		}
+		while (pages.getLast().has("next_cursor"));
+		return pages;
+	}
+
+	private JsonNode call(String tool, Map<String, Object> arguments) {
+		JsonNode answer = client.callTool(token, tool, arguments);
+		assertThat(mapper.writeValueAsBytes(answer).length).as("bytes from %s", tool).isLessThanOrEqualTo(RESPONSE_CAP);
+		return answer;
+	}
+
+	private String error(String tool, Map<String, Object> arguments) {
+		return client.callToolExpectingError(token, tool, arguments);
+	}
+
+	private static String cursor(JsonNode page) {
+		assertThat(page.path("next_cursor").asString("")).isNotBlank();
+		return page.path("next_cursor").asString();
+	}
+
+	private static List<Long> ids(List<JsonNode> pages, String rows) {
+		return pages.stream().flatMap(page -> page.path(rows).valueStream()).map(row -> row.path("id").asLong()).toList();
+	}
+
+	private static List<String> caveats(JsonNode result) {
+		return result.path("caveats").valueStream().map(JsonNode::asString).toList();
+	}
+
+	private static Duration windowLength(JsonNode result) {
+		JsonNode window = result.path("window");
+		return Duration.between(Instant.parse(window.path("from").asString()),
+				Instant.parse(window.path("to").asString()));
+	}
+
+	private long project(String slug) {
+		return jdbc.sql("INSERT INTO project (slug, name) VALUES (?, ?) RETURNING id")
+			.param(slug)
+			.param(slug)
+			.query(Long.class)
+			.single();
+	}
+
+	private void issues(int count, String title) {
+		jdbc.sql("""
+				INSERT INTO issue (project_id, fingerprint, title, level, status, first_seen, last_seen, event_count)
+				SELECT ?, gen_random_uuid()::text, ? || ' ' || g, 'error', 'unresolved', ?, ?, 1 FROM generate_series(1, ?) g
+				""")
+			.param(shop)
+			.param(title)
+			.param(Timestamp.from(at))
+			.param(Timestamp.from(at))
+			.param(count)
+			.update();
+	}
+
+	private void logs(int count, String body) {
+		for (int i = 0; i < count; i++) {
+			log(at.minusSeconds(i), "info", body, null);
+		}
+	}
+
+	private void log(Instant timestamp, String level, String body, String traceId) {
+		jdbc.sql("""
+				INSERT INTO log_record (id, project_id, environment, "timestamp", level, body, trace_id)
+				VALUES (?, ?, 'production', ?, ?, ?, ?)
+				""")
+			.param(UUID.randomUUID())
+			.param(shop)
+			.param(Timestamp.from(timestamp))
+			.param(level)
+			.param(body)
+			.param(traceId)
+			.update();
+	}
+
+	private void group(long project, String name, String op, int transactions, double durationMillis) {
+		jdbc.sql("""
+				INSERT INTO txn (id, project_id, environment, trace_id, span_id, name, op, start_ts, end_ts, duration_ms)
+				SELECT gen_random_uuid(), ?, 'production', md5(random()::text), 'a', ?, ?, ?::timestamptz, ?, ?
+				FROM generate_series(1, ?) g
+				""")
+			.param(project)
+			.param(name)
+			.param(op)
+			.param(Timestamp.from(at))
+			.param(Timestamp.from(at))
+			.param(durationMillis)
+			.param(transactions)
+			.update();
+	}
+
+	private void transaction(String traceId, String name) {
+		jdbc.sql("""
+				INSERT INTO txn (id, project_id, environment, trace_id, span_id, name, op, start_ts, end_ts, duration_ms)
+				VALUES (gen_random_uuid(), ?, 'production', ?, 'a1b2c3d4e5f60718', ?, 'http.server', ?, ?, 10)
+				""")
+			.param(shop)
+			.param(traceId)
+			.param(name)
+			.param(Timestamp.from(at))
+			.param(Timestamp.from(at))
+			.update();
+	}
+
+	private void spans(String traceId, int count, String description) {
+		jdbc.sql("""
+				INSERT INTO span (id, txn_id, project_id, trace_id, span_id, op, description, start_ts, end_ts, duration_ms)
+				SELECT gen_random_uuid(), gen_random_uuid(), ?, ?, 'same-for-all', 'db', ? || ' ' || g, ?, ?, 1
+				FROM generate_series(1, ?) g
+				""")
+			.param(shop)
+			.param(traceId)
+			.param(description)
+			.param(Timestamp.from(at))
+			.param(Timestamp.from(at))
+			.param(count)
+			.update();
+	}
+
+	private void errorEvent(String traceId, String message) {
+		UUID event = event("{}");
+		jdbc.sql("UPDATE event SET trace_id = ?, message = ? WHERE id = ?").param(traceId).param(message).param(event).update();
+	}
+
+	private UUID event(String payload) {
+		UUID id = UUID.randomUUID();
+		long issue = jdbc.sql("""
+				INSERT INTO issue (project_id, fingerprint, title, level, status, first_seen, last_seen, event_count)
+				VALUES (?, ?, 'Crash', 'error', 'unresolved', ?, ?, 1) RETURNING id
+				""")
+			.param(shop)
+			.param(id.toString())
+			.param(Timestamp.from(at))
+			.param(Timestamp.from(at))
+			.query(Long.class)
+			.single();
+		jdbc.sql("""
+				INSERT INTO event (id, project_id, issue_id, environment, "timestamp", level, data)
+				VALUES (?, ?, ?, 'production', ?, 'error', ?::jsonb)
+				""")
+			.param(id)
+			.param(shop)
+			.param(issue)
+			.param(Timestamp.from(at))
+			.param(payload)
+			.update();
+		return id;
+	}
+
+	private long monitor(String url) {
+		return jdbc.sql("""
+				INSERT INTO uptime_monitor (project_id, environment, url, interval_seconds, next_check_at)
+				VALUES (?, 'production', ?, 60, now() + interval '1 day') RETURNING id
+				""").param(shop).param(url).query(Long.class).single();
+	}
+
+	private void daily(long monitor, int daysAgo, int total, int failures) {
+		jdbc.sql("""
+				INSERT INTO uptime_check_daily (monitor_id, day, total, failures, success_latency_sum_ms)
+				VALUES (?, ?, ?, ?, ?)
+				""")
+			.param(monitor)
+			.param(LocalDate.now(ZoneOffset.UTC).minusDays(daysAgo))
+			.param(total)
+			.param(failures)
+			.param((total - failures) * 50)
+			.update();
+	}
+
+	private void incidents(long monitor, int count, String error) {
+		jdbc.sql("""
+				INSERT INTO uptime_incident (monitor_id, opened_at, closed_at, last_error)
+				SELECT ?, ?, ?, ? FROM generate_series(1, ?) g
+				""")
+			.param(monitor)
+			.param(Timestamp.from(at))
+			.param(Timestamp.from(at.plusSeconds(60)))
+			.param(error)
+			.param(count)
+			.update();
+	}
+
+	private void failedChecks(long monitor, int count, String error) {
+		jdbc.sql("""
+				INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error, failure_kind,
+					requested_url, final_url, response_excerpt)
+				SELECT ?, ?::timestamptz - make_interval(secs => g), false, 503, 80, ?, 'http_status',
+					'https://shop.example.invalid', 'https://shop.example.invalid/down', repeat('x', 2048)
+				FROM generate_series(1, ?) g
+				""").param(monitor).param(Timestamp.from(at)).param(error).param(count).update();
+	}
+
+}
