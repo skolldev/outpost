@@ -25,11 +25,11 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class McpToolPerformanceTest {
 
-	private static final long MAX_SEARCH_LOGS_BLOCKS = 4_000;
+	private static final long MAX_LIST_LOG_RECORDS_BLOCKS = 4_000;
 
 	private static final long MAX_TRACE_FANOUT_BLOCKS = 2_000;
 
-	private static final long MAX_EVENT_RAW_BLOCKS = 1_050;
+	private static final long MAX_EVENT_PAYLOAD_BLOCKS = 1_050;
 
 	private static final long MAX_PERFORMANCE_BLOCKS = 2_000;
 
@@ -60,54 +60,54 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
-	void findIssuesBindsBothPredicatesTheListIndexesLeadWith() {
+	void listIssuesBindsBothPredicatesTheListIndexesLeadWith() {
 		for (String status : QueryPlans.toolIssueStatuses()) {
-			for (String sort : QueryPlans.findIssuesSorts()) {
-				String sql = QueryPlans.findIssues(List.of(), null, status, null, from, to, null, sort, null).sql();
+			for (String sort : QueryPlans.listIssuesSorts()) {
+				String sql = QueryPlans.listIssues(List.of(), null, status, null, from, to, null, sort, null).sql();
 
-				assertThat(sql).as("find_issues, status=%s sort=%s", status, sort).contains("AND status = ?");
+				assertThat(sql).as("list_issues, status=%s sort=%s", status, sort).contains("AND status = ?");
 				if ("muted".equals(status)) {
-					assertThat(sql).as("find_issues, status=muted sort=%s", sort).doesNotContain("last_seen >= ?");
+					assertThat(sql).as("list_issues, status=muted sort=%s", sort).doesNotContain("last_seen >= ?");
 				}
 				else {
-					assertThat(sql).as("find_issues, status=%s sort=%s", status, sort).contains("AND last_seen >= ?");
+					assertThat(sql).as("list_issues, status=%s sort=%s", status, sort).contains("AND last_seen >= ?");
 				}
 			}
 		}
 	}
 
 	@Test
-	void findIssuesSortsInMemoryForEveryStatusAndOrderItAnswers() {
+	void listIssuesSortsInMemoryForEveryStatusAndOrderItAnswers() {
 		for (String status : QueryPlans.toolIssueStatuses()) {
-			for (String sort : QueryPlans.findIssuesSorts()) {
-				PlanFacts facts = QueryPlans.findIssues(List.of(), null, status, null, from, to, null, sort, null)
+			for (String sort : QueryPlans.listIssuesSorts()) {
+				PlanFacts facts = QueryPlans.listIssues(List.of(), null, status, null, from, to, null, sort, null)
 					.explain(jdbc);
 
-				QueryGuard.assertNoTempFiles(facts, "find_issues, status=" + status + " sort=" + sort);
+				QueryGuard.assertNoTempFiles(facts, "list_issues, status=" + status + " sort=" + sort);
 			}
 		}
 	}
 
 	@Test
-	void searchLogsPrunesToTheWindowItDefaultsTo() {
-		PlanFacts facts = searchLogs();
+	void listLogRecordsPrunesToTheWindowItDefaultsTo() {
+		PlanFacts facts = listLogRecords();
 
-		QueryGuard.assertCeilingCanFail(jdbc, MAX_SEARCH_LOGS_BLOCKS, PartitionManager.LOG_RECORD);
-		QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.LOG_RECORD, from, "search_logs");
-		QueryGuard.assertUnderCeiling(facts, MAX_SEARCH_LOGS_BLOCKS, "search_logs");
-		QueryGuard.assertNoTempFiles(facts, "search_logs");
-		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "search_logs");
+		QueryGuard.assertCeilingCanFail(jdbc, MAX_LIST_LOG_RECORDS_BLOCKS, PartitionManager.LOG_RECORD);
+		QueryGuard.assertPrunesFrom(jdbc, facts, PartitionManager.LOG_RECORD, from, "list_log_records");
+		QueryGuard.assertUnderCeiling(facts, MAX_LIST_LOG_RECORDS_BLOCKS, "list_log_records");
+		QueryGuard.assertNoTempFiles(facts, "list_log_records");
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "list_log_records");
 	}
 
 	@Test
-	void searchLogsByTraceIdStaysUnderTheSameCeiling() {
+	void listLogRecordsByTraceIdStaysUnderTheSameCeiling() {
 		PlanFacts facts = QueryPlans
-			.searchLogs(List.of(), null, null, seeded.traceId(), null, null, null, from, to, null)
+			.listLogRecords(List.of(), null, null, seeded.traceId(), null, null, null, from, to, null)
 			.explain(jdbc);
 
-		QueryGuard.assertUnderCeiling(facts, MAX_SEARCH_LOGS_BLOCKS, "search_logs by trace_id");
-		QueryGuard.assertNoTempFiles(facts, "search_logs by trace_id");
-		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "search_logs by trace_id");
+		QueryGuard.assertUnderCeiling(facts, MAX_LIST_LOG_RECORDS_BLOCKS, "list_log_records by trace_id");
+		QueryGuard.assertNoTempFiles(facts, "list_log_records by trace_id");
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "list_log_records by trace_id");
 	}
 
 	@Test
@@ -137,13 +137,13 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
-	void getEventRawIsOneIndexProbePerPartition() {
-		PlanFacts facts = eventRaw();
+	void getEventPayloadIsOneIndexProbePerPartition() {
+		PlanFacts facts = eventPayload();
 
-		QueryGuard.assertCeilingCanFail(jdbc, MAX_EVENT_RAW_BLOCKS, PartitionManager.EVENT);
-		QueryGuard.assertUnderCeiling(facts, MAX_EVENT_RAW_BLOCKS, "get_event_raw");
-		QueryGuard.assertNoTempFiles(facts, "get_event_raw");
-		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "get_event_raw");
+		QueryGuard.assertCeilingCanFail(jdbc, MAX_EVENT_PAYLOAD_BLOCKS, PartitionManager.EVENT);
+		QueryGuard.assertUnderCeiling(facts, MAX_EVENT_PAYLOAD_BLOCKS, "get_event_payload");
+		QueryGuard.assertNoTempFiles(facts, "get_event_payload");
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, "get_event_payload");
 	}
 
 	@Test
@@ -182,17 +182,17 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
-	void findTransactionsReadsOneGroupNotTheTable() {
+	void listTransactionsReadsOneGroupNotTheTable() {
 		QueryGuard.assertCeilingCanFail(jdbc, MAX_PERFORMANCE_BLOCKS, PartitionManager.TXN);
 		TimeWindow window = QueryPlans.performanceWindow(from, to);
 
-		for (String sort : QueryPlans.findTransactionsSorts()) {
+		for (String sort : QueryPlans.listTransactionsSorts()) {
 			PlanFacts facts = QueryPlans
-				.findTransactions(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
+				.listTransactions(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
 						TelemetrySeeder.KNOWN_TRANSACTION_OP, null, null, sort, window.from(), window.to(),
-						QueryPlans.findTransactionsDefaultFetch())
+						QueryPlans.listTransactionsDefaultFetch())
 				.explain(jdbc);
-			String what = "find_transactions sorted by " + sort;
+			String what = "list_transactions sorted by " + sort;
 
 			QueryGuard.assertUnderCeiling(facts, MAX_PERFORMANCE_BLOCKS, what);
 			QueryGuard.assertNoTempFiles(facts, what);
@@ -202,13 +202,13 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
-	void findTransactionsCountsErrorsWithinTheGroupDetailsCeiling() {
+	void listTransactionsCountsErrorsWithinTheGroupDetailsCeiling() {
 		TimeWindow window = QueryPlans.performanceWindow(from, to);
 		PlanFacts facts = QueryPlans
-			.findTransactionsErrors(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
+			.listTransactionsErrors(seeded.projectId(), TelemetrySeeder.KNOWN_TRANSACTION_NAME,
 					TelemetrySeeder.KNOWN_TRANSACTION_OP, window.from(), window.to())
 			.explain(jdbc);
-		String what = "find_transactions error count";
+		String what = "list_transactions error count";
 
 		QueryGuard.assertUnderCeiling(facts, MAX_GROUP_ERROR_BLOCKS, what);
 		QueryGuard.assertNoTempFiles(facts, what);
@@ -217,12 +217,12 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
-	void uptimeStatusNarrowsInTheDatabaseRatherThanInJava() {
-		List<QueryPlans.Built> scoped = QueryPlans.uptimeStatus(List.of(seeded.projectId()),
+	void listUptimeMonitorsNarrowsInTheDatabaseRatherThanInJava() {
+		List<QueryPlans.Built> scoped = QueryPlans.listUptimeMonitors(List.of(seeded.projectId()),
 				QueryPlans.uptimeDefaultDays());
 
 		assertThat(scoped).allSatisfy(built -> assertThat(built.sql())
-			.as("a uptime_status statement that ignores the Project filter")
+			.as("a list_uptime_monitors statement that ignores the Project filter")
 			.contains("m.project_id IN ("));
 		assertThat(scoped).anySatisfy(built -> assertThat(built.params()).contains(
 				QueryPlans.uptimeDefaultDays() - 1));
@@ -246,51 +246,54 @@ class McpToolPerformanceTest {
 	}
 
 	@Test
-	void noUptimeStatusStatementSpillsAtTheWidestHistoryItWillRead() {
+	void noListUptimeMonitorsStatementSpillsAtTheWidestHistoryItWillRead() {
 		for (int days : new int[] { QueryPlans.uptimeDefaultDays(), QueryPlans.uptimeMaxDays() }) {
-			for (QueryPlans.Built built : QueryPlans.uptimeStatus(List.of(), days)) {
-				QueryGuard.assertNoTempFiles(built.explain(jdbc), "a uptime_status statement over " + days + " days");
+			for (QueryPlans.Built built : QueryPlans.listUptimeMonitors(List.of(), days)) {
+				QueryGuard.assertNoTempFiles(built.explain(jdbc), "a list_uptime_monitors statement over " + days + " days");
 			}
 		}
 	}
 
 	@Test
-	void findFailedUptimeChecksWalksTheFailedCheckIndexInOrderOnEveryPage() {
+	void listFailedUptimeChecksWalksTheFailedCheckIndexInOrderOnEveryPage() {
 		long monitor = seededMonitor();
 		for (int pageSize : QueryPlans.uptimeFailedChecksPageSizes()) {
-			String cursor = uptime.failedChecks(jdbc, monitor, null, null, null, pageSize).nextCursor();
+			String cursor = uptime.failedChecks(jdbc, monitor, QueryPlans.uptimeEarliest(), null, null, null, pageSize).nextCursor();
 			assertThat(cursor).as("the guard dataset has too few failed Uptime Checks to page through").isNotNull();
 
 			for (String page : Arrays.asList(null, cursor)) {
 				PlanFacts facts = QueryPlans.uptimeFailedChecks(monitor, null, page, pageSize).explain(jdbc);
 
 				QueryGuard.assertWalksIndex(jdbc, facts, "uptime_check", List.of("idx_uptime_check_failed"),
-						"find_failed_uptime_checks, page size " + pageSize + ", cursor=" + page);
+						"list_failed_uptime_checks, page size " + pageSize + ", cursor=" + page);
 			}
 		}
 	}
 
 	@Test
-	void findFailedUptimeChecksScopedToAnIncidentReadsOnlyAnIndex() {
+	void listFailedUptimeChecksScopedToAnIncidentReadsOnlyAnIndex() {
 		for (int pageSize : QueryPlans.uptimeFailedChecksPageSizes()) {
 			PlanFacts facts = QueryPlans.uptimeFailedChecks(seededMonitor(), Long.MAX_VALUE, null, pageSize)
 				.explain(jdbc);
 
-			assertThat(facts.sequentialScansOf("uptime_check")).as("find_failed_uptime_checks by Incident%n%s",
+			assertThat(facts.sequentialScansOf("uptime_check")).as("list_failed_uptime_checks by Incident%n%s",
 					facts.plan()).isEmpty();
 			QueryGuard.assertReadsOnlyIndex(jdbc, facts, "uptime_check",
 					List.of("idx_uptime_check_failed", "idx_uptime_check_incident"),
-					"find_failed_uptime_checks by Incident, page size " + pageSize);
+					"list_failed_uptime_checks by Incident, page size " + pageSize);
 		}
 	}
 
 	@Test
 	void listUptimeIncidentsNeverScansTheChecksBehindThem() {
-		for (Integer limit : Arrays.asList(null, QueryPlans.uptimeIncidentsMaxFetch())) {
-			PlanFacts facts = QueryPlans.uptimeIncidentHistory(seededMonitor(), limit).explain(jdbc);
+		for (Long monitor : Arrays.asList(null, seededMonitor())) {
+			for (Integer limit : Arrays.asList(null, QueryPlans.uptimeIncidentsMaxFetch())) {
+				PlanFacts facts = QueryPlans.uptimeIncidentHistory(monitor, limit).explain(jdbc);
 
-			assertThat(facts.sequentialScansOf("uptime_check")).as("list_uptime_incidents, limit=%s%n%s", limit,
-					facts.plan()).isEmpty();
+				assertThat(facts.sequentialScansOf("uptime_check"))
+					.as("list_uptime_incidents, monitor=%s limit=%s%n%s", monitor, limit, facts.plan())
+					.isEmpty();
+			}
 		}
 	}
 
@@ -298,16 +301,16 @@ class McpToolPerformanceTest {
 		return jdbc.sql("SELECT min(id) FROM uptime_monitor").query(Long.class).single();
 	}
 
-	private PlanFacts findIssues(String status) {
-		return QueryPlans.findIssues(List.of(), null, status, null, from, to, null, "last_seen", null).explain(jdbc);
+	private PlanFacts listIssues(String status) {
+		return QueryPlans.listIssues(List.of(), null, status, null, from, to, null, "last_seen", null).explain(jdbc);
 	}
 
-	private PlanFacts searchLogs() {
-		return QueryPlans.searchLogs(List.of(), null, null, null, null, null, null, from, to, null).explain(jdbc);
+	private PlanFacts listLogRecords() {
+		return QueryPlans.listLogRecords(List.of(), null, null, null, null, null, null, from, to, null).explain(jdbc);
 	}
 
-	private PlanFacts eventRaw() {
-		return QueryPlans.eventRaw(seeded.eventId()).explain(jdbc);
+	private PlanFacts eventPayload() {
+		return QueryPlans.eventPayload(seeded.eventId()).explain(jdbc);
 	}
 
 	private PlanFacts performanceOverview(String sort) {

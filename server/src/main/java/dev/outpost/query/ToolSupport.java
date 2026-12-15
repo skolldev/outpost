@@ -1,5 +1,6 @@
 package dev.outpost.query;
 
+import java.math.BigDecimal;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,6 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SQLExceptionTranslator;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 class ToolSupport {
@@ -34,10 +36,15 @@ class ToolSupport {
 
 	private static final String POSTGRES_QUERY_CANCELED = "57014";
 
+	private static final int MAX_LIST_BYTES = 17_500;
+
 	private final JdbcTemplate jdbc;
 
-	ToolSupport(DataSource dataSource, @Value("${outpost.mcp.query-timeout-seconds:15}") int queryTimeoutSeconds) {
+	private final ObjectMapper mapper;
+
+	ToolSupport(DataSource dataSource, ObjectMapper mapper, @Value("${outpost.mcp.query-timeout-seconds:15}") int queryTimeoutSeconds) {
 		this.jdbc = new JdbcTemplate(dataSource);
+		this.mapper = mapper;
 		this.jdbc.setQueryTimeout(queryTimeoutSeconds);
 		SQLExceptionTranslator translator = jdbc.getExceptionTranslator();
 		this.jdbc.setExceptionTranslator((task, sql, e) -> POSTGRES_QUERY_CANCELED.equals(e.getSQLState())
@@ -52,6 +59,19 @@ class ToolSupport {
 
 	JdbcClient jdbcClient() {
 		return JdbcClient.create(jdbc);
+	}
+
+	int rowsThatFit(List<?> rows, int limit) {
+		int bytes = 0;
+		int fitting = 0;
+		for (Object row : rows.subList(0, Math.min(rows.size(), limit))) {
+			bytes += mapper.writeValueAsBytes(row).length + 1;
+			if (fitting > 0 && bytes > MAX_LIST_BYTES) {
+				break;
+			}
+			fitting++;
+		}
+		return fitting;
 	}
 
 	record Projects(Map<String, Long> idBySlug, Map<Long, String> slugById, Map<Long, String> nameById) {
@@ -124,7 +144,11 @@ class ToolSupport {
 		return new Projects(idBySlug, slugById, nameById);
 	}
 
-	record Window(String from, String to, boolean defaulted) {
+	record Window(String from, String to) {
+
+		static Window of(TimeWindow window) {
+			return new Window(window.from().toString(), window.to().toString());
+		}
 
 		Instant fromInstant() {
 			return Instant.parse(from);
@@ -141,26 +165,26 @@ class ToolSupport {
 
 	static Window window(ToolArguments arguments, ToolInput<String> from, ToolInput<String> to, List<String> caveats) {
 		Instant upper = arguments.omits(to) ? Instant.now() : instant("to", arguments.get(to));
-		boolean defaulted = arguments.omits(from);
+		return new Window(windowStart(arguments, from, upper, caveats).toString(), upper.toString());
+	}
+
+	static Instant windowStart(ToolArguments arguments, ToolInput<String> from, Instant upper, List<String> caveats) {
 		Instant lower = from(arguments.get(from), upper);
 		if (!lower.isBefore(upper)) {
 			throw new RefusedInputException("from (" + lower + ") must be before to (" + upper + ")");
 		}
-		if (defaulted) {
+		if (arguments.omits(from)) {
 			caveats.add("from was not supplied, so the default window of the last " + DEFAULT_WINDOW_DAYS
-					+ " days was applied and nothing older than " + lower + " was read. The window actually used is "
-					+ "reported in the window field. Supply from to read further back.");
+					+ " days was applied and nothing older than " + lower + " was read. Supply from to read further back.");
 		}
-		return new Window(lower.toString(), upper.toString(), defaulted);
+		return lower;
 	}
 
 	static TimeWindow statisticsWindow(Window requested, List<String> caveats) {
 		TimeWindow window = TransactionGroupController.statisticsWindow(requested.timeWindow());
 		if (window.clamped()) {
 			caveats.add("The window was clamped to the 30 days before " + window.to()
-					+ ", which is the widest span Transaction Group statistics are computed over. Percentiles are "
-					+ "computed live from every Transaction in the window and are never pre-aggregated, so the cap "
-					+ "is what keeps that affordable.");
+					+ ", which is the widest span Transaction Group statistics are computed over.");
 		}
 		return window;
 	}
@@ -242,10 +266,19 @@ class ToolSupport {
 	}
 
 	private static Instant storable(String input, String value, Instant instant) {
-		if (instant.isBefore(EARLIEST) || !instant.isBefore(AFTER_LATEST)) {
+		if (!isStorable(instant)) {
 			throw outOfRange(input, value);
 		}
 		return instant;
+	}
+
+	static String epochSeconds(BigDecimal seconds) {
+		Instant instant = Instant.ofEpochMilli(Math.round(seconds.doubleValue() * 1000));
+		return isStorable(instant) ? instant.toString() : seconds.toPlainString();
+	}
+
+	private static boolean isStorable(Instant instant) {
+		return !instant.isBefore(EARLIEST) && instant.isBefore(AFTER_LATEST);
 	}
 
 	private static RefusedInputException outOfRange(String input, String value) {

@@ -94,11 +94,11 @@ class AgentApiIntegrationTest {
 		mcp.connect(readToken);
 		for (Map<String, Object> arguments : List.<Map<String, Object>>of(Map.of("project_slugs", List.of("nope")),
 				Map.of("status", "any"))) {
-			ResponseEntity<String> response = call("find_issues", arguments, readToken);
+			ResponseEntity<String> response = call("list_issues", arguments, readToken);
 
 			assertThat(response.getStatusCode()).as("%s", arguments).isEqualTo(HttpStatus.BAD_REQUEST);
 			assertThat(mapper.readTree(response.getBody()).path("error").asString()).as("%s", arguments)
-				.isEqualTo(mcp.callToolExpectingError(readToken, "find_issues", arguments));
+				.isEqualTo(mcp.callToolExpectingError(readToken, "list_issues", arguments));
 		}
 	}
 
@@ -112,7 +112,7 @@ class AgentApiIntegrationTest {
 			.valueStream()
 			.map(tool -> tool.path("name").asString())
 			.toList();
-		assertThat(names).hasSize(12);
+		assertThat(names).hasSize(13);
 		assertThat(mapper.readTree(response.getBody()).path("error").asString())
 			.isEqualTo("No Tool is named 'drop_tables'. Tools: " + String.join(", ", names) + ".");
 	}

@@ -1,6 +1,6 @@
 # Excluded Attribute values travel as their own param
 
-An [[Attribute Filter]] can now say an [[Attribute]] does *not* equal a value. `GET /logs`, the timeline and the live tail take it as `attr_not=key=value`, repeatable, alongside `attr`. The MCP `search_logs` Tool, and through it the Agent API, takes it as `excluded_attribute_filters`. Equality means what ADR-0018 says it means. The value expands into the same candidates, and the filter is their negated disjunction: `NOT (attributes @> c1 OR attributes @> c2)`. So `user.id ≠ 42` drops the number 42 and the string `"42"`. `LogAttributeFilter` writes both that SQL and the live-tail predicate, so the list and the tail agree (ADR-0049).
+An [[Attribute Filter]] can now say an [[Attribute]] does *not* equal a value. `GET /logs`, the timeline and the live tail take it as `attr_not=key=value`, repeatable, alongside `attr`. The MCP `search_logs` Tool, and through it the Agent API, takes it as `excluded_attribute_filters`. *Amended by ADR-0056:* the Tool is now `list_log_records`, the input `excluded_attribute_values`. Equality means what ADR-0018 says it means. The value expands into the same candidates, and the filter is their negated disjunction: `NOT (attributes @> c1 OR attributes @> c2)`. So `user.id ≠ 42` drops the number 42 and the string `"42"`. `LogAttributeFilter` writes both that SQL and the live-tail predicate, so the list and the tail agree (ADR-0049).
 
 ## Decisions
 
