@@ -43,6 +43,8 @@ public record McpSurfaceLimits(Caps caps, SortedMap<String, Integer> baseline) {
 
 	public static final String AGENT_API = "agent-api";
 
+	private static final String BASELINE_FILE = "server/config/mcp-surface-baseline.txt";
+
 	private static final String TOOL = "tool/";
 
 	private static final String RESPONSE = "response/";
@@ -73,6 +75,10 @@ public record McpSurfaceLimits(Caps caps, SortedMap<String, Integer> baseline) {
 	}
 
 	public McpSurfaceLimits loweredTo(Map<String, Integer> measured) {
+		String report = report(measured);
+		if (!report.isEmpty()) {
+			throw new IllegalStateException("\n" + report);
+		}
 		SortedMap<String, Integer> lowered = new TreeMap<>();
 		measured.forEach((item, bytes) -> lowered.put(item, Math.min(recorded(item, bytes), limit(item))));
 		return new McpSurfaceLimits(caps, lowered);
@@ -111,8 +117,13 @@ public record McpSurfaceLimits(Caps caps, SortedMap<String, Integer> baseline) {
 	}
 
 	private String sizeAndLimit(String item, int bytes) {
-		String source = baseline.containsKey(item)
-				? "server/config/mcp-surface-baseline.txt; ADR-0056 caps it at " + bytes(caps.of(item)) : "ADR-0056";
+		String source = "ADR-0056";
+		if (baseline.containsKey(item)) {
+			source = BASELINE_FILE + "; ADR-0056 caps it at " + bytes(caps.of(item));
+		}
+		else if (!baseline.isEmpty()) {
+			source = "ADR-0056; after a rename, rename its line in " + BASELINE_FILE;
+		}
 		return item + " is " + bytes(bytes) + "; its limit is " + bytes(limit(item)) + " (" + source + ").\n";
 	}
 

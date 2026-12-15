@@ -9,6 +9,7 @@ import dev.outpost.support.ApiTokenRows;
 import dev.outpost.support.GuardDataset;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.McpSurfaceLimits;
+import dev.outpost.support.ResultFields;
 import dev.outpost.support.TelemetrySeeder;
 import dev.outpost.uptime.UptimeStatusService;
 import io.modelcontextprotocol.client.McpClient;
@@ -20,9 +21,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -38,6 +44,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -45,7 +52,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class McpSurfaceCapsTest {
 
-	private record Call(String tool, Map<String, Object> arguments) {
+	private record Call(String tool, Class<?> result, Map<String, Object> arguments) {
 	}
 
 	private static final Path ADR = Path
@@ -66,6 +73,9 @@ class McpSurfaceCapsTest {
 	@Autowired
 	PartitionManager partitions;
 
+	@Autowired
+	ObjectMapper mapper;
+
 	TelemetrySeeder.Seeded seeded;
 
 	long monitor;
@@ -74,11 +84,16 @@ class McpSurfaceCapsTest {
 
 	Map<String, Integer> measured;
 
+	SortedSet<String> fieldsNoResponseFilledIn = new TreeSet<>();
+
 	@BeforeAll
 	void measure() throws IOException {
 		seeded = GuardDataset.seedUnlessUnwrittenSinceLastSeed(jdbc, partitions);
 		seedAFullPageOfTransactionsInOneGroup();
 		seedAFullPageOfMutedIssues();
+		seedAFullStackAndBreadcrumbsOnTheLatestEvent();
+		seedTheSpanOfEachErrorInTheLargestTrace();
+		seedMoreReleasesThanAProjectLists();
 		monitor = jdbc.sql("SELECT min(id) FROM uptime_monitor").query(Long.class).single();
 		seedAFullPageOfIncidentsWithTheirFailedChecks();
 		seedAnOpenIncidentAndTheWholeDailyHistoryOnEveryMonitor();
@@ -104,11 +119,15 @@ class McpSurfaceCapsTest {
 	}
 
 	@Test
+	void everyResultFieldIsFilledInSomewhereSoNoResponseIsMeasuredThinnerThanItGets() {
+		assertThat(fieldsNoResponseFilledIn).isEmpty();
+	}
+
+	@Test
 	@Tag("mcp-surface-baseline")
 	void lowersTheBaselineToTheseMeasurements() throws IOException {
 		McpSurfaceLimits lowered = limits().loweredTo(measured);
 		Files.writeString(BASELINE, lowered.baselineText());
-		assertNothingIsOver(lowered);
 	}
 
 	private static McpSurfaceLimits limits() throws IOException {
@@ -138,9 +157,15 @@ class McpSurfaceCapsTest {
 			for (McpSchema.Tool tool : tools.tools()) {
 				sizes.put(McpSurfaceLimits.tool(tool.name()), jsonBytes(tool));
 			}
-			for (Call call : widestCalls()) {
-				sizes.merge(McpSurfaceLimits.response(call.tool()), bytes(resultText(client, call)), Math::max);
+			SortedSet<String> filledIn = new TreeSet<>();
+			for (Call call : Stream.concat(widestCalls().stream(), callsWhoseFieldsTheWidestOnesLeaveOut().stream()).toList()) {
+				String text = resultText(client, call);
+				sizes.merge(McpSurfaceLimits.response(call.tool()), bytes(text), Math::max);
+				ResultFields.declaredBy(call.result())
+					.forEach(field -> fieldsNoResponseFilledIn.add(call.tool() + " " + field));
+				ResultFields.filledIn(mapper.readTree(text)).forEach(field -> filledIn.add(call.tool() + " " + field));
 			}
+			fieldsNoResponseFilledIn.removeAll(filledIn);
 		}
 		return sizes;
 	}
@@ -156,28 +181,41 @@ class McpSurfaceCapsTest {
 	}
 
 	private List<Call> widestCalls() {
-		return List.of(new Call("list_projects", Map.of()),
-				new Call("find_issues", Map.of("from", WIDEST_WINDOW, "limit", IssueSearchTool.MAX_LIMIT)),
-				new Call("find_issues",
+		return List.of(new Call("list_projects", ProjectListTool.ProjectListResult.class, Map.of()),
+				new Call("find_issues", IssueSearchTool.IssueSearchResult.class, Map.of("from", WIDEST_WINDOW, "limit", IssueSearchTool.MAX_LIMIT)),
+				new Call("find_issues", IssueSearchTool.IssueSearchResult.class,
 						Map.of("from", WIDEST_WINDOW, "limit", IssueSearchTool.MAX_LIMIT, "status", "muted")),
-				new Call("get_issue_context", Map.of("issue_id", seeded.issueId(), "from", WIDEST_WINDOW,
+				new Call("get_issue_context", IssueContextTool.IssueContextResult.class, Map.of("issue_id", seeded.issueId(), "from", WIDEST_WINDOW,
 						"log_window_minutes", IssueContextTool.MAX_LOG_WINDOW_MINUTES)),
-				new Call("get_event_raw", Map.of("event_id", largestEvent())),
-				new Call("search_logs", Map.of("from", WIDEST_WINDOW, "limit", LogSearchTool.MAX_LIMIT)),
-				new Call("list_log_attributes", Map.of("from", WIDEST_WINDOW)),
-				new Call("list_log_attributes",
+				new Call("get_event_raw", EventRawTool.EventRawResult.class, Map.of("event_id", largestEvent())),
+				new Call("search_logs", LogSearchTool.LogSearchResult.class, Map.of("from", WIDEST_WINDOW, "limit", LogSearchTool.MAX_LIMIT)),
+				new Call("list_log_attributes", LogAttributesTool.LogAttributesResult.class, Map.of("from", WIDEST_WINDOW)),
+				new Call("list_log_attributes", LogAttributesTool.LogAttributesResult.class,
 						Map.of("from", WIDEST_WINDOW, "key", TelemetrySeeder.ATTRIBUTE_KEY)),
-				new Call("get_trace", Map.of("trace_id", largestTrace())),
-				new Call("performance_overview",
+				new Call("get_trace", TraceTool.TraceResult.class, Map.of("trace_id", largestTrace())),
+				new Call("performance_overview", PerformanceOverviewTool.PerformanceOverviewResult.class,
 						Map.of("from", WIDEST_WINDOW, "limit", TransactionGroupController.maxGroups())),
-				new Call("find_transactions",
+				new Call("find_transactions", TransactionSearchTool.TransactionSearchResult.class,
 						Map.of("project_slug", "seed-0", "name", TelemetrySeeder.KNOWN_TRANSACTION_NAME, "op",
 								TelemetrySeeder.KNOWN_TRANSACTION_OP, "from", WIDEST_WINDOW, "limit",
 								TransactionSearchTool.MAX_LIMIT)),
-				new Call("uptime_status", Map.of("days", UptimeStatusService.WINDOW_DAYS)),
-				new Call("list_uptime_incidents", Map.of("monitor_id", monitor, "limit", UptimeIncidentsTool.MAX_LIMIT)),
-				new Call("find_failed_uptime_checks",
+				new Call("uptime_status", UptimeStatusTool.UptimeStatusResult.class, Map.of("days", UptimeStatusService.WINDOW_DAYS)),
+				new Call("list_uptime_incidents", UptimeIncidentsTool.UptimeIncidentsResult.class, Map.of("monitor_id", monitor, "limit", UptimeIncidentsTool.MAX_LIMIT)),
+				new Call("find_failed_uptime_checks", UptimeFailedChecksTool.UptimeFailedChecksResult.class,
 						Map.of("monitor_id", monitor, "limit", UptimeFailedChecksTool.MAX_LIMIT)));
+	}
+
+	private List<Call> callsWhoseFieldsTheWidestOnesLeaveOut() {
+		String day = LocalDate.now(ZoneOffset.UTC).minusDays(2).toString();
+		long incident = jdbc.sql("SELECT max(incident_id) FROM uptime_check").query(Long.class).single();
+		return List.of(
+				new Call("search_logs", LogSearchTool.LogSearchResult.class,
+						Map.of("from", WIDEST_WINDOW, "project_slugs", List.of("seed-0"), "environments",
+								List.of("production"), "release", "app@1.0.0")),
+				new Call("list_uptime_incidents", UptimeIncidentsTool.UptimeIncidentsResult.class,
+						Map.of("monitor_id", monitor, "day", day)),
+				new Call("find_failed_uptime_checks", UptimeFailedChecksTool.UptimeFailedChecksResult.class,
+						Map.of("monitor_id", monitor, "day", day, "incident_id", incident)));
 	}
 
 	private String resultText(McpSyncClient client, Call call) {
@@ -270,8 +308,42 @@ class McpSurfaceCapsTest {
 	private void seedAFullPageOfMutedIssues() {
 		jdbc.sql("""
 				UPDATE issue SET status = 'muted', drops_new_events = true, dropped_event_count = 1000, last_dropped_at = now()
-				WHERE id IN (SELECT id FROM issue WHERE id <> ? ORDER BY id LIMIT ?)
-				""").param(seeded.issueId()).param(IssueSearchTool.MAX_LIMIT).update();
+				WHERE id IN (SELECT id FROM issue ORDER BY id LIMIT ?)
+				""").param(IssueSearchTool.MAX_LIMIT).update();
+	}
+
+	private void seedAFullStackAndBreadcrumbsOnTheLatestEvent() {
+		jdbc.sql("""
+				UPDATE event SET symbolication_status = 'partial', data = data || jsonb_build_object(
+				    'breadcrumbs', (SELECT jsonb_agg(jsonb_build_object('timestamp', now(), 'type', 'http',
+				        'category', 'request', 'level', 'info', 'message', 'GET /api/orders/' || g))
+				        FROM generate_series(1, ? + 1) g),
+				    'exception', jsonb_set(data -> 'exception', '{values,0,stacktrace,frames}',
+				        (SELECT jsonb_agg(jsonb_build_object('module', 'dev.outpost.OrderService',
+				            'function', 'loadCustomer', 'in_app', true, 'lineno', g, 'colno', 17,
+				            'filename', 'OrderService.java',
+				            'abs_path', '/srv/app/src/main/java/dev/outpost/OrderService.java',
+				            'context_line', 'Customer customer = customers.findById(order.customerId());'))
+				        FROM generate_series(1, ? + 1) g)))
+				WHERE id = (SELECT id FROM event WHERE issue_id = ? ORDER BY "timestamp" DESC, id DESC LIMIT 1)
+				""")
+			.param(IssueContextTool.MAX_BREADCRUMBS)
+			.param(IssueContextTool.MAX_STACK_FRAMES)
+			.param(seeded.issueId())
+			.update();
+	}
+
+	private void seedTheSpanOfEachErrorInTheLargestTrace() {
+		jdbc.sql("""
+				UPDATE event SET data = jsonb_set(data, '{contexts,trace}', '{"span_id":"00000000000003e9"}')
+				WHERE trace_id = ?
+				""").param(largestTrace()).update();
+	}
+
+	private void seedMoreReleasesThanAProjectLists() {
+		jdbc.sql("INSERT INTO release (project_id, version) SELECT p.id, 'app@2.0.' || g FROM project p, generate_series(1, ?) g")
+			.param(ProjectListTool.MAX_RECENT_RELEASES)
+			.update();
 	}
 
 	private static int jsonBytes(Object value) throws IOException {

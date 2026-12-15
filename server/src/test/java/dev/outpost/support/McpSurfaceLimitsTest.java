@@ -66,7 +66,8 @@ class McpSurfaceLimitsTest {
 				Largest Tools: d 3,401 B, b 4 B, c 3 B.
 				tool/d is 3,401 B; its limit is 3,400 B (server/config/mcp-surface-baseline.txt; ADR-0056 caps it \
 				at 300 B).
-				tools/list is 12,511 B; its limit is 12,288 B (ADR-0056).
+				tools/list is 12,511 B; its limit is 12,288 B (ADR-0056; after a rename, rename its line in \
+				server/config/mcp-surface-baseline.txt).
 				""");
 	}
 
@@ -89,20 +90,25 @@ class McpSurfaceLimitsTest {
 	}
 
 	@Test
-	void updatingRefusesToRaiseAnEntryThatGrewAndStillReportsIt() {
-		Map<String, Integer> grown = Map.of("tool/a", 3401);
-		McpSurfaceLimits updated = McpSurfaceLimits.read(ADR, "tool/a 3400\n").loweredTo(grown);
+	void updatingRefusesAltogetherWhenAnEntryGrew() {
+		McpSurfaceLimits limits = McpSurfaceLimits.read(ADR, "tool/a 3400\ntool/b 900\n");
 
-		assertThat(updated.baselineText()).isEqualTo("tool/a 3400\n");
-		assertThat(updated.report(grown)).contains("tool/a is 3,401 B; its limit is 3,400 B");
+		assertThatThrownBy(() -> limits.loweredTo(Map.of("tool/a", 3401, "tool/b", 800)))
+			.hasMessageContaining("tool/a is 3,401 B; its limit is 3,400 B");
 	}
 
 	@Test
-	void updatingGivesANewItemNoMoreThanItsAdrCap() {
-		McpSurfaceLimits limits = McpSurfaceLimits.read(ADR, "");
+	void updatingAfterARenameRefusesAndSaysToRenameTheLineInsteadOfLosingTheRecordedSize() {
+		McpSurfaceLimits limits = McpSurfaceLimits.read(ADR, "tool/old_name 3400\n");
 
-		assertThat(limits.loweredTo(Map.of("tool/new", 299)).limit("tool/new")).isEqualTo(299);
-		assertThat(limits.loweredTo(Map.of("tool/new", 301)).limit("tool/new")).isEqualTo(300);
+		assertThatThrownBy(() -> limits.loweredTo(Map.of("tool/new_name", 3400)))
+			.hasMessageContaining("tool/new_name is 3,400 B; its limit is 300 B (ADR-0056; after a rename, rename its "
+					+ "line in server/config/mcp-surface-baseline.txt)");
+	}
+
+	@Test
+	void updatingRecordsANewItemThatFitsItsAdrCap() {
+		assertThat(McpSurfaceLimits.read(ADR, "").loweredTo(Map.of("tool/new", 299)).limit("tool/new")).isEqualTo(299);
 	}
 
 	@Test

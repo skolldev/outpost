@@ -3,11 +3,11 @@ instructions 634
 response/find_failed_uptime_checks 122938
 response/find_issues 18556
 response/find_transactions 12260
-response/get_event_raw 2216
-response/get_issue_context 9843
-response/get_trace 16892
+response/get_event_raw 15578
+response/get_issue_context 23157
+response/get_trace 17427
 response/list_log_attributes 2021
-response/list_projects 519
+response/list_projects 721
 response/list_uptime_incidents 19072
 response/performance_overview 33132
 response/search_logs 40149
