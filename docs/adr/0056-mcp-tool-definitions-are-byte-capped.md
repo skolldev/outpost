@@ -20,6 +20,8 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
   The approved wording measured 11,802 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The response cap is about half the 10,000-token size at which Claude Code warns.
 
+  Until the surface fits the caps, `server/config/mcp-surface-baseline.txt` holds each measured item to its size when last lowered, and an item without an entry to its cap. Responses get 2% on top, because their size follows the clock. `updateMcpSurfaceBaseline` only lowers entries. Renaming a Tool renames its entries by hand. The file goes once everything fits.
+
 - **A description holds three kinds of sentence.**
   - *Choose*: what the Tool does and which sibling to use instead.
   - *Fill*: what an input needs that the schema cannot say.

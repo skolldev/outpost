@@ -192,7 +192,7 @@ public final class TelemetrySeeder {
 	}
 
 	private void seedEvents(Scale scale, List<Long> projectIds, long issueIdBase, long traces) {
-		inChunks(scale.events(), (lo, hi) -> jdbc.sql("""
+		inChunks(scale.events(), (lo, hi) -> jdbc.sql(sameDrawsOnEverySeed(lo) + """
 				INSERT INTO event (id, project_id, issue_id, environment, release, "timestamp", trace_id, level,
 				                   message, exception_type, user_ident, data)
 				SELECT gen_random_uuid(),
@@ -225,7 +225,7 @@ public final class TelemetrySeeder {
 	}
 
 	private void seedLogs(Scale scale, List<Long> projectIds, long traces) {
-		inChunks(scale.logs(), (lo, hi) -> jdbc.sql("""
+		inChunks(scale.logs(), (lo, hi) -> jdbc.sql(sameDrawsOnEverySeed(lo) + """
 				INSERT INTO log_record (id, project_id, environment, "timestamp", trace_id, span_id, level,
 				                        severity_number, body, attributes, release)
 				SELECT gen_random_uuid(),
@@ -275,7 +275,7 @@ public final class TelemetrySeeder {
 	}
 
 	private void seedTransactionsAndSpans(Scale scale, List<Long> projectIds, long traces) {
-		inChunks(scale.txns(), (lo, hi) -> jdbc.sql("""
+		inChunks(scale.txns(), (lo, hi) -> jdbc.sql(sameDrawsOnEverySeed(lo) + """
 				WITH inserted AS (
 				    INSERT INTO txn (id, project_id, environment, release, trace_id, span_id, parent_span_id,
 				                     name, op, start_ts, end_ts, duration_ms, status, data)
@@ -377,7 +377,7 @@ public final class TelemetrySeeder {
 				RETURNING id
 				""").param(project).param(UPTIME_MONITORS).query(Long.class).list();
 		for (long monitor : monitors) {
-			jdbc.sql("""
+			jdbc.sql(sameDrawsOnEverySeed(1) + """
 					INSERT INTO uptime_check (monitor_id, checked_at, success, status_code, latency_ms, error, failure_kind)
 					SELECT ?, now() - make_interval(mins => g * %d), g %% 97 <> 0, 200,
 					       40 + floor(random() * 60)::int, NULL, CASE WHEN g %% 97 = 0 THEN 'timeout' END
@@ -448,6 +448,10 @@ public final class TelemetrySeeder {
 		for (long lo = 1; lo <= total; lo += CHUNK) {
 			chunk.insert(lo, Math.min(total, lo + CHUNK - 1));
 		}
+	}
+
+	private static String sameDrawsOnEverySeed(long firstRow) {
+		return "SET seed TO " + 1.0 / firstRow + ";\n";
 	}
 
 	private long count(String table) {
