@@ -9,12 +9,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.ToDoubleFunction;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@Order(9)
 class PerformanceOverviewTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -50,48 +52,21 @@ class PerformanceOverviewTool implements Tool {
 
 	static final int DEFAULT_LIMIT = 20;
 
-	private static final ToolInput<List<String>> PROJECT_SLUGS = ToolInput.texts("project_slugs",
-			"Project slugs from list_projects. Omit for every Project.");
+	private static final ToolInput<String> NAME_CONTAINS = ToolInput.text("name_contains");
 
-	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
-			"Environment Names from list_projects. Matched exactly. "
-			+ "Omit for every Environment.");
-
-	private static final ToolInput<String> RELEASE = ToolInput.text("release",
-			"Exact release version, e.g. shop@1.4.2; list_projects "
-			+ "shows each Project's recent versions. Narrows which Transactions are measured; it does not "
-			+ "split the groups.");
-
-	private static final ToolInput<String> NAME_CONTAINS = ToolInput.text("name_contains",
-			"Case-insensitive substring of the Transaction Group name.");
-
-	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet(),
-			"total_ms (the default), p95_ms, p50_ms or "
-			+ "transactions_received. All rank worst first.")
+	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet())
 		.withDefault(DEFAULT_SORT);
 
-	private static final ToolInput<String> FROM = ToolInput.text("from",
-			"Start of the window: an ISO-8601 instant, or an ISO-8601 "
-			+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-			+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`; anything earlier than 30 days before "
-			+ "`to` is clamped.")
-		.withDefault(ToolSupport.DEFAULT_FROM);
-
-	private static final ToolInput<String> TO = ToolInput.text("to",
-			"End of the window as an ISO-8601 instant. Defaults to now.");
-
-	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, TransactionGroupController.maxGroups(),
-			"Transaction Groups to return. Defaults to " + DEFAULT_LIMIT
-			+ ".")
+	private static final ToolInput<Integer> LIMIT = ToolInput
+		.between("limit", 1, TransactionGroupController.maxGroups())
 		.withDefault(DEFAULT_LIMIT);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("performance_overview", """
-			Transaction Groups ranked by duration, worst first. A Transaction Group is the recurring \
-			activity that Transactions sharing a Project, name and op are instances of, typically a route \
-			or a job. Answers "what is slow"; it does not answer "what is broken", which is list_issues. To \
-			see the Transactions behind one group, call list_transactions with its name and op. The numbers \
-			describe the Transactions Outpost received, a sample whenever the SDK samples traces.""",
-			PROJECT_SLUGS, ENVIRONMENTS, RELEASE, NAME_CONTAINS, SORT, FROM, TO, LIMIT, PageCursor.INPUT);
+			Rank Transaction Groups, a Project's recurring requests or jobs keyed by name and op, by time spent, \
+			worst first. It answers what is slow; list_issues answers what is broken. Figures cover the \
+			Transactions received, a sample when an SDK samples traces.""",
+			CommonInputs.PROJECT_SLUGS, CommonInputs.ENVIRONMENTS, CommonInputs.RELEASE, NAME_CONTAINS, SORT,
+			CommonInputs.STATISTICS_FROM, CommonInputs.TO, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 
@@ -113,11 +88,12 @@ class PerformanceOverviewTool implements Tool {
 	@Override
 	public PerformanceOverviewResult call(ToolArguments arguments) {
 		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
-		List<String> environments = arguments.get(ENVIRONMENTS);
-		String release = arguments.get(RELEASE);
-		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, cursor.firstReadAt());
+		List<String> environments = arguments.get(CommonInputs.ENVIRONMENTS);
+		String release = arguments.get(CommonInputs.RELEASE);
+		ToolSupport.Window requested = ToolSupport.window(arguments, CommonInputs.STATISTICS_FROM, CommonInputs.TO,
+				cursor.firstReadAt());
 		ToolSupport.Projects projects = support.projects();
-		List<Long> projectIds = projects.resolve(arguments.get(PROJECT_SLUGS));
+		List<Long> projectIds = projects.resolve(arguments.get(CommonInputs.PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
 		Ranking ranking = SORTS.get(arguments.get(SORT));

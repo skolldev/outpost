@@ -6,10 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(1)
 class ProjectListTool implements Tool {
 
 	public record ProjectListResult(List<ProjectPayload> projects, List<String> caveats) {
@@ -34,10 +36,8 @@ class ProjectListTool implements Tool {
 	private static final int ENVIRONMENTS_KEPT_BEFORE_RELEASES = 50;
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_projects", """
-			Every Project in this Outpost installation, with the Environment Names telemetry has arrived \
-			under and the most recently created release versions for each. Call this first: the other Tools \
-			identify a Project by its `slug`, an Environment by its exact name and a release by its exact \
-			version string, and none of these can be guessed. Takes no parameters.""");
+			List every Project with its Environment Names and most recent Release versions. The other Tools \
+			filter by these exact values, which cannot be guessed.""");
 
 	private final JdbcTemplate jdbc;
 

@@ -106,9 +106,9 @@ class PageCursorTest {
 	}
 
 	private static ToolDeclaration declaration(String name) {
-		return ToolDeclaration.of(name, "", ToolInput.texts("project_slugs", ""),
-				ToolInput.oneOf("sort", List.of("last_seen", "first_seen"), "").withDefault("last_seen"),
-				ToolInput.between("limit", 1, 50, "").withDefault(25), PageCursor.INPUT);
+		return ToolDeclaration.of(name, "", ToolInput.texts("project_slugs"),
+				ToolInput.oneOf("sort", List.of("last_seen", "first_seen")).withDefault("last_seen"),
+				ToolInput.between("limit", 1, 50).withDefault(25), PageCursor.INPUT);
 	}
 
 	private static String encoded(String text) {

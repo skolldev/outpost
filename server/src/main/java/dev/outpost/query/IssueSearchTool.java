@@ -9,10 +9,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(2)
 class IssueSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -47,50 +49,29 @@ class IssueSearchTool implements Tool {
 
 	private static final String DEFAULT_SORT = "last_seen";
 
-	private static final ToolInput<List<String>> PROJECT_SLUGS = ToolInput.texts("project_slugs",
-			"Project slugs from list_projects. Omit for every Project.");
+	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments")
+		.describedAs("Issues with an Event in these Environment Names from list_projects.");
 
-	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
-			"Environment Names from list_projects, e.g. production. "
-			+ "Matched exactly. Omit for every Environment.");
+	private static final ToolInput<String> STATUS = ToolInput.oneOf("status", STATUSES).withDefault(DEFAULT_STATUS);
 
-	private static final ToolInput<String> STATUS = ToolInput.oneOf("status", STATUSES,
-			"unresolved (the default), resolved, or muted. "
-			+ "A muted Issue's Events are still stored unless its drops_new_events is true, in which case "
-			+ "they are counted in events_dropped and not stored. There is no value for both: call twice.")
-		.withDefault(DEFAULT_STATUS);
+	private static final ToolInput<String> RELEASE = ToolInput.text("release")
+		.describedAs("Issues with an Event in this exact version from list_projects, such as shop@1.4.2.");
 
-	private static final ToolInput<String> RELEASE = ToolInput.text("release",
-			"Exact release version, e.g. shop@1.4.2; list_projects "
-			+ "shows each Project's recent versions.");
+	private static final ToolInput<String> TITLE_CONTAINS = ToolInput.text("title_contains")
+		.describedAs("Also matches the Culprit.");
 
-	private static final ToolInput<String> TITLE_CONTAINS = ToolInput.text("title_contains",
-			"Case-insensitive substring. Also matches the Culprit.");
-
-	private static final ToolInput<String> FROM = ToolInput.text("from",
-			"Start of the window: an ISO-8601 instant, or an ISO-8601 "
-			+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-			+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.")
-		.withDefault(ToolSupport.DEFAULT_FROM);
-
-	private static final ToolInput<String> TO = ToolInput.text("to",
-			"End of the window as an ISO-8601 instant. Defaults to now.");
-
-	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet(),
-			"Each sorts newest or largest first.")
+	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet())
+		.describedAs("Each sorts newest or largest first.")
 		.withDefault(DEFAULT_SORT);
 
-	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
-			"Issues to return. Defaults to " + DEFAULT_LIMIT
-			+ ", at most " + MAX_LIMIT + ".")
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT)
 		.withDefault(DEFAULT_LIMIT);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_issues", """
-			Issues matching a filter, newest activity first unless sort says otherwise. An Issue is a \
-			group of Events sharing a fingerprint. Use this to find an issue_id, then call \
-			get_issue for its Event, stack, Log Records and Trace. Filters are combined with \
-			AND. Each call lists one status, so the Issues do not repeat it. Read the `caveats` array.""",
-			PROJECT_SLUGS, ENVIRONMENTS, STATUS, RELEASE, TITLE_CONTAINS, FROM, TO, SORT, LIMIT, PageCursor.INPUT);
+			List Issues, the error Events Outpost grouped as one failure, seen in a time window, most recently \
+			seen first. Each call lists one status.""",
+			CommonInputs.PROJECT_SLUGS, ENVIRONMENTS, STATUS, RELEASE, TITLE_CONTAINS, CommonInputs.FROM,
+			CommonInputs.TO, SORT, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 
@@ -114,9 +95,9 @@ class IssueSearchTool implements Tool {
 		String status = arguments.get(STATUS);
 		String title = arguments.get(TITLE_CONTAINS);
 		boolean muted = IssueController.MUTED.equals(status);
-		ToolSupport.Window window = ToolSupport.window(arguments, FROM, TO, cursor.firstReadAt());
+		ToolSupport.Window window = ToolSupport.window(arguments, CommonInputs.FROM, CommonInputs.TO, cursor.firstReadAt());
 		ToolSupport.Projects projects = support.projects();
-		List<Long> projectIds = projects.resolve(arguments.get(PROJECT_SLUGS));
+		List<Long> projectIds = projects.resolve(arguments.get(CommonInputs.PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
 		String sort = SORTS.get(arguments.get(SORT));
@@ -147,7 +128,7 @@ class IssueSearchTool implements Tool {
 		List<String> caveats = new ArrayList<>();
 		if (!cursor.isFirstPage()) {
 			BoundedCount changed = support.matched(IssueController.buildIssuesReceivingEventsSinceQuery(
-					arguments.omits(TO) ? filter.until(null) : filter, cursor.firstReadAt()));
+					arguments.omits(CommonInputs.TO) ? filter.until(null) : filter, cursor.firstReadAt()));
 			caveats.addAll(changedSinceTheFirstPage(changed));
 		}
 		if (muted) {

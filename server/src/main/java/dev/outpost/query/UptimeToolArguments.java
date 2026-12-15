@@ -8,12 +8,10 @@ import org.jspecify.annotations.Nullable;
 
 final class UptimeToolArguments {
 
-	static final ToolInput<String> FROM = ToolInput
-		.text("from", "ISO-8601 instant, or a duration back from `to` such as PT12H. At most "
+	static final ToolInput<String> FROM = ToolInput.text("from")
+		.describedAs("ISO-8601 instant, or a duration back from `to` such as PT12H. At most "
 				+ UptimeStatusService.WINDOW_DAYS + " days back.")
 		.withDefault(ToolSupport.DEFAULT_FROM);
-
-	static final ToolInput<String> TO = ToolInput.text("to", "ISO-8601 instant. Defaults to now.");
 
 	private UptimeToolArguments() {
 	}
@@ -27,12 +25,12 @@ final class UptimeToolArguments {
 
 	@Nullable
 	static Instant until(ToolArguments arguments, ToolSupport.Window window) {
-		return arguments.omits(TO) ? null : window.toInstant();
+		return arguments.omits(CommonInputs.TO) ? null : window.toInstant();
 	}
 
 	static ToolSupport.Window window(ToolArguments arguments, Instant now, List<String> caveats) {
 		Instant earliest = now.minus(Duration.ofDays(UptimeStatusService.WINDOW_DAYS));
-		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, now);
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, CommonInputs.TO, now);
 		if (!requested.toInstant().isAfter(earliest)) {
 			throw new RefusedInputException("to (" + requested.to() + ") is more than " + UptimeStatusService.WINDOW_DAYS
 					+ " days back, which is as far as Uptime Checks and Incidents are read; pass a later to.");

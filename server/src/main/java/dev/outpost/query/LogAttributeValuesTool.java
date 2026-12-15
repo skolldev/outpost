@@ -4,9 +4,11 @@ import dev.outpost.db.PartitionManager;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(7)
 class LogAttributeValuesTool implements Tool {
 
 	public record LogAttributeValuesResult(ToolSupport.Window window, String key, List<AttributeValuePayload> values,
@@ -16,16 +18,16 @@ class LogAttributeValuesTool implements Tool {
 	public record AttributeValuePayload(String value, long records_in_sample) {
 	}
 
-	private static final ToolInput<String> KEY = ToolInput.text("key", "From list_log_attribute_keys.")
+	private static final ToolInput<String> KEY = ToolInput.text("key")
+		.describedAs("From list_log_attribute_keys.")
 		.required("a key from list_log_attribute_keys");
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_log_attribute_values", """
-			List the values of one Attribute key, ranked by how many of the newest matching Log Records hold them. \
-			Takes the filters list_log_records takes.""",
-			KEY, LogRecordInputs.PROJECT_SLUGS, LogRecordInputs.ENVIRONMENTS, LogRecordInputs.LEVELS,
-			LogRecordInputs.TRACE_ID, LogRecordInputs.RELEASE, LogRecordInputs.BODY_CONTAINS,
-			LogRecordInputs.ATTRIBUTE_FILTERS, LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, LogRecordInputs.FROM,
-			LogRecordInputs.TO);
+			List the values of one Attribute key, ranked by how many of the newest matching Log Records hold \
+			them. Takes the filters list_log_records takes.""",
+			KEY, CommonInputs.PROJECT_SLUGS, CommonInputs.ENVIRONMENTS, LogRecordInputs.LEVELS, LogRecordInputs.TRACE_ID,
+			CommonInputs.RELEASE, LogRecordInputs.BODY_CONTAINS, LogRecordInputs.ATTRIBUTE_FILTERS,
+			LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, CommonInputs.FROM, CommonInputs.TO);
 
 	private final ToolSupport support;
 

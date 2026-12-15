@@ -31,7 +31,6 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,8 +56,6 @@ class McpSurfaceCapsTest {
 
 	private static final Path ADR = Path
 		.of("../docs/adr/0056-mcp-tool-definitions-are-byte-capped.md");
-
-	private static final Path BASELINE = Path.of("config/mcp-surface-baseline.txt");
 
 	private static final String WIDEST_WINDOW = "P90D";
 
@@ -111,7 +108,8 @@ class McpSurfaceCapsTest {
 
 	@Test
 	void nothingOnTheMcpSurfaceIsOverItsLimit() throws IOException {
-		assertNothingIsOver(limits());
+		String report = McpSurfaceLimits.read(Files.readString(ADR)).report(measured);
+		assertThat(report).withFailMessage("%s", report).isEmpty();
 	}
 
 	@Test
@@ -123,22 +121,6 @@ class McpSurfaceCapsTest {
 	@Test
 	void everyResultFieldIsFilledInSomewhereSoNoResponseIsMeasuredThinnerThanItGets() {
 		assertThat(fieldsNoResponseFilledIn).isEmpty();
-	}
-
-	@Test
-	@Tag("mcp-surface-baseline")
-	void lowersTheBaselineToTheseMeasurements() throws IOException {
-		McpSurfaceLimits lowered = limits().loweredTo(measured);
-		Files.writeString(BASELINE, lowered.baselineText());
-	}
-
-	private static McpSurfaceLimits limits() throws IOException {
-		return McpSurfaceLimits.read(Files.readString(ADR), Files.exists(BASELINE) ? Files.readString(BASELINE) : "");
-	}
-
-	private void assertNothingIsOver(McpSurfaceLimits limits) {
-		String report = limits.report(measured);
-		assertThat(report).withFailMessage("%s", report).isEmpty();
 	}
 
 	private List<String> itemsUnder(String prefix) {

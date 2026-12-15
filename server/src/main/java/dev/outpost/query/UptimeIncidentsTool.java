@@ -6,9 +6,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(12)
 class UptimeIncidentsTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -27,21 +29,19 @@ class UptimeIncidentsTool implements Tool {
 
 	static final int MAX_LIMIT = UptimeStatusService.INCIDENT_PAGE_SIZE;
 
-	private static final ToolInput<Long> MONITOR_ID = ToolInput.id("monitor_id",
-			"From list_uptime_monitors. Omit for every Uptime Monitor.");
+	private static final ToolInput<Long> MONITOR_ID = ToolInput.id("monitor_id")
+		.describedAs("From list_uptime_monitors.");
 
 	private static final ToolInput<String> FROM = UptimeToolArguments.FROM;
 
-	private static final ToolInput<String> TO = UptimeToolArguments.TO;
+	private static final ToolInput<String> TO = CommonInputs.TO;
 
-	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
-			"Incidents to return.")
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT)
 		.withDefault(DEFAULT_LIMIT);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_uptime_incidents", """
-			The Incidents of every Uptime Monitor or one, newest first, open or closed, underway in a \
-			time window. list_failed_uptime_checks with an incident_id returns the failed Checks \
-			behind one.""",
+			List Incidents, newest first, open or closed, for every Uptime Monitor or one. An Incident opens \
+			after three consecutive failed Uptime Checks and closes at the next success.""",
 			MONITOR_ID, FROM, TO, LIMIT, PageCursor.INPUT);
 
 	private final UptimeStatusService uptime;

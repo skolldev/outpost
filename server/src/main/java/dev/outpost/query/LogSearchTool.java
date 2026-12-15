@@ -10,12 +10,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@Order(5)
 class LogSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -55,20 +57,16 @@ class LogSearchTool implements Tool {
 
 	private static final String WITHHELD_ATTRIBUTE_PREFIX = "sentry";
 
-	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
-			"Log Records to return. Defaults to " + DEFAULT_LIMIT
-			+ ", at most " + MAX_LIMIT + ".")
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT)
 		.withDefault(DEFAULT_LIMIT);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_log_records", """
-			Log Records matching a filter, newest first. Filters are combined with AND. Pass trace_id to \
-			read everything logged during one Trace, and excluded_attribute_values to drop the records whose \
-			attribute equals a value, such as a noisy logger. With trace_id and no from, Log Records of any age \
-			are read. Read the `caveats` array.""",
-			LogRecordInputs.PROJECT_SLUGS, LogRecordInputs.ENVIRONMENTS, LogRecordInputs.LEVELS,
-			LogRecordInputs.TRACE_ID, LogRecordInputs.RELEASE, LogRecordInputs.BODY_CONTAINS,
-			LogRecordInputs.ATTRIBUTE_FILTERS, LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, LogRecordInputs.FROM,
-			LogRecordInputs.TO, LIMIT, PageCursor.INPUT);
+			List Log Records, newest first. With trace_id it lists the ones carrying that Trace ID, from any \
+			time unless `from` is set. list_log_attribute_keys and list_log_attribute_values list Attributes to \
+			filter on.""",
+			CommonInputs.PROJECT_SLUGS, CommonInputs.ENVIRONMENTS, LogRecordInputs.LEVELS, LogRecordInputs.TRACE_ID,
+			CommonInputs.RELEASE, LogRecordInputs.BODY_CONTAINS, LogRecordInputs.ATTRIBUTE_FILTERS,
+			LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, CommonInputs.FROM, CommonInputs.TO, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 

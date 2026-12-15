@@ -112,11 +112,6 @@ class McpSurfaceIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
-	private static final List<String> TOOLS = List.of("list_projects", "list_issues", "get_issue",
-			"get_event_payload", "list_log_records", "list_log_attribute_keys", "list_log_attribute_values", "get_trace",
-			"performance_overview", "list_transactions", "list_uptime_monitors", "list_uptime_incidents",
-			"list_failed_uptime_checks");
-
 	@Test
 	void theHandshakeNamesTheServerAndAdvertisesToolsOnly() {
 		ResponseEntity<String> response = post(initialize(), readToken);
@@ -128,63 +123,6 @@ class McpSurfaceIntegrationTest {
 		assertThat(result.path("capabilities").path("tools")).isNotEmpty();
 		assertThat(result.path("capabilities").propertyNames())
 			.doesNotContain("resources", "prompts", "completions");
-	}
-
-	@Test
-	void aClientListsEveryToolThisSurfaceOffersAndNoOthers() {
-		connect();
-
-		JsonNode tools = rpc("tools/list", Map.of()).path("tools");
-
-		assertThat(tools.valueStream().map(tool -> tool.path("name").asString()).toList())
-			.containsExactlyInAnyOrderElementsOf(TOOLS);
-		assertThat(tools.valueStream().toList()).allSatisfy(tool -> {
-			assertThat(tool.path("annotations").path("readOnlyHint").asBoolean())
-				.as("%s is not annotated read-only", tool.path("name").asString())
-				.isTrue();
-		});
-	}
-
-	@Test
-	void enumeratedParametersAdvertiseTheirValuesInTheSchema() {
-		connect();
-
-		JsonNode tools = rpc("tools/list", Map.of()).path("tools");
-		assertThat(enumValues(tools, "list_issues", "status")).containsExactly("unresolved", "resolved", "muted");
-		assertThat(enumValues(tools, "list_issues", "sort")).containsExactly("last_seen", "events_received_all_time", "first_seen");
-		assertThat(enumValues(tools, "list_transactions", "sort")).containsExactly("duration_ms", "start_ts");
-		assertThat(enumValues(tools, "performance_overview", "sort")).containsExactly("total_ms", "p95_ms", "p50_ms",
-				"transactions_received");
-	}
-
-	private static List<String> enumValues(JsonNode tools, String tool, String parameter) {
-		return tools.valueStream()
-			.filter(candidate -> tool.equals(candidate.path("name").asString()))
-			.findFirst()
-			.orElseThrow()
-			.path("inputSchema")
-			.path("properties")
-			.path(parameter)
-			.path("enum")
-			.valueStream()
-			.map(JsonNode::asString)
-			.toList();
-	}
-
-	@Test
-	void getIssueAdvertisesItsSchema() {
-		connect();
-
-		JsonNode tool = rpc("tools/list", Map.of()).path("tools")
-			.valueStream()
-			.filter(candidate -> "get_issue".equals(candidate.path("name").asString()))
-			.findFirst()
-			.orElseThrow();
-		JsonNode properties = tool.path("inputSchema").path("properties");
-		assertThat(properties.propertyNames()).containsExactlyInAnyOrder("issue_id", "environment",
-				"log_window_minutes", "from", "to");
-		assertThat(tool.path("inputSchema").path("required")).singleElement()
-			.satisfies(required -> assertThat(required.asString()).isEqualTo("issue_id"));
 	}
 
 	@Test

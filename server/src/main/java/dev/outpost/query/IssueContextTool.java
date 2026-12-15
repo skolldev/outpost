@@ -17,10 +17,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(3)
 class IssueContextTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -106,41 +108,27 @@ class IssueContextTool implements Tool {
 	private static final List<String> MIRRORED_EVENT_DATA_KEYS = List.of("event_id", "timestamp", "level",
 			"environment", "release", "message", "logentry");
 
-	private static final ToolInput<Long> ISSUE_ID = ToolInput.id("issue_id",
-			"Outpost Issue id, as shown in the issue URL.")
+	private static final ToolInput<Long> ISSUE_ID = ToolInput.id("issue_id")
+		.describedAs("From list_issues or an Issue URL.")
 		.required("an Issue id from list_issues");
 
-	private static final ToolInput<String> ENVIRONMENT = ToolInput.text("environment",
-			"Environment Name from list_projects; scopes latest_event "
-			+ "to the Issue's latest Event in that Environment. Useful when an Issue spans environments and "
-			+ "the overall latest Event is from the wrong one.");
+	private static final ToolInput<String> ENVIRONMENT = ToolInput.text("environment")
+		.describedAs("Environment Name; use the latest Event from it.");
 
-	private static final ToolInput<Integer> LOG_WINDOW_MINUTES = ToolInput.between("log_window_minutes", 1, MAX_LOG_WINDOW_MINUTES,
-			"Minutes before the Event to read Log Records over. Defaults to "
-			+ DEFAULT_LOG_WINDOW_MINUTES + ", clamped to " + MAX_LOG_WINDOW_MINUTES
-			+ ".")
+	private static final ToolInput<Integer> LOG_WINDOW_MINUTES = ToolInput
+		.between("log_window_minutes", 1, MAX_LOG_WINDOW_MINUTES)
+		.describedAs("Minutes of Log Records before the Event.")
 		.withDefault(DEFAULT_LOG_WINDOW_MINUTES);
 
-	private static final ToolInput<String> FROM = ToolInput.text("from",
-			"Start of the event_frequency window: an ISO-8601 "
-			+ "instant in UTC, or an ISO-8601 duration such as PT1H or P2D meaning that far back from `to`. "
-			+ "Defaults to " + ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.")
+	private static final ToolInput<String> FROM = ToolInput.text("from")
+		.describedAs("Start of the occurrence counts: ISO-8601 instant, or a duration back from `to` such as P2D.")
 		.withDefault(ToolSupport.DEFAULT_FROM);
 
-	private static final ToolInput<String> TO = ToolInput.text("to",
-			"End of the event_frequency window as an ISO-8601 instant. Defaults to now.");
-
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_issue", """
-			Everything needed to reason about one Outpost Issue in a single call: the Issue itself, its \
-			latest Event (optionally the latest within one Environment), that Event's exception and stack \
-			frames, the breadcrumbs leading up to it, the Log Records recorded around it, and a summary of \
-			its Trace, the release of its first and last Event, and how many of its Events were stored in each \
-			non-empty bucket of a window. The Issue's status is unresolved, resolved, or muted; a muted Issue also reports \
-			drops_new_events, and when that is true its new Events are counted in events_dropped and not \
-			stored. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
-			array: it names what was truncated or omitted, including the Event payload keys \
-			not returned here.""",
-			ISSUE_ID, ENVIRONMENT, LOG_WINDOW_MINUTES, FROM, TO);
+			Get one Issue with what debugging it needs: its latest Event's exception and stack, the breadcrumbs, \
+			the Project's Log Records just before that Event, a summary of its Trace and how often it occurred. \
+			get_event_payload returns the Event fields this leaves out.""",
+			ISSUE_ID, ENVIRONMENT, LOG_WINDOW_MINUTES, FROM, CommonInputs.TO);
 
 	private final JdbcTemplate jdbc;
 
@@ -171,7 +159,7 @@ class IssueContextTool implements Tool {
 	public IssueContextResult call(ToolArguments arguments) {
 		long issueId = arguments.get(ISSUE_ID);
 		String environment = arguments.get(ENVIRONMENT);
-		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, Instant.now());
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, CommonInputs.TO, Instant.now());
 		if (environment != null) {
 			support.requireKnownEnvironments(List.of(environment));
 		}
