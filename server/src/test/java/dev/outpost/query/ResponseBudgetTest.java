@@ -125,6 +125,7 @@ class ResponseBudgetTest {
 		assertThat(ResponseBudget.cut("abcd", 4)).isEqualTo("abcd");
 		assertThat(ResponseBudget.cut("abcde", 4)).isEqualTo("abcd…[+1 chars, not retrievable]");
 		assertThat(ResponseBudget.cut("abc😀", 4)).isEqualTo("abc…[+2 chars, not retrievable]");
+		assertThat(ResponseBudget.cut("abc", 0)).isEqualTo("…[+3 chars, not retrievable]");
 		assertThat(ResponseBudget.cut(null, 4)).isNull();
 	}
 

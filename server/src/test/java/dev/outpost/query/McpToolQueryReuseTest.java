@@ -149,6 +149,11 @@ class McpToolQueryReuseTest {
 	}
 
 	@Test
+	void theGuardsOfListTransactionsCoverBothItsOrders() {
+		assertThat(TransactionSearchTool.sortKeys()).containsExactly("duration_ms", "start_ts");
+	}
+
+	@Test
 	void everyRankingTheToolOffersIsOneTheLeaderboardWhitelists() {
 		assertThat(PerformanceOverviewTool.sortKeys()).isNotEmpty()
 			.allSatisfy(sort -> assertThat(TransactionGroupController.sortKeys())

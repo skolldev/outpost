@@ -719,6 +719,8 @@ class ToolPagingIntegrationTest {
 		assertThat(trace.path("transactions_received").asInt()).isZero();
 		assertThat(trace.path("spans")).isEmpty();
 		assertThat(trace.has("log_records")).isFalse();
+		assertThat(caveats(trace))
+			.containsExactly("No Transaction has arrived for this Trace, so it has no root and no duration.");
 	}
 
 	@Test
@@ -768,6 +770,149 @@ class ToolPagingIntegrationTest {
 			assertThat(Instant.parse(bucket.path("start").asString()))
 				.isBetween(at.minusSeconds(frequency.path("bucket_seconds").asLong()), at);
 		});
+	}
+
+	@Test
+	void onlyEventsForIssuesTheListMatchesAreReportedBetweenItsPages() throws InterruptedException {
+		for (String fault : List.of("one", "two", "other")) {
+			ingest(fault, at);
+		}
+		Map<String, Object> filtered = Map.of("title_contains", "o", "limit", 1);
+		JsonNode first = call("list_issues", Map.of("title_contains", "Boom: o", "limit", 1));
+		assertThat(first.path("matched").asInt()).isEqualTo(2);
+
+		ingest("two", at.plusSeconds(60));
+		assertThat(caveats(call("list_issues",
+				Map.of("title_contains", "Boom: o", "limit", 1, "cursor", cursor(first))))).isEmpty();
+
+		JsonNode untilNow = call("list_issues", filtered);
+		JsonNode untilThen = call("list_issues", with(filtered, "to", at.plusSeconds(90).toString()));
+		ingest("overdue", Instant.now());
+		assertThat(caveats(call("list_issues", with(filtered, "cursor", cursor(untilNow))))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).startsWith("1 matching Issues received Events"));
+		assertThat(caveats(call("list_issues",
+				with(with(filtered, "to", at.plusSeconds(90).toString()), "cursor", cursor(untilThen))))).isEmpty();
+	}
+
+	@Test
+	void aMutedListSaysNothingMatchedOnlyWhenNothingDid() {
+		assertThat(caveats(call("list_issues", Map.of("status", "muted")))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).startsWith("No Issue matched. Muting is a decision"));
+		issues(1, "Crash");
+		jdbc.sql("UPDATE issue SET status = 'muted'").update();
+		assertThat(caveats(call("list_issues", Map.of("status", "muted")))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).startsWith("Muting is a decision"));
+	}
+
+	@Test
+	void anIssueSaysWhyItHasNoTraceOnlyWhenItHasNone() {
+		UUID event = event("{}");
+		long issue = jdbc.sql("SELECT issue_id FROM event WHERE id = ?").param(event).query(Long.class).single();
+		for (String missing : new String[] { null, " " }) {
+			jdbc.sql("UPDATE event SET trace_id = ?").param(missing).update();
+			assertThat(caveats(call("get_issue", Map.of("issue_id", issue))))
+				.containsExactly("The Event carries no trace_id, so it cannot be placed in a Trace.");
+		}
+
+		jdbc.sql("UPDATE event SET trace_id = ?").param(TRACE_ID).update();
+		assertThat(caveats(call("get_issue", Map.of("issue_id", issue)))).containsExactly("The Event carries trace_id "
+				+ TRACE_ID + " but no Transaction has arrived for it, so no Trace summary is available.");
+
+		transaction(TRACE_ID, "GET /orders");
+		assertThat(caveats(call("get_issue", Map.of("issue_id", issue)))).isEmpty();
+	}
+
+	@Test
+	void failedChecksSayThereWereNoneOnlyWhenThereWereNone() {
+		long monitor = monitor("https://shop.example.invalid");
+		assertThat(caveats(call("list_failed_uptime_checks", Map.of("monitor_id", monitor)))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).startsWith("No failed Uptime Check was recorded between"));
+		failedChecks(monitor, 1, "HTTP 503");
+		assertThat(caveats(call("list_failed_uptime_checks", Map.of("monitor_id", monitor)))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("without incident_id opened no Incident"));
+	}
+
+	@Test
+	void aMonitorThatFailedEveryDayAskedForHasNoDaysLeftOut() {
+		daily(monitor("https://shop.example.invalid"), 0, 10, 1);
+
+		JsonNode today = call("list_uptime_monitors", Map.of("days", 1));
+
+		assertThat(today.path("monitors").get(0).path("days_with_failed_checks")).hasSize(1);
+		assertThat(caveats(today)).isEmpty();
+	}
+
+	@Test
+	void aProjectWithExactlyTheReleasesListedHasNoneLeftOut() {
+		jdbc.sql("INSERT INTO environment (project_id, name) VALUES (?, 'production')").param(shop).update();
+		jdbc.sql("INSERT INTO release (project_id, version) SELECT ?, 'shop@' || g FROM generate_series(1, 10) g")
+			.param(shop)
+			.update();
+
+		JsonNode result = call("list_projects", Map.of());
+
+		assertThat(result.path("projects").get(0).path("recent_releases")).hasSize(10);
+		assertThat(caveats(result)).isEmpty();
+	}
+
+	@Test
+	void omittedKeysAreSaidToBePartlyListedOnlyPastFifty() {
+		for (int keys : List.of(50, 51)) {
+			UUID event = event(IntStream.range(0, keys)
+				.mapToObj(i -> "\"key" + i + "\": \"" + "v".repeat(21_000) + "\"")
+				.collect(Collectors.joining(",", "{", "}")));
+
+			JsonNode result = call("get_event_payload", Map.of("event_id", event.toString()));
+
+			assertThat(result.path("omitted_keys").size()).isEqualTo(50);
+			assertThat(caveats(result)).containsExactly(keys + " of " + keys + " keys did not fit; omitted_keys gives "
+					+ (keys == 50 ? "them" : "the 50 smallest of them")
+					+ " with their size in bytes. Name them in keys, one at a time if they are large.");
+		}
+	}
+
+	@Test
+	void aPayloadThatIsNotAnObjectIsDisclosedRatherThanEmptied() {
+		JsonNode result = call("get_event_payload", Map.of("event_id", event("[1]").toString()));
+
+		assertThat(result.path("data").isObject()).isTrue();
+		assertThat(result.path("data")).isEmpty();
+		assertThat(caveats(result)).singleElement()
+			.satisfies(caveat -> assertThat(caveat).contains("not a JSON object but a ARRAY"));
+	}
+
+	@Test
+	void aTraceIsFoundWhicheverTwoSignalsCarryIt() {
+		List<Runnable> others = List.of(() -> spans(TRACE_ID, 1, "SELECT 1"), () -> errorEvent(TRACE_ID, "boom"),
+				() -> log(at, "info", "a line", TRACE_ID));
+		for (Runnable other : others) {
+			for (String table : List.of("txn", "span", "event", "log_record")) {
+				jdbc.sql("DELETE FROM " + table).update();
+			}
+			transaction(TRACE_ID, "GET /orders");
+			other.run();
+
+			JsonNode trace = call("get_trace", Map.of("trace_id", TRACE_ID));
+
+			assertThat(trace.path("transactions_received").asInt() + trace.path("spans_received").asInt()
+					+ trace.path("error_events_received").asInt() + trace.path("log_records_received").asInt())
+				.isEqualTo(2);
+			assertThat(caveats(trace)).noneSatisfy(caveat -> assertThat(caveat).contains("No Transaction has arrived"));
+		}
+	}
+
+	@Test
+	void anEnormousErrorMessageInATraceIsCutAndPointsOn() {
+		errorEvent(TRACE_ID, "m".repeat(30_000));
+
+		assertThat(call("get_trace", Map.of("trace_id", TRACE_ID)).path("error_events").get(0).path("message").asString())
+			.matches("m{15000,}…\\[\\+\\d+ chars]");
+	}
+
+	private static Map<String, Object> with(Map<String, Object> arguments, String key, Object value) {
+		Map<String, Object> combined = new HashMap<>(arguments);
+		combined.put(key, value);
+		return combined;
 	}
 
 	private List<JsonNode> pages(String tool, Map<String, Object> arguments, String rows) {

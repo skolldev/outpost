@@ -73,7 +73,6 @@ class EventRawTool implements Tool {
 		record Stored(EventRawResult event, JsonNode payload) {
 		}
 		Stored stored = jdbc.query(IssueController.EVENT_BY_ID, (rs, row) -> {
-			String json = rs.getString("data");
 			List<String> caveats = new ArrayList<>();
 			String status = rs.getString("symbolication_status");
 			if (status != null && !"none".equals(status) && !"symbolicated".equals(status)) {
@@ -81,8 +80,8 @@ class EventRawTool implements Tool {
 						+ "frames as received. Outpost's symbolicated view of them is in get_issue; "
 						+ "this Tool does not rewrite the stored payload.");
 			}
-			JsonNode payload = QuerySupport.parseJson(mapper, json);
-			if (!payload.isObject() && json != null && !json.isBlank()) {
+			JsonNode payload = QuerySupport.parseJson(mapper, rs.getString("data"));
+			if (!payload.isObject()) {
 				caveats.add("The stored payload is not a JSON object but a " + payload.getNodeType()
 						+ ", so data is empty. Every Outpost SDK sends an object; this row is anomalous.");
 			}
