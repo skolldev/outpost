@@ -483,7 +483,7 @@ class ToolPagingIntegrationTest {
 	@Test
 	void aLargeRankingPreviewsOnlyTheLeadingKeysThatFit() {
 		for (int i = 1; i <= 120; i++) {
-			group(shop, "route " + i, "http.server", 5, 200 - i);
+			group(shop, "path " + i, "http.server", 5, 200 - i);
 		}
 
 		List<JsonNode> pages = pages("performance_overview", Map.of("limit", 20), "transaction_groups");
@@ -494,8 +494,11 @@ class ToolPagingIntegrationTest {
 			.map(ToolPagingIntegrationTest::groupKey).toList();
 		assertThat(keys).containsExactlyElementsOf(next.subList(0, keys.size()));
 		assertThat(mapper.writeValueAsBytes(Map.of("next_group_keys", keys)).length - 1).isLessThanOrEqualTo(1024);
+		int commasBeforeTheNextKey = keys.size();
 		assertThat(mapper.writeValueAsBytes(Map.of("next_group_keys", next.subList(0, keys.size() + 1))).length - 1)
-			.isGreaterThan(1024);
+			.as("the next key fits only if the commas are not counted")
+			.isGreaterThan(1024)
+			.isLessThanOrEqualTo(1024 + commasBeforeTheNextKey);
 	}
 
 	@Test
