@@ -509,6 +509,7 @@ describe('LogsPage', () => {
       await renderContext();
 
       await screen.findByText('same-trace');
+      await screen.findByText('other-trace');
       const marked = screen
         .getAllByText('Same trace as the target')
         .map((mark) => mark.closest('tr'));
