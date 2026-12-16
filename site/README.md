@@ -55,6 +55,10 @@ in the Cloudflare dashboard, on the `outpost-site` Worker:
 | Build watch paths | include `site/*`      |
 | Custom domain     | `getoutpost.dev`      |
 
+To roll back, open the Worker's Deployments tab, find the last good version and
+choose Rollback from its three-dot menu. Then revert the change on `main`, or the
+next deploy brings it back.
+
 `site:` in `astro.config.mjs` sets the canonical link and the absolute OG image
 URL. Change it there if the domain changes.
 

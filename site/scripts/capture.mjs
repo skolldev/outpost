@@ -59,7 +59,7 @@ async function resolvePaths(page) {
 
   await openIssue(page, TRACE_ISSUE_TITLE);
   const trace = await page
-    .getByRole("link", { name: /view trace/i })
+    .getByRole("link", { name: /^Trace →/ })
     .first()
     .getAttribute("href", { timeout: 15_000 });
 
@@ -78,19 +78,11 @@ async function resolvePaths(page) {
  * Heights are per-shot: a short table in a 1000px frame is mostly empty space.
  */
 const shots = ({ issue, trace, monitor }) => [
-  { name: "issues", path: "/issues", wait: "table tbody tr", height: 620 },
+  { name: "issues", path: "/issues", wait: "table tbody tr", height: 656 },
   {
     name: "issue-detail",
     path: issue,
     wait: "text=Stacktrace",
-    // "Show vendor frames" defaults to ON, which buries the in_app frames
-    // under Angular and zone.js internals. Unchecking it is a real UI state
-    // and shows what the feature is for.
-    async after(page) {
-      const vendor = page.getByRole("checkbox", { name: "Show vendor frames" });
-      if (await vendor.isChecked()) await vendor.click();
-      await page.waitForTimeout(400);
-    },
     height: 900,
   },
   { name: "logs", path: "/logs", wait: "table tbody tr", height: 800 },

@@ -4,7 +4,7 @@ import CodeBlock from './CodeBlock.astro';
 const compose = `
 services:
   outpost:
-    image: ghcr.io/skolldev/outpost:0.1   # follows 0.1.x patch releases
+    image: ghcr.io/skolldev/outpost:0.4   # follows 0.4.x patch releases
     restart: unless-stopped
     ports: ["8080:8080"]
     environment:
@@ -37,7 +37,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: outpost
-          image: ghcr.io/skolldev/outpost:0.1
+          image: ghcr.io/skolldev/outpost:0.4
           ports: [{ containerPort: 8080 }]
           env:
             - { name: OUTPOST_DB_URL, value: "jdbc:postgresql://<host>:5432/outpost" }

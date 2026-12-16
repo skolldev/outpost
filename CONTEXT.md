@@ -104,6 +104,12 @@ _Avoid_: Login, cookie, token
 A single-use grant, valid for 24 hours, that an Admin mints for one existing Outpost User and that lets whoever holds it set that user's password. Redeeming it is recorded on the account, and it leaves existing Sessions working.
 _Avoid_: Reset token, recovery link, forgot-password link
 
+### Terminal Access
+
+**Outpost TUI**:
+The terminal interface an Outpost User keeps open beside other work to notice new Issues, follow Log Records as they arrive, and change Issue status. It covers Issues and Log Records only, by design; everything else is done in the browser.
+_Avoid_: CLI, console, terminal client
+
 ### Agent Access
 
 **MCP Surface**:

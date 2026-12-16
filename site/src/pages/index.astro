@@ -42,13 +42,15 @@ const description =
         title="Errors that group themselves"
         body="Events from the Sentry SDKs are grouped into issues per project, each showing where it was raised, when it was first and last seen, and how often it happens."
         bullets={[
-          'Stack traces mapped back to your source, with vendor frames hidden',
+          'Stack traces mapped back to your source, with vendor frames folded',
           'Breadcrumbs and full event context',
+          'Event frequency, users affected, and the first and last release an issue was seen in',
+          'Mute known noise, or drop its new events before they are stored',
           'Logs from around the time of the error',
         ]}
         light={issueDetailLight}
         dark={issueDetailDark}
-        alt="An issue detail page for a TypeError: the stack trace resolved from a minified bundle back to product-detail.component.ts, with source context lines and the throwing line highlighted."
+        alt="An issue detail page for a TypeError: event and user counts, first and last release and an event frequency chart above the stack trace, resolved from a minified bundle back to product-detail.component.ts, with source context lines and the throwing line highlighted."
         side="right"
       />
 
@@ -58,11 +60,12 @@ const description =
         body="Search logs per project and environment, filter by level or attribute, or watch them live."
         bullets={[
           'A volume chart by level, to spot the spike before reading the lines',
+          'Attribute filters that suggest keys and values',
           'Each record linked to the trace it came from',
         ]}
         light={logsLight}
         dark={logsDark}
-        alt="The Logs page: a log volume chart stacked by level above a stream of log records with level pills, a search box, an attribute filter and a live tail toggle."
+        alt="The Logs page: level toggles, a search box, an attribute filter and a live tail toggle above a slim log volume chart stacked by level and a stream of log records from several projects."
         side="left"
       />
 

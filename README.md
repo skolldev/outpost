@@ -165,7 +165,7 @@ Nothing to clone or build:
 # compose.yml
 services:
   outpost:
-    image: ghcr.io/skolldev/outpost:0.2 # follows 0.2.x patch releases
+    image: ghcr.io/skolldev/outpost:0.4 # follows 0.4.x patch releases
     restart: unless-stopped
     ports: ["8080:8080"]
     environment:
@@ -219,7 +219,7 @@ spec:
       terminationGracePeriodSeconds: 60 # the ingest drain needs it; the 30s default cuts it short
       containers:
         - name: outpost
-          image: ghcr.io/skolldev/outpost:0.2
+          image: ghcr.io/skolldev/outpost:0.4
           ports: [{ containerPort: 8080 }]
           env:
             - {
