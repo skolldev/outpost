@@ -1,12 +1,15 @@
-import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
-import { useEffect, useEffectEvent, useReducer, useState } from 'react';
+import { Box, Text, useApp, useInput, useWindowSize, type Key } from 'ink';
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
 import { messageOf } from '../message-of.js';
 import { onOneLine } from '../terminal-text.js';
 import { TokenRefused, type Issue, type Project, type TuiApi } from '../tui-api.js';
 import { watch } from '../watch.js';
 import { Colored, type TerminalColor } from './color.js';
-import { ago, compactCount } from './format.js';
+import { ago, compactCount, linesNeeded } from './format.js';
 import { firstVisible, issueList, NO_ISSUES } from './issue-list.js';
+import { IssuePeekPane } from './IssuePeekPane.js';
+import { useStatusLine } from './status-line.js';
+import { useTriage, type TriagedStatus } from './triage.js';
 
 const LEVEL_COLORS: Readonly<Record<string, TerminalColor>> = {
   fatal: 'magenta',
@@ -16,12 +19,27 @@ const LEVEL_COLORS: Readonly<Record<string, TerminalColor>> = {
   debug: 'gray',
 };
 
-const KEYS = [
+type KeyHelp = readonly [key: string, action: string];
+
+const READING_KEYS: readonly KeyHelp[] = [
   ['↓ or j', 'Select the next Issue'],
   ['↑ or k', 'Select the previous Issue'],
+  ['Enter', 'Peek at the selected Issue'],
+  ['Esc', 'Return to the list'],
+  ['o', 'Open the Issue in the browser'],
+  ['t', 'Open the Trace of the latest Event in the browser, from the peek'],
+];
+
+const STATUS_KEYS: readonly KeyHelp[] = [
+  ['r or e', 'Resolve the Issue'],
+  ['m', 'Mute the Issue'],
+  ['u', 'Undo the last status change'],
+];
+
+const GENERAL_KEYS: readonly KeyHelp[] = [
   ['?', 'Show or hide this list'],
   ['q or Ctrl+C', 'Quit'],
-] as const;
+];
 
 const COLUMNS_FOR_PROJECT = 80;
 const LINES_AROUND_LIST = 4;
@@ -31,11 +49,13 @@ interface IssuesScreenProps {
   readonly installation: string;
   readonly refreshEveryMs: number;
   readonly onTokenRefused: (reason: string) => void;
+  readonly openInBrowser: (url: string) => Promise<boolean>;
 }
 
 interface Loaded {
   readonly at: Date;
   readonly hasMore: boolean;
+  readonly mayChangeStatus: boolean;
   readonly projects: ReadonlyMap<number, string>;
 }
 
@@ -44,13 +64,20 @@ export function IssuesScreen({
   installation,
   refreshEveryMs,
   onTokenRefused,
+  openInBrowser,
 }: IssuesScreenProps) {
   const { exit } = useApp();
   const { columns, rows } = useWindowSize();
   const [list, dispatch] = useReducer(issueList, NO_ISSUES);
   const [loaded, setLoaded] = useState<Loaded>();
   const [problem, setProblem] = useState<string>();
+  const [peeked, setPeeked] = useState<Issue>();
   const [showsKeys, setShowsKeys] = useState(false);
+  const quitting = useRef(false);
+  const line = useStatusLine();
+  const triage = useTriage({ api, dispatch, line, onTokenRefused });
+  const { settledSoFar } = triage;
+  const readSettledSoFar = useEffectEvent(() => settledSoFar());
 
   const onFailed = useEffectEvent((error: unknown) => {
     if (error instanceof TokenRefused) {
@@ -63,11 +90,19 @@ export function IssuesScreen({
   useEffect(() => {
     const left = new AbortController();
     void watch({
-      load: (signal) => Promise.all([api.unresolvedIssues(signal), api.projects(signal)]),
+      load: (signal) => {
+        const asOf = readSettledSoFar();
+        return Promise.all([api.unresolvedIssues(signal), api.projects(signal), asOf]);
+      },
       everyMs: refreshEveryMs,
-      onLoaded: ([page, projects]) => {
-        dispatch({ type: 'loaded', issues: page.issues });
-        setLoaded({ at: new Date(), hasMore: page.has_more, projects: namesById(projects) });
+      onLoaded: ([page, projects, asOf]) => {
+        dispatch({ type: 'loaded', issues: page.issues, asOf });
+        setLoaded({
+          at: new Date(),
+          hasMore: page.has_more,
+          mayChangeStatus: page.can_change_status ?? false,
+          projects: namesById(projects),
+        });
         setProblem(undefined);
       },
       onFailed: (error) => onFailed(error),
@@ -76,22 +111,99 @@ export function IssuesScreen({
     return () => left.abort();
   }, [api, refreshEveryMs]);
 
+  const open = (path: string) => {
+    const url = `${installation}${path}`;
+    const isLatest = line.say('Opening the browser…');
+    void openInBrowser(url).then((opened) => {
+      if (!opened) {
+        line.say(`Open this in a browser: ${url}`);
+      } else if (isLatest()) {
+        line.say('Opened in the browser.');
+      }
+    });
+  };
+
+  const quit = () => {
+    const unfinished = triage.unfinished();
+    if (quitting.current || unfinished.length === 0) {
+      exit();
+      return;
+    }
+    quitting.current = true;
+    line.say('Finishing the last change. q quits now.');
+    Promise.all(unfinished).then(
+      () => {
+        quitting.current = false;
+        quit();
+      },
+      () => {
+        quitting.current = false;
+      },
+    );
+  };
+
+  const issue = peeked ?? list.issues[list.selected];
+  const mayChangeStatus = loaded?.mayChangeStatus ?? false;
+
+  const changeStatus = (status: TriagedStatus) => {
+    if (issue && mayChangeStatus) {
+      triage.change(issue, status);
+      setPeeked(undefined);
+    }
+  };
+
+  const onIssueKey = (input: string, key: Key) => {
+    if (input === 'o' && issue) {
+      open(`/issues/${issue.id}`);
+    } else if (input === 'r' || input === 'e') {
+      changeStatus('resolved');
+    } else if (input === 'm') {
+      changeStatus('muted');
+    } else if (input === 'u' && mayChangeStatus) {
+      triage.undo();
+    } else if (!peeked) {
+      onListKey(input, key);
+    }
+  };
+
+  const onListKey = (input: string, key: Key) => {
+    if (key.return) {
+      setPeeked(issue);
+    } else if (key.downArrow || input === 'j') {
+      dispatch({ type: 'moved', by: 1 });
+    } else if (key.upArrow || input === 'k') {
+      dispatch({ type: 'moved', by: -1 });
+    }
+  };
+
   useInput((input, key) => {
+    if (key.ctrl || key.meta) {
+      return;
+    }
     if (input === '?') {
       setShowsKeys((shown) => !shown);
     } else if (input === 'q') {
-      exit();
+      quit();
     } else if (key.escape) {
-      setShowsKeys(false);
-    } else if (!showsKeys && (key.downArrow || input === 'j')) {
-      dispatch({ type: 'moved', by: 1 });
-    } else if (!showsKeys && (key.upArrow || input === 'k')) {
-      dispatch({ type: 'moved', by: -1 });
+      if (showsKeys) {
+        setShowsKeys(false);
+      } else {
+        setPeeked(undefined);
+        line.forgetFailures();
+      }
+    } else if (!showsKeys) {
+      onIssueKey(input, key);
     }
   });
 
-  const problemLines = problem ? Math.ceil(problem.length / Math.max(1, columns - 10)) : 0;
-  const visibleRows = Math.max(1, rows - LINES_AROUND_LIST - problemLines);
+  const visibleRows = Math.max(
+    1,
+    rows -
+      LINES_AROUND_LIST -
+      [problem, line.said, ...line.failures]
+        .map((text) => linesNeeded(text ?? '', columns))
+        .reduce((sum, lines) => sum + lines),
+  );
   const first = firstVisible(list.selected, list.issues.length, visibleRows);
   const now = Date.now();
 
@@ -111,9 +223,22 @@ export function IssuesScreen({
         </Box>
       ) : null}
       <Box flexDirection="column" flexGrow={1} overflow="hidden">
-        {showsKeys ? (
-          <Keys />
-        ) : (
+        {showsKeys ? <Keys mayChangeStatus={mayChangeStatus} /> : null}
+        {peeked ? (
+          <Box display={showsKeys ? 'none' : 'flex'} flexDirection="column" flexShrink={0}>
+            <IssuePeekPane
+              key={peeked.id}
+              api={api}
+              issueId={peeked.id}
+              refreshEveryMs={refreshEveryMs}
+              rows={visibleRows + 1}
+              takesKeys={!showsKeys}
+              onOpenTrace={(traceId) => open(`/traces/${encodeURIComponent(traceId)}`)}
+              onTokenRefused={onTokenRefused}
+            />
+          </Box>
+        ) : null}
+        {showsKeys || peeked ? null : (
           <>
             {list.issues.slice(first, first + visibleRows).map((issue, offset) => (
               <IssueRow
@@ -134,9 +259,19 @@ export function IssuesScreen({
           </>
         )}
       </Box>
+      {line.failures.map((failure) => (
+        <Box key={failure} flexShrink={0}>
+          <Colored color="red">{failure}</Colored>
+        </Box>
+      ))}
+      {line.said ? (
+        <Box flexShrink={0}>
+          <Colored color="cyan">{line.said}</Colored>
+        </Box>
+      ) : null}
       <Box flexShrink={0}>
         <Colored color="gray" wrap="truncate">
-          ? lists every key · q quits
+          {footer(!!peeked, mayChangeStatus)}
         </Colored>
       </Box>
     </Box>
@@ -203,10 +338,21 @@ function Status({
   );
 }
 
-function Keys() {
+function footer(peeking: boolean, mayChangeStatus: boolean): string {
+  return [
+    peeking ? 'Esc returns' : 'Enter peeks',
+    'o opens in the browser',
+    ...(mayChangeStatus ? ['r resolves', 'm mutes'] : []),
+    '? lists every key',
+    'q quits',
+  ].join(' · ');
+}
+
+function Keys({ mayChangeStatus }: { readonly mayChangeStatus: boolean }) {
+  const keys = [...READING_KEYS, ...(mayChangeStatus ? STATUS_KEYS : []), ...GENERAL_KEYS];
   return (
     <>
-      {KEYS.map(([key, action]) => (
+      {keys.map(([key, action]) => (
         <Box key={key} flexShrink={0}>
           <Box width={14} flexShrink={0}>
             <Text bold>{key}</Text>

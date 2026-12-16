@@ -21,6 +21,12 @@ export interface Answer {
 
 type Headers = Readonly<Record<string, string>>;
 
+interface Sending {
+  readonly method: 'GET' | 'PATCH';
+  readonly headers: Headers;
+  readonly body?: string;
+}
+
 const CONNECT_TIMEOUT_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 15_000;
 
@@ -28,7 +34,24 @@ export class HttpClient {
   constructor(private readonly options: HttpOptions) {}
 
   get(url: URL, headers: Headers, signal?: AbortSignal): Promise<Answer> {
-    return this.exchange(url, headers, signal, async (message, route) => ({
+    return this.answer(url, { method: 'GET', headers }, signal);
+  }
+
+  patch(url: URL, headers: Headers, json: unknown, signal?: AbortSignal): Promise<Answer> {
+    const body = JSON.stringify(json);
+    const contentHeaders = {
+      'content-type': 'application/json',
+      'content-length': String(Buffer.byteLength(body)),
+    };
+    return this.answer(
+      url,
+      { method: 'PATCH', headers: { ...headers, ...contentHeaders }, body },
+      signal,
+    );
+  }
+
+  private answer(url: URL, sending: Sending, signal?: AbortSignal): Promise<Answer> {
+    return this.exchange(url, sending, signal, async (message, route) => ({
       status: message.statusCode ?? 0,
       headers: message.headers,
       body: await text(message),
@@ -37,12 +60,14 @@ export class HttpClient {
   }
 
   stream(url: URL, headers: Headers, signal?: AbortSignal): Promise<IncomingMessage> {
-    return this.exchange(url, headers, signal, (message) => Promise.resolve(message));
+    return this.exchange(url, { method: 'GET', headers }, signal, (message) =>
+      Promise.resolve(message),
+    );
   }
 
   private async exchange<T>(
     url: URL,
-    headers: Headers,
+    sending: Sending,
     signal: AbortSignal | undefined,
     receive: (message: IncomingMessage, route: string) => Promise<T>,
   ): Promise<T> {
@@ -60,7 +85,7 @@ export class HttpClient {
     }, timeoutMs);
     try {
       return await receive(
-        await send(url, headers, connection, signal),
+        await send(url, sending, connection, signal),
         describeRoute(connection.route),
       );
     } catch (error) {
@@ -80,7 +105,7 @@ export class HttpClient {
 
 function send(
   url: URL,
-  headers: Headers,
+  { method, headers, body }: Sending,
   { socket, route }: Connection,
   signal: AbortSignal | undefined,
 ): Promise<IncomingMessage> {
@@ -88,6 +113,7 @@ function send(
   const forwardingProxy = url.protocol === 'http:' ? route.proxy : undefined;
   return new Promise((resolve, reject) => {
     const sent = request({
+      method,
       path: forwardingProxy ? `${url.origin}${path}` : path,
       headers: {
         ...headers,
@@ -108,6 +134,6 @@ function send(
         resolve(message);
       }
     });
-    sent.end();
+    sent.end(body);
   });
 }

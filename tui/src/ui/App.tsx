@@ -10,7 +10,7 @@ export interface AppProps {
   readonly tokenComesFromVariable: boolean;
   readonly http: HttpClient;
   readonly save: (signIn: SignIn) => Promise<void>;
-  readonly openInBrowser: (url: string) => void;
+  readonly openInBrowser: (url: string) => Promise<boolean>;
   readonly refreshEveryMs: number;
 }
 
@@ -69,7 +69,7 @@ export function App({
           signal.throwIfAborted();
           setScreen({ name: 'issues', url: screen.url, token: pasted });
         }}
-        onOpenTokenPage={openInBrowser}
+        onOpenTokenPage={(page) => void openInBrowser(page)}
         onBack={() => setScreen({ name: 'url' })}
       />
     );
@@ -79,6 +79,7 @@ export function App({
       api={api}
       installation={screen.url}
       refreshEveryMs={refreshEveryMs}
+      openInBrowser={openInBrowser}
       onTokenRefused={(reason) =>
         setScreen({
           name: 'token',

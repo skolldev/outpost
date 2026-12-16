@@ -24,7 +24,7 @@ async function main(): Promise<void> {
         tokenComesFromVariable={!!env['OUTPOST_TOKEN']?.trim()}
         http={http}
         save={(signIn) => saveSignIn(file, signIn)}
-        openInBrowser={openInBrowser}
+        openInBrowser={(url) => openInBrowser(url)}
         refreshEveryMs={REFRESH_EVERY_MS}
       />
     </ColorEnabled>,

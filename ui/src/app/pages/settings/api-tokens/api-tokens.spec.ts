@@ -1,10 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { Params, Router, provideRouter } from '@angular/router';
 import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
 import { ApiTokensSettings } from './api-tokens';
 import { held } from '../../../../mocks/deferred';
+import { startAt } from '../../../../mocks/initial-route';
 import { server } from '../../../../mocks/node';
 import { Feedback } from '../../../core/feedback';
 import { Session } from '../../../core/session';
@@ -43,14 +46,16 @@ function iso(offsetMs: number): string {
 
 let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
-function renderTokens(role: 'admin' | 'member' = 'admin') {
+function renderTokens(role: 'admin' | 'member' = 'admin', queryParams: Params = {}) {
   feedback = { success: vi.fn(), error: vi.fn() };
   return render(ApiTokensSettings, {
     providers: [
       provideHttpClient(),
+      provideRouter([]),
       { provide: Feedback, useValue: feedback },
       { provide: Session, useValue: { isAdmin: () => role === 'admin' } },
     ],
+    ...startAt(queryParams, [{ path: '', children: [] }]),
   });
 }
 
@@ -313,14 +318,31 @@ describe('ApiTokensSettings', () => {
     expect(await screen.findByText(/Never expires/)).toBeInTheDocument();
   });
 
-  it('offers a member only the scope they may grant, and no ownership choice', async () => {
+  it('offers a member only the scopes they may grant, and no ownership choice', async () => {
     server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
     await renderTokens('member');
     await openNewToken(userEvent.setup());
 
     expect(await screen.findByLabelText(/telemetry:read/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/issues:write/)).not.toBeChecked();
     expect(screen.queryByLabelText(/artifacts:write/)).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Owner' })).not.toBeInTheDocument();
+  });
+
+  it('says what each scope is for', async () => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    await renderTokens();
+    await openNewToken(userEvent.setup());
+
+    expect(screen.getByLabelText(/telemetry:read/)).toHaveAccessibleName(
+      /Read telemetry from agents and the Outpost TUI\./,
+    );
+    expect(screen.getByLabelText(/issues:write/)).toHaveAccessibleName(
+      /Resolve and mute Issues from the Outpost TUI\./,
+    );
+    expect(screen.getByLabelText(/artifacts:write/)).toHaveAccessibleName(
+      /Upload source maps from CI with sentry-cli\./,
+    );
   });
 
   it('disables the create button until a name is entered', async () => {
@@ -406,5 +428,133 @@ describe('ApiTokensSettings', () => {
 
     expect(within(screen.getByRole('table')).getByText('No tokens yet.')).toBeInTheDocument();
     await openNewToken(user);
+  });
+
+  describe('the Outpost TUI preset', () => {
+    const TUI_TOKEN = {
+      name: 'Outpost TUI',
+      scopes: ['telemetry:read', 'issues:write'],
+      personal: true,
+      expires_in_days: 90,
+    };
+
+    const preset = () => screen.getByRole('button', { name: 'Outpost TUI' });
+
+    beforeEach(() => {
+      server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    });
+
+    it.each(['admin', 'member'] as const)('fills in the whole form for a %s', async (role) => {
+      const captured = captureCreate();
+      await renderTokens(role);
+      const user = userEvent.setup();
+      await openNewToken(user);
+      expect(preset()).toHaveAttribute('aria-pressed', 'false');
+
+      await user.click(preset());
+
+      expect(preset()).toHaveAttribute('aria-pressed', 'true');
+      await user.click(screen.getByRole('button', { name: 'Create token' }));
+      await waitFor(() => expect(captured.body).toEqual(TUI_TOKEN));
+    });
+
+    it('replaces other choices but keeps a name already entered', async () => {
+      const captured = captureCreate();
+      await renderTokens();
+      const user = userEvent.setup();
+      await openNewToken(user);
+      await user.type(screen.getByLabelText('Name'), 'laptop');
+      await user.click(screen.getByLabelText(/telemetry:read/));
+      await user.click(screen.getByLabelText(/artifacts:write/));
+      await pickOption(user, 'Owner', 'Installation');
+
+      await user.click(preset());
+      await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+      await waitFor(() => expect(captured.body).toEqual({ ...TUI_TOKEN, name: 'laptop' }));
+    });
+
+    it.each([
+      [
+        'a Scope is added',
+        async (user: ReturnType<typeof userEvent.setup>) =>
+          user.click(screen.getByLabelText(/artifacts:write/)),
+      ],
+      [
+        'a Scope is removed',
+        async (user: ReturnType<typeof userEvent.setup>) =>
+          user.click(screen.getByLabelText(/issues:write/)),
+      ],
+      [
+        'the expiry changes',
+        (user: ReturnType<typeof userEvent.setup>) => pickOption(user, 'Expires', '7 days'),
+      ],
+    ])('is no longer chosen once %s', async (_, change) => {
+      await renderTokens();
+      const user = userEvent.setup();
+      await openNewToken(user);
+      await user.click(preset());
+      expect(preset()).toHaveAttribute('aria-pressed', 'true');
+
+      await change(user);
+
+      expect(preset()).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('is not chosen for an Installation Token, whatever its expiry', async () => {
+      await renderTokens();
+      const user = userEvent.setup();
+      await openNewToken(user);
+      await user.click(preset());
+
+      await pickOption(user, 'Owner', 'Installation');
+      await pickOption(user, 'Expires', '90 days');
+
+      expect(preset()).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('replaces a name of only spaces', async () => {
+      await renderTokens();
+      const user = userEvent.setup();
+      await openNewToken(user);
+      await user.type(screen.getByLabelText('Name'), '  ');
+
+      await user.click(preset());
+
+      expect(screen.getByLabelText('Name')).toHaveValue('Outpost TUI');
+    });
+
+    it('leaves no history entry that would open the form again', async () => {
+      await renderTokens('member');
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate');
+      await router.navigateByUrl('/?preset=tui');
+
+      await screen.findByRole('dialog');
+      await waitFor(() => expect(router.url).toBe('/'));
+
+      expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ replaceUrl: true }));
+    });
+
+    it('is chosen when the Outpost TUI opens the page, once', async () => {
+      const captured = captureCreate();
+      await renderTokens('member', { preset: 'tui' });
+
+      await screen.findByRole('dialog');
+      expect(preset()).toHaveAttribute('aria-pressed', 'true');
+      await waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Create token' }));
+
+      await waitFor(() => expect(captured.body).toEqual(TUI_TOKEN));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('does not open the form without a known preset', async () => {
+      await renderTokens('member', { preset: 'other' });
+
+      expect(await screen.findByText('No tokens yet.')).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 });

@@ -19,6 +19,8 @@ public class ApiTokenService {
 
 	public static final String SCOPE_TELEMETRY_READ = "telemetry:read";
 
+	public static final String SCOPE_ISSUES_WRITE = "issues:write";
+
 	public record ApiToken(long id, String name, List<String> scopes, Instant createdAt, @Nullable Long ownerUserId,
 			@Nullable String ownerEmail, @Nullable Instant expiresAt, @Nullable Instant lastUsedAt) {
 	}

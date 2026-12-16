@@ -33,11 +33,12 @@ public class TokenController {
 	}
 
 	private static final Set<String> KNOWN_SCOPES = Set.of(ApiTokenService.SCOPE_TELEMETRY_READ,
-			ApiTokenService.SCOPE_ARTIFACTS_WRITE);
+			ApiTokenService.SCOPE_ISSUES_WRITE, ApiTokenService.SCOPE_ARTIFACTS_WRITE);
 
 	private static final List<Integer> EXPIRY_PRESET_DAYS = List.of(7, 30, 90, 365);
 
-	private static final Set<String> MEMBER_SCOPES = Set.of(ApiTokenService.SCOPE_TELEMETRY_READ);
+	private static final Set<String> MEMBER_SCOPES = Set.of(ApiTokenService.SCOPE_TELEMETRY_READ,
+			ApiTokenService.SCOPE_ISSUES_WRITE);
 
 	private final ApiTokenService tokens;
 

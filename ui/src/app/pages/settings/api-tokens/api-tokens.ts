@@ -25,6 +25,7 @@ import { API_BASE } from '../../../core/api-base';
 import { Feedback } from '../../../core/feedback';
 import { Session } from '../../../core/session';
 import { ApiToken, TokenScope } from '../../../core/models';
+import { param, urlState } from '../../../core/url-state';
 import { timeAgo } from '../../../shared/ui';
 
 type Ownership = 'personal' | 'installation';
@@ -70,6 +71,8 @@ export class ApiTokensSettings {
   });
   readonly tokens = valueOr(this.tokensResource, []);
 
+  private readonly url = urlState({ preset: param.oneOf(['none', 'tui'], 'none') });
+
   readonly dialogOpen = signal(false);
   readonly createdToken = signal<ApiToken | null>(null);
   readonly copied = signal<string | null>(null);
@@ -98,6 +101,15 @@ export class ApiTokensSettings {
     this.expiryOptions.find((option) => option.value === value)?.label ?? value;
 
   private readonly model = signal(blankToken());
+
+  readonly tuiPresetChosen = computed(() => {
+    const { scopes, ownership, expiry } = this.model();
+    return (
+      ownership === TUI_PRESET.ownership &&
+      expiry === TUI_PRESET.expiry &&
+      ALL_SCOPES.every(({ value }) => scopes[value] === TUI_PRESET.scopes[value])
+    );
+  });
 
   readonly tokenForm = form(
     this.model,
@@ -140,11 +152,27 @@ export class ApiTokensSettings {
       const ownership = this.tokenForm.ownership().value();
       untracked(() => this.tokenForm.expiry().value.set(DEFAULT_EXPIRY[ownership]));
     });
+    effect(() => {
+      if (this.url.select('preset')() === 'tui') {
+        untracked(() => {
+          this.newToken();
+          this.chooseTuiPreset();
+          this.url.set({ preset: 'none' }, { replaceUrl: true });
+        });
+      }
+    });
   }
 
   newToken(): void {
     this.tokenForm().reset(blankToken());
     this.dialogOpen.set(true);
+  }
+
+  chooseTuiPreset(): void {
+    this.model.update(({ name }) => ({
+      ...TUI_PRESET,
+      name: name.trim() ? name : TUI_PRESET.name,
+    }));
   }
 
   closeDialog(): void {
@@ -236,15 +264,24 @@ export OUTPOST_TOKEN=${created.token}`;
   }
 }
 
-function blankToken(): {
-  name: string;
-  scopes: Record<TokenScope, boolean>;
-  ownership: Ownership;
-  expiry: Expiry;
-} {
+interface NewToken {
+  readonly name: string;
+  readonly scopes: Record<TokenScope, boolean>;
+  readonly ownership: Ownership;
+  readonly expiry: Expiry;
+}
+
+const TUI_PRESET: NewToken = {
+  name: 'Outpost TUI',
+  scopes: { 'telemetry:read': true, 'issues:write': true, 'artifacts:write': false },
+  ownership: 'personal',
+  expiry: DEFAULT_EXPIRY.personal,
+};
+
+function blankToken(): NewToken {
   return {
     name: '',
-    scopes: { 'telemetry:read': true, 'artifacts:write': false },
+    scopes: { 'telemetry:read': true, 'issues:write': false, 'artifacts:write': false },
     ownership: 'personal',
     expiry: DEFAULT_EXPIRY.personal,
   };
@@ -259,7 +296,13 @@ const ALL_SCOPES: readonly {
   {
     value: 'telemetry:read',
     label: 'telemetry:read',
-    hint: 'Read telemetry over the MCP Surface.',
+    hint: 'Read telemetry from agents and the Outpost TUI.',
+    adminOnly: false,
+  },
+  {
+    value: 'issues:write',
+    label: 'issues:write',
+    hint: 'Resolve and mute Issues from the Outpost TUI.',
     adminOnly: false,
   },
   {

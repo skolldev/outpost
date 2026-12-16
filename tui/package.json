@@ -1,7 +1,7 @@
 {
   "name": "@skolldev/outpost",
   "version": "0.0.0",
-  "description": "Outpost's terminal interface: watch Issues beside other work",
+  "description": "Outpost's terminal interface: watch and triage Issues beside other work",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.9.0",

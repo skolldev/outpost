@@ -297,7 +297,7 @@ published by default. Queue depth, queueing delay and processing time are export
 | ----------- | ------------------------------------------------------------------------------------------------------- |
 | `server/`   | Spring Boot 4 / Java 25 backend (Gradle). Ingest, processing and query API. Plain JDBC, Flyway, no ORM. |
 | `ui/`       | Angular 22 frontend (pnpm). Standalone components, signals, Tailwind v4, spartan/ui.                    |
-| `tui/`      | Outpost TUI, a terminal interface for watching Issues (TypeScript, Ink, pnpm).                          |
+| `tui/`      | Outpost TUI, a terminal interface for triaging Issues (TypeScript, Ink, pnpm).                          |
 | `demo/`     | Demo data seeder. Not part of the product.                                                              |
 | `site/`     | Landing page at getoutpost.dev (Astro). Not part of the product.                                        |
 | `docs/adr/` | Architecture decision records.                                                                          |

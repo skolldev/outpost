@@ -1,4 +1,5 @@
 import type { RequestListener } from 'node:http';
+import { text } from 'node:stream/consumers';
 import { describe, expect, it } from 'vitest';
 import { trustNodeAndOperatingSystem } from './net/certificates.js';
 import { HttpClient } from './net/http-client.js';
@@ -94,6 +95,47 @@ describe('TuiApi', () => {
   it('reports an error answer', async () => {
     expect(await refusal((_, response) => response.writeHead(503).end())).toMatchObject({
       message: expect.stringContaining('answered with an error (503)') as string,
+    });
+  });
+});
+
+describe('changing Issue status', () => {
+  const change = async (listener: RequestListener) =>
+    new TuiApi(http, await installation(listener), 'outpost_1')
+      .changeStatus(7, 'muted')
+      .catch((error: unknown) => error);
+
+  it('sends the status as JSON and answers with the one before', async () => {
+    const received: unknown[] = [];
+
+    const before = await change((request, response) => {
+      void text(request).then((body) => {
+        received.push(request.method, request.url, request.headers['content-type'], body);
+        response.end('{"status": "muted", "previous_status": "unresolved"}');
+      });
+    });
+
+    expect(before).toBe('unresolved');
+    expect(received).toEqual([
+      'PATCH',
+      '/outpost/api/tui/issues/7',
+      'application/json',
+      '{"status":"muted"}',
+    ]);
+  });
+
+  it('keeps a token that may read but not change', async () => {
+    const error = await change((_, response) =>
+      response.writeHead(403, { 'www-authenticate': 'Bearer error="insufficient_scope"' }).end(),
+    );
+
+    expect(error).not.toBeInstanceOf(TokenRefused);
+    expect((error as Error).message).toBe('This API Token does not have the issues:write Scope.');
+  });
+
+  it('says when the Issue is gone', async () => {
+    expect(await change((_, response) => response.writeHead(404).end())).toMatchObject({
+      message: 'Outpost no longer has this Issue.',
     });
   });
 });
