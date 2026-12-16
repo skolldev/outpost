@@ -3,7 +3,7 @@
 Marketing landing page for Outpost, at https://getoutpost.dev. Not part of the
 product: the image build leaves this directory out.
 
-Astro 5 + Tailwind v4.
+Astro 7 + Tailwind v4.
 
 ```bash
 pnpm install
