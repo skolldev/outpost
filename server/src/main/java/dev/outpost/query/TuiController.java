@@ -1,11 +1,15 @@
 package dev.outpost.query;
 
 import dev.outpost.auth.ApiTokenService;
+import dev.outpost.pipeline.LogTail;
+import dev.outpost.pipeline.ProcessedLog;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -31,7 +36,13 @@ public class TuiController {
 	public record TuiIssue(long id, long projectId, String title, String level, long eventCount, Instant lastSeen) {
 	}
 
-	public record TuiIssues(List<TuiIssue> issues, boolean hasMore, boolean canChangeStatus) {
+	public record TuiIssues(List<TuiIssue> issues, boolean hasMore, boolean canChangeStatus, long newestIssueId) {
+	}
+
+	public record TuiEnvironments(List<String> shared, List<String> existing) {
+	}
+
+	public record TuiLogRecords(List<ProcessedLog> logs, boolean hasMore) {
 	}
 
 	public record TuiStatusChange(String status, String previousStatus) {
@@ -47,13 +58,18 @@ public class TuiController {
 
 	private static final int PEEK_FRAMES = 3;
 
+	private static final Duration RECENT_LOG_RECORDS = Duration.ofDays(7);
+
 	private final JdbcClient jdbc;
 
 	private final ObjectMapper mapper;
 
-	public TuiController(JdbcClient jdbc, ObjectMapper mapper) {
+	private final LogTail tail;
+
+	public TuiController(JdbcClient jdbc, ObjectMapper mapper, LogTail tail) {
 		this.jdbc = jdbc;
 		this.mapper = mapper;
+		this.tail = tail;
 	}
 
 	@GetMapping("/projects")
@@ -65,10 +81,61 @@ public class TuiController {
 			.list();
 	}
 
+	@GetMapping("/environments")
+	public TuiEnvironments environments(@RequestParam(required = false) @Nullable List<Long> project) {
+		SearchQuery shared = ProjectController.buildSharedEnvironmentNamesQuery(project);
+		SearchQuery existing = ProjectController.buildEnvironmentsQuery(project);
+		return new TuiEnvironments(jdbc.sql(shared.sql()).params(shared.params()).query(String.class).list(),
+				jdbc.sql(existing.sql())
+					.params(existing.params())
+					.query((rs, row) -> rs.getString("name"))
+					.stream()
+					.distinct()
+					.sorted()
+					.toList());
+	}
+
+	@GetMapping("/logs")
+	public TuiLogRecords recentLogRecords(@RequestParam(required = false) @Nullable List<Long> project,
+			@RequestParam(required = false) @Nullable List<String> environment,
+			@RequestParam(required = false) @Nullable List<String> level,
+			@RequestParam(required = false) @Nullable String query) {
+		TimeWindow recent = TimeWindow.between(Instant.now().minus(RECENT_LOG_RECORDS), null);
+		SearchQuery search = LogController.buildLogQuery(logFilter(project, environment, level, query, recent), null);
+		List<ProcessedLog> rows = jdbc.sql(search.sql())
+			.params(search.params())
+			.query((rs, row) -> logRecord(rs))
+			.list();
+		boolean hasMore = rows.size() > LogController.PAGE_SIZE;
+		return new TuiLogRecords(hasMore ? rows.subList(0, LogController.PAGE_SIZE) : rows, hasMore);
+	}
+
+	@GetMapping(value = "/logs", params = "live=true")
+	public SseEmitter liveTail(@RequestParam(required = false) @Nullable List<Long> project,
+			@RequestParam(required = false) @Nullable List<String> environment,
+			@RequestParam(required = false) @Nullable List<String> level,
+			@RequestParam(required = false) @Nullable String query) {
+		return tail.subscribe(logFilter(project, environment, level, query, TimeWindow.ALL_TIME)::matches);
+	}
+
+	private static LogRecordFilter logFilter(@Nullable List<Long> project, @Nullable List<String> environment,
+			@Nullable List<String> level, @Nullable String query, TimeWindow window) {
+		return LogRecordFilter.of(project, environment, level, null, null, query, null, null, window);
+	}
+
+	private ProcessedLog logRecord(ResultSet rs) throws SQLException {
+		return new ProcessedLog(rs.getObject("id", UUID.class), rs.getLong("project_id"), rs.getString("environment"),
+				rs.getString("release"), rs.getTimestamp("timestamp").toInstant(), rs.getString("trace_id"),
+				rs.getString("span_id"), rs.getString("level"), rs.getObject("severity_number", Integer.class),
+				rs.getString("body"), QuerySupport.parseJson(mapper, rs.getString("attributes")));
+	}
+
 	@GetMapping("/issues")
-	public TuiIssues issues(@RequestParam(required = false) @Nullable String status,
-			Authentication authentication) {
-		SearchQuery search = IssueController.buildIssueQuery(null, null, status, null, null, null, null, "last_seen",
+	public TuiIssues issues(@RequestParam(required = false) @Nullable List<Long> project,
+			@RequestParam(required = false) @Nullable List<String> environment,
+			@RequestParam(required = false) @Nullable String status, Authentication authentication) {
+		long newestIssueId = jdbc.sql("SELECT coalesce(max(id), 0) FROM issue").query(Long.class).single();
+		SearchQuery search = IssueController.buildIssueQuery(project, environment, status, null, null, null, null, "last_seen",
 				null);
 		List<TuiIssue> rows = jdbc.sql(search.sql())
 			.params(search.params())
@@ -77,7 +144,7 @@ public class TuiController {
 			.list();
 		boolean hasMore = rows.size() > IssueController.PAGE_SIZE;
 		return new TuiIssues(hasMore ? rows.subList(0, IssueController.PAGE_SIZE) : rows, hasMore,
-				mayChangeStatus(authentication));
+				mayChangeStatus(authentication), newestIssueId);
 	}
 
 	private static boolean mayChangeStatus(Authentication authentication) {

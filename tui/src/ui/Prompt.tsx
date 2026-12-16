@@ -7,14 +7,24 @@ interface PromptProps {
   readonly label: string;
   readonly busy: boolean;
   readonly secret?: boolean;
+  readonly initial?: string;
+  readonly allowsSpaces?: boolean;
   readonly onSubmit: (value: string) => void;
   readonly onEscape?: () => void;
 }
 
-export function Prompt({ label, busy, secret = false, onSubmit, onEscape }: PromptProps) {
-  const [value, setValue] = useState('');
+export function Prompt({
+  label,
+  busy,
+  secret = false,
+  initial = '',
+  allowsSpaces = false,
+  onSubmit,
+  onEscape,
+}: PromptProps) {
+  const [value, setValue] = useState(initial);
   const append = (text: string) =>
-    setValue((current) => current + withoutControls(text).replace(/\s/g, ''));
+    setValue((current) => current + withoutControls(text).replace(/\s+/g, allowsSpaces ? ' ' : ''));
 
   usePaste(append, { isActive: !busy });
   useInput(
