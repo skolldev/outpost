@@ -30,6 +30,10 @@ const plain = `Sentry.init({
             >see the limits</a
           >).
         </p>
+        <p class="mt-4 text-sm text-muted-foreground">
+          Already on OpenTelemetry? Outpost also accepts logs from its SDKs and Collectors over
+          OTLP/HTTP.
+        </p>
       </div>
 
       <CodeBlock code={plain} html={diff} label="DSN change" />
