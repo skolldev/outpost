@@ -1,4 +1,7 @@
-import type { Answer, HttpClient } from './net/http-client.js';
+import { filterParams, type Filter, type Param } from './filter.js';
+import { levelsFrom, type LowestLevel } from './log-level.js';
+import type { Answer, AnswerHead, HttpClient } from './net/http-client.js';
+import { eventData } from './net/server-sent-events.js';
 import { onOneLine, parseTelemetry } from './terminal-text.js';
 
 export interface Project {
@@ -20,6 +23,36 @@ export interface IssuePage {
   readonly issues: readonly Issue[];
   readonly has_more: boolean;
   readonly can_change_status?: boolean;
+  readonly newest_issue_id: number;
+}
+
+export interface EnvironmentNames {
+  readonly shared: readonly string[];
+  readonly existing: readonly string[];
+}
+
+export interface LogRecord {
+  readonly id: string;
+  readonly project_id: number;
+  readonly environment: string;
+  readonly release: string | null;
+  readonly timestamp: string;
+  readonly trace_id: string | null;
+  readonly level: string;
+  readonly body: string;
+  readonly attributes: Readonly<Record<string, unknown>>;
+  readonly size: number;
+}
+
+export interface LogQuery {
+  readonly filter: Filter;
+  readonly lowestLevel: LowestLevel;
+  readonly text: string;
+}
+
+export interface RecentLogs {
+  readonly oldestFirst: readonly LogRecord[];
+  readonly hasMore: boolean;
 }
 
 export type IssueStatus = 'unresolved' | 'resolved' | 'muted';
@@ -66,8 +99,46 @@ export class TuiApi {
     return this.get('/api/tui/projects', signal);
   }
 
-  unresolvedIssues(signal?: AbortSignal): Promise<IssuePage> {
-    return this.get('/api/tui/issues?status=unresolved', signal);
+  environments(projectIds: readonly number[], signal?: AbortSignal): Promise<EnvironmentNames> {
+    const projects = projectIds.map((id): Param => ['project', String(id)]);
+    return this.get(withParams('/api/tui/environments', projects), signal);
+  }
+
+  unresolvedIssues(filter: Filter, signal?: AbortSignal): Promise<IssuePage> {
+    const params: Param[] = [['status', 'unresolved'], ...filterParams(filter)];
+    return this.get(withParams('/api/tui/issues', params), signal);
+  }
+
+  async recentLogs(query: LogQuery, signal?: AbortSignal): Promise<RecentLogs> {
+    const page = await this.get<{ logs: readonly LogRecord[]; has_more: boolean }>(
+      withParams('/api/tui/logs', logParams(query)),
+      signal,
+    );
+    return {
+      oldestFirst: page.logs
+        .map((record) => ({ ...record, size: JSON.stringify(record).length }))
+        .reverse(),
+      hasMore: page.has_more,
+    };
+  }
+
+  async tailLogs(
+    query: LogQuery,
+    signal?: AbortSignal,
+  ): Promise<AsyncIterable<readonly LogRecord[]>> {
+    const path = withParams('/api/tui/logs', [['live', 'true'], ...logParams(query)]);
+    const answer = await this.authorized((headers) =>
+      this.http.stream(
+        new URL(`${this.installation}${path}`),
+        { ...headers, accept: 'text/event-stream' },
+        signal,
+      ),
+    );
+    if (answer.status !== 200 || !answer.headers['content-type']?.startsWith('text/event-stream')) {
+      answer.body.destroy();
+      throw scopeMissing(answer) ?? unexpected(this.installation, answer);
+    }
+    return logRecords(answer.body.setEncoding('utf8'));
   }
 
   peek(issueId: number, signal?: AbortSignal): Promise<IssuePeek> {
@@ -97,15 +168,16 @@ export class TuiApi {
     const answer = await this.authorized((headers) =>
       this.http.get(new URL(`${this.installation}${path}`), headers, signal),
     );
-    if (answer.status === 403 && hasBearerChallenge(answer)) {
-      throw new TokenRefused('This API Token does not have the telemetry:read Scope.');
+    const refusal = scopeMissing(answer);
+    if (refusal) {
+      throw refusal;
     }
     return this.read(answer, notFound);
   }
 
-  private async authorized(
-    send: (headers: Readonly<Record<string, string>>) => Promise<Answer>,
-  ): Promise<Answer> {
+  private async authorized<A extends AnswerHead>(
+    send: (headers: Readonly<Record<string, string>>) => Promise<A>,
+  ): Promise<A> {
     if (!/^[\x21-\x7e]+$/.test(this.token)) {
       throw unknownToken();
     }
@@ -143,17 +215,41 @@ export async function checkInstallation(
   }
 }
 
+async function* logRecords(chunks: AsyncIterable<string>): AsyncGenerator<readonly LogRecord[]> {
+  for await (const events of eventData(chunks)) {
+    yield events.map((data) => ({ ...(parseTelemetry(data) as LogRecord), size: data.length }));
+  }
+}
+
+export function logParams({ filter, lowestLevel, text }: LogQuery): Param[] {
+  return [
+    ...filterParams(filter),
+    ...levelsFrom(lowestLevel).map((level): Param => ['level', level]),
+    ...(text ? [['query', text] satisfies Param] : []),
+  ];
+}
+
+export function withParams(path: string, params: readonly Param[]): string {
+  return params.length ? `${path}?${new URLSearchParams([...params])}` : path;
+}
+
+function scopeMissing(answer: AnswerHead): TokenRefused | undefined {
+  return answer.status === 403 && hasBearerChallenge(answer)
+    ? new TokenRefused('This API Token does not have the telemetry:read Scope.')
+    : undefined;
+}
+
 function unknownToken(): TokenRefused {
   return new TokenRefused(
     'Outpost does not know this API Token. It may have been revoked, or its owner deleted.',
   );
 }
 
-function asksForToken(answer: Answer): boolean {
+function asksForToken(answer: AnswerHead): boolean {
   return answer.status === 401 && hasBearerChallenge(answer);
 }
 
-function hasBearerChallenge(answer: Answer): boolean {
+function hasBearerChallenge(answer: AnswerHead): boolean {
   return !!answer.headers['www-authenticate']?.startsWith('Bearer');
 }
 
@@ -165,7 +261,7 @@ function parsed(installation: string, answer: Answer): unknown {
   }
 }
 
-function unexpected(installation: string, answer: Answer): UnexpectedAnswer {
+function unexpected(installation: string, answer: AnswerHead): UnexpectedAnswer {
   const { status, headers, route } = answer;
   if (status >= 300 && status < 400 && headers.location) {
     return new UnexpectedAnswer(
@@ -179,7 +275,7 @@ function unexpected(installation: string, answer: Answer): UnexpectedAnswer {
     : notAnInstallation(installation, answer);
 }
 
-function notAnInstallation(installation: string, { route }: Answer): UnexpectedAnswer {
+function notAnInstallation(installation: string, { route }: AnswerHead): UnexpectedAnswer {
   return new UnexpectedAnswer(
     `${installation} answered, but not like an Outpost this program can use. Check the URL, or upgrade that Outpost. Connected ${route}.`,
   );

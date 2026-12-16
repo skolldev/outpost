@@ -1,10 +1,10 @@
 import { Box, Text, useInput } from 'ink';
 import { useEffect, useEffectEvent, useState } from 'react';
-import { messageOf } from '../message-of.js';
 import { onOneLine } from '../terminal-text.js';
-import { TokenRefused, type Frame, type IssuePeek, type TuiApi } from '../tui-api.js';
+import type { Frame, IssuePeek, TuiApi } from '../tui-api.js';
 import { watch } from '../watch.js';
 import { Colored } from './color.js';
+import { reportFailure } from './failure.js';
 import { ago, compactCount } from './format.js';
 
 const MESSAGE_LINES = 4;
@@ -31,13 +31,9 @@ export function IssuePeekPane({
   const [peek, setPeek] = useState<IssuePeek>();
   const [problem, setProblem] = useState<string>();
 
-  const onFailed = useEffectEvent((error: unknown) => {
-    if (error instanceof TokenRefused) {
-      onTokenRefused(error.message);
-    } else {
-      setProblem(messageOf(error));
-    }
-  });
+  const onFailed = useEffectEvent((error: unknown) =>
+    reportFailure(error, onTokenRefused, setProblem),
+  );
 
   useEffect(() => {
     const left = new AbortController();

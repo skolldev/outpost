@@ -1,7 +1,7 @@
 import { useEffect, useRef, type Dispatch } from 'react';
-import { messageOf } from '../message-of.js';
 import { onOneLine } from '../terminal-text.js';
-import { TokenRefused, type Issue, type IssueStatus, type TuiApi } from '../tui-api.js';
+import type { Issue, IssueStatus, TuiApi } from '../tui-api.js';
+import { reportFailure } from './failure.js';
 import type { IssueListAction } from './issue-list.js';
 import type { StatusLine } from './status-line.js';
 
@@ -60,11 +60,9 @@ export function useTriage({ api, dispatch, line, onTokenRefused }: TriageOptions
     if (unmounted.current) {
       return;
     }
-    if (error instanceof TokenRefused) {
-      onTokenRefused(error.message);
-    } else {
-      line.fail(issue.id, `Could not ${attempt} ${quoted(issue)}. ${messageOf(error)}`);
-    }
+    reportFailure(error, onTokenRefused, (problem) =>
+      line.fail(issue.id, `Could not ${attempt} ${quoted(issue)}. ${problem}`),
+    );
   };
 
   const change = (issue: Issue, status: TriagedStatus) => {

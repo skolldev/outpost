@@ -288,13 +288,13 @@ describe('a stream', () => {
     });
     const proxy = await proxyServer();
 
-    const message = await client({
+    const { body } = await client({
       env: way === 'proxy' ? { HTTP_PROXY: proxy.url.href } : {},
       connectTimeoutMs: 100,
       answerTimeoutMs: 100,
     }).stream(url, {});
 
-    expect((await message.toArray()).join(' ')).toBe('first second');
+    expect((await body.toArray()).join(' ')).toBe('first second');
     expect(proxy.requests).toHaveLength(way === 'proxy' ? 1 : 0);
   });
 
@@ -306,14 +306,14 @@ describe('a stream', () => {
     });
     const proxy = await proxyServer();
 
-    const message = await client({
+    const { body } = await client({
       env: { HTTPS_PROXY: proxy.url.href },
       systemCertificates: [authority.certificate],
       connectTimeoutMs: 500,
       answerTimeoutMs: 100,
     }).stream(url, {});
 
-    expect((await message.toArray()).join(' ')).toBe('first second');
+    expect((await body.toArray()).join(' ')).toBe('first second');
     expect(proxy.requests).toHaveLength(1);
   });
 
@@ -323,12 +323,19 @@ describe('a stream', () => {
     expect(error.message).toContain('no answer within');
   });
 
+  it('ends when nothing arrives for longer than heartbeats are apart', async () => {
+    const url = await httpServer((_, response) => response.writeHead(200).write('first'));
+    const { body } = await client({ streamIdleTimeoutMs: 100 }).stream(url, {});
+
+    await expect(body.toArray()).rejects.toThrow();
+  });
+
   it('ends when the caller cancels it', async () => {
     const url = await httpServer((_, response) => response.writeHead(200).write('first'));
     const cancelled = new AbortController();
-    const message = await client().stream(url, {}, cancelled.signal);
+    const { body } = await client().stream(url, {}, cancelled.signal);
     setTimeout(() => cancelled.abort(), 50);
 
-    await expect(message.toArray()).rejects.toThrow();
+    await expect(body.toArray()).rejects.toThrow();
   });
 });

@@ -2,18 +2,33 @@ package dev.outpost.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zaxxer.hikari.HikariDataSource;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.db.PartitionManager;
+import dev.outpost.pipeline.LogStore;
+import dev.outpost.pipeline.ProcessedLog;
 import dev.outpost.support.ApiTokenRows;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -34,7 +49,7 @@ import tools.jackson.databind.ObjectMapper;
 class TuiApiIntegrationTest {
 
 	private static final List<String> ENDPOINTS = List.of("/api/tui/outpost-version", "/api/tui/projects",
-			"/api/tui/issues");
+			"/api/tui/issues", "/api/tui/environments", "/api/tui/logs");
 
 	private static final Instant NOON = Instant.parse("2026-03-04T12:00:00Z");
 
@@ -50,6 +65,12 @@ class TuiApiIntegrationTest {
 	@Autowired
 	PartitionManager partitions;
 
+	@Autowired
+	LogStore logs;
+
+	@Autowired
+	HikariDataSource connections;
+
 	final HttpTestClient rest = new HttpTestClient();
 
 	String readToken;
@@ -61,6 +82,7 @@ class TuiApiIntegrationTest {
 	@BeforeEach
 	void setUp() {
 		jdbc.sql("DELETE FROM event").update();
+		jdbc.sql("DELETE FROM log_record").update();
 		jdbc.sql("DELETE FROM issue").update();
 		jdbc.sql("DELETE FROM project").update();
 		jdbc.sql("DELETE FROM api_token").update();
@@ -152,7 +174,7 @@ class TuiApiIntegrationTest {
 	void servesTheMostRecentlySeenIssuesOfOneStatus() {
 		long older = issue("older", "unresolved", NOON.minusSeconds(60));
 		long newer = issue("newer", "unresolved", NOON);
-		issue("done", "resolved", NOON.plusSeconds(60));
+		long done = issue("done", "resolved", NOON.plusSeconds(60));
 
 		JsonNode page = json("/api/tui/issues?status=unresolved");
 
@@ -162,8 +184,8 @@ class TuiApiIntegrationTest {
 				   "last_seen": "2026-03-04T12:00:00Z"},
 				  {"id": %d, "project_id": %d, "title": "older", "level": "error", "event_count": 3,
 				   "last_seen": "2026-03-04T11:59:00Z"}],
-				 "has_more": false, "can_change_status": false}
-				""".formatted(newer, shop, older, shop)));
+				 "has_more": false, "can_change_status": false, "newest_issue_id": %d}
+				""".formatted(newer, shop, older, shop, done)));
 	}
 
 	@Test
@@ -345,6 +367,185 @@ class TuiApiIntegrationTest {
 		assertThat(get("/mcp", writeOnly).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 	}
 
+	@Test
+	void narrowsIssuesToProjectsAndEnvironments() {
+		long blog = project("blog", "Blog");
+		long inShop = issue("shop", "unresolved", NOON);
+		long inBlog = issue(blog, "blog", "unresolved", NOON.minusSeconds(1));
+		seenIn(inShop, "production");
+		seenIn(inBlog, "staging");
+
+		assertThat(issueIds("")).containsExactly(inShop, inBlog);
+		assertThat(issueIds("&project=" + blog)).containsExactly(inBlog);
+		assertThat(issueIds("&project=" + blog + "&project=" + shop)).containsExactly(inShop, inBlog);
+		assertThat(issueIds("&environment=production")).containsExactly(inShop);
+		assertThat(issueIds("&project=" + blog + "&environment=production")).isEmpty();
+	}
+
+	@Test
+	void namesTheNewestIssueWhateverTheFilter() {
+		assertThat(json("/api/tui/issues").path("newest_issue_id").longValue()).isZero();
+
+		issue("older", "unresolved", NOON);
+		long newest = issue("newest", "muted", NOON.minusSeconds(60));
+
+		assertThat(json("/api/tui/issues?status=unresolved&project=999999").path("newest_issue_id").longValue())
+			.isEqualTo(newest);
+	}
+
+	@Test
+	void offersTheEnvironmentNamesTheWebAppWouldAndSaysWhichExist() {
+		long blog = project("blog", "Blog");
+		project("empty", "Empty");
+		environment(shop, "production");
+		environment(shop, "staging");
+		environment(blog, "production");
+		environment(blog, "dev");
+
+		assertThat(json("/api/tui/environments")).isEqualTo(mapper.readTree("""
+				{"shared": ["production"], "existing": ["dev", "production", "staging"]}
+				"""));
+		assertThat(json("/api/tui/environments?project=" + shop)).isEqualTo(mapper.readTree("""
+				{"shared": ["production", "staging"], "existing": ["production", "staging"]}
+				"""));
+		assertThat(json("/api/tui/environments?project=" + shop + "&project=" + blog)).isEqualTo(mapper.readTree("""
+				{"shared": ["production"], "existing": ["dev", "production", "staging"]}
+				"""));
+	}
+
+	@Test
+	@Timeout(20)
+	void everyEndpointGivesItsDatabaseConnectionBack() {
+		for (String endpoint : ENDPOINTS) {
+			for (int call = 0; call <= connections.getMaximumPoolSize(); call++) {
+				assertThat(get(endpoint, readToken).getStatusCode()).as(endpoint).isEqualTo(HttpStatus.OK);
+			}
+		}
+	}
+
+	@Test
+	void servesTheMostRecentLogRecordsNewestFirst() {
+		Instant now = Instant.parse(Instant.now().toString().substring(0, 19) + "Z");
+		ProcessedLog older = logRecord(shop, "production", "warn", "slow", now.minusSeconds(60));
+		ProcessedLog newer = new ProcessedLog(UUID.randomUUID(), shop, "staging", "shop@1", now,
+				"4bf92f3577b34da6a3ce929d0e0e4736", "b0e6f15b45c36285", "error", 17, "boom",
+				mapper.readTree("{\"cart.size\": 3}"));
+		logs.store(List.of(newer, older));
+
+		assertThat(json("/api/tui/logs")).isEqualTo(mapper.readTree("""
+				{"logs": [
+				  {"id": "%s", "project_id": %d, "environment": "staging", "release": "shop@1", "timestamp": "%s",
+				   "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "b0e6f15b45c36285", "level": "error",
+				   "severity_number": 17, "body": "boom", "attributes": {"cart.size": 3}},
+				  {"id": "%s", "project_id": %d, "environment": "production", "release": null, "timestamp": "%s",
+				   "trace_id": null, "span_id": null, "level": "warn", "severity_number": null, "body": "slow",
+				   "attributes": {}}],
+				 "has_more": false}
+				""".formatted(newer.id(), shop, now, older.id(), shop, now.minusSeconds(60))));
+	}
+
+	@Test
+	void servesOnePageOfLogRecordsAndSaysWhenThereAreMore() {
+		Instant now = Instant.now();
+		logs.store(IntStream.range(0, LogController.PAGE_SIZE)
+			.mapToObj(i -> logRecord(shop, "production", "info", "record " + i, now.minusSeconds(i)))
+			.toList());
+		JsonNode full = json("/api/tui/logs");
+		logs.store(List.of(logRecord(shop, "production", "info", "one too many", now.minusSeconds(3600))));
+		JsonNode overfull = json("/api/tui/logs");
+
+		assertThat(full.path("logs")).hasSize(LogController.PAGE_SIZE);
+		assertThat(full.path("has_more").booleanValue()).isFalse();
+		assertThat(overfull.path("logs")).isEqualTo(full.path("logs"));
+		assertThat(overfull.path("has_more").booleanValue()).isTrue();
+	}
+
+	@Test
+	void recentLogRecordsReachBackOneWeek() {
+		Instant now = Instant.now();
+		logs.store(List.of(logRecord(shop, "production", "warn", "six days", now.minus(Duration.ofDays(6))),
+				logRecord(shop, "production", "warn", "eight days", now.minus(Duration.ofDays(8)))));
+
+		assertThat(bodies("")).containsExactly("six days");
+	}
+
+	@Test
+	void narrowsLogRecordsByProjectEnvironmentLevelAndText() {
+		long blog = project("blog", "Blog");
+		Instant now = Instant.now();
+		logs.store(List.of(logRecord(shop, "production", "error", "Payment failed", now),
+				logRecord(shop, "staging", "warn", "Payment is slow", now.minusSeconds(1)),
+				logRecord(blog, "production", "info", "Post saved", now.minusSeconds(2))));
+
+		assertThat(bodies("")).containsExactly("Payment failed", "Payment is slow", "Post saved");
+		assertThat(bodies("?project=" + blog)).containsExactly("Post saved");
+		assertThat(bodies("?environment=production")).containsExactly("Payment failed", "Post saved");
+		assertThat(bodies("?level=warn&level=info")).containsExactly("Payment is slow", "Post saved");
+		assertThat(bodies("?query=payment")).containsExactly("Payment failed", "Payment is slow");
+	}
+
+	@Test
+	@Timeout(30)
+	void theLiveTailSendsOnlyMatchingRecordsShapedLikeTheRecentOnes() throws Exception {
+		long blog = project("blog", "Blog");
+		Instant now = Instant.now();
+		ProcessedLog match = logRecord(shop, "production", "error", "Payment failed", now);
+
+		HttpResponse<InputStream> tail = tail(
+				"&project=" + shop + "&environment=production&level=error&query=payment", readToken);
+		assertThat(tail.statusCode()).isEqualTo(200);
+		assertThat(tail.headers().firstValue("Content-Type")).hasValueSatisfying(
+				type -> assertThat(type).startsWith("text/event-stream"));
+		logs.store(List.of(logRecord(blog, "production", "error", "Payment failed", now),
+				logRecord(shop, "staging", "error", "Payment failed", now),
+				logRecord(shop, "production", "warn", "Payment failed", now),
+				logRecord(shop, "production", "error", "Cart failed", now), match));
+
+		try (BufferedReader lines = new BufferedReader(
+				new InputStreamReader(tail.body(), StandardCharsets.UTF_8))) {
+			String data = lines.lines().filter(line -> line.startsWith("data:")).findFirst().orElseThrow();
+			JsonNode sent = mapper.readTree(data.substring("data:".length()));
+			assertThat(sent.path("id").asString()).isEqualTo(match.id().toString());
+			assertThat(sent.propertyNames())
+				.containsExactlyInAnyOrderElementsOf(json("/api/tui/logs").path("logs").path(0).propertyNames());
+		}
+	}
+
+	@Test
+	void theLiveTailNeedsTelemetryRead() throws Exception {
+		String uploadToken = ApiTokenRows.insert(jdbc, "ci", ApiTokenService.SCOPE_ARTIFACTS_WRITE);
+
+		assertThat(tail("", uploadToken).statusCode()).isEqualTo(403);
+		assertThat(tail("", "outpost_deadbeef").statusCode()).isEqualTo(401);
+	}
+
+	private HttpResponse<InputStream> tail(String filter, String token) throws Exception {
+		return HttpClient.newHttpClient()
+			.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/tui/logs?live=true" + filter))
+				.header("Authorization", "Bearer " + token)
+				.build(), HttpResponse.BodyHandlers.ofInputStream());
+	}
+
+	private ProcessedLog logRecord(long projectId, String environment, String level, String body, Instant timestamp) {
+		return new ProcessedLog(UUID.randomUUID(), projectId, environment, null, timestamp, null, null, level, null,
+				body, mapper.createObjectNode());
+	}
+
+	private List<String> bodies(String filter) {
+		return json("/api/tui/logs" + filter).path("logs").valueStream().map(record -> record.path("body").asString()).toList();
+	}
+
+	private List<Long> issueIds(String filter) {
+		return json("/api/tui/issues?status=unresolved" + filter).path("issues")
+			.valueStream()
+			.map(issue -> issue.path("id").longValue())
+			.toList();
+	}
+
+	private void environment(long projectId, String name) {
+		jdbc.sql("INSERT INTO environment (project_id, name) VALUES (?, ?)").params(projectId, name).update();
+	}
+
 	private String statusOf(long issueId) {
 		return jdbc.sql("SELECT status FROM issue WHERE id = ?").param(issueId).query(String.class).single();
 	}
@@ -384,11 +585,15 @@ class TuiApiIntegrationTest {
 	}
 
 	private long issue(String title, String status, Instant lastSeen) {
+		return issue(shop, title, status, lastSeen);
+	}
+
+	private long issue(long projectId, String title, String status, Instant lastSeen) {
 		return jdbc.sql("""
 				INSERT INTO issue (project_id, fingerprint, title, level, status, first_seen, last_seen, event_count)
 				VALUES (?, ?, ?, 'error', ?, ?, ?, 3) RETURNING id
 				""")
-			.params(shop, title, title, status, Timestamp.from(lastSeen), Timestamp.from(lastSeen))
+			.params(projectId, title, title, status, Timestamp.from(lastSeen), Timestamp.from(lastSeen))
 			.query(Long.class)
 			.single();
 	}

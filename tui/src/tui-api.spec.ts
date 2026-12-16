@@ -1,6 +1,7 @@
 import type { RequestListener } from 'node:http';
 import { text } from 'node:stream/consumers';
 import { describe, expect, it } from 'vitest';
+import { EVERYTHING } from './filter.js';
 import { trustNodeAndOperatingSystem } from './net/certificates.js';
 import { HttpClient } from './net/http-client.js';
 import { httpServer, proxyServer } from './testing/servers.js';
@@ -14,7 +15,7 @@ async function installation(listener: RequestListener): Promise<string> {
 
 async function refusal(listener: RequestListener, token = 'outpost_1'): Promise<unknown> {
   const api = new TuiApi(http, await installation(listener), token);
-  return api.unresolvedIssues().catch((error: unknown) => error);
+  return api.unresolvedIssues(EVERYTHING).catch((error: unknown) => error);
 }
 
 describe('TuiApi', () => {
@@ -35,9 +36,9 @@ describe('TuiApi', () => {
       response.end(JSON.stringify({ issues: [{ title: '\u001b[2J\u001b]0;owned\u0007boom' }] })),
     );
 
-    expect((await new TuiApi(http, url, 'outpost_1').unresolvedIssues()).issues[0]?.title).toBe(
-      'boom',
-    );
+    expect(
+      (await new TuiApi(http, url, 'outpost_1').unresolvedIssues(EVERYTHING)).issues[0]?.title,
+    ).toBe('boom');
   });
 
   it.each([

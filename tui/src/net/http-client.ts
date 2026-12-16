@@ -10,13 +10,21 @@ export interface HttpOptions {
   readonly trust: SecureContext;
   readonly connectTimeoutMs?: number;
   readonly answerTimeoutMs?: number;
+  readonly streamIdleTimeoutMs?: number;
 }
 
-export interface Answer {
+export interface AnswerHead {
   readonly status: number;
   readonly headers: IncomingHttpHeaders;
-  readonly body: string;
   readonly route: string;
+}
+
+export interface Answer extends AnswerHead {
+  readonly body: string;
+}
+
+export interface StreamedAnswer extends AnswerHead {
+  readonly body: IncomingMessage;
 }
 
 type Headers = Readonly<Record<string, string>>;
@@ -29,6 +37,7 @@ interface Sending {
 
 const CONNECT_TIMEOUT_MS = 5_000;
 const ANSWER_TIMEOUT_MS = 15_000;
+const STREAM_IDLE_TIMEOUT_MS = 60_000;
 
 export class HttpClient {
   constructor(private readonly options: HttpOptions) {}
@@ -52,17 +61,17 @@ export class HttpClient {
 
   private answer(url: URL, sending: Sending, signal?: AbortSignal): Promise<Answer> {
     return this.exchange(url, sending, signal, async (message, route) => ({
-      status: message.statusCode ?? 0,
-      headers: message.headers,
+      ...head(message, route),
       body: await text(message),
-      route,
     }));
   }
 
-  stream(url: URL, headers: Headers, signal?: AbortSignal): Promise<IncomingMessage> {
-    return this.exchange(url, { method: 'GET', headers }, signal, (message) =>
-      Promise.resolve(message),
-    );
+  stream(url: URL, headers: Headers, signal?: AbortSignal): Promise<StreamedAnswer> {
+    return this.exchange(url, { method: 'GET', headers }, signal, (message, route) => {
+      const idleTimeoutMs = this.options.streamIdleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS;
+      message.socket.setTimeout(idleTimeoutMs, () => message.socket.destroy());
+      return Promise.resolve({ ...head(message, route), body: message });
+    });
   }
 
   private async exchange<T>(
@@ -101,6 +110,10 @@ export class HttpClient {
       clearTimeout(timer);
     }
   }
+}
+
+function head(message: IncomingMessage, route: string): AnswerHead {
+  return { status: message.statusCode ?? 0, headers: message.headers, route };
 }
 
 function send(

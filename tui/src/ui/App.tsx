@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useReducer, useState } from 'react';
+import type { Attention } from '../attention.js';
+import { EVERYTHING, type Filter } from '../filter.js';
 import type { HttpClient } from '../net/http-client.js';
+import type { FiltersByInstallation } from '../remembered-filters.js';
 import { parseInstallationUrl, type SignIn, type StartingPoint } from '../sign-in.js';
 import { checkInstallation, TuiApi } from '../tui-api.js';
-import { IssuesScreen } from './IssuesScreen.js';
+import { MainScreen } from './MainScreen.js';
+import { newIssues, NOTHING_NEW } from './new-issues.js';
 import { TokenStep, UrlStep } from './SignInScreen.js';
 
 export interface AppProps {
@@ -10,6 +14,9 @@ export interface AppProps {
   readonly tokenComesFromVariable: boolean;
   readonly http: HttpClient;
   readonly save: (signIn: SignIn) => Promise<void>;
+  readonly filters: FiltersByInstallation;
+  readonly saveFilter: (installation: string, filter: Filter) => Promise<void>;
+  readonly attention: Pick<Attention, 'showUnseen' | 'alert'>;
   readonly openInBrowser: (url: string) => Promise<boolean>;
   readonly refreshEveryMs: number;
 }
@@ -24,9 +31,14 @@ export function App({
   tokenComesFromVariable,
   http,
   save,
+  filters: remembered,
+  saveFilter,
+  attention,
   openInBrowser,
   refreshEveryMs,
 }: AppProps) {
+  const [filters, setFilters] = useState(remembered);
+  const [news, dispatchNews] = useReducer(newIssues, NOTHING_NEW);
   const [screen, setScreen] = useState<Screen>(() => firstScreen(start));
   const signedIn = screen.name === 'issues' ? screen : undefined;
   const url = signedIn?.url;
@@ -35,6 +47,13 @@ export function App({
     () => (url && token ? new TuiApi(http, url, token) : undefined),
     [http, url, token],
   );
+
+  const alert = useEffectEvent((count: number) => attention.alert(count));
+  useEffect(() => {
+    if (news.alert) {
+      alert(news.alert.newIssues);
+    }
+  }, [news.alert]);
 
   if (screen.name === 'url') {
     return (
@@ -75,9 +94,17 @@ export function App({
     );
   }
   return (
-    <IssuesScreen
+    <MainScreen
       api={api}
       installation={screen.url}
+      filter={filters[screen.url] ?? EVERYTHING}
+      onFilterChanged={(filter) => {
+        setFilters((current) => ({ ...current, [screen.url]: filter }));
+        return saveFilter(screen.url, filter);
+      }}
+      unseen={news.unseen}
+      dispatchNews={dispatchNews}
+      showUnseen={attention.showUnseen}
       refreshEveryMs={refreshEveryMs}
       openInBrowser={openInBrowser}
       onTokenRefused={(reason) =>

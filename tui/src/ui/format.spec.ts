@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ago, compactCount, linesNeeded } from './format.js';
+import { ago, compactCount, linesNeeded, firstVisible } from './format.js';
 
 it.each([
   ['2026-03-04T12:00:30Z', 'just now'],
@@ -21,4 +21,11 @@ it('leaves room for wide characters when it counts lines', () => {
   expect(linesNeeded('a'.repeat(70), 80)).toBe(1);
   expect(linesNeeded('a'.repeat(71), 80)).toBe(2);
   expect(linesNeeded('丁'.repeat(36), 80)).toBe(2);
+});
+
+it('scrolls only as far as it has to', () => {
+  expect(firstVisible(0, 50, 10)).toBe(0);
+  expect(firstVisible(25, 50, 10)).toBe(20);
+  expect(firstVisible(49, 50, 10)).toBe(40);
+  expect(firstVisible(2, 3, 10)).toBe(0);
 });

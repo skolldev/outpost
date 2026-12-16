@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { readJsonObject, writeJsonForOwnerOnly } from './json-file.js';
 import type { ProcessEnv } from './net/route.js';
 
 export interface SignIn {
@@ -40,7 +39,7 @@ export function parseInstallationUrl(input: string): string | undefined {
 }
 
 export async function startingPoint(env: ProcessEnv, file: string): Promise<StartingPoint> {
-  const saved = await readConfig(file);
+  const saved = await readJsonObject(file);
   const savedUrl =
     typeof saved['url'] === 'string' ? parseInstallationUrl(saved['url']) : undefined;
   const savedToken = typeof saved['token'] === 'string' ? saved['token'] : undefined;
@@ -57,25 +56,5 @@ export async function startingPoint(env: ProcessEnv, file: string): Promise<Star
 }
 
 export async function saveSignIn(file: string, { url, token }: SignIn): Promise<void> {
-  const config = { ...(await readConfig(file)), url, token };
-  const draft = `${file}.${randomUUID()}`;
-  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-  try {
-    await writeFile(draft, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
-    await rename(draft, file);
-  } finally {
-    await rm(draft, { force: true });
-  }
-}
-
-async function readConfig(file: string): Promise<Record<string, unknown>> {
-  try {
-    const config: unknown = JSON.parse(await readFile(file, 'utf8'));
-    return config && typeof config === 'object' ? { ...config } : {};
-  } catch (error) {
-    if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return {};
-    }
-    throw error;
-  }
+  await writeJsonForOwnerOnly(file, { ...(await readJsonObject(file)), url, token });
 }

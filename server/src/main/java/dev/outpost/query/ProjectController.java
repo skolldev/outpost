@@ -192,22 +192,27 @@ public class ProjectController {
 
 	@GetMapping("/environments")
 	public List<String> environmentIntersection(@RequestParam(required = false) List<Long> project) {
+		SearchQuery search = buildSharedEnvironmentNamesQuery(project);
+		return jdbc.sql(search.sql()).params(search.params()).query(String.class).list();
+	}
+
+	static SearchQuery buildSharedEnvironmentNamesQuery(List<Long> project) {
 		if (project == null || project.isEmpty()) {
-			return jdbc.sql("""
+			return new SearchQuery("""
 					SELECT name FROM environment GROUP BY name
 					HAVING count(DISTINCT project_id) = (SELECT count(DISTINCT project_id) FROM environment)
 					ORDER BY name
-					""").query(String.class).list();
+					""", List.of());
 		}
 		String ids = QuerySupport.placeholders(project.size());
 		List<Object> params = new ArrayList<>(project);
 		params.addAll(project);
-		return jdbc.sql("""
+		return new SearchQuery("""
 				SELECT name FROM environment WHERE project_id IN (%s) GROUP BY name
 				HAVING count(DISTINCT project_id) =
 				       (SELECT count(DISTINCT project_id) FROM environment WHERE project_id IN (%s))
 				ORDER BY name
-				""".formatted(ids, ids)).params(params).query(String.class).list();
+				""".formatted(ids, ids), params);
 	}
 
 	@GetMapping("/{id}/keys")

@@ -26,3 +26,14 @@ export function ago(instant: string, now: number): string {
   }
   return elapsed < DAY ? `${Math.floor(elapsed / HOUR)}h ago` : `${Math.floor(elapsed / DAY)}d ago`;
 }
+
+export function clock(instant: string, now: Date): string {
+  const at = new Date(instant);
+  return at.toDateString() === now.toDateString()
+    ? at.toTimeString().slice(0, 8)
+    : at.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+}
+
+export function firstVisible(selected: number, total: number, rows: number): number {
+  return Math.max(0, Math.min(selected - Math.floor(rows / 2), total - rows));
+}
