@@ -11,24 +11,35 @@ name: Dependabot auto-merge
 on:
   pull_request:
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 jobs:
-  auto-merge:
+  metadata:
     if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      ecosystem: ${{ steps.metadata.outputs.package-ecosystem }}
+      update-type: ${{ steps.metadata.outputs.update-type }}
     steps:
       - id: metadata
         uses: dependabot/fetch-metadata@v3
 
-      - if: >-
-          steps.metadata.outputs.package-ecosystem != 'github_actions' &&
-          (steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
-          steps.metadata.outputs.update-type == 'version-update:semver-patch')
-        env:
+  # The only job that gets the token. Keep actions out of it: a Dependabot PR that
+  # bumps an action runs the new version here before anyone has reviewed it.
+  auto-merge:
+    needs: metadata
+    if: >-
+      needs.metadata.outputs.ecosystem != 'github_actions' &&
+      (needs.metadata.outputs.update-type == 'version-update:semver-minor' ||
+      needs.metadata.outputs.update-type == 'version-update:semver-patch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
           GH_TOKEN: ${{ secrets.DEPENDABOT_AUTO_MERGE_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge --auto --squash "$PR_URL"
