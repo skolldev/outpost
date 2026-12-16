@@ -17,10 +17,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntFunction;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(3)
 class IssueContextTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -65,7 +67,8 @@ class IssueContextTool implements Tool {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record FramePayload(@Nullable String function, @Nullable String module, @Nullable String filename,
 			@Nullable String abs_path, @Nullable Integer lineno, @Nullable Integer colno,
-			@Nullable Boolean in_app, @Nullable String context_line) {
+			@Nullable Boolean in_app, @Nullable List<String> pre_context,
+			@Nullable String context_line, @Nullable List<String> post_context) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -97,6 +100,10 @@ class IssueContextTool implements Tool {
 
 	static final int MAX_STACK_FRAMES = 40;
 
+	private static final int APP_FRAMES_WITH_SOURCE_LINES = 5;
+
+	private static final int SOURCE_LINES_EACH_SIDE = 5;
+
 	static final int MAX_BREADCRUMBS = 20;
 
 	static final int MAX_LOG_RECORDS = 25;
@@ -106,41 +113,27 @@ class IssueContextTool implements Tool {
 	private static final List<String> MIRRORED_EVENT_DATA_KEYS = List.of("event_id", "timestamp", "level",
 			"environment", "release", "message", "logentry");
 
-	private static final ToolInput<Long> ISSUE_ID = ToolInput.id("issue_id",
-			"Outpost Issue id, as shown in the issue URL.")
+	private static final ToolInput<Long> ISSUE_ID = ToolInput.id("issue_id")
+		.describedAs("From list_issues or an Issue URL.")
 		.required("an Issue id from list_issues");
 
-	private static final ToolInput<String> ENVIRONMENT = ToolInput.text("environment",
-			"Environment Name from list_projects; scopes latest_event "
-			+ "to the Issue's latest Event in that Environment. Useful when an Issue spans environments and "
-			+ "the overall latest Event is from the wrong one.");
+	private static final ToolInput<String> ENVIRONMENT = ToolInput.text("environment")
+		.describedAs("Environment Name; use the latest Event from it.");
 
-	private static final ToolInput<Integer> LOG_WINDOW_MINUTES = ToolInput.between("log_window_minutes", 1, MAX_LOG_WINDOW_MINUTES,
-			"Minutes before the Event to read Log Records over. Defaults to "
-			+ DEFAULT_LOG_WINDOW_MINUTES + ", clamped to " + MAX_LOG_WINDOW_MINUTES
-			+ ".")
+	private static final ToolInput<Integer> LOG_WINDOW_MINUTES = ToolInput
+		.between("log_window_minutes", 1, MAX_LOG_WINDOW_MINUTES)
+		.describedAs("Minutes of Log Records before the Event.")
 		.withDefault(DEFAULT_LOG_WINDOW_MINUTES);
 
-	private static final ToolInput<String> FROM = ToolInput.text("from",
-			"Start of the event_frequency window: an ISO-8601 "
-			+ "instant in UTC, or an ISO-8601 duration such as PT1H or P2D meaning that far back from `to`. "
-			+ "Defaults to " + ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.")
+	private static final ToolInput<String> FROM = ToolInput.text("from")
+		.describedAs("Start of the occurrence counts: ISO-8601 instant, or a duration back from `to` such as P2D.")
 		.withDefault(ToolSupport.DEFAULT_FROM);
 
-	private static final ToolInput<String> TO = ToolInput.text("to",
-			"End of the event_frequency window as an ISO-8601 instant. Defaults to now.");
-
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_issue", """
-			Everything needed to reason about one Outpost Issue in a single call: the Issue itself, its \
-			latest Event (optionally the latest within one Environment), that Event's exception and stack \
-			frames, the breadcrumbs leading up to it, the Log Records recorded around it, and a summary of \
-			its Trace, the release of its first and last Event, and how many of its Events were stored in each \
-			non-empty bucket of a window. The Issue's status is unresolved, resolved, or muted; a muted Issue also reports \
-			drops_new_events, and when that is true its new Events are counted in events_dropped and not \
-			stored. Reports received telemetry only: no root cause, no suggested fix. Read the `caveats` \
-			array: it names what was truncated or omitted, including the Event payload keys \
-			not returned here.""",
-			ISSUE_ID, ENVIRONMENT, LOG_WINDOW_MINUTES, FROM, TO);
+			Get one Issue with what debugging it needs: its latest Event's exception and stack, the breadcrumbs, \
+			the Project's Log Records just before that Event, a summary of its Trace and its Event counts over time. \
+			get_event_payload returns the Event fields this leaves out.""",
+			ISSUE_ID, ENVIRONMENT, LOG_WINDOW_MINUTES, FROM, CommonInputs.TO);
 
 	private final JdbcTemplate jdbc;
 
@@ -171,7 +164,7 @@ class IssueContextTool implements Tool {
 	public IssueContextResult call(ToolArguments arguments) {
 		long issueId = arguments.get(ISSUE_ID);
 		String environment = arguments.get(ENVIRONMENT);
-		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, Instant.now());
+		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, CommonInputs.TO, Instant.now());
 		if (environment != null) {
 			support.requireKnownEnvironments(List.of(environment));
 		}
@@ -209,7 +202,7 @@ class IssueContextTool implements Tool {
 
 	@Override
 	public Set<String> fieldsAnotherToolReturnsWhole() {
-		return Set.of("message", "value", "type", "module", "function", "filename", "abs_path", "context_line",
+		return Set.of("message", "value", "type", "module", "function", "filename", "abs_path", "pre_context", "context_line", "post_context",
 				"category", "application_user", "body");
 	}
 
@@ -254,6 +247,11 @@ class IssueContextTool implements Tool {
 			caveats.add("Only the " + kept.frames().rows().size() + " frames nearest the throw site are returned, of "
 					+ kept.frames().available() + " in the stack.");
 		}
+		if (sourceLinesWereCut(context)) {
+			caveats.add("Source lines around a frame are returned only for the " + APP_FRAMES_WITH_SOURCE_LINES
+					+ " in_app frames nearest the throw site, at most " + SOURCE_LINES_EACH_SIDE
+					+ " on each side. get_event_payload returns them all.");
+		}
 		if (kept.breadcrumbs().incomplete()) {
 			caveats.add("Only the " + kept.breadcrumbs().rows().size() + " breadcrumbs immediately before the Event are "
 					+ "returned, of " + kept.breadcrumbs().available() + " recorded.");
@@ -277,7 +275,6 @@ class IssueContextTool implements Tool {
 		return new EventFrequencyPayload(window, frequency.bucketSeconds(),
 				frequency.buckets()
 					.stream()
-					.filter(bucket -> bucket.count() > 0)
 					.map(bucket -> new FrequencyBucketPayload(bucket.start().toString(), bucket.count()))
 					.toList());
 	}
@@ -359,14 +356,49 @@ class IssueContextTool implements Tool {
 		JsonNode values = exceptionValues(context.data());
 		JsonNode frames = values.path(values.size() - 1).path("stacktrace").path("frames");
 		List<FramePayload> nearest = new ArrayList<>();
+		int withSourceLines = 0;
 		for (int i = frames.size() - 1; i >= 0 && nearest.size() < MAX_STACK_FRAMES; i--) {
 			JsonNode frame = frames.get(i);
+			Boolean inApp = frame.hasNonNull("in_app") ? frame.get("in_app").asBoolean() : null;
+			boolean sourceLines = Boolean.TRUE.equals(inApp) && withSourceLines < APP_FRAMES_WITH_SOURCE_LINES;
+			withSourceLines += sourceLines ? 1 : 0;
 			nearest.add(new FramePayload(text(frame, "function"), text(frame, "module"), text(frame, "filename"),
 					text(frame, "abs_path"), number(frame, "lineno"), number(frame, "colno"),
-					frame.hasNonNull("in_app") ? frame.get("in_app").asBoolean() : null,
-					text(frame, "context_line")));
+					inApp, sourceLines ? linesBefore(frame) : null, text(frame, "context_line"),
+					sourceLines ? linesAfter(frame) : null));
 		}
 		return new Nearest<>(nearest, frames.size());
+	}
+
+	private static boolean sourceLinesWereCut(Context context) {
+		JsonNode values = exceptionValues(context.data());
+		JsonNode frames = values.path(values.size() - 1).path("stacktrace").path("frames");
+		int withSourceLines = 0;
+		for (int i = frames.size() - 1; i >= Math.max(0, frames.size() - MAX_STACK_FRAMES); i--) {
+			JsonNode frame = frames.get(i);
+			int longestSide = Math.max(frame.path("pre_context").size(), frame.path("post_context").size());
+			boolean returned = frame.path("in_app").asBoolean(false) && withSourceLines++ < APP_FRAMES_WITH_SOURCE_LINES;
+			if (longestSide > (returned ? SOURCE_LINES_EACH_SIDE : 0)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Nullable
+	private static List<String> linesBefore(JsonNode frame) {
+		List<String> lines = lines(frame, "pre_context");
+		return lines.isEmpty() ? null : lines.subList(Math.max(0, lines.size() - SOURCE_LINES_EACH_SIDE), lines.size());
+	}
+
+	@Nullable
+	private static List<String> linesAfter(JsonNode frame) {
+		List<String> lines = lines(frame, "post_context");
+		return lines.isEmpty() ? null : lines.subList(0, Math.min(SOURCE_LINES_EACH_SIDE, lines.size()));
+	}
+
+	private static List<String> lines(JsonNode frame, String field) {
+		return frame.path(field).valueStream().map(line -> line.asString("")).toList();
 	}
 
 	private static Nearest<BreadcrumbPayload> newestBreadcrumbs(Context context) {

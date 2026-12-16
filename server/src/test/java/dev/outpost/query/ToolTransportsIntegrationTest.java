@@ -105,62 +105,6 @@ class ToolTransportsIntegrationTest {
 	}
 
 	@Test
-	void everyToolListsOnlyWhatAnAgentNeedsToCallIt() {
-		JsonNode tools = client.rpc(token, "tools/list", Map.of()).path("tools");
-
-		assertThat(tools.size()).isEqualTo(13);
-		assertThat(tools.valueStream()).allSatisfy(tool -> {
-			assertThat(tool.propertyNames()).containsExactlyInAnyOrder("name", "description", "inputSchema",
-					"annotations");
-			assertThat(tool.path("annotations")).isEqualTo(mapper.readTree("""
-					{"readOnlyHint": true, "openWorldHint": false}"""));
-			JsonNode schema = tool.path("inputSchema");
-			assertThat(schema.path("type").asString()).isEqualTo("object");
-			assertThat(schema.path("additionalProperties")).isEqualTo(mapper.readTree("false"));
-			assertThat(schema.has("properties")).isTrue();
-			assertThat(schema.findValues("$schema")).isEmpty();
-			assertThat(schema.findValues("format")).isEmpty();
-		});
-	}
-
-	@Test
-	void aSchemaCarriesItsDefaultsBoundsAndChoices() {
-		assertThat(schema("list_issues").path("properties").path("limit")).isEqualTo(mapper.readTree("""
-				{"type": "integer", "default": 25, "minimum": 1, "maximum": 50,
-				 "description": "Issues to return. Defaults to 25, at most 50."}"""));
-		JsonNode status = schema("list_issues").path("properties").path("status");
-		assertThat(status.path("enum")).isEqualTo(mapper.readTree("""
-				["unresolved", "resolved", "muted"]"""));
-		assertThat(status.path("default").asString()).isEqualTo("unresolved");
-		assertThat(schema("list_issues").path("properties").path("from").path("default").asString()).isEqualTo("P14D");
-		assertThat(schema("list_issues").path("properties").path("project_slugs").path("items"))
-			.isEqualTo(mapper.readTree("""
-					{"type": "string"}"""));
-		assertThat(bounds("list_log_records", "limit")).containsExactly(25, 1, 100);
-		assertThat(bounds("list_transactions", "limit")).containsExactly(10, 1, 50);
-		assertThat(bounds("performance_overview", "limit")).containsExactly(20, 1, 100);
-		assertThat(bounds("list_uptime_incidents", "limit")).containsExactly(20, 1, 100);
-		assertThat(bounds("list_failed_uptime_checks", "limit")).containsExactly(10, 1, 50);
-		assertThat(bounds("get_issue", "log_window_minutes")).containsExactly(5, 1, 60);
-		assertThat(bounds("list_uptime_monitors", "days")).containsExactly(7, 1, 90);
-	}
-
-	@Test
-	void aSchemaNamesItsRequiredInputsOnlyWhenItHasSome() {
-		assertThat(schema("list_transactions").path("required")).isEqualTo(mapper.readTree("""
-				["project_slug", "name"]"""));
-		assertThat(schema("get_trace").path("required")).isEqualTo(mapper.readTree("""
-				["trace_id"]"""));
-		assertThat(schema("list_log_attribute_values").path("required")).isEqualTo(mapper.readTree("""
-				["key"]"""));
-		assertThat(schema("list_log_attribute_keys").path("properties").propertyNames())
-			.containsExactlyInAnyOrder("project_slugs", "from");
-		assertThat(schema("list_issues").has("required")).isFalse();
-		assertThat(schema("list_projects")).isEqualTo(mapper.readTree("""
-				{"type": "object", "properties": {}, "additionalProperties": false}"""));
-	}
-
-	@Test
 	void everyToolAnswersWithTheSameBytesOnBothTransports() {
 		String from = at.minusSeconds(3600).toString();
 		String to = at.plusSeconds(3600).toString();
@@ -319,7 +263,7 @@ class ToolTransportsIntegrationTest {
 	@Test
 	void aValueThatIsNotOneOfTheChoicesIsRefused() {
 		assertThat(refusal("list_issues", Map.of("status", "any")))
-			.isEqualTo("status must be one of unresolved, resolved, muted; got 'any'.");
+			.isEqualTo("status must be one of both, unresolved, resolved, muted; got 'any'.");
 		answers("list_issues", Map.of("status", " resolved "))
 			.forEach(result -> assertThat(result.path("issues").size()).isZero());
 	}
@@ -397,6 +341,20 @@ class ToolTransportsIntegrationTest {
 	}
 
 	@Test
+	void toTakesADurationBackFromNowAndFromCountsBackFromThere() {
+		Instant before = Instant.now();
+		JsonNode window = mapper.readTree(overMcp("list_issues", Map.of("from", "P7D", "to", "P7D"), false)).path("window");
+
+		Instant to = Instant.parse(window.path("to").asString());
+		assertThat(to).isBetween(before.minus(Duration.ofDays(7)).minusMillis(1), Instant.now().minus(Duration.ofDays(7)));
+		assertThat(Duration.between(Instant.parse(window.path("from").asString()), to)).isEqualTo(Duration.ofDays(7));
+		assertThat(refusal("list_issues", Map.of("to", "P1M")))
+			.isEqualTo("to takes weeks, days, hours, minutes or seconds, such as P30D; got 'P1M'.");
+		assertThat(refusal("list_issues", Map.of("to", "P3000000D")))
+			.isEqualTo("to is out of range; use a time between 1970 and 9999; got 'P3000000D'.");
+	}
+
+	@Test
 	void aTimeThatCannotBeReadIsRefused() {
 		for (String from : List.of("P", "P1DT", "PTH", "yesterday", "2026-08-29")) {
 			assertThat(refusal("list_issues", Map.of("from", from))).as(from)
@@ -408,7 +366,7 @@ class ToolTransportsIntegrationTest {
 				.startsWith("from (2026-12-0")
 				.endsWith(") must be before to (2026-12-01T00:00:00Z).");
 		}
-		assertThat(refusal("list_issues", Map.of("to", "PT1H"))).startsWith("to must be an ISO-8601 instant");
+		assertThat(refusal("list_issues", Map.of("to", "yesterday"))).startsWith("to must be an ISO-8601 instant");
 	}
 
 	@Test
@@ -569,22 +527,6 @@ class ToolTransportsIntegrationTest {
 		JsonNode body = mapper.readTree(answer.text());
 		assertThat(body.propertyNames()).containsExactly("error");
 		return body.path("error").asString();
-	}
-
-	private JsonNode schema(String name) {
-		return client.rpc(token, "tools/list", Map.of())
-			.path("tools")
-			.valueStream()
-			.filter(tool -> name.equals(tool.path("name").asString()))
-			.findFirst()
-			.orElseThrow()
-			.path("inputSchema");
-	}
-
-	private List<Integer> bounds(String tool, String input) {
-		JsonNode declared = schema(tool).path("properties").path(input);
-		return List.of(declared.path("default").asInt(), declared.path("minimum").asInt(),
-				declared.path("maximum").asInt());
 	}
 
 	private String overMcp(String tool, Map<String, Object> arguments, boolean refused) {

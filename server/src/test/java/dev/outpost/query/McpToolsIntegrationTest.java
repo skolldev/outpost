@@ -181,10 +181,10 @@ class McpToolsIntegrationTest {
 			assertThat(issue.path("id").asLong()).isEqualTo(issueId);
 			assertThat(issue.path("project_slug").asString()).isEqualTo("shop");
 			assertThat(issue.path("events_received_all_time").asLong()).isEqualTo(1);
-			assertThat(issue.propertyNames()).containsExactlyInAnyOrder("id", "project_slug", "title", "culprit", "level",
+			assertThat(issue.propertyNames()).containsExactlyInAnyOrder("id", "project_slug", "status", "title", "culprit", "level",
 					"first_seen", "last_seen", "events_received_all_time", "application_users_affected");
 		});
-		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "matched", "issues", "caveats");
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "matched", "returned", "issues", "caveats");
 		assertThat(result.path("window").propertyNames()).containsExactlyInAnyOrder("from", "to");
 	}
 
@@ -215,6 +215,7 @@ class McpToolsIntegrationTest {
 			JsonNode muted = call("list_issues", Map.of("status", "muted"));
 			assertThat(muted.path("issues")).singleElement().satisfies(issue -> {
 				assertThat(issue.path("id").asLong()).isEqualTo(issueId);
+				assertThat(issue.path("status").asString()).isEqualTo("muted");
 				assertThat(issue.path("drops_new_events").asBoolean()).isTrue();
 				assertThat(issue.path("events_dropped").asLong()).isEqualTo(3);
 			});
@@ -273,11 +274,11 @@ class McpToolsIntegrationTest {
 		assertThat(newest.path("trace_id").asString()).isEqualTo(TRACE_ID);
 		assertThat(newest.path("attributes").path("order.id").asString()).isEqualTo("4711");
 
-		assertThat(result.path("same_for_all").path("project_slug").asString()).isEqualTo("shop");
+		assertThat(result.path("same_on_this_page").path("project_slug").asString()).isEqualTo("shop");
 		assertThat(newest.has("project_slug")).isFalse();
-		assertThat(result.path("same_for_all").path("environment").asString()).isEqualTo("prod");
+		assertThat(result.path("same_on_this_page").path("environment").asString()).isEqualTo("prod");
 		assertThat(newest.has("environment")).isFalse();
-		assertThat(result.path("same_for_all").path("release").asString()).isEqualTo("shop@1.0.0");
+		assertThat(result.path("same_on_this_page").path("release").asString()).isEqualTo("shop@1.0.0");
 		assertThat(newest.has("release")).isFalse();
 		assertThat(caveats(result)).noneSatisfy(caveat -> assertThat(caveat).contains("attributes and only the first"));
 
@@ -291,7 +292,7 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("log_records")).singleElement()
 			.satisfies(record -> assertThat(record.path("project_slug").asString()).isEqualTo("shop"));
-		assertThat(result.has("same_for_all")).isFalse();
+		assertThat(result.has("same_on_this_page")).isFalse();
 	}
 
 	@Test
@@ -473,7 +474,7 @@ class McpToolsIntegrationTest {
 		JsonNode frequency = result.path("event_frequency");
 		assertThat(frequency.path("bucket_seconds").asLong()).isEqualTo(60);
 		assertThat(eventsStored(frequency)).isZero();
-		assertThat(frequency.path("buckets")).isEmpty();
+		assertThat(frequency.path("buckets").size()).isBetween(60, 61);
 	}
 
 	private static long eventsStored(JsonNode frequency) {
@@ -665,7 +666,7 @@ class McpToolsIntegrationTest {
 			assertThat(group.path("p95_ms").asDouble()).isPositive();
 			assertThat(group.path("total_ms").asDouble()).isPositive();
 		});
-		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "matched",
+		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "matched", "returned",
 				"groups_below_5_transactions", "transaction_groups", "caveats");
 		assertThat(result.path("window").propertyNames()).containsExactlyInAnyOrder("from", "to");
 		assertThat(caveats(result)).isEmpty();
@@ -749,7 +750,7 @@ class McpToolsIntegrationTest {
 
 		assertThat(result.path("transactions")).hasSize(CHECKOUT_TRANSACTIONS);
 		assertThat(result.propertyNames()).containsExactlyInAnyOrder("window", "project_slug", "name", "op",
-				"matched", "transactions_in_traces_with_errors", "transactions", "caveats");
+				"matched", "returned", "transactions_in_traces_with_errors", "transactions", "caveats");
 		assertThat(result.path("transactions").get(0).propertyNames()).containsExactlyInAnyOrder("trace_id",
 				"environment", "release", "start_ts", "duration_ms", "span_status");
 		assertThat(result.path("transactions").get(0).path("span_status").asString()).isEqualTo("internal_error");

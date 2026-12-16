@@ -10,15 +10,17 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(10)
 class TransactionSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionSearchResult(ToolSupport.Window window, String project_slug, String name,
-			@Nullable String op, @Nullable Long matched, @Nullable Long matched_at_least,
+			@Nullable String op, @Nullable Long matched, @Nullable Long matched_at_least, int returned,
 			long transactions_in_traces_with_errors, List<TransactionPayload> transactions, @Nullable String next_cursor,
 			List<String> caveats) {
 	}
@@ -55,55 +57,29 @@ class TransactionSearchTool implements Tool {
 
 	private static final String DEFAULT_SORT = "duration_ms";
 
-	private static final ToolInput<String> PROJECT_SLUG = ToolInput.text("project_slug",
-			"Project slug from list_projects. One Project, because a Transaction Group "
-			+ "belongs to one.")
+	private static final ToolInput<String> PROJECT_SLUG = ToolInput.text("project_slug")
+		.describedAs("Slug from list_projects.")
 		.required("a slug from list_projects");
 
-	private static final ToolInput<String> NAME = ToolInput.text("name",
-			"The Transaction Group's exact name, as performance_overview reports "
-			+ "it.")
+	private static final ToolInput<String> NAME = ToolInput.text("name")
+		.describedAs("Exact name from performance_overview.")
 		.required("a Transaction Group name from performance_overview");
 
-	private static final ToolInput<String> OP = ToolInput.text("op",
-			"The group's op, exactly as performance_overview reports "
-			+ "it, or (none) for a group without one. May be omitted when the name has one op.");
+	private static final ToolInput<String> OP = ToolInput.text("op")
+		.describedAs("Exact op from performance_overview. May be omitted when the name has one op.");
 
-	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments",
-			"Environment Names from list_projects. Matched exactly. "
-			+ "Omit for every Environment.");
-
-	private static final ToolInput<String> RELEASE = ToolInput.text("release",
-			"Exact release version, e.g. shop@1.4.2; list_projects "
-			+ "shows each Project's recent versions.");
-
-	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet(),
-			"duration_ms (the default, slowest first) or start_ts "
-			+ "(most recent first).")
+	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet())
+		.describedAs("start_ts lists the most recent first.")
 		.withDefault(DEFAULT_SORT);
 
-	private static final ToolInput<String> FROM = ToolInput.text("from",
-			"Start of the window: an ISO-8601 instant, or an ISO-8601 "
-			+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-			+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`; anything earlier than 30 days before "
-			+ "`to` is clamped.")
-		.withDefault(ToolSupport.DEFAULT_FROM);
-
-	private static final ToolInput<String> TO = ToolInput.text("to",
-			"End of the window as an ISO-8601 instant. Defaults to now.");
-
-	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
-			"Transactions to return. Defaults to " + DEFAULT_LIMIT
-			+ ", at most " + MAX_LIMIT + ".")
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT)
 		.withDefault(DEFAULT_LIMIT);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_transactions", """
-			The Transactions received for one Transaction Group, slowest first: the drill-down behind \
-			performance_overview. Each row carries the trace_id to pass to get_trace, to see what a \
-			slow request did. Identify the group by the exact name \
-			and op performance_overview reported. These are received Transactions, a sample whenever the SDK \
-			samples traces.""",
-			PROJECT_SLUG, NAME, OP, ENVIRONMENTS, RELEASE, SORT, FROM, TO, LIMIT, PageCursor.INPUT);
+			List the received Transactions of one Transaction Group, slowest first, each with the trace_id \
+			get_trace takes. Name the group by the project_slug, name and op performance_overview reports.""",
+			PROJECT_SLUG, NAME, OP, CommonInputs.ENVIRONMENTS, CommonInputs.RELEASE, SORT,
+			CommonInputs.STATISTICS_FROM, CommonInputs.TO, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 
@@ -124,9 +100,10 @@ class TransactionSearchTool implements Tool {
 		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
 		String projectSlug = arguments.get(PROJECT_SLUG);
 		String name = arguments.get(NAME);
-		List<String> environments = arguments.get(ENVIRONMENTS);
-		String release = arguments.get(RELEASE);
-		ToolSupport.Window requested = ToolSupport.window(arguments, FROM, TO, cursor.firstReadAt());
+		List<String> environments = arguments.get(CommonInputs.ENVIRONMENTS);
+		String release = arguments.get(CommonInputs.RELEASE);
+		ToolSupport.Window requested = ToolSupport.window(arguments, CommonInputs.STATISTICS_FROM, CommonInputs.TO,
+				cursor.firstReadAt());
 		ToolSupport.Projects projects = support.projects();
 		long projectId = projects.resolve(List.of(projectSlug)).get(0);
 		support.requireKnownEnvironments(environments);
@@ -156,7 +133,7 @@ class TransactionSearchTool implements Tool {
 		long withErrors = jdbc.queryForObject(errors.sql(), Long.class, errors.params().toArray());
 		return support.budget().page(rows, arguments.get(LIMIT),
 				shown -> new TransactionSearchResult(ToolSupport.Window.of(window), projectSlug, name, op, matched.matched(),
-						matched.matchedAtLeast(), withErrors,
+						matched.matchedAtLeast(), shown.size(), withErrors,
 						shown.stream().map(TransactionRow::transaction).toList(),
 						shown.size() < rows.size() ? cursor.after(shown.getLast().position(sort)) : null,
 						caveats));

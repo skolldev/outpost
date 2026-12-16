@@ -236,7 +236,7 @@ class UptimeMcpToolsIntegrationTest {
 		assertThat(check.path("failure_kind").asString()).isEqualTo("http_status");
 		assertThat(check.path("status_code").asInt()).isEqualTo(503);
 		assertThat(check.path("latency_ms").asInt()).isEqualTo(87);
-		JsonNode shared = result.path("same_for_all");
+		JsonNode shared = result.path("same_on_this_page");
 		assertThat(shared.path("requested_url").asString()).isEqualTo("http://shop.example.invalid/health");
 		assertThat(shared.path("final_url").asString()).isEqualTo("https://shop.example.invalid/health");
 		assertThat(check.path("response_excerpt").asString()).isEqualTo("upstream connect error");

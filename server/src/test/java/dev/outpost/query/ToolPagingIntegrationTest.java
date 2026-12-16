@@ -36,6 +36,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -94,16 +95,56 @@ class ToolPagingIntegrationTest {
 	}
 
 	@Test
-	void issuesPageToTheEndInEveryOrderWithoutRepeatsEvenWhereTheOrderTies() {
-		issues(7, "Crash");
+	void issuesPageToTheEndInEveryOrderWithoutRepeatsEvenWhereStatusesTie() {
+		issues(8, "Crash");
+		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE title IN ('Crash 2', 'Crash 4', 'Crash 6')").update();
+		jdbc.sql("UPDATE issue SET status = 'muted' WHERE title = 'Crash 8'").update();
+		List<Long> expected = jdbc.sql("SELECT id FROM issue WHERE status <> 'muted' ORDER BY id DESC")
+			.query(Long.class).list();
 
 		for (String sort : List.of("last_seen", "first_seen", "events_received_all_time")) {
 			List<JsonNode> pages = pages("list_issues", Map.of("sort", sort, "limit", 3), "issues");
 
 			assertThat(pages).as(sort).hasSize(3);
 			assertThat(pages).allSatisfy(page -> assertThat(page.path("matched").asInt()).isEqualTo(7));
-			assertThat(ids(pages, "issues")).as(sort).hasSize(7).doesNotHaveDuplicates();
+			assertThat(ids(pages, "issues")).as(sort).containsExactlyElementsOf(expected);
+			assertThat(pages.stream().flatMap(page -> page.path("issues").valueStream())
+				.map(issue -> issue.path("status").asString())).containsExactly("unresolved", "resolved",
+						"unresolved", "resolved", "unresolved", "resolved", "unresolved");
 		}
+	}
+
+	@Test
+	void eachIssueSortMergesTheTwoStatusesBeforeCuttingThePage() {
+		issues(3, "Crash");
+		jdbc.sql("""
+				UPDATE issue SET status = 'resolved', first_seen = first_seen - interval '10 seconds',
+				    last_seen = last_seen + interval '10 seconds' WHERE title = 'Crash 1'
+				""").update();
+		jdbc.sql("UPDATE issue SET first_seen = first_seen - interval '20 seconds', event_count = 9 WHERE title = 'Crash 2'")
+			.update();
+		jdbc.sql("UPDATE issue SET status = 'resolved', last_seen = last_seen + interval '1 second', event_count = 3 "
+				+ "WHERE title = 'Crash 3'").update();
+
+		Map.of("first_seen", List.of("Crash 3", "Crash 1", "Crash 2"),
+				"last_seen", List.of("Crash 1", "Crash 3", "Crash 2"),
+				"events_received_all_time", List.of("Crash 2", "Crash 3", "Crash 1")).forEach((sort, expected) -> {
+					List<JsonNode> pages = pages("list_issues", Map.of("sort", sort, "limit", 1), "issues");
+					assertThat(pages.stream().map(page -> page.path("issues").get(0).path("title").asString()))
+						.as(sort).containsExactlyElementsOf(expected);
+				});
+	}
+
+	@Test
+	void issueCursorsKeepBothStatusesUnlessTheFirstPageSelectedOne() {
+		issues(3, "Crash");
+		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE title = 'Crash 2'").update();
+		String cursor = cursor(call("list_issues", Map.of("limit", 1)));
+
+		assertThat(call("list_issues", Map.of("cursor", cursor, "status", "both")).path("issues")).hasSize(2);
+		assertThat(error("list_issues", Map.of("cursor", cursor, "status", "unresolved"))).isEqualTo(ANOTHER_QUERY);
+		assertThat(call("list_issues", Map.of("status", "unresolved")).path("matched").asInt()).isEqualTo(2);
+		assertThat(call("list_issues", Map.of("status", "resolved")).path("matched").asInt()).isEqualTo(1);
 	}
 
 	@Test
@@ -114,9 +155,11 @@ class ToolPagingIntegrationTest {
 		assertThat(exact.has("matched_at_least")).isFalse();
 
 		issues(1, "One more");
+		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE title = 'One more 1'").update();
 		JsonNode more = call("list_issues", Map.of("limit", 1));
 		assertThat(more.path("matched_at_least").asInt()).isEqualTo(10_000);
 		assertThat(more.has("matched")).isFalse();
+		assertThat(more.path("returned").asInt()).isEqualTo(1);
 
 		assertThat(call("list_issues", Map.of("title_contains", "One more")).path("matched").asInt()).isEqualTo(1);
 	}
@@ -134,6 +177,7 @@ class ToolPagingIntegrationTest {
 		JsonNode unread = undisturbed.path("issues").get(0);
 		ingest(unread.path("title").asString().replace("Boom: ", ""), at.plusSeconds(60));
 
+		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE id = ?").param(unread.path("id").asLong()).update();
 		JsonNode second = call("list_issues", Map.of("limit", 2, "cursor", cursor(first)));
 		assertThat(second.path("issues").valueStream().map(issue -> issue.path("id").asLong()))
 			.doesNotContain(unread.path("id").asLong());
@@ -206,12 +250,30 @@ class ToolPagingIntegrationTest {
 
 		assertThat(pages).hasSizeGreaterThan(1).allSatisfy(page -> {
 			assertThat(page.path("matched").asInt()).isEqualTo(60);
-			assertThat(page.path("same_for_all").path("project_slug").asString()).isEqualTo("shop");
+			assertThat(page.path("same_on_this_page").path("project_slug").asString()).isEqualTo("shop");
 		});
 		assertThat(pages.stream()
 			.flatMap(page -> page.path("log_records").valueStream())
 			.map(record -> record.path("timestamp").asString())
 			.toList()).hasSize(60).doesNotHaveDuplicates();
+	}
+
+	@Test
+	void sharedLogFieldsDescribeOnlyTheReturnedPage() {
+		logs(3, "Redis");
+		jdbc.sql("UPDATE log_record SET project_id = ? WHERE body = 'Redis' AND timestamp < ?")
+			.param(project("worker"))
+			.param(Timestamp.from(at.minusSeconds(1)))
+			.update();
+
+		List<JsonNode> pages = pages("list_log_records", Map.of("limit", 2), "log_records");
+
+		assertThat(pages).hasSize(2);
+		assertThat(pages.getFirst().path("matched").asInt()).isEqualTo(3);
+		assertThat(pages.getFirst().path("same_on_this_page").path("project_slug").asString()).isEqualTo("shop");
+		assertThat(pages.getLast().has("same_on_this_page")).isFalse();
+		assertThat(pages.getLast().path("log_records").get(0).path("project_slug").asString()).isEqualTo("worker");
+		assertThat(call("list_log_records", Map.of("body_contains", "unseen")).path("returned").asInt(-1)).isZero();
 	}
 
 	@Test
@@ -241,6 +303,22 @@ class ToolPagingIntegrationTest {
 			assertThat(record.path("attributes").path("key1").asString()).matches("v+…\\[\\+\\d+ chars, not retrievable]");
 			assertThat(Instant.parse(record.path("timestamp").asString())).isBefore(Instant.now());
 		});
+	}
+
+	@Test
+	void aLogCursorKeepsTheTraceWindowEvenWhenTheUsualDefaultIsSpelledOut() {
+		log(at, "info", "latest", TRACE_ID);
+		log(at.minusSeconds(1), "info", "earlier", TRACE_ID);
+		Map<String, Object> trace = Map.of("trace_id", TRACE_ID, "limit", 1);
+		Map<String, Object> fortnight = with(trace, "from", "P14D");
+		String retained = cursor(call("list_log_records", trace));
+		String recent = cursor(call("list_log_records", fortnight));
+
+		assertThat(error("list_log_records", with(fortnight, "cursor", retained))).isEqualTo(ANOTHER_QUERY);
+		assertThat(error("list_log_records", with(trace, "cursor", recent))).isEqualTo(ANOTHER_QUERY);
+		assertThat(call("list_log_records", with(trace, "cursor", retained)).path("log_records")).hasSize(1);
+		String unfiltered = cursor(call("list_log_records", Map.of("limit", 1)));
+		assertThat(call("list_log_records", Map.of("from", "P14D", "cursor", unfiltered)).path("log_records")).hasSize(1);
 	}
 
 	@Test
@@ -368,10 +446,93 @@ class ToolPagingIntegrationTest {
 				.toList();
 			assertThat(groups).as(sort).hasSize(9).doesNotHaveDuplicates();
 			assertThat(groups.getFirst()).as(sort).contains("GET /slower");
+			for (int i = 0; i < pages.size() - 1; i++) {
+				assertThat(pages.get(i).path("next_group_keys")).as(sort)
+					.containsExactlyElementsOf(pages.subList(i + 1, pages.size()).stream()
+						.flatMap(page -> page.path("transaction_groups").valueStream())
+						.map(ToolPagingIntegrationTest::groupKey).toList());
+			}
 		}
 		assertThat(error("performance_overview", Map.of("sort", "p95_ms", "cursor",
 				cursor(call("performance_overview", Map.of("limit", 1))))))
 			.isEqualTo(ANOTHER_QUERY);
+	}
+
+	@Test
+	void aRankingPreviewsTheNextKeysWithoutCountingThemOrSkippingThemOnTheNextPage() {
+		for (int i = 1; i <= 27; i++) {
+			group(shop, "route " + i, "http.server", 5, 100 - i);
+		}
+
+		for (int limit : List.of(15, 20)) {
+			List<JsonNode> pages = pages("performance_overview", Map.of("limit", limit), "transaction_groups");
+			assertThat(pages).hasSize(2);
+			assertThat(pages.getFirst().path("returned").asInt()).isEqualTo(limit);
+			assertThat(pages.getFirst().path("next_group_keys")).containsExactlyElementsOf(
+					pages.getLast().path("transaction_groups").valueStream()
+						.map(ToolPagingIntegrationTest::groupKey)
+						.toList());
+			assertThat(pages.getLast().has("next_group_keys")).isFalse();
+		}
+	}
+
+	private static JsonNode groupKey(JsonNode group) {
+		return ((ObjectNode) group).deepCopy().retain("project_slug", "name", "op");
+	}
+
+	@Test
+	void aLargeRankingPreviewsOnlyTheLeadingKeysThatFit() {
+		for (int i = 1; i <= 120; i++) {
+			group(shop, "path " + i, "http.server", 5, 200 - i);
+		}
+
+		List<JsonNode> pages = pages("performance_overview", Map.of("limit", 20), "transaction_groups");
+		assertThat(pages).hasSize(6);
+		JsonNode keys = pages.getFirst().path("next_group_keys");
+		assertThat(keys).hasSizeBetween(1, 19);
+		List<JsonNode> next = pages.get(1).path("transaction_groups").valueStream()
+			.map(ToolPagingIntegrationTest::groupKey).toList();
+		assertThat(keys).containsExactlyElementsOf(next.subList(0, keys.size()));
+		assertThat(mapper.writeValueAsBytes(Map.of("next_group_keys", keys)).length - 1).isLessThanOrEqualTo(1024);
+		int commasBeforeTheNextKey = keys.size();
+		assertThat(mapper.writeValueAsBytes(Map.of("next_group_keys", next.subList(0, keys.size() + 1))).length - 1)
+			.as("the next key fits only if the commas are not counted")
+			.isGreaterThan(1024)
+			.isLessThanOrEqualTo(1024 + commasBeforeTheNextKey);
+	}
+
+	@Test
+	void thePreviewFitsOneKiBIncludingItsFieldNameAndStopsAtTheFirstKeyThatDoesNotFit() {
+		String prefix = "📦".repeat(220);
+		int bytes = mapper.writeValueAsBytes(Map.of("next_group_keys",
+				List.of(Map.of("project_slug", "shop", "name", prefix, "op", "http.server")))).length - 1;
+		String exact = prefix + "x".repeat(1024 - bytes);
+		group(shop, "first", "http.server", 5, 400);
+		group(shop, exact, "http.server", 5, 300);
+		group(shop, exact + "x", "http.server", 5, 200);
+		group(shop, "last", "http.server", 5, 100);
+
+		List<JsonNode> pages = pages("performance_overview", Map.of("limit", 1), "transaction_groups");
+		assertThat(pages.getFirst().path("next_group_keys")).extracting(key -> key.path("name").asString())
+			.containsExactly(exact);
+		assertThat(pages.get(1).has("next_group_keys")).isFalse();
+		assertThat(pages.get(2).path("next_group_keys")).extracting(key -> key.path("name").asString())
+			.containsExactly("last");
+	}
+
+	@Test
+	void aPreviewCannotDisplaceOrShortenFullRowsNearTheResponseCap() {
+		String large = "a".repeat(19_000);
+		group(shop, "first", "http.server", 5, 400);
+		group(shop, large, "http.server", 5, 300);
+		group(shop, "b".repeat(700), "http.server", 5, 200);
+
+		List<JsonNode> pages = pages("performance_overview", Map.of("limit", 100), "transaction_groups");
+		assertThat(pages.getFirst().path("transaction_groups")).extracting(group -> group.path("name").asString())
+			.containsExactly("first", large);
+		assertThat(pages.getFirst().has("next_group_keys")).isFalse();
+		assertThat(pages.getLast().path("transaction_groups")).extracting(group -> group.path("name").asString())
+			.containsExactly("b".repeat(700));
 	}
 
 	@Test
@@ -498,7 +659,7 @@ class ToolPagingIntegrationTest {
 
 		assertThat(pages).hasSizeGreaterThan(1).allSatisfy(page -> {
 			assertThat(page.path("matched").asInt()).isEqualTo(30);
-			assertThat(page.path("same_for_all")).isEqualTo(mapper.readTree("""
+			assertThat(page.path("same_on_this_page")).isEqualTo(mapper.readTree("""
 					{"requested_url": "https://shop.example.invalid", "final_url": "https://shop.example.invalid/down",
 					 "error": "HTTP 503"}"""));
 			assertThat(page.path("failed_checks").get(0).propertyNames()).doesNotContain("requested_url", "final_url",
@@ -517,12 +678,12 @@ class ToolPagingIntegrationTest {
 		jdbc.sql("UPDATE uptime_check SET error = 'HTTP 500' WHERE id = (SELECT min(id) FROM uptime_check)").update();
 
 		JsonNode two = call("list_failed_uptime_checks", Map.of("monitor_id", monitor));
-		assertThat(two.path("same_for_all").propertyNames()).containsExactly("requested_url", "final_url");
+		assertThat(two.path("same_on_this_page").propertyNames()).containsExactly("requested_url", "final_url");
 		assertThat(two.path("failed_checks").valueStream().map(check -> check.path("error").asString()).toList())
 			.containsExactlyInAnyOrder("HTTP 500", "HTTP 503");
 
 		JsonNode one = call("list_failed_uptime_checks", Map.of("monitor_id", monitor, "limit", 1));
-		assertThat(one.has("same_for_all")).isFalse();
+		assertThat(one.has("same_on_this_page")).isFalse();
 		assertThat(one.path("failed_checks").get(0).path("requested_url").asString())
 			.isEqualTo("https://shop.example.invalid");
 	}
@@ -758,18 +919,19 @@ class ToolPagingIntegrationTest {
 	}
 
 	@Test
-	void anIssuesOccurrencesListOnlyTheBucketsThatHoldEvents() {
+	void occurrenceCountsKeepQuietBucketsOnBothSidesOfAnEvent() {
 		UUID event = event("{}");
 		long issue = jdbc.sql("SELECT issue_id FROM event WHERE id = ?").param(event).query(Long.class).single();
+		Instant start = at.truncatedTo(ChronoUnit.MINUTES).minusSeconds(60);
 
-		JsonNode frequency = call("get_issue", Map.of("issue_id", issue)).path("event_frequency");
+		JsonNode frequency = call("get_issue", Map.of("issue_id", issue, "from", start.toString(),
+				"to", start.plusSeconds(180).toString())).path("event_frequency");
 
-		assertThat(frequency.path("bucket_seconds").asLong()).isPositive();
-		assertThat(frequency.path("buckets")).singleElement().satisfies(bucket -> {
-			assertThat(bucket.path("events_stored").asInt()).isEqualTo(1);
-			assertThat(Instant.parse(bucket.path("start").asString()))
-				.isBetween(at.minusSeconds(frequency.path("bucket_seconds").asLong()), at);
-		});
+		assertThat(frequency.path("bucket_seconds").asLong()).isEqualTo(60);
+		assertThat(frequency.path("buckets").valueStream().map(bucket -> bucket.path("events_stored").asInt(-1)))
+			.containsExactly(0, 1, 0);
+		assertThat(frequency.path("buckets").valueStream().map(bucket -> Instant.parse(bucket.path("start").asString())))
+			.containsExactly(start, start.plusSeconds(60), start.plusSeconds(120));
 	}
 
 	@Test
@@ -792,6 +954,57 @@ class ToolPagingIntegrationTest {
 			.satisfies(caveat -> assertThat(caveat).startsWith("1 matching Issues received Events"));
 		assertThat(caveats(call("list_issues",
 				with(with(filtered, "to", at.plusSeconds(90).toString()), "cursor", cursor(untilThen))))).isEmpty();
+	}
+
+	@Test
+	void anEmptyIssueListSaysHowManyIssuesOfAnotherStatusTheOtherFiltersMatch() {
+		issues(3, "Crash");
+		issues(1, "Unrelated");
+		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE title LIKE '%Crash%'").update();
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Crash", "status", "unresolved")))).hasSize(2)
+			.last()
+			.isEqualTo("Issues of another status match the other filters: 3 resolved. Pass that status to list them.");
+
+		jdbc.sql("UPDATE issue SET status = 'muted' WHERE id = (SELECT min(id) FROM issue WHERE title LIKE '%Crash%')").update();
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Crash", "status", "unresolved")))).last()
+			.isEqualTo("Issues of another status match the other filters: 2 resolved, 1 muted (all time). Pass that status to list them.");
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Unrelated", "status", "muted",
+				"from", "2026-01-01T00:00:00Z", "to", "9999-01-01T00:00:00Z")))).last()
+			.isEqualTo("Issues of another status match the other filters between 2026-01-01T00:00:00Z and "
+					+ "9999-01-01T00:00:00Z: 1 unresolved. Pass that status to list them.");
+
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "nothing")))).singleElement()
+			.satisfies(caveat -> assertThat(caveat).startsWith("No Issue matched."));
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Crash", "status", "resolved")))).isEmpty();
+
+		issues(10_001, "Flood");
+		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE title LIKE '%Flood%'").update();
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Flood", "status", "unresolved")))).last()
+			.isEqualTo("Issues of another status match the other filters: over 10000 resolved. Pass that status to list them.");
+	}
+
+	@Test
+	void aLaterPageLeftEmptyByIssuesThatMovedDoesNotSayNothingMatched() {
+		for (String status : List.of("both", "muted")) {
+			jdbc.sql("DELETE FROM issue").update();
+			issues(2, "Crash");
+			issues(1, "Resolved elsewhere");
+			jdbc.sql("UPDATE issue SET status = ? WHERE title LIKE 'Crash%'")
+				.param("muted".equals(status) ? "muted" : "unresolved").update();
+			jdbc.sql("UPDATE issue SET last_seen = last_seen - interval '1 hour' WHERE title = 'Crash 1'").update();
+			Map<String, Object> crashes = Map.of("title_contains", "Crash", "status", status, "limit", 1);
+			String cursor = cursor(call("list_issues", crashes));
+			jdbc.sql("UPDATE issue SET last_seen = last_seen + interval '90 minutes' WHERE title = 'Crash 1'").update();
+
+			Map<String, Object> next = new HashMap<>(crashes);
+			next.put("cursor", cursor);
+			JsonNode second = call("list_issues", next);
+
+			assertThat(second.path("issues")).as(status).isEmpty();
+			assertThat(second.path("matched").asInt()).as(status).isEqualTo(2);
+			assertThat(caveats(second)).as(status).contains("No Issue is left after the previous page.")
+				.noneMatch(caveat -> caveat.contains("No Issue matched") || caveat.contains("another status"));
+		}
 	}
 
 	@Test
@@ -851,7 +1064,9 @@ class ToolPagingIntegrationTest {
 
 		JsonNode result = call("list_projects", Map.of());
 
-		assertThat(result.path("projects").get(0).path("recent_releases")).hasSize(10);
+		JsonNode releases = result.path("projects").get(0).path("recent_releases");
+		assertThat(releases).hasSize(10);
+		assertThat(releases.get(0).asString()).isEqualTo("shop@10");
 		assertThat(caveats(result)).isEmpty();
 	}
 
@@ -921,6 +1136,9 @@ class ToolPagingIntegrationTest {
 		do {
 			JsonNode page = call(tool, next);
 			assertThat(page.path(rows)).as("%s page %d", tool, pages.size() + 1).isNotEmpty();
+			if (page.has("matched") || page.has("matched_at_least")) {
+				assertThat(page.path("returned").asInt(-1)).as(tool).isEqualTo(page.path(rows).size());
+			}
 			pages.add(page);
 			next.put("cursor", page.path("next_cursor").asString(""));
 			assertThat(pages).as("%s never ends", tool).hasSizeLessThan(MORE_PAGES_THAN_ANY_TEST_NEEDS);

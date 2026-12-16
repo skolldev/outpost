@@ -69,7 +69,7 @@ def testForks = Math.min(4, Math.max(1, Runtime.runtime.availableProcessors().in
 
 tasks.named('test') {
 	useJUnitPlatform {
-		excludeTags 'benchmark', 'mcp-surface-baseline'
+		excludeTags 'benchmark'
 	}
 	maxParallelForks = testForks
 	systemProperty 'user.timezone', testTimeZone
@@ -103,26 +103,6 @@ tasks.named('test') {
 	inputs.files(fileTree('../docs/adr') { include '0056-*.md' })
 		.withPropertyName('capTableReadByMcpSurfaceCapsTest')
 		.withPathSensitivity(PathSensitivity.NONE)
-	inputs.files('config/mcp-surface-baseline.txt')
-		.withPropertyName('baselineReadByMcpSurfaceCapsTest')
-		.withPathSensitivity(PathSensitivity.NONE)
-}
-
-tasks.register('updateMcpSurfaceBaseline', Test) {
-	description = 'Lowers config/mcp-surface-baseline.txt to a fresh measurement and fails on anything that grew. Never raises an entry. Requires Docker.'
-	group = 'verification'
-	testClassesDirs = sourceSets.test.output.classesDirs
-	classpath = sourceSets.test.runtimeClasspath
-	useJUnitPlatform {
-		includeTags 'mcp-surface-baseline'
-	}
-	systemProperty 'user.timezone', testTimeZone
-	outputs.upToDateWhen { false }
-	outputs.doNotCacheIf('it rewrites a checked-in file') { true }
-	testLogging {
-		events 'failed'
-		exceptionFormat = 'full'
-	}
 }
 
 def pitTargets = { String property ->
@@ -141,7 +121,7 @@ pitest {
 	targetTests = pitTargets('pit.tests')
 	excludedTestClasses = pitTargets('pit.excludedTests')
 	features = pitScope ? ["+DIFFSCOPE(file[${pitScope}])".toString()] : []
-	excludedGroups = ['benchmark', 'mcp-surface-baseline']
+	excludedGroups = ['benchmark']
 	jvmArgs = ["-Duser.timezone=${testTimeZone}"]
 	threads = testForks
 	outputFormats = ['XML', 'HTML']

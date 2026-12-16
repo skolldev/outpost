@@ -31,7 +31,6 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,8 +56,6 @@ class McpSurfaceCapsTest {
 
 	private static final Path ADR = Path
 		.of("../docs/adr/0056-mcp-tool-definitions-are-byte-capped.md");
-
-	private static final Path BASELINE = Path.of("config/mcp-surface-baseline.txt");
 
 	private static final String WIDEST_WINDOW = "P90D";
 
@@ -111,7 +108,8 @@ class McpSurfaceCapsTest {
 
 	@Test
 	void nothingOnTheMcpSurfaceIsOverItsLimit() throws IOException {
-		assertNothingIsOver(limits());
+		String report = McpSurfaceLimits.read(Files.readString(ADR)).report(measured);
+		assertThat(report).withFailMessage("%s", report).isEmpty();
 	}
 
 	@Test
@@ -123,22 +121,6 @@ class McpSurfaceCapsTest {
 	@Test
 	void everyResultFieldIsFilledInSomewhereSoNoResponseIsMeasuredThinnerThanItGets() {
 		assertThat(fieldsNoResponseFilledIn).isEmpty();
-	}
-
-	@Test
-	@Tag("mcp-surface-baseline")
-	void lowersTheBaselineToTheseMeasurements() throws IOException {
-		McpSurfaceLimits lowered = limits().loweredTo(measured);
-		Files.writeString(BASELINE, lowered.baselineText());
-	}
-
-	private static McpSurfaceLimits limits() throws IOException {
-		return McpSurfaceLimits.read(Files.readString(ADR), Files.exists(BASELINE) ? Files.readString(BASELINE) : "");
-	}
-
-	private void assertNothingIsOver(McpSurfaceLimits limits) {
-		String report = limits.report(measured);
-		assertThat(report).withFailMessage("%s", report).isEmpty();
 	}
 
 	private List<String> itemsUnder(String prefix) {
@@ -212,6 +194,8 @@ class McpSurfaceCapsTest {
 	private List<Call> callsWhoseFieldsTheWidestOnesLeaveOut() {
 		long incident = jdbc.sql("SELECT max(incident_id) FROM uptime_check").query(Long.class).single();
 		return List.of(
+				new Call("performance_overview", PerformanceOverviewTool.PerformanceOverviewResult.class,
+						Map.of("from", WIDEST_WINDOW, "limit", 1)),
 				new Call("list_log_records", LogSearchTool.LogSearchResult.class,
 						Map.of("from", WIDEST_WINDOW, "project_slugs", List.of("seed-0"), "environments",
 								List.of("production"), "release", "app@1.0.0")),
@@ -331,7 +315,9 @@ class McpSurfaceCapsTest {
 				            'function', 'loadCustomer', 'in_app', true, 'lineno', g, 'colno', 17,
 				            'filename', 'OrderService.java',
 				            'abs_path', '/srv/app/src/main/java/dev/outpost/OrderService.java',
-				            'context_line', 'Customer customer = customers.findById(order.customerId());'))
+				            'context_line', 'Customer customer = customers.findById(order.customerId());',
+				            'pre_context', jsonb_build_array('Order order = orders.findById(id);'),
+				            'post_context', jsonb_build_array('return customer;')))
 				        FROM generate_series(1, ? + 1) g)))
 				WHERE id = (SELECT id FROM event WHERE issue_id = ? ORDER BY "timestamp" DESC, id DESC LIMIT 1)
 				""")

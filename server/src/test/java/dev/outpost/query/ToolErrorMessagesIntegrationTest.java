@@ -195,8 +195,9 @@ class ToolErrorMessagesIntegrationTest {
 		assertThat(refusal("list_issues", Map.of("from", "P1X")))
 			.isEqualTo("from must be an ISO-8601 instant such as 2026-12-01T00:00:00Z, or a duration such as PT1H, P7D or "
 					+ "P2W; got 'P1X'.");
-		assertThat(refusal("list_issues", Map.of("to", "PT1H")))
-			.isEqualTo("to must be an ISO-8601 instant such as 2026-12-01T00:00:00Z; got 'PT1H'.");
+		assertThat(refusal("list_issues", Map.of("to", "yesterday")))
+			.isEqualTo("to must be an ISO-8601 instant such as 2026-12-01T00:00:00Z, or a duration such as PT1H, P7D or "
+					+ "P2W; got 'yesterday'.");
 		assertThat(refusal("list_issues", Map.of("from", "P1M")))
 			.isEqualTo("from takes weeks, days, hours, minutes or seconds, such as P30D; got 'P1M'.");
 		assertThat(refusal("list_issues", Map.of("from", "P3000000D")))

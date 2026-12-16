@@ -8,10 +8,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(8)
 class TraceTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -59,15 +61,16 @@ class TraceTool implements Tool {
 
 	private static final int SPANS_KEPT_ON_THE_FIRST_PAGE = 10;
 
-	private static final ToolInput<String> CURSOR = ToolInput.text("cursor",
-			"next_cursor from the previous call; pages the Spans.");
+	private static final ToolInput<String> CURSOR = ToolInput.text("cursor")
+		.describedAs("next_cursor from the previous call; pages the Spans.");
 
-	private static final ToolInput<String> TRACE_ID = ToolInput.traceId("32-character hex Trace ID.")
+	private static final ToolInput<String> TRACE_ID = ToolInput.traceId()
+		.describedAs("32 hex characters, from get_issue, list_log_records or list_transactions.")
 		.required("a Trace ID from get_issue, list_log_records or list_transactions");
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("get_trace", """
 			Get one Trace: its Transactions, Spans and error Events across all Projects. list_log_records with \
-			trace_id lists its Log Records. Spans nest by parent_span_id.""",
+			trace_id lists its Log Records.""",
 			TRACE_ID, CURSOR);
 
 	private final JdbcTemplate jdbc;

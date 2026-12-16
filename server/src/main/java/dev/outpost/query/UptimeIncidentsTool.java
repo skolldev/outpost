@@ -6,15 +6,17 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(12)
 class UptimeIncidentsTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record UptimeIncidentsResult(ToolSupport.Window window, @Nullable Long matched,
-			@Nullable Long matched_at_least, List<IncidentPayload> incidents, @Nullable String next_cursor,
-			List<String> caveats) {
+			@Nullable Long matched_at_least, int returned, List<IncidentPayload> incidents,
+			@Nullable String next_cursor, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -27,22 +29,18 @@ class UptimeIncidentsTool implements Tool {
 
 	static final int MAX_LIMIT = UptimeStatusService.INCIDENT_PAGE_SIZE;
 
-	private static final ToolInput<Long> MONITOR_ID = ToolInput.id("monitor_id",
-			"From list_uptime_monitors. Omit for every Uptime Monitor.");
+	private static final ToolInput<Long> MONITOR_ID = ToolInput.id("monitor_id")
+		.describedAs("From list_uptime_monitors.");
 
 	private static final ToolInput<String> FROM = UptimeToolArguments.FROM;
 
-	private static final ToolInput<String> TO = UptimeToolArguments.TO;
-
-	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT,
-			"Incidents to return.")
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT)
 		.withDefault(DEFAULT_LIMIT);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_uptime_incidents", """
-			The Incidents of every Uptime Monitor or one, newest first, open or closed, underway in a \
-			time window. list_failed_uptime_checks with an incident_id returns the failed Checks \
-			behind one.""",
-			MONITOR_ID, FROM, TO, LIMIT, PageCursor.INPUT);
+			List Incidents, newest first, open or closed, for every Uptime Monitor or one. An Incident opens \
+			after three consecutive failed Uptime Checks and closes at the next success.""",
+			MONITOR_ID, FROM, CommonInputs.TO, LIMIT, PageCursor.INPUT);
 
 	private final UptimeStatusService uptime;
 
@@ -78,7 +76,7 @@ class UptimeIncidentsTool implements Tool {
 			caveats.add("No Incident was open between " + window.from() + " and " + window.to() + ".");
 		}
 		return support.budget().page(incidents, arguments.get(LIMIT),
-				shown -> new UptimeIncidentsResult(window, matched.matched(), matched.matchedAtLeast(),
+				shown -> new UptimeIncidentsResult(window, matched.matched(), matched.matchedAtLeast(), shown.size(),
 						shown.stream().map(UptimeIncidentsTool::payload).toList(),
 						shown.size() < incidents.size() ? cursor.after(UptimeStatusService.cursorAfter(shown.getLast()))
 								: null,

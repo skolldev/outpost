@@ -23,7 +23,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 record PageCursor(String tool, String query, Instant firstReadAt, @Nullable String position) {
 
-	static final ToolInput<String> INPUT = ToolInput.text("cursor", "next_cursor from the previous page.");
+	static final ToolInput<String> INPUT = ToolInput.text("cursor")
+		.describedAs("next_cursor from the previous page.");
 
 	private static final Set<String> MAY_CHANGE_BETWEEN_PAGES = Set.of("cursor", "limit");
 

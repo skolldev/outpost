@@ -112,11 +112,6 @@ class McpSurfaceIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 	}
 
-	private static final List<String> TOOLS = List.of("list_projects", "list_issues", "get_issue",
-			"get_event_payload", "list_log_records", "list_log_attribute_keys", "list_log_attribute_values", "get_trace",
-			"performance_overview", "list_transactions", "list_uptime_monitors", "list_uptime_incidents",
-			"list_failed_uptime_checks");
-
 	@Test
 	void theHandshakeNamesTheServerAndAdvertisesToolsOnly() {
 		ResponseEntity<String> response = post(initialize(), readToken);
@@ -128,63 +123,6 @@ class McpSurfaceIntegrationTest {
 		assertThat(result.path("capabilities").path("tools")).isNotEmpty();
 		assertThat(result.path("capabilities").propertyNames())
 			.doesNotContain("resources", "prompts", "completions");
-	}
-
-	@Test
-	void aClientListsEveryToolThisSurfaceOffersAndNoOthers() {
-		connect();
-
-		JsonNode tools = rpc("tools/list", Map.of()).path("tools");
-
-		assertThat(tools.valueStream().map(tool -> tool.path("name").asString()).toList())
-			.containsExactlyInAnyOrderElementsOf(TOOLS);
-		assertThat(tools.valueStream().toList()).allSatisfy(tool -> {
-			assertThat(tool.path("annotations").path("readOnlyHint").asBoolean())
-				.as("%s is not annotated read-only", tool.path("name").asString())
-				.isTrue();
-		});
-	}
-
-	@Test
-	void enumeratedParametersAdvertiseTheirValuesInTheSchema() {
-		connect();
-
-		JsonNode tools = rpc("tools/list", Map.of()).path("tools");
-		assertThat(enumValues(tools, "list_issues", "status")).containsExactly("unresolved", "resolved", "muted");
-		assertThat(enumValues(tools, "list_issues", "sort")).containsExactly("last_seen", "events_received_all_time", "first_seen");
-		assertThat(enumValues(tools, "list_transactions", "sort")).containsExactly("duration_ms", "start_ts");
-		assertThat(enumValues(tools, "performance_overview", "sort")).containsExactly("total_ms", "p95_ms", "p50_ms",
-				"transactions_received");
-	}
-
-	private static List<String> enumValues(JsonNode tools, String tool, String parameter) {
-		return tools.valueStream()
-			.filter(candidate -> tool.equals(candidate.path("name").asString()))
-			.findFirst()
-			.orElseThrow()
-			.path("inputSchema")
-			.path("properties")
-			.path(parameter)
-			.path("enum")
-			.valueStream()
-			.map(JsonNode::asString)
-			.toList();
-	}
-
-	@Test
-	void getIssueAdvertisesItsSchema() {
-		connect();
-
-		JsonNode tool = rpc("tools/list", Map.of()).path("tools")
-			.valueStream()
-			.filter(candidate -> "get_issue".equals(candidate.path("name").asString()))
-			.findFirst()
-			.orElseThrow();
-		JsonNode properties = tool.path("inputSchema").path("properties");
-		assertThat(properties.propertyNames()).containsExactlyInAnyOrder("issue_id", "environment",
-				"log_window_minutes", "from", "to");
-		assertThat(tool.path("inputSchema").path("required")).singleElement()
-			.satisfies(required -> assertThat(required.asString()).isEqualTo("issue_id"));
 	}
 
 	@Test
@@ -372,6 +310,83 @@ class McpSurfaceIntegrationTest {
 		assertThat(functions(context)).hasSize(40).startsWith("frame40").endsWith("frame1");
 		assertThat(caveats(context)).anySatisfy(caveat -> assertThat(caveat)
 			.contains("Only the 40 frames nearest the throw site are returned, of 41 in the stack."));
+	}
+
+	@Test
+	void theAppFramesNearestTheThrowSiteCarryTheSourceLinesAroundTheFailingOne() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		String frames = IntStream.range(0, 8)
+			.mapToObj(i -> """
+					{"function": "frame%d", "in_app": %s, "context_line": "failing",
+					 "pre_context": ["b7", "b6", "b5", "b4", "b3", "b2", "b1"],
+					 "post_context": ["a1", "a2", "a3", "a4", "a5", "a6"]}""".formatted(i, i != 6))
+			.collect(Collectors.joining(",", "[", "]"));
+		jdbc.sql("UPDATE event SET data = jsonb_set(data, '{exception,values,0,stacktrace,frames}', ?::jsonb) "
+				+ "WHERE issue_id = ?")
+			.param(frames)
+			.param(issueId)
+			.update();
+		connect();
+
+		List<JsonNode> returned = callTool(Map.of("issue_id", issueId)).path("exception").path("frames").valueStream().toList();
+
+		assertThat(returned).hasSize(8).allSatisfy(frame -> assertThat(frame.path("context_line").asString()).isEqualTo("failing"));
+		assertThat(returned.getFirst().path("pre_context")).isEqualTo(mapper.readTree("""
+				["b5", "b4", "b3", "b2", "b1"]"""));
+		assertThat(returned.getFirst().path("post_context")).isEqualTo(mapper.readTree("""
+				["a1", "a2", "a3", "a4", "a5"]"""));
+		assertThat(returned.stream().filter(frame -> frame.has("pre_context")).map(frame -> frame.path("function").asString()))
+			.containsExactly("frame7", "frame5", "frame4", "frame3", "frame2");
+		assertThat(returned.stream().filter(frame -> frame.has("post_context"))).hasSize(5);
+	}
+
+	@Test
+	void sourceLinesLeftOutAreDisclosedAndCompleteOnesAreNot() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+		String whole = frame(true, 5, 5);
+
+		assertThat(sourceLineCaveats(issueId, whole, whole, whole, whole, whole)).isEmpty();
+		assertThat(sourceLineCaveats(issueId, frame(false, 0, 0), frame(true, 0, 0))).isEmpty();
+		for (List<String> cut : List.of(List.of(frame(true, 6, 5)), List.of(frame(true, 5, 6)),
+				List.of(frame(false, 1, 0)), List.of(frame(false, 0, 1)),
+				List.of(whole, whole, whole, whole, whole, whole))) {
+			assertThat(sourceLineCaveats(issueId, cut.toArray(String[]::new))).as("%s", cut).singleElement()
+				.isEqualTo("Source lines around a frame are returned only for the 5 in_app frames nearest the throw site, "
+						+ "at most 5 on each side. get_event_payload returns them all.");
+		}
+		String[] fortyOne = IntStream.range(0, 41).mapToObj(i -> i == 0 ? whole : frame(false, 0, 0)).toArray(String[]::new);
+		assertThat(sourceLineCaveats(issueId, fortyOne)).isEmpty();
+		fortyOne[1] = frame(false, 1, 0);
+		assertThat(sourceLineCaveats(issueId, fortyOne)).hasSize(1);
+	}
+
+	private static String frame(boolean inApp, int linesBefore, int linesAfter) {
+		return """
+				{"function": "f", "in_app": %s, "context_line": "failing", "pre_context": [%s], "post_context": [%s]}"""
+			.formatted(inApp, String.join(",", java.util.Collections.nCopies(linesBefore, "\"b\"")),
+					String.join(",", java.util.Collections.nCopies(linesAfter, "\"a\"")));
+	}
+
+	private List<String> sourceLineCaveats(long issueId, String... frames) {
+		jdbc.sql("UPDATE event SET data = jsonb_set(data, '{exception,values,0,stacktrace,frames}', ?::jsonb) "
+				+ "WHERE issue_id = ?")
+			.param("[" + String.join(",", frames) + "]")
+			.param(issueId)
+			.update();
+		return caveats(callTool(Map.of("issue_id", issueId))).stream().filter(caveat -> caveat.startsWith("Source lines")).toList();
+	}
+
+	@Test
+	void aFrameWithoutSourceLinesHasNoFieldsForThem() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+
+		assertThat(callTool(Map.of("issue_id", issueId)).path("exception").path("frames").get(0).propertyNames())
+			.doesNotContain("pre_context", "post_context");
 	}
 
 	@Test

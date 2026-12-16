@@ -71,7 +71,11 @@ class McpToolPerformanceTest {
 				String sql = QueryPlans.listIssues(List.of(), null, status, null, from, to, null, sort, null).sql();
 
 				assertThat(sql).as("list_issues, status=%s sort=%s", status, sort).contains("AND status = ?");
-				if ("muted".equals(status)) {
+				if ("both".equals(status)) {
+					assertThat(sql.split(" UNION ALL ")).hasSize(2).allSatisfy(branch -> assertThat(branch)
+						.contains("AND status = ?", "AND last_seen >= ?", "ORDER BY", "LIMIT "));
+				}
+				else if ("muted".equals(status)) {
 					assertThat(sql).as("list_issues, status=muted sort=%s", sort).doesNotContain("last_seen >= ?");
 				}
 				else {

@@ -14,8 +14,8 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
-record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaultValue, Map<String, Object> schema,
-		Function<Object, T> reader) {
+record ToolInput<T>(String name, @Nullable String whatToPass, Function<ToolArguments, @Nullable T> defaultValue,
+		Map<String, Object> schema, Function<Object, T> reader) {
 
 	private static final Pattern WHOLE_NUMBER = Pattern.compile("-?\\d{1,19}");
 
@@ -24,16 +24,16 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 	private static final Pattern EVENT_ID = Pattern
 		.compile("(\\p{XDigit}{8})-?(\\p{XDigit}{4})-?(\\p{XDigit}{4})-?(\\p{XDigit}{4})-?(\\p{XDigit}{12})");
 
-	static ToolInput<String> text(String name, String description) {
-		return declare(name, "string", description, value -> string(name, value));
+	static ToolInput<String> text(String name) {
+		return declare(name, "string", value -> string(name, value));
 	}
 
-	static ToolInput<List<String>> texts(String name, String description) {
-		return declare(name, "array", description, value -> strings(name, value)).with("items", Map.of("type", "string"));
+	static ToolInput<List<String>> texts(String name) {
+		return declare(name, "array", value -> strings(name, value)).with("items", Map.of("type", "string"));
 	}
 
-	static ToolInput<String> oneOf(String name, Collection<String> values, String description) {
-		return declare(name, "string", description, value -> {
+	static ToolInput<String> oneOf(String name, Collection<String> values) {
+		return declare(name, "string", value -> {
 			String chosen = string(name, value);
 			if (!values.contains(chosen)) {
 				throw new RefusedInputException(
@@ -43,8 +43,8 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 		}).with("enum", List.copyOf(values));
 	}
 
-	static ToolInput<Integer> between(String name, int minimum, int maximum, String description) {
-		return declare(name, "integer", description, value -> {
+	static ToolInput<Integer> between(String name, int minimum, int maximum) {
+		return declare(name, "integer", value -> {
 			String expected = "an integer from " + minimum + " to " + maximum;
 			long number = wholeNumber(name, expected, value);
 			if (number < minimum || number > maximum) {
@@ -54,12 +54,12 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 		}).with("minimum", minimum).with("maximum", maximum);
 	}
 
-	static ToolInput<Long> id(String name, String description) {
-		return declare(name, "integer", description, value -> wholeNumber(name, "an integer", value));
+	static ToolInput<Long> id(String name) {
+		return declare(name, "integer", value -> wholeNumber(name, "an integer", value));
 	}
 
-	static ToolInput<String> traceId(String description) {
-		return declare("trace_id", "string", description, value -> {
+	static ToolInput<String> traceId() {
+		return declare("trace_id", "string", value -> {
 			String supplied = string("trace_id", value);
 			String traceId = supplied.toLowerCase(Locale.ROOT);
 			if (!TRACE_ID.matcher(traceId).matches()) {
@@ -69,8 +69,8 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 		});
 	}
 
-	static ToolInput<UUID> eventId(String description) {
-		return declare("event_id", "string", description, value -> {
+	static ToolInput<UUID> eventId() {
+		return declare("event_id", "string", value -> {
 			String supplied = string("event_id", value);
 			Matcher eventId = EVENT_ID.matcher(supplied);
 			if (!eventId.matches()) {
@@ -79,6 +79,10 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 			}
 			return UUID.fromString(eventId.replaceFirst("$1-$2-$3-$4-$5"));
 		});
+	}
+
+	ToolInput<T> describedAs(String description) {
+		return with("description", description);
 	}
 
 	ToolInput<T> required(String whatToPass) {
@@ -90,7 +94,12 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 	}
 
 	ToolInput<T> withDefault(T value) {
-		return new ToolInput<>(name, whatToPass, value, with("default", value).schema(), reader);
+		return new ToolInput<>(name, whatToPass, arguments -> value, with("default", value).schema(), reader);
+	}
+
+	ToolInput<T> withoutDefaultWhenSupplied(ToolInput<?> other) {
+		return new ToolInput<>(name, whatToPass, arguments -> arguments.omits(other) ? defaultValue.apply(arguments) : null,
+				schema, reader);
 	}
 
 	private ToolInput<T> with(String keyword, Object value) {
@@ -110,9 +119,8 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 		return null;
 	}
 
-	private static <T> ToolInput<T> declare(String name, String type, String description,
-			Function<Object, T> reader) {
-		return new ToolInput<>(name, null, null, Map.of("type", type), reader).with("description", description);
+	private static <T> ToolInput<T> declare(String name, String type, Function<Object, T> reader) {
+		return new ToolInput<>(name, null, arguments -> null, Map.of("type", type), reader);
 	}
 
 	private static boolean omitted(@Nullable Object value) {

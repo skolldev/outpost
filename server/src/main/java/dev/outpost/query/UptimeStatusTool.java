@@ -7,9 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 @Component
+@Order(11)
 class UptimeStatusTool implements Tool {
 
 	public record UptimeStatusResult(ToolSupport.Window window, List<MonitorPayload> monitors, List<String> caveats) {
@@ -37,20 +39,14 @@ class UptimeStatusTool implements Tool {
 
 	static final int DEFAULT_DAYS = 7;
 
-	private static final ToolInput<List<String>> PROJECT_SLUGS = ToolInput.texts("project_slugs",
-			"Project slugs from list_projects. Omit for every Project.");
-
-	private static final ToolInput<Integer> DAYS = ToolInput.between("days", 1, UptimeStatusService.WINDOW_DAYS,
-			"Days of history to count Uptime Checks over, ending today in UTC.")
+	private static final ToolInput<Integer> DAYS = ToolInput.between("days", 1, UptimeStatusService.WINDOW_DAYS)
+		.describedAs("Days of history, ending today in UTC.")
 		.withDefault(DEFAULT_DAYS);
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_uptime_monitors", """
-			Every Uptime Monitor with how its last Uptime Check went (succeeded, failed or none), the Incident \
-			open against it if any (three consecutive failed Checks open one), and the days on which Uptime \
-			Checks failed. For a Monitor's Incident history and the failed Uptime Checks behind it, pass \
-			its id to list_uptime_incidents and list_failed_uptime_checks. Read the `caveats` array: the \
-			percentages count probes, not availability.""",
-			PROJECT_SLUGS, DAYS);
+			List Uptime Monitors with their last Uptime Check and any open Incident, which opens after three \
+			consecutive failed Checks. list_uptime_incidents and list_failed_uptime_checks show the history.""",
+			CommonInputs.PROJECT_SLUGS, DAYS);
 
 	private final UptimeStatusService uptime;
 
@@ -68,7 +64,7 @@ class UptimeStatusTool implements Tool {
 
 	@Override
 	public UptimeStatusResult call(ToolArguments arguments) {
-		List<Long> projectIds = support.projects().resolve(arguments.get(PROJECT_SLUGS));
+		List<Long> projectIds = support.projects().resolve(arguments.get(CommonInputs.PROJECT_SLUGS));
 		int days = arguments.get(DAYS);
 		ToolSupport.Window window = new ToolSupport.Window(UptimeStatusService.startOfHistory(days).toString(),
 				Instant.now().toString());
