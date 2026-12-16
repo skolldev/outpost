@@ -24,6 +24,11 @@ try {
 } finally {
   removePrefix();
 }
+endDespiteTerminalWorker();
+
+function endDespiteTerminalWorker(): never {
+  process.exit(0);
+}
 
 function install(file: string): void {
   execFileSync('npm', ['install', '--global', '--offline', '--prefix', prefix, file], {
