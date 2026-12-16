@@ -37,6 +37,7 @@ const outpost = {
   beforeRecentLogs: () => Promise.resolve(),
   tails: new Set<ServerResponse>(),
   requests: [] as string[],
+  version: '1.2.3',
 };
 
 const NO_BROWSER_URL = 'Open this in a browser:';
@@ -190,7 +191,7 @@ function answer(request: IncomingMessage, response: ServerResponse): void {
       }),
     );
   } else {
-    response.end(JSON.stringify({ outpost_version: '1.2.3' }));
+    response.end(JSON.stringify({ outpost_version: outpost.version }));
   }
 }
 
@@ -198,6 +199,7 @@ function open(
   start: StartingPoint,
   options: {
     fromVariable?: boolean;
+    version?: string;
     color?: boolean;
     save?: (signIn: SignIn) => Promise<void>;
     columns?: number;
@@ -210,6 +212,7 @@ function open(
   return openTerminal(
     <ColorEnabled value={options.color ?? true}>
       <App
+        version={options.version ?? '1.2.3'}
         start={start}
         tokenComesFromVariable={options.fromVariable ?? false}
         http={new HttpClient({ env: {}, trust: trustNodeAndOperatingSystem(() => []) })}
@@ -272,6 +275,7 @@ beforeEach(async () => {
     beforeRecentLogs: () => Promise.resolve(),
     tails: new Set(),
     requests: [],
+    version: '1.2.3',
   });
   savedFilters = [];
   titles = [];
@@ -377,6 +381,55 @@ describe('signing in', () => {
 
     await terminal.shows('may have been revoked');
     await terminal.shows('from OUTPOST_TOKEN');
+  });
+});
+
+describe('an Outpost of another version', () => {
+  const ending = (terminal: Terminal) =>
+    terminal.exited().then(
+      () => 'quit',
+      (error: Error) => error.message,
+    );
+
+  it('stops when Outpost is too old and names the command that installs the matching TUI', async () => {
+    outpost.version = '1.2.3';
+
+    expect(await ending(open({ url, token: TOKEN }, { version: '1.4.0' }))).toBe(
+      `${url} runs Outpost 1.2.3, which is too old for this Outpost TUI (1.4.0). Install the matching one:\n\n  npm install -g @skolldev/outpost@1.2`,
+    );
+  });
+
+  it('stops after signing in, with the sign-in saved for the matching TUI', async () => {
+    const terminal = open({ url }, { version: '1.4.0' });
+
+    const ended = ending(terminal);
+    await terminal.press(TOKEN);
+    await terminal.press('\r');
+
+    expect(await ended).toContain('npm install -g @skolldev/outpost@1.2');
+    expect(saved).toEqual([{ url, token: TOKEN }]);
+  });
+
+  it('still stops when Outpost could not be reached at first', async () => {
+    outpost.failWith = 503;
+    const terminal = open({ url, token: TOKEN }, { version: '1.4.0' });
+    const ended = ending(terminal);
+    await terminal.shows('answered with an error (503)');
+
+    outpost.failWith = undefined;
+
+    expect(await ended).toContain('too old for this Outpost TUI');
+  });
+
+  it('keeps working when Outpost is newer', async () => {
+    outpost.version = '2.0.0';
+    const terminal = open({ url, token: TOKEN }, { version: '1.4.0' });
+
+    await terminal.shows('Checkout failed');
+    await expect.poll(() => outpost.requests).toContain('/api/tui/outpost-version');
+    await terminal.press('q');
+
+    expect(await ending(terminal)).toBe('quit');
   });
 });
 

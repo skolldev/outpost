@@ -109,6 +109,20 @@ add Outpost to your MCP client:
 For agents without MCP, the same tools are served over plain HTTP;
 [`skills/outpost-agent-api`](skills/outpost-agent-api/SKILL.md) shows how to call them.
 
+### Watch from the terminal
+
+The Outpost TUI shows unresolved issues and live logs in a terminal you leave open beside
+other work, and resolves or mutes an issue with one key. It needs Node 22.19 or later and
+Outpost 0.5.0 or later:
+
+```bash
+npx @skolldev/outpost            # try it
+npm install -g @skolldev/outpost # or install the `outpost` command
+```
+
+On the first start it asks for the address of your Outpost and an API token, and opens the
+page that creates one. [`tui/README.md`](tui/README.md) has the details.
+
 ## Compatibility
 
 Outpost implements the parts of the Sentry protocol its features need:
