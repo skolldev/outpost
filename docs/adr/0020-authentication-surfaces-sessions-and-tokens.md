@@ -1,6 +1,6 @@
 # Authentication surfaces, sessions and tokens
 
-Outpost has three authenticated surfaces: ingest, the UI's internal API, and the bearer-token surfaces `/api/0/**`, `/mcp` and `/api/agent/**` (ADR-0039). Each surface has exactly one credential type, and no credential works across surfaces.
+Outpost has three authenticated surfaces: ingest, the UI's internal API, and the bearer-token surfaces `/api/0/**`, `/mcp` and `/api/agent/**` (ADR-0039). Each surface has exactly one credential type, and no credential works across surfaces. *Amended by ADR-0058:* `/api/tui/**` becomes a fourth bearer-token path, with a second Scope, `issues:write`, for changing Issue status.
 
 ## Decisions
 
