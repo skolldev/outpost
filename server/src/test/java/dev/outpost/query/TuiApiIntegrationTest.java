@@ -72,7 +72,10 @@ class TuiApiIntegrationTest {
 		String uploadToken = ApiTokenRows.insert(jdbc, "ci", ApiTokenService.SCOPE_ARTIFACTS_WRITE);
 
 		for (String endpoint : ENDPOINTS) {
-			assertThat(get(endpoint, uploadToken).getStatusCode()).as(endpoint).isEqualTo(HttpStatus.FORBIDDEN);
+			ResponseEntity<String> refused = get(endpoint, uploadToken);
+			assertThat(refused.getStatusCode()).as(endpoint).isEqualTo(HttpStatus.FORBIDDEN);
+			assertThat(challenge(refused)).as(endpoint)
+				.isEqualTo("Bearer error=\"insufficient_scope\", scope=\"telemetry:read\"");
 		}
 	}
 

@@ -58,7 +58,7 @@ describe('connecting directly', () => {
 
     const error = await failure(client({ answerTimeoutMs: 100 }).get(url, {}));
 
-    expect(error.kind).toBe('timeout');
+    expect(error.message).toContain('no answer within');
     expect(error.message).toContain('directly, without a proxy: no answer within 0.1 seconds.');
   });
 
@@ -67,7 +67,7 @@ describe('connecting directly', () => {
 
     const error = await failure(client({ answerTimeoutMs: 100 }).get(url, {}));
 
-    expect(error.kind).toBe('timeout');
+    expect(error.message).toContain('no answer within');
   });
 
   it('rejects with the reason of the caller that cancelled it', async () => {
@@ -189,7 +189,7 @@ describe('connecting through a proxy', () => {
       client({ env, connectTimeoutMs: 100 }).get(new URL('https://outpost.test'), {}),
     );
 
-    expect(error.kind).toBe('timeout');
+    expect(error.message).toContain('no answer within');
     expect(error.message).toBe(
       `Could not reach outpost.test through the proxy http://${proxy.host} (HTTPS_PROXY): no answer within 0.1 seconds.`,
     );
@@ -237,7 +237,6 @@ describe('certificates', () => {
 
     const error = await failure(client().get(url, {}));
 
-    expect(error.kind).toBe('certificate');
     expect(error.message).toBe(
       `The certificate of ${url.host} is not trusted. If your company runs its own certificate authority, ` +
         'add it to your operating system or name its file in NODE_EXTRA_CA_CERTS. Connected directly, without a proxy.',
@@ -276,7 +275,7 @@ describe('certificates', () => {
     it('still refuses', async () => {
       const url = await httpsServer(privateAuthority().issue('localhost'), () => undefined);
 
-      expect((await failure(client().get(url, {}))).kind).toBe('certificate');
+      expect((await failure(client().get(url, {}))).message).toContain('is not trusted');
     });
   });
 });
@@ -321,7 +320,7 @@ describe('a stream', () => {
   it('gives up on a server that never starts one', async () => {
     const error = await failure(client({ answerTimeoutMs: 100 }).stream(await silentServer(), {}));
 
-    expect(error.kind).toBe('timeout');
+    expect(error.message).toContain('no answer within');
   });
 
   it('ends when the caller cancels it', async () => {

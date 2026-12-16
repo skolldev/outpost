@@ -1,6 +1,6 @@
 import { BlockList, isIP } from 'node:net';
 
-export type Environment = Readonly<Record<string, string | undefined>>;
+export type ProcessEnv = Readonly<Record<string, string | undefined>>;
 
 export interface Proxy {
   readonly url: URL;
@@ -12,7 +12,7 @@ export type Route = { readonly proxy: Proxy } | { readonly proxy?: undefined };
 
 export class ProxyVariableError extends Error {}
 
-export function routeTo(target: URL, env: Environment): Route {
+export function routeTo(target: URL, env: ProcessEnv): Route {
   const name = target.protocol === 'https:' ? 'HTTPS_PROXY' : 'HTTP_PROXY';
   const variable = [name, name.toLowerCase()].find((candidate) => env[candidate]?.trim());
   if (!variable || bypassesProxy(target, env['NO_PROXY'] || env['no_proxy'] || '')) {
@@ -44,6 +44,11 @@ function parseProxy(variable: string, value: string): Proxy {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new ProxyVariableError(
       `${variable} names a ${url.protocol}// proxy. Outpost can use http:// and https:// proxies.`,
+    );
+  }
+  if (`${url.pathname}${url.search}${url.hash}`.includes('@')) {
+    throw new ProxyVariableError(
+      `${variable} is not a valid proxy address. Percent-encode special characters in its password.`,
     );
   }
   if (!url.username && !url.password) {

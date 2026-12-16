@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { describeRoute, ProxyVariableError, routeTo, type Environment } from './route.js';
+import { describeRoute, ProxyVariableError, routeTo, type ProcessEnv } from './route.js';
 
 const HTTPS = 'https://outpost.corp.example';
 
-function proxyFor(target: string, env: Environment): string | undefined {
+function proxyFor(target: string, env: ProcessEnv): string | undefined {
   return routeTo(new URL(target), env).proxy?.url.host;
 }
 
@@ -81,6 +81,9 @@ describe('routeTo', () => {
 
     expect(route('http://ana:s3cret@pro xy')).toThrow(ProxyVariableError);
     expect(route('http://ana:s3cret@pro xy')).toThrow('HTTPS_PROXY is not a valid proxy address.');
+    expect(route('http://ana:123#x@proxy:8080')).toThrow(
+      'HTTPS_PROXY is not a valid proxy address. Percent-encode special characters in its password.',
+    );
     expect(route('socks5://ana:s3cret@proxy')).toThrow(
       'HTTPS_PROXY names a socks5:// proxy. Outpost can use http:// and https:// proxies.',
     );

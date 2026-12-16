@@ -7,12 +7,12 @@ import {
   portOf,
   ProxyVariableError,
   routeTo,
-  type Environment,
+  type ProcessEnv,
   type Route,
 } from './route.js';
 
 export interface ConnectOptions {
-  readonly env: Environment;
+  readonly env: ProcessEnv;
   readonly trust: SecureContext;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
@@ -62,12 +62,12 @@ export function proxyRefusal(status: number): string {
     : `the proxy answered ${status} ${STATUS_CODES[status] ?? ''}`.trimEnd();
 }
 
-function plannedRoute(target: URL, env: Environment): Route {
+function plannedRoute(target: URL, env: ProcessEnv): Route {
   try {
     return routeTo(target, env);
   } catch (error) {
     if (error instanceof ProxyVariableError) {
-      throw new ConnectionError('failed', error.message);
+      throw new ConnectionError(error.message);
     }
     throw error;
   }

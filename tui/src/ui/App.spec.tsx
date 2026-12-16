@@ -110,11 +110,22 @@ describe('signing in', () => {
     await terminal.shows(`${url}/settings/api-tokens`);
     expect(saved).toEqual([]);
     await terminal.press(`\x1b[200~ ${TOKEN}\n\x1b[201~`);
+    expect(terminal.frame()).toContain(`API Token: ${'•'.repeat(TOKEN.length)}`);
     expect(terminal.frame()).not.toContain(TOKEN);
     await terminal.press('\r');
 
     await terminal.shows('Checkout failed');
     expect(saved).toEqual([{ url, token: TOKEN }]);
+  });
+
+  it('asks only for the URL when OUTPOST_TOKEN is set, and does not save that token', async () => {
+    const terminal = open({ token: TOKEN }, { fromVariable: true });
+
+    await terminal.press(url);
+    await terminal.press('\r');
+
+    await terminal.shows('Checkout failed');
+    expect(saved).toEqual([{ url }]);
   });
 
   it('opens the token page on request', async () => {
@@ -313,12 +324,14 @@ describe('the Issue list', () => {
 
 describe('colour', () => {
   const RED = '\x1b[31m';
+  const ANY_COLOR = /\x1b\[(3|4|9|10)\d+m/;
 
   it("uses the terminal's own 16 colours", async () => {
     const terminal = open({ url, token: TOKEN });
 
     await terminal.shows('Checkout failed');
     expect(terminal.raw()).toContain(RED);
+    expect(terminal.raw()).toMatch(ANY_COLOR);
     expect(terminal.raw()).not.toMatch(/\x1b\[[34]8;/);
   });
 
@@ -326,7 +339,7 @@ describe('colour', () => {
     const terminal = open({ url, token: TOKEN }, { color: false });
 
     await terminal.shows('Checkout failed');
-    expect(terminal.raw()).not.toMatch(/\x1b\[(3|4|9|10)\d+m/);
+    expect(terminal.raw()).not.toMatch(ANY_COLOR);
     expect(selectedLine(terminal)).toContain('Checkout failed');
   });
 });

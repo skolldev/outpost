@@ -1,15 +1,6 @@
 import { describeRoute, type Route } from './route.js';
 
-export type FailureKind = 'failed' | 'timeout' | 'certificate';
-
-export class ConnectionError extends Error {
-  constructor(
-    readonly kind: FailureKind,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export class ConnectionError extends Error {}
 
 interface Attempt {
   readonly target: URL;
@@ -51,19 +42,15 @@ export function explain(error: unknown, attempt: Attempt): ConnectionError {
   const code = codeOf(error);
   const certificate = certificateProblem(code, attempt.peer);
   if (certificate) {
-    return new ConnectionError(
-      'certificate',
-      `${certificate} Connected ${describeRoute(attempt.route)}.`,
-    );
+    return new ConnectionError(`${certificate} Connected ${describeRoute(attempt.route)}.`);
   }
   const unreachable = `Could not reach ${attempt.target.host} ${describeRoute(attempt.route)}`;
   if (attempt.timedOutAfterMs !== undefined) {
     return new ConnectionError(
-      'timeout',
       `${unreachable}: no answer within ${attempt.timedOutAfterMs / 1_000} seconds.`,
     );
   }
-  return new ConnectionError('failed', `${unreachable}: ${reasonFor(error, code)}.`);
+  return new ConnectionError(`${unreachable}: ${reasonFor(error, code)}.`);
 }
 
 function reasonFor(error: unknown, code: string | undefined): string {

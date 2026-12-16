@@ -3,10 +3,10 @@ import { text } from 'node:stream/consumers';
 import type { SecureContext } from 'node:tls';
 import { connect, proxyRefusal, type Connection } from './connect.js';
 import { explain } from './connection-error.js';
-import type { Environment } from './route.js';
+import { describeRoute, type ProcessEnv } from './route.js';
 
 export interface HttpOptions {
-  readonly env: Environment;
+  readonly env: ProcessEnv;
   readonly trust: SecureContext;
   readonly connectTimeoutMs?: number;
   readonly answerTimeoutMs?: number;
@@ -16,6 +16,7 @@ export interface Answer {
   readonly status: number;
   readonly headers: IncomingHttpHeaders;
   readonly body: string;
+  readonly route: string;
 }
 
 type Headers = Readonly<Record<string, string>>;
@@ -27,10 +28,11 @@ export class HttpClient {
   constructor(private readonly options: HttpOptions) {}
 
   get(url: URL, headers: Headers, signal?: AbortSignal): Promise<Answer> {
-    return this.exchange(url, headers, signal, async (message) => ({
+    return this.exchange(url, headers, signal, async (message, route) => ({
       status: message.statusCode ?? 0,
       headers: message.headers,
       body: await text(message),
+      route,
     }));
   }
 
@@ -42,7 +44,7 @@ export class HttpClient {
     url: URL,
     headers: Headers,
     signal: AbortSignal | undefined,
-    receive: (message: IncomingMessage) => Promise<T>,
+    receive: (message: IncomingMessage, route: string) => Promise<T>,
   ): Promise<T> {
     const connection = await connect(url, {
       env: this.options.env,
@@ -57,7 +59,10 @@ export class HttpClient {
       connection.socket.destroy();
     }, timeoutMs);
     try {
-      return await receive(await send(url, headers, connection, signal));
+      return await receive(
+        await send(url, headers, connection, signal),
+        describeRoute(connection.route),
+      );
     } catch (error) {
       connection.socket.destroy();
       signal?.throwIfAborted();

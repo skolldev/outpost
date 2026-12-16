@@ -38,6 +38,13 @@ describe('the config file', () => {
     expect(await readdir(dirname(file))).toEqual(['tui.json']);
   });
 
+  it('holds no token when only the URL is saved', async () => {
+    await saveSignIn(file, SAVED);
+    await saveSignIn(file, { url: 'https://other.test' });
+
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ url: 'https://other.test' });
+  });
+
   it('keeps what else is in it', async () => {
     await mkdir(dirname(file));
     await writeFile(file, '{"bell": true}');
@@ -69,6 +76,12 @@ describe('startingPoint', () => {
       token: 'outpost_env',
     });
     expect(await startingPoint({ OUTPOST_URL: `${SAVED.url}/` }, file)).toEqual(SAVED);
+  });
+
+  it('keeps OUTPOST_TOKEN when no URL is known yet', async () => {
+    expect(await startingPoint({ OUTPOST_TOKEN: 'outpost_env' }, file)).toEqual({
+      token: 'outpost_env',
+    });
   });
 
   it('does not hand the saved token to another Installation', async () => {

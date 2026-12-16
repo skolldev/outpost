@@ -1,5 +1,6 @@
 import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import { useEffect, useEffectEvent, useReducer, useState } from 'react';
+import { messageOf } from '../message-of.js';
 import { onOneLine } from '../terminal-text.js';
 import { TokenRefused, type Issue, type Project, type TuiApi } from '../tui-api.js';
 import { watch } from '../watch.js';
@@ -55,7 +56,7 @@ export function IssuesScreen({
     if (error instanceof TokenRefused) {
       onTokenRefused(error.message);
     } else {
-      setProblem(error instanceof Error ? error.message : String(error));
+      setProblem(messageOf(error));
     }
   });
 

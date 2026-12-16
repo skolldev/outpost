@@ -1,4 +1,5 @@
 import { render } from 'ink';
+import { messageOf } from './message-of.js';
 import { trustNodeAndOperatingSystem } from './net/certificates.js';
 import { HttpClient } from './net/http-client.js';
 import { openInBrowser } from './open-in-browser.js';
@@ -35,7 +36,7 @@ async function main(): Promise<void> {
 main().then(
   () => process.exit(0),
   (error: unknown) => {
-    console.error(error instanceof Error ? error.message : error);
+    console.error(messageOf(error));
     process.exit(1);
   },
 );

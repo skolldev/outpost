@@ -2,7 +2,7 @@ import type { RequestListener } from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { trustNodeAndOperatingSystem } from './net/certificates.js';
 import { HttpClient } from './net/http-client.js';
-import { httpServer } from './testing/servers.js';
+import { httpServer, proxyServer } from './testing/servers.js';
 import { checkInstallation, TokenRefused, TuiApi, UnexpectedAnswer } from './tui-api.js';
 
 const http = new HttpClient({ env: {}, trust: trustNodeAndOperatingSystem(() => []) });
@@ -47,10 +47,15 @@ describe('TuiApi', () => {
       'has expired',
     ],
     ['revoked or unknown', 401, 'Bearer error="invalid_token"', 'may have been revoked'],
-    ['missing the Scope', 403, undefined, 'does not have the telemetry:read Scope'],
+    [
+      'missing the Scope',
+      403,
+      'Bearer error="insufficient_scope", scope="telemetry:read"',
+      'does not have the telemetry:read Scope',
+    ],
   ])('says why when the token is %s', async (_, status, challenge, reason) => {
     const error = await refusal((_request, response) =>
-      response.writeHead(status, challenge ? { 'www-authenticate': challenge } : {}).end(),
+      response.writeHead(status, { 'www-authenticate': challenge }).end(),
     );
 
     expect(error).toBeInstanceOf(TokenRefused);
@@ -67,6 +72,23 @@ describe('TuiApi', () => {
     );
 
     expect(error).toBeInstanceOf(UnexpectedAnswer);
+  });
+
+  it.each([403, 502])('names the proxy that may have answered %i itself', async (status) => {
+    const proxy = await proxyServer({ refuseWith: status });
+    const proxied = new HttpClient({
+      env: { HTTP_PROXY: proxy.url.href },
+      trust: trustNodeAndOperatingSystem(() => []),
+    });
+
+    const error = await new TuiApi(proxied, 'http://outpost.test', 'outpost_1')
+      .version()
+      .catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(UnexpectedAnswer);
+    expect((error as Error).message).toBe(
+      `http://outpost.test answered with an error (${status}). Connected through the proxy http://${proxy.url.host} (HTTP_PROXY).`,
+    );
   });
 
   it('reports an error answer', async () => {

@@ -46,7 +46,14 @@ export function App({
             throw new Error('That is not a URL. Enter one such as https://outpost.example.com.');
           }
           await checkInstallation(http, installation, signal);
-          setScreen({ name: 'token', url: installation });
+          const variableToken = tokenComesFromVariable ? start.token : undefined;
+          if (variableToken) {
+            await save({ url: installation });
+            signal.throwIfAborted();
+            setScreen({ name: 'issues', url: installation, token: variableToken });
+          } else {
+            setScreen({ name: 'token', url: installation });
+          }
         }}
       />
     );

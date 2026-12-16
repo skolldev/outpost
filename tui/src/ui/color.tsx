@@ -1,8 +1,7 @@
 import { Text, type TextProps } from 'ink';
 import { createContext, useContext } from 'react';
 
-export type TerminalColor =
-  'red' | 'green' | 'yellow' | 'blue' | 'magenta' | 'cyan' | 'gray' | 'redBright';
+export type TerminalColor = 'red' | 'green' | 'yellow' | 'blue' | 'magenta' | 'cyan' | 'gray';
 
 export const ColorEnabled = createContext(true);
 

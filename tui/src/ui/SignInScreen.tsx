@@ -1,5 +1,6 @@
 import { Box, Text } from 'ink';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { messageOf } from '../message-of.js';
 import { Colored } from './color.js';
 import { Prompt } from './Prompt.js';
 
@@ -98,7 +99,7 @@ function useStep(
     setProblem(undefined);
     onSubmit(value, signal).catch((error: unknown) => {
       if (!signal.aborted) {
-        setProblem(error instanceof Error ? error.message : String(error));
+        setProblem(messageOf(error));
         setBusy(false);
       }
     });

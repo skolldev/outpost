@@ -70,13 +70,12 @@ public class SecurityConfig {
 
 	private static void denyAccess(HttpServletRequest request, HttpServletResponse response,
 			org.springframework.security.access.AccessDeniedException e) throws IOException {
-		if (ApiTokenFilter.mcpSurface(request.getRequestURI())) {
+		boolean mcpSurface = ApiTokenFilter.mcpSurface(request.getRequestURI());
+		if (mcpSurface || ApiTokenFilter.tuiSurface(request.getRequestURI())) {
 			response.setHeader("WWW-Authenticate",
 					"Bearer error=\"insufficient_scope\", scope=\"" + ApiTokenService.SCOPE_TELEMETRY_READ + "\"");
-			response.sendError(HttpStatus.UNAUTHORIZED.value());
-			return;
 		}
-		response.sendError(HttpStatus.FORBIDDEN.value());
+		response.sendError(mcpSurface ? HttpStatus.UNAUTHORIZED.value() : HttpStatus.FORBIDDEN.value());
 	}
 
 	private CorsConfigurationSource ingestCorsSource() {

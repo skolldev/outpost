@@ -61,7 +61,7 @@ export class TuiApi {
         ? new TokenRefused('This API Token has expired. Create a new one.')
         : unknownToken();
     }
-    if (answer.status === 403) {
+    if (answer.status === 403 && hasBearerChallenge(answer)) {
       throw new TokenRefused('This API Token does not have the telemetry:read Scope.');
     }
     if (answer.status !== 200) {
@@ -89,30 +89,37 @@ function unknownToken(): TokenRefused {
 }
 
 function asksForToken(answer: Answer): boolean {
-  return answer.status === 401 && !!answer.headers['www-authenticate']?.startsWith('Bearer');
+  return answer.status === 401 && hasBearerChallenge(answer);
+}
+
+function hasBearerChallenge(answer: Answer): boolean {
+  return !!answer.headers['www-authenticate']?.startsWith('Bearer');
 }
 
 function parsed(installation: string, answer: Answer): unknown {
   try {
     return parseTelemetry(answer.body);
   } catch {
-    throw notAnInstallation(installation);
+    throw notAnInstallation(installation, answer);
   }
 }
 
-function unexpected(installation: string, { status, headers }: Answer): UnexpectedAnswer {
+function unexpected(installation: string, answer: Answer): UnexpectedAnswer {
+  const { status, headers, route } = answer;
   if (status >= 300 && status < 400 && headers.location) {
     return new UnexpectedAnswer(
       `${installation} redirects to ${onOneLine(headers.location)}. Use the URL Outpost itself has.`,
     );
   }
-  return status >= 500
-    ? new UnexpectedAnswer(`${installation} answered with an error (${status}).`)
-    : notAnInstallation(installation);
+  return status === 403 || status >= 500
+    ? new UnexpectedAnswer(
+        `${installation} answered with an error (${status}). Connected ${route}.`,
+      )
+    : notAnInstallation(installation, answer);
 }
 
-function notAnInstallation(installation: string): UnexpectedAnswer {
+function notAnInstallation(installation: string, { route }: Answer): UnexpectedAnswer {
   return new UnexpectedAnswer(
-    `${installation} answered, but not like an Outpost this program can use. Check the URL, or upgrade that Outpost.`,
+    `${installation} answered, but not like an Outpost this program can use. Check the URL, or upgrade that Outpost. Connected ${route}.`,
   );
 }
