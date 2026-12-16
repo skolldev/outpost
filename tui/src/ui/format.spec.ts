@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ago, compactCount } from './format.js';
+import { ago, compactCount, linesNeeded } from './format.js';
 
 it.each([
   ['2026-03-04T12:00:30Z', 'just now'],
@@ -14,4 +14,11 @@ it.each([
 
 it('shortens large counts', () => {
   expect([7, 999, 1_234, 2_000_000].map(compactCount)).toEqual(['7', '999', '1.2K', '2M']);
+});
+
+it('leaves room for wide characters when it counts lines', () => {
+  expect(linesNeeded('', 80)).toBe(0);
+  expect(linesNeeded('a'.repeat(70), 80)).toBe(1);
+  expect(linesNeeded('a'.repeat(71), 80)).toBe(2);
+  expect(linesNeeded('丁'.repeat(36), 80)).toBe(2);
 });

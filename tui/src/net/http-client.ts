@@ -39,13 +39,13 @@ export class HttpClient {
 
   patch(url: URL, headers: Headers, json: unknown, signal?: AbortSignal): Promise<Answer> {
     const body = JSON.stringify(json);
-    const describing = {
+    const contentHeaders = {
       'content-type': 'application/json',
       'content-length': String(Buffer.byteLength(body)),
     };
     return this.answer(
       url,
-      { method: 'PATCH', headers: { ...headers, ...describing }, body },
+      { method: 'PATCH', headers: { ...headers, ...contentHeaders }, body },
       signal,
     );
   }

@@ -3,11 +3,7 @@ import { messageOf } from '../message-of.js';
 import { onOneLine } from '../terminal-text.js';
 import { TokenRefused, type Issue, type IssueStatus, type TuiApi } from '../tui-api.js';
 import type { IssueListAction } from './issue-list.js';
-
-export interface Notice {
-  readonly text: string;
-  readonly failed?: boolean;
-}
+import type { StatusLine } from './status-line.js';
 
 interface Change {
   readonly issue: Issue;
@@ -17,7 +13,7 @@ interface Change {
 interface TriageOptions {
   readonly api: TuiApi;
   readonly dispatch: Dispatch<IssueListAction>;
-  readonly say: (notice: Notice) => void;
+  readonly line: StatusLine;
   readonly onTokenRefused: (reason: string) => void;
 }
 
@@ -26,18 +22,21 @@ const WORDS = {
   muted: { doing: 'Muting', done: 'Muted', failed: 'mute' },
 } as const;
 
+export type TriagedStatus = keyof typeof WORDS;
+
 const TITLE_LENGTH = 60;
 
-export function useTriage({ api, dispatch, say, onTokenRefused }: TriageOptions) {
+export function useTriage({ api, dispatch, line, onTokenRefused }: TriageOptions) {
   const undoable = useRef<readonly Change[]>([]);
   const unfinished = useRef(new Map<number, Promise<unknown>>());
   const settled = useRef(0);
-  const left = useRef(false);
+  const perhapsChanged = useRef(new Set<number>());
+  const unmounted = useRef(false);
 
   useEffect(() => {
-    left.current = false;
+    unmounted.current = false;
     return () => {
-      left.current = true;
+      unmounted.current = true;
     };
   }, []);
 
@@ -57,36 +56,44 @@ export function useTriage({ api, dispatch, say, onTokenRefused }: TriageOptions)
     });
   };
 
-  const fail = (what: string, error: unknown) => {
-    if (left.current) {
+  const fail = (issue: Issue, attempt: string, error: unknown) => {
+    if (unmounted.current) {
       return;
     }
     if (error instanceof TokenRefused) {
       onTokenRefused(error.message);
     } else {
-      say({ text: `${what}. ${messageOf(error)}`, failed: true });
+      line.fail(issue.id, `Could not ${attempt} ${quoted(issue)}. ${messageOf(error)}`);
     }
   };
 
-  const change = (issue: Issue, status: 'resolved' | 'muted') => {
+  const change = (issue: Issue, status: TriagedStatus) => {
     if (unfinished.current.has(issue.id)) {
       return;
     }
     const words = WORDS[status];
-    const entry: Change = { issue, previousStatus: api.changeStatus(issue.id, status) };
+    const previousStatus = api
+      .changeStatus(issue.id, status)
+      .then((previous) =>
+        previous === status && perhapsChanged.current.delete(issue.id) ? 'unresolved' : previous,
+      );
+    const entry: Change = { issue, previousStatus };
     send(issue, entry.previousStatus);
     undoable.current = [...undoable.current, entry];
     dispatch({ type: 'changed', issue, unresolved: false });
-    say({ text: `${words.doing} ${quoted(issue)}…` });
+    line.forgetFailure(issue.id);
+    line.say(`${words.doing} ${quoted(issue)}…`);
     entry.previousStatus.then(
       () => {
         settle(issue, status);
-        say({ text: `${words.done} ${quoted(issue)}. u undoes it.` });
+        line.say(`${words.done} ${quoted(issue)}. u undoes it.`);
       },
       (error: unknown) => {
         undoable.current = undoable.current.filter((other) => other !== entry);
-        dispatch({ type: 'failed', id: issue.id });
-        fail(`Could not ${words.failed} ${quoted(issue)}`, error);
+        perhapsChanged.current.add(issue.id);
+        settle(issue, 'unresolved');
+        line.say('');
+        fail(issue, words.failed, error);
       },
     );
   };
@@ -94,23 +101,24 @@ export function useTriage({ api, dispatch, say, onTokenRefused }: TriageOptions)
   const undo = () => {
     const last = undoable.current.at(-1);
     if (!last) {
-      say({ text: 'Nothing to undo.' });
+      line.say('Nothing to undo.');
       return;
     }
     undoable.current = undoable.current.slice(0, -1);
     const { issue, previousStatus } = last;
     previousStatus.then(
       (status) => {
+        line.forgetFailure(issue.id);
         const undone = api.changeStatus(issue.id, status);
         send(issue, undone);
         undone.then(
           () => {
             settle(issue, status);
-            say({ text: `${quoted(issue)} is ${status} again.` });
+            line.say(`${quoted(issue)} is ${status} again.`);
           },
           (error: unknown) => {
             undoable.current = [...undoable.current, last];
-            fail(`Could not undo the change to ${quoted(issue)}`, error);
+            fail(issue, 'undo the change to', error);
           },
         );
       },

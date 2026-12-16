@@ -73,12 +73,17 @@ describe('issueList while statuses change', () => {
     settledAs,
   });
 
-  it('takes the Issue out at once and puts it back when the change fails', () => {
+  it('takes the Issue out at once and puts it back where it was', () => {
     const changing = after(loaded(0), { type: 'moved', by: 1 }, left());
     expect(ids(changing)).toEqual([1, 3]);
     expect(selectedId(changing)).toBe(3);
 
-    const failed = issueList(changing, { type: 'failed', id: 2 });
+    const failed = issueList(changing, {
+      type: 'changed',
+      issue: second,
+      unresolved: true,
+      settledAs: 1,
+    });
 
     expect(ids(failed)).toEqual([1, 2, 3]);
     expect(selectedId(failed)).toBe(3);

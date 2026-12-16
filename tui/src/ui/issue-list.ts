@@ -16,8 +16,7 @@ interface StatusChange {
 export type IssueListAction =
   | { readonly type: 'loaded'; readonly issues: readonly Issue[]; readonly asOf: number }
   | { readonly type: 'moved'; readonly by: number }
-  | ({ readonly type: 'changed' } & StatusChange)
-  | { readonly type: 'failed'; readonly id: number };
+  | ({ readonly type: 'changed' } & StatusChange);
 
 export const NO_ISSUES: IssueList = { issues: [], selected: 0, served: [], changes: new Map() };
 
@@ -29,20 +28,15 @@ export function issueList(list: IssueList, action: IssueListAction): IssueList {
       const unseen = [...list.changes].filter(
         ([, { settledAs }]) => settledAs === undefined || settledAs > action.asOf,
       );
-      return arranged(list, action.issues, new Map(unseen));
+      return keepingSelection(list, action.issues, new Map(unseen));
     }
     case 'changed': {
       const { issue, unresolved, settledAs } = action;
-      return arranged(
+      return keepingSelection(
         list,
         list.served,
         new Map(list.changes).set(issue.id, { issue, unresolved, settledAs }),
       );
-    }
-    case 'failed': {
-      const changes = new Map(list.changes);
-      changes.delete(action.id);
-      return arranged(list, list.served, changes);
     }
   }
 }
@@ -51,7 +45,7 @@ export function firstVisible(selected: number, total: number, rows: number): num
   return Math.max(0, Math.min(selected - Math.floor(rows / 2), total - rows));
 }
 
-function arranged(
+function keepingSelection(
   before: IssueList,
   served: readonly Issue[],
   changes: ReadonlyMap<number, StatusChange>,

@@ -4,6 +4,14 @@ const DAY = 24 * HOUR;
 
 const COMPACT = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
+const PERHAPS_TWO_COLUMNS = /[\u1100-\u115f\u2300-\u27bf\u2e80-\u{10ffff}]/gu;
+const COLUMNS_LOST_TO_WORD_WRAP = 10;
+
+export function linesNeeded(text: string, columns: number): number {
+  const width = text.replace(PERHAPS_TWO_COLUMNS, '  ').length;
+  return Math.ceil(width / Math.max(1, columns - COLUMNS_LOST_TO_WORD_WRAP));
+}
+
 export function compactCount(count: number): string {
   return COMPACT.format(count);
 }

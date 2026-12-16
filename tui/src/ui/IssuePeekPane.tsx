@@ -1,5 +1,5 @@
 import { Box, Text, useInput } from 'ink';
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { messageOf } from '../message-of.js';
 import { onOneLine } from '../terminal-text.js';
 import { TokenRefused, type Frame, type IssuePeek, type TuiApi } from '../tui-api.js';
@@ -13,7 +13,7 @@ interface IssuePeekPaneProps {
   readonly api: TuiApi;
   readonly issueId: number;
   readonly refreshEveryMs: number;
-  readonly columns: number;
+  readonly rows: number;
   readonly takesKeys: boolean;
   readonly onOpenTrace: (traceId: string) => void;
   readonly onTokenRefused: (reason: string) => void;
@@ -23,7 +23,7 @@ export function IssuePeekPane({
   api,
   issueId,
   refreshEveryMs,
-  columns,
+  rows,
   takesKeys,
   onOpenTrace,
   onTokenRefused,
@@ -69,45 +69,51 @@ export function IssuePeekPane({
     );
   }
   const now = Date.now();
+  const frames = peek.in_app_frames.map(location);
+  const facts = [
+    ['Culprit', onOneLine(peek.culprit ?? '') || '–'],
+    ['Events', reach(peek)],
+    ['Seen', `first ${ago(peek.first_seen, now)}, last ${ago(peek.last_seen, now)}`],
+    ['Environments', peek.environments.map(onOneLine).join(', ') || '–'],
+    ['Release', onOneLine(peek.release ?? '') || '–'],
+    ...(traceId ? [['Trace', 't opens it in the browser']] : []),
+  ] as const;
+  const spare = rows - facts.length - 1 - Math.max(1, frames.length);
+  const messageLines = Math.max(1, Math.min(MESSAGE_LINES, spare));
+  const gap = spare >= messageLines + 2 ? 1 : 0;
   return (
-    <Box flexDirection="column" flexShrink={0}>
-      {excerpt(peek.message, columns).map((line, index) => (
-        <Text key={index} bold wrap="truncate">
-          {line}
-        </Text>
-      ))}
-      <Text> </Text>
-      <Fact name="Culprit">{onOneLine(peek.culprit ?? '') || '–'}</Fact>
-      <Fact name="Events">{compactCount(peek.event_count)}</Fact>
-      <Fact name="Affected users">{compactCount(peek.users_affected)}</Fact>
-      <Fact name="First seen">{ago(peek.first_seen, now)}</Fact>
-      <Fact name="Last seen">{ago(peek.last_seen, now)}</Fact>
-      <Fact name="Environments">{peek.environments.map(onOneLine).join(', ') || '–'}</Fact>
-      <Fact name="Release">{onOneLine(peek.release ?? '') || '–'}</Fact>
-      {traceId ? <Fact name="Trace">t opens it in the browser</Fact> : null}
-      <Text> </Text>
-      <Text bold>In-app frames</Text>
-      {peek.in_app_frames.map((frame, index) => (
-        <Box key={index} flexShrink={0} paddingLeft={2}>
-          <Text wrap="truncate-start">{location(frame)}</Text>
-        </Box>
-      ))}
-      {peek.in_app_frames.length === 0 ? (
-        <Colored color="gray">The latest Event has no in-app frames.</Colored>
-      ) : null}
+    <Box flexDirection="column" flexShrink={0} gap={gap}>
+      <Box flexShrink={0} maxHeight={messageLines} overflow="hidden">
+        <Text bold>{firstLines(peek.message)}</Text>
+      </Box>
+      <Box flexDirection="column" flexShrink={0}>
+        {facts.map(([name, value]) => (
+          <Box key={name} flexShrink={0} height={1}>
+            <Box width={14} flexShrink={0}>
+              <Colored color="gray">{name}</Colored>
+            </Box>
+            <Text wrap="truncate">{value}</Text>
+          </Box>
+        ))}
+      </Box>
+      <Box flexDirection="column" flexShrink={0}>
+        <Text bold>In-app frames</Text>
+        {frames.map((frame, index) => (
+          <Box key={index} flexShrink={0} paddingLeft={2}>
+            <Text wrap="truncate-start">{frame}</Text>
+          </Box>
+        ))}
+        {frames.length === 0 ? (
+          <Colored color="gray">The latest Event has no in-app frames.</Colored>
+        ) : null}
+      </Box>
     </Box>
   );
 }
 
-function Fact({ name, children }: { readonly name: string; readonly children: ReactNode }) {
-  return (
-    <Box flexShrink={0} height={1}>
-      <Box width={16} flexShrink={0}>
-        <Colored color="gray">{name}</Colored>
-      </Box>
-      <Text wrap="truncate">{children}</Text>
-    </Box>
-  );
+function reach({ event_count, users_affected }: IssuePeek): string {
+  const users = `${compactCount(users_affected)} Application ${users_affected === 1 ? 'User' : 'Users'}`;
+  return `${compactCount(event_count)}, affecting ${users}`;
 }
 
 function location({ file, line }: Frame): string {
@@ -115,13 +121,11 @@ function location({ file, line }: Frame): string {
   return line === null ? path : `${path}:${line}`;
 }
 
-function excerpt(message: string, columns: number): readonly string[] {
-  const width = Math.max(1, columns - 1);
-  const lines = message
+function firstLines(message: string): string {
+  return message
     .split('\n')
     .map(onOneLine)
     .filter((line) => line)
     .slice(0, MESSAGE_LINES)
-    .flatMap((line) => line.match(new RegExp(`.{1,${width}}`, 'gu')) ?? []);
-  return lines.slice(0, MESSAGE_LINES);
+    .join('\n');
 }

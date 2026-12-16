@@ -5,10 +5,11 @@ import { onOneLine } from '../terminal-text.js';
 import { TokenRefused, type Issue, type Project, type TuiApi } from '../tui-api.js';
 import { watch } from '../watch.js';
 import { Colored, type TerminalColor } from './color.js';
-import { ago, compactCount } from './format.js';
+import { ago, compactCount, linesNeeded } from './format.js';
 import { firstVisible, issueList, NO_ISSUES } from './issue-list.js';
 import { IssuePeekPane } from './IssuePeekPane.js';
-import { useTriage, type Notice } from './triage.js';
+import { useStatusLine } from './status-line.js';
+import { useTriage, type TriagedStatus } from './triage.js';
 
 const LEVEL_COLORS: Readonly<Record<string, TerminalColor>> = {
   fatal: 'magenta',
@@ -70,11 +71,11 @@ export function IssuesScreen({
   const [list, dispatch] = useReducer(issueList, NO_ISSUES);
   const [loaded, setLoaded] = useState<Loaded>();
   const [problem, setProblem] = useState<string>();
-  const [notice, setNotice] = useState<Notice>();
   const [peeked, setPeeked] = useState<Issue>();
   const [showsKeys, setShowsKeys] = useState(false);
   const quitting = useRef(false);
-  const triage = useTriage({ api, dispatch, say: setNotice, onTokenRefused });
+  const line = useStatusLine();
+  const triage = useTriage({ api, dispatch, line, onTokenRefused });
   const { settledSoFar } = triage;
   const readSettledSoFar = useEffectEvent(() => settledSoFar());
 
@@ -112,11 +113,14 @@ export function IssuesScreen({
 
   const open = (path: string) => {
     const url = `${installation}${path}`;
-    void openInBrowser(url).then((opened) =>
-      setNotice({
-        text: opened ? 'Opened in the browser.' : `Open this in a browser: ${url}`,
-      }),
-    );
+    const isLatest = line.say('Opening the browser…');
+    void openInBrowser(url).then((opened) => {
+      if (!opened) {
+        line.say(`Open this in a browser: ${url}`);
+      } else if (isLatest()) {
+        line.say('Opened in the browser.');
+      }
+    });
   };
 
   const quit = () => {
@@ -126,6 +130,7 @@ export function IssuesScreen({
       return;
     }
     quitting.current = true;
+    line.say('Finishing the last change. q quits now.');
     Promise.all(unfinished).then(
       () => {
         quitting.current = false;
@@ -140,7 +145,7 @@ export function IssuesScreen({
   const issue = peeked ?? list.issues[list.selected];
   const mayChangeStatus = loaded?.mayChangeStatus ?? false;
 
-  const changeStatus = (status: 'resolved' | 'muted') => {
+  const changeStatus = (status: TriagedStatus) => {
     if (issue && mayChangeStatus) {
       triage.change(issue, status);
       setPeeked(undefined);
@@ -184,17 +189,20 @@ export function IssuesScreen({
         setShowsKeys(false);
       } else {
         setPeeked(undefined);
+        line.forgetFailures();
       }
     } else if (!showsKeys) {
       onIssueKey(input, key);
     }
   });
 
-  const linesOf = (text: string | undefined) =>
-    text ? Math.ceil(text.length / Math.max(1, columns - 10)) : 0;
   const visibleRows = Math.max(
     1,
-    rows - LINES_AROUND_LIST - linesOf(problem) - linesOf(notice?.text),
+    rows -
+      LINES_AROUND_LIST -
+      [problem, line.said, ...line.failures]
+        .map((text) => linesNeeded(text ?? '', columns))
+        .reduce((sum, lines) => sum + lines),
   );
   const first = firstVisible(list.selected, list.issues.length, visibleRows);
   const now = Date.now();
@@ -223,7 +231,7 @@ export function IssuesScreen({
               api={api}
               issueId={peeked.id}
               refreshEveryMs={refreshEveryMs}
-              columns={columns}
+              rows={visibleRows + 1}
               takesKeys={!showsKeys}
               onOpenTrace={(traceId) => open(`/traces/${encodeURIComponent(traceId)}`)}
               onTokenRefused={onTokenRefused}
@@ -251,9 +259,14 @@ export function IssuesScreen({
           </>
         )}
       </Box>
-      {notice ? (
+      {line.failures.map((failure) => (
+        <Box key={failure} flexShrink={0}>
+          <Colored color="red">{failure}</Colored>
+        </Box>
+      ))}
+      {line.said ? (
         <Box flexShrink={0}>
-          <Colored color={notice.failed ? 'red' : 'cyan'}>{notice.text}</Colored>
+          <Colored color="cyan">{line.said}</Colored>
         </Box>
       ) : null}
       <Box flexShrink={0}>

@@ -25,6 +25,7 @@ const outpost = {
   statuses: new Map<number, IssueStatus>(),
   changes: [] as string[],
   refuseChangesWith: undefined as number | undefined,
+  answerIsLost: false,
   beforeChange: () => Promise.resolve(),
 };
 
@@ -34,6 +35,7 @@ let url: string;
 let saved: SignIn[];
 let opened: string[];
 let hasBrowser: boolean;
+let whileOpening: () => Promise<void>;
 
 function issue(id: number, title: string, more: Partial<Issue> = {}): Issue {
   return {
@@ -42,7 +44,7 @@ function issue(id: number, title: string, more: Partial<Issue> = {}): Issue {
     title,
     level: 'error',
     event_count: 1_234,
-    last_seen: new Date(Date.now() - 180_000).toISOString(),
+    last_seen: new Date(Date.now() - 180_000 - id * 100).toISOString(),
     ...more,
   };
 }
@@ -78,6 +80,10 @@ async function changeStatus(
   }
   const previous_status = outpost.statuses.get(id) ?? 'unresolved';
   outpost.statuses.set(id, status);
+  if (outpost.answerIsLost) {
+    response.destroy();
+    return;
+  }
   response.end(JSON.stringify({ status, previous_status }));
 }
 
@@ -135,7 +141,7 @@ function open(
           if (hasBrowser) {
             opened.push(page);
           }
-          return Promise.resolve(hasBrowser);
+          return whileOpening().then(() => hasBrowser);
         }}
         refreshEveryMs={options.refreshEveryMs ?? 100}
       />
@@ -169,11 +175,13 @@ beforeEach(async () => {
     statuses: new Map(),
     changes: [],
     refuseChangesWith: undefined,
+    answerIsLost: false,
     beforeChange: () => Promise.resolve(),
   });
   saved = [];
   opened = [];
   hasBrowser = true;
+  whileOpening = () => Promise.resolve();
   url = (await httpServer(answer)).origin;
 });
 
@@ -439,10 +447,8 @@ describe('the peek', () => {
     expect(frame).toContain('TypeError: cart is empty');
     expect(frame).toContain('while paying');
     expect(frame).toMatch(/Culprit +CartService\.pay/);
-    expect(frame).toMatch(/Events +1\.2K/);
-    expect(frame).toMatch(/Affected users +37/);
-    expect(frame).toMatch(/First seen +3d ago/);
-    expect(frame).toMatch(/Last seen +3m ago/);
+    expect(frame).toMatch(/Events +1\.2K, affecting 37 Application Users/);
+    expect(frame).toMatch(/Seen +first 3d ago, last 3m ago/);
     expect(frame).toMatch(/Environments +production, staging/);
     expect(frame).toMatch(/Release +shop@2\.1\.0/);
     expect(frame).toMatch(/^ +src\/cart\/pay\.ts:42$/m);
@@ -462,14 +468,30 @@ describe('the peek', () => {
     expect((await peeking({ columns: 60 })).frame()).toMatch(/…\S*deep\/pay\.ts:42$/m);
   });
 
-  it('fits a small terminal, whatever the message', async () => {
-    outpost.peeks.set(2, { message: `${'endless '.repeat(500)}\n`.repeat(50), release: 'v1' });
+  it.each([24, 15])('fits %i rows, whatever the message', async (rows) => {
+    outpost.peeks.set(2, {
+      message: `${'endless '.repeat(500)}\n`.repeat(50),
+      release: 'v1',
+      trace_id: 'abc',
+      in_app_frames: [1, 2, 3].map((line) => ({ file: 'pay.ts', line })),
+    });
 
-    const frame = (await peeking({ rows: 24, columns: 80 })).frame();
+    const frame = (await peeking({ rows, columns: 80 })).frame();
 
-    expect(frame.split('\n').length).toBeLessThan(24);
-    expect(frame).toContain('In-app frames');
+    expect(frame.split('\n').length).toBeLessThan(rows);
+    expect(frame).toContain('endless');
     expect(frame).toMatch(/Release +v1/);
+    expect(frame).toContain('pay.ts:3');
+    expect(frame).toContain('Esc returns');
+  });
+
+  it('wraps a message in wide characters without losing any', async () => {
+    const message = Array.from({ length: 70 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join('');
+    outpost.peeks.set(2, { message });
+
+    const frame = (await peeking({ columns: 80 })).frame();
+
+    expect(frame.replace(/\s/g, '')).toContain(message);
   });
 
   it('draws a hostile Event as plain text', async () => {
@@ -593,6 +615,7 @@ describe('changing Issue status', () => {
     await terminal.press('j');
     await terminal.press(key);
 
+    expect(terminal.frame()).toContain('r resolves · m mutes');
     await terminal.shows(`${said} “Cart is empty”. u undoes it.`);
     expect(outpost.changes).toEqual([`2 ${status}`]);
     await terminal.shows('2 unresolved Issues');
@@ -689,6 +712,86 @@ describe('changing Issue status', () => {
     await terminal.shows('“Checkout failed” is unresolved again.');
   });
 
+  it('puts back an Issue that the last answer from Outpost did not list', async () => {
+    const terminal = open({ url, token: TOKEN }, { refreshEveryMs: 400 });
+    await terminal.shows('Checkout failed');
+    await terminal.press('r');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await terminal.press('u');
+    await terminal.shows('“Checkout failed” is unresolved again.');
+    await terminal.press('k');
+    outpost.refuseChangesWith = 503;
+
+    await terminal.press('m');
+
+    await terminal.shows('Could not mute “Checkout failed”');
+    expect(terminal.frame()).toContain('3 unresolved Issues');
+  });
+
+  it('undoes a change that only looked as if it had failed the first time', async () => {
+    const terminal = open({ url, token: TOKEN }, { refreshEveryMs: 60_000 });
+    await terminal.shows('Checkout failed');
+    outpost.answerIsLost = true;
+    await terminal.press('r');
+    await terminal.shows('Could not resolve “Checkout failed”');
+    outpost.answerIsLost = false;
+    await terminal.press('k');
+
+    await terminal.press('r');
+    await terminal.shows('Resolved “Checkout failed”');
+    await terminal.press('u');
+
+    await terminal.shows('“Checkout failed” is unresolved again.');
+    expect(outpost.statuses.get(1)).toBe('unresolved');
+  });
+
+  it('keeps saying why a change failed while others succeed, until Escape', async () => {
+    const terminal = open({ url, token: TOKEN });
+    await terminal.shows('Checkout failed');
+    outpost.refuseChangesWith = 404;
+    await terminal.press('r');
+    await terminal.shows('Could not resolve “Checkout failed”. Outpost no longer has this Issue.');
+    outpost.refuseChangesWith = undefined;
+
+    await terminal.press('m');
+    await terminal.shows('Muted “Cart is empty”');
+    expect(terminal.frame()).toContain('Could not resolve “Checkout failed”');
+
+    await terminal.press(ESCAPE);
+    expect(terminal.frame()).not.toContain('Could not resolve');
+  });
+
+  it('forgets a failure once the Issue is tried again', async () => {
+    const terminal = open({ url, token: TOKEN });
+    await terminal.shows('Checkout failed');
+    outpost.refuseChangesWith = 404;
+    await terminal.press('r');
+    await terminal.shows('Could not resolve “Checkout failed”');
+    outpost.refuseChangesWith = undefined;
+    await terminal.press('k');
+
+    await terminal.press('r');
+
+    await terminal.shows('Resolved “Checkout failed”');
+    expect(terminal.frame()).not.toContain('Could not resolve');
+  });
+
+  it('is not talked over by a browser that opens slowly', async () => {
+    let finishOpening: (() => void) | undefined;
+    whileOpening = () => new Promise((resolve) => (finishOpening = resolve));
+    const terminal = open({ url, token: TOKEN });
+    await terminal.shows('Checkout failed');
+    await terminal.press('o');
+    await terminal.press('r');
+    await terminal.shows('Resolved “Checkout failed”');
+
+    finishOpening?.();
+    await terminal.press('j');
+
+    expect(terminal.frame()).toContain('Resolved “Checkout failed”');
+    expect(terminal.frame()).not.toContain('Opened in the browser.');
+  });
+
   it('can try a failed undo again', async () => {
     const terminal = open({ url, token: TOKEN });
     await terminal.shows('Checkout failed');
@@ -717,6 +820,7 @@ describe('changing Issue status', () => {
     await terminal.press('r');
     await terminal.press('q');
     expect(exited).not.toHaveBeenCalled();
+    expect(terminal.frame()).toContain('Finishing the last change. q quits now.');
     letAnswer();
     await expect.poll(() => exited.mock.calls.length).toBe(1);
 
@@ -777,6 +881,15 @@ describe('changing Issue status', () => {
     expect(terminal.frame()).toContain('3 unresolved Issues');
   });
 
+  it('is offered to a token that may change status', async () => {
+    const terminal = open({ url, token: TOKEN });
+    await terminal.shows('Checkout failed');
+
+    await terminal.press('?');
+
+    expect(terminal.frame()).toMatch(/Resolve[^]*Mute[^]*Undo/);
+  });
+
   it('is not offered to a token that may only read', async () => {
     outpost.mayChangeStatus = false;
     const terminal = await peeking();
@@ -785,7 +898,7 @@ describe('changing Issue status', () => {
       await terminal.press(key);
     }
     expect(terminal.frame()).toContain('In-app frames');
-    expect(terminal.frame()).not.toContain('resolves');
+    expect(terminal.frame()).not.toMatch(/resolves|mutes/);
     await terminal.press('?');
 
     expect(terminal.frame()).toContain('Enter');
