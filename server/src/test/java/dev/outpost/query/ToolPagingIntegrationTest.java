@@ -550,27 +550,6 @@ class ToolPagingIntegrationTest {
 	}
 
 	@Test
-	void anEmptyReleaseRankingShowsHowToCheckThePrecedingWindow() {
-		Instant earlier = at.minus(Duration.ofDays(20));
-		partitions.ensurePartitions("txn", List.of(earlier));
-		jdbc.sql("INSERT INTO release (project_id, version) VALUES (?, 'shop@old')").param(shop).update();
-		group(shop, "GET /old", "http.server", 5, 100);
-		jdbc.sql("UPDATE txn SET release = 'shop@old', start_ts = ?, end_ts = ?")
-			.param(Timestamp.from(earlier)).param(Timestamp.from(earlier.plusMillis(100))).update();
-
-		JsonNode empty = call("performance_overview", Map.of("release", "shop@old"));
-		String from = empty.path("window").path("from").asString();
-		assertThat(caveats(empty)).singleElement().satisfies(caveat -> assertThat(caveat)
-			.contains("No Transaction", "Release", empty.path("window").path("to").asString(), "pass " + from + " as to"));
-		JsonNode previous = call("performance_overview", Map.of("release", "shop@old", "to", from));
-		assertThat(previous.path("transaction_groups")).extracting(group -> group.path("name").asString())
-			.containsExactly("GET /old");
-		assertThat(caveats(previous)).isEmpty();
-		assertThat(caveats(call("performance_overview", Map.of("release", "shop@old", "from", "P1D"))))
-			.noneMatch(caveat -> caveat.contains("as to"));
-	}
-
-	@Test
 	void anEmptyRankingSaysWhetherGroupsWereTooSmallOrThereWereNone() {
 		assertThat(caveats(call("performance_overview", Map.of()))).singleElement()
 			.satisfies(caveat -> assertThat(caveat).contains("No Transaction was received"));

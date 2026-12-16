@@ -135,10 +135,6 @@ class PerformanceOverviewTool implements Tool {
 				caveats.add("No Transaction Group is ranked: each one received holds fewer than "
 						+ TransactionGroupController.minSamples() + " Transactions, too few for its percentiles to mean much.");
 			}
-			else if (release != null && arguments.omits(CommonInputs.STATISTICS_FROM) && arguments.omits(CommonInputs.TO)) {
-				caveats.add("No Transaction matched this Release and the other filters between " + window.from() + " and "
-						+ window.to() + ". To check the preceding window, pass " + window.from() + " as to.");
-			}
 			else {
 				caveats.add("No Transaction was received that matches, so there is no Transaction Group to rank.");
 			}
