@@ -9,7 +9,7 @@ record ToolArguments(Map<String, Object> supplied) {
 	@SuppressWarnings("unchecked")
 	<T> T get(ToolInput<T> input) {
 		Object value = supplied.get(input.name());
-		return value == null ? input.defaultValue() : (T) value;
+		return value == null ? input.defaultValue().apply(this) : (T) value;
 	}
 
 	boolean omits(ToolInput<?> input) {

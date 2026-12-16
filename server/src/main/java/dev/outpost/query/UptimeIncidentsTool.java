@@ -15,8 +15,8 @@ class UptimeIncidentsTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record UptimeIncidentsResult(ToolSupport.Window window, @Nullable Long matched,
-			@Nullable Long matched_at_least, List<IncidentPayload> incidents, @Nullable String next_cursor,
-			List<String> caveats) {
+			@Nullable Long matched_at_least, int returned, List<IncidentPayload> incidents,
+			@Nullable String next_cursor, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -76,7 +76,7 @@ class UptimeIncidentsTool implements Tool {
 			caveats.add("No Incident was open between " + window.from() + " and " + window.to() + ".");
 		}
 		return support.budget().page(incidents, arguments.get(LIMIT),
-				shown -> new UptimeIncidentsResult(window, matched.matched(), matched.matchedAtLeast(),
+				shown -> new UptimeIncidentsResult(window, matched.matched(), matched.matchedAtLeast(), shown.size(),
 						shown.stream().map(UptimeIncidentsTool::payload).toList(),
 						shown.size() < incidents.size() ? cursor.after(UptimeStatusService.cursorAfter(shown.getLast()))
 								: null,

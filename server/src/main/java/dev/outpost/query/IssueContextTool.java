@@ -270,7 +270,6 @@ class IssueContextTool implements Tool {
 		return new EventFrequencyPayload(window, frequency.bucketSeconds(),
 				frequency.buckets()
 					.stream()
-					.filter(bucket -> bucket.count() > 0)
 					.map(bucket -> new FrequencyBucketPayload(bucket.start().toString(), bucket.count()))
 					.toList());
 	}

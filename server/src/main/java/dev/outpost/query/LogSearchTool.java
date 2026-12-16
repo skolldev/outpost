@@ -21,15 +21,16 @@ import tools.jackson.databind.ObjectMapper;
 class LogSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record LogSearchResult(ToolSupport.Window window, @Nullable Long matched, @Nullable Long matched_at_least,
-			@Nullable SameForAll same_for_all, List<LogRecordPayload> log_records, @Nullable String next_cursor, List<String> caveats) {
+	public record LogSearchResult(ToolSupport.Window window, @Nullable Long matched, @Nullable Long matched_at_least, int returned,
+			@Nullable SameOnThisPage same_on_this_page, List<LogRecordPayload> log_records,
+			@Nullable String next_cursor, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record SameForAll(@Nullable String project_slug, @Nullable String environment, @Nullable String release) {
+	public record SameOnThisPage(@Nullable String project_slug, @Nullable String environment, @Nullable String release) {
 
-		static SameForAll of(List<Map<String, Object>> rows, ToolSupport.Projects projects) {
-			return new SameForAll(ToolSupport.sameForAll(rows, row -> projects.slug((Long) row.get("project_id"))),
+		static SameOnThisPage of(List<Map<String, Object>> rows, ToolSupport.Projects projects) {
+			return new SameOnThisPage(ToolSupport.sameForAll(rows, row -> projects.slug((Long) row.get("project_id"))),
 					ToolSupport.sameForAll(rows, row -> (String) row.get("environment")),
 					ToolSupport.sameForAll(rows, row -> (String) row.get("release")));
 		}
@@ -66,7 +67,7 @@ class LogSearchTool implements Tool {
 			filter on.""",
 			CommonInputs.PROJECT_SLUGS, CommonInputs.ENVIRONMENTS, LogRecordInputs.LEVELS, LogRecordInputs.TRACE_ID,
 			CommonInputs.RELEASE, LogRecordInputs.BODY_CONTAINS, LogRecordInputs.ATTRIBUTE_FILTERS,
-			LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, CommonInputs.FROM, CommonInputs.TO, LIMIT, PageCursor.INPUT);
+			LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, LogRecordInputs.FROM, CommonInputs.TO, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 
@@ -116,17 +117,17 @@ class LogSearchTool implements Tool {
 		requestedAttributes.addAll(requestedAttributes(arguments.get(LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES)));
 		List<String> whyEmpty = rows.isEmpty() ? whyEmpty(filter, window) : List.of();
 		return support.budget().page(rows, arguments.get(LIMIT), shown -> {
-			SameForAll sameForAll = SameForAll.of(shown, projects);
+			SameOnThisPage sameOnThisPage = SameOnThisPage.of(shown, projects);
 			List<String> caveats = new ArrayList<>(whyEmpty);
-			List<LogRecordPayload> records = records(shown, sameForAll, projects, requestedAttributes, caveats);
-			return new LogSearchResult(window, matched.matched(), matched.matchedAtLeast(),
-					sameForAll.isEmpty() ? null : sameForAll, records,
+			List<LogRecordPayload> records = records(shown, sameOnThisPage, projects, requestedAttributes, caveats);
+			return new LogSearchResult(window, matched.matched(), matched.matchedAtLeast(), shown.size(),
+					sameOnThisPage.isEmpty() ? null : sameOnThisPage, records,
 					shown.size() < rows.size() ? cursor.after(LogController.logPage().cursorAfter(shown.getLast())) : null,
 					caveats);
 		});
 	}
 
-	private static List<LogRecordPayload> records(List<Map<String, Object>> rows, SameForAll sameForAll,
+	private static List<LogRecordPayload> records(List<Map<String, Object>> rows, SameOnThisPage sameOnThisPage,
 			ToolSupport.Projects projects, Set<String> requestedAttributes, List<String> caveats) {
 		boolean attributesTruncated = false;
 		boolean attributesWithheld = false;
@@ -136,10 +137,10 @@ class LogSearchTool implements Tool {
 			attributesTruncated |= attributes.truncated();
 			attributesWithheld |= attributes.withheld();
 			records.add(new LogRecordPayload(row.get("timestamp").toString(),
-					sameForAll.project_slug() != null ? null : projects.slug((Long) row.get("project_id")),
-					sameForAll.environment() != null ? null : (String) row.get("environment"), (String) row.get("level"),
+					sameOnThisPage.project_slug() != null ? null : projects.slug((Long) row.get("project_id")),
+					sameOnThisPage.environment() != null ? null : (String) row.get("environment"), (String) row.get("level"),
 					ResponseBudget.cut((String) row.get("body"), MAX_BODY_CHARS), (String) row.get("trace_id"),
-					(String) row.get("span_id"), sameForAll.release() != null ? null : (String) row.get("release"),
+					(String) row.get("span_id"), sameOnThisPage.release() != null ? null : (String) row.get("release"),
 					attributes.kept()));
 		}
 		if (attributesTruncated) {

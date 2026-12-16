@@ -14,6 +14,8 @@ final class LogRecordInputs {
 
 	static final ToolInput<String> TRACE_ID = ToolInput.traceId();
 
+	static final ToolInput<String> FROM = CommonInputs.FROM.withoutDefaultWhenSupplied(TRACE_ID);
+
 	static final ToolInput<String> BODY_CONTAINS = ToolInput.text("body_contains");
 
 	static final ToolInput<List<String>> ATTRIBUTE_FILTERS = ToolInput.texts("attribute_filters")
@@ -26,8 +28,8 @@ final class LogRecordInputs {
 	}
 
 	static ToolSupport.Window window(ToolArguments arguments, Instant now, PartitionManager partitions) {
-		if (arguments.get(TRACE_ID) == null || !arguments.omits(CommonInputs.FROM)) {
-			return ToolSupport.window(arguments, CommonInputs.FROM, CommonInputs.TO, now);
+		if (arguments.get(FROM) != null) {
+			return ToolSupport.window(arguments, FROM, CommonInputs.TO, now);
 		}
 		Instant upper = ToolSupport.windowEnd(arguments, CommonInputs.TO, now);
 		Instant oldestKept = partitions.earliestPartitionStart(PartitionManager.LOG_RECORD).orElse(upper);

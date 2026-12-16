@@ -16,7 +16,7 @@
     },
     {
       "name": "list_issues",
-      "description": "List Issues, the error Events Outpost grouped as one failure, seen in a time window, most recently seen first. Each call lists one status.",
+      "description": "List Issues, the error Events Outpost grouped as one failure, seen in a time window, most recently seen first. By default includes unresolved and resolved Issues.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -37,11 +37,12 @@
           "status": {
             "type": "string",
             "enum": [
+              "both",
               "unresolved",
               "resolved",
               "muted"
             ],
-            "default": "unresolved"
+            "default": "both"
           },
           "release": {
             "type": "string",

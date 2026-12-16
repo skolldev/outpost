@@ -28,7 +28,7 @@ class LogAttributeValuesTool implements Tool {
 			unless `from` is set.""",
 			KEY, CommonInputs.PROJECT_SLUGS, CommonInputs.ENVIRONMENTS, LogRecordInputs.LEVELS, LogRecordInputs.TRACE_ID,
 			CommonInputs.RELEASE, LogRecordInputs.BODY_CONTAINS, LogRecordInputs.ATTRIBUTE_FILTERS,
-			LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, CommonInputs.FROM, CommonInputs.TO);
+			LogRecordInputs.EXCLUDED_ATTRIBUTE_VALUES, LogRecordInputs.FROM, CommonInputs.TO);
 
 	private final ToolSupport support;
 

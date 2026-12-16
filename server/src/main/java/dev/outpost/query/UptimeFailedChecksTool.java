@@ -16,16 +16,16 @@ class UptimeFailedChecksTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record UptimeFailedChecksResult(ToolSupport.Window window, long monitor_id,
-			@Nullable Long incident_id, @Nullable Long matched, @Nullable Long matched_at_least,
-			@Nullable SameForAll same_for_all, List<FailedCheckPayload> failed_checks, @Nullable String next_cursor,
+			@Nullable Long incident_id, @Nullable Long matched, @Nullable Long matched_at_least, int returned,
+			@Nullable SameOnThisPage same_on_this_page, List<FailedCheckPayload> failed_checks, @Nullable String next_cursor,
 			List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record SameForAll(@Nullable String requested_url, @Nullable String final_url, @Nullable String error) {
+	public record SameOnThisPage(@Nullable String requested_url, @Nullable String final_url, @Nullable String error) {
 
-		static SameForAll of(List<UptimeStatusService.FailedCheck> checks) {
-			return new SameForAll(ToolSupport.sameForAll(checks, UptimeStatusService.FailedCheck::requestedUrl),
+		static SameOnThisPage of(List<UptimeStatusService.FailedCheck> checks) {
+			return new SameOnThisPage(ToolSupport.sameForAll(checks, UptimeStatusService.FailedCheck::requestedUrl),
 					ToolSupport.sameForAll(checks, UptimeStatusService.FailedCheck::finalUrl),
 					ToolSupport.sameForAll(checks, UptimeStatusService.FailedCheck::error));
 		}
@@ -114,10 +114,10 @@ class UptimeFailedChecksTool implements Tool {
 			caveats.add("No failed Uptime Check was recorded between " + window.from() + " and " + window.to() + ".");
 		}
 		return support.budget().page(page.failedChecks(), limit, shown -> {
-			SameForAll sameForAll = SameForAll.of(shown);
+			SameOnThisPage sameOnThisPage = SameOnThisPage.of(shown);
 			boolean more = shown.size() < page.failedChecks().size() || page.nextCursor() != null;
-			return new UptimeFailedChecksResult(window, monitorId, incidentId, matched.matched(), matched.matchedAtLeast(),
-					sameForAll.isEmpty() ? null : sameForAll, shown.stream().map(sameForAll::rowOf).toList(),
+			return new UptimeFailedChecksResult(window, monitorId, incidentId, matched.matched(), matched.matchedAtLeast(), shown.size(),
+					sameOnThisPage.isEmpty() ? null : sameOnThisPage, shown.stream().map(sameOnThisPage::rowOf).toList(),
 					more ? cursor.after(UptimeStatusService.cursorAfter(shown.getLast())) : null,
 					caveats(caveats, shown));
 		});

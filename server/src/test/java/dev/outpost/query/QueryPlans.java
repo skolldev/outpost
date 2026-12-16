@@ -227,12 +227,13 @@ public final class QueryPlans {
 	}
 
 	public static Built listIssuesCount(String status, String query, Instant from, Instant to) {
-		return Built.of(IssueController.buildIssueCountQuery(new IssueFilter(List.of(), null, status, null, from, to, query)));
+		return Built.of(IssueController.buildIssueCountQuery(
+				new IssueFilter(List.of(), null, IssueSearchTool.statuses(status), null, from, to, query)));
 	}
 
 	public static Built listIssuesReceivingEventsSince(String status, Instant from, Instant to, Instant since) {
 		return Built.of(IssueController.buildIssuesReceivingEventsSinceQuery(
-				new IssueFilter(List.of(), null, status, null, from, to, null), since));
+				new IssueFilter(List.of(), null, IssueSearchTool.statuses(status), null, from, to, null), since));
 	}
 
 	public static Built listLogRecordsCount(String traceId, String query, Instant from, Instant to) {

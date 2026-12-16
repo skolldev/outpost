@@ -20,7 +20,7 @@ class TransactionSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionSearchResult(ToolSupport.Window window, String project_slug, String name,
-			@Nullable String op, @Nullable Long matched, @Nullable Long matched_at_least,
+			@Nullable String op, @Nullable Long matched, @Nullable Long matched_at_least, int returned,
 			long transactions_in_traces_with_errors, List<TransactionPayload> transactions, @Nullable String next_cursor,
 			List<String> caveats) {
 	}
@@ -133,7 +133,7 @@ class TransactionSearchTool implements Tool {
 		long withErrors = jdbc.queryForObject(errors.sql(), Long.class, errors.params().toArray());
 		return support.budget().page(rows, arguments.get(LIMIT),
 				shown -> new TransactionSearchResult(ToolSupport.Window.of(window), projectSlug, name, op, matched.matched(),
-						matched.matchedAtLeast(), withErrors,
+						matched.matchedAtLeast(), shown.size(), withErrors,
 						shown.stream().map(TransactionRow::transaction).toList(),
 						shown.size() < rows.size() ? cursor.after(shown.getLast().position(sort)) : null,
 						caveats));

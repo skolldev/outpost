@@ -14,8 +14,8 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.json.JsonMapper;
 
-record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaultValue, Map<String, Object> schema,
-		Function<Object, T> reader) {
+record ToolInput<T>(String name, @Nullable String whatToPass, Function<ToolArguments, @Nullable T> defaultValue,
+		Map<String, Object> schema, Function<Object, T> reader) {
 
 	private static final Pattern WHOLE_NUMBER = Pattern.compile("-?\\d{1,19}");
 
@@ -94,7 +94,12 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 	}
 
 	ToolInput<T> withDefault(T value) {
-		return new ToolInput<>(name, whatToPass, value, with("default", value).schema(), reader);
+		return new ToolInput<>(name, whatToPass, arguments -> value, with("default", value).schema(), reader);
+	}
+
+	ToolInput<T> withoutDefaultWhenSupplied(ToolInput<?> other) {
+		return new ToolInput<>(name, whatToPass, arguments -> arguments.omits(other) ? defaultValue.apply(arguments) : null,
+				schema, reader);
 	}
 
 	private ToolInput<T> with(String keyword, Object value) {
@@ -115,7 +120,7 @@ record ToolInput<T>(String name, @Nullable String whatToPass, @Nullable T defaul
 	}
 
 	private static <T> ToolInput<T> declare(String name, String type, Function<Object, T> reader) {
-		return new ToolInput<>(name, null, null, Map.of("type", type), reader);
+		return new ToolInput<>(name, null, arguments -> null, Map.of("type", type), reader);
 	}
 
 	private static boolean omitted(@Nullable Object value) {

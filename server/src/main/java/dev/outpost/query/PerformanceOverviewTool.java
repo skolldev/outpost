@@ -21,8 +21,18 @@ class PerformanceOverviewTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record PerformanceOverviewResult(ToolSupport.Window window, @Nullable Long matched,
-			@Nullable Long matched_at_least, long groups_below_5_transactions,
-			List<TransactionGroupPayload> transaction_groups, @Nullable String next_cursor, List<String> caveats) {
+			@Nullable Long matched_at_least, int returned, long groups_below_5_transactions,
+			List<TransactionGroupPayload> transaction_groups, @Nullable List<GroupKey> next_group_keys,
+			@Nullable String next_cursor, List<String> caveats) {
+
+		private PerformanceOverviewResult withNextGroupKeys(List<GroupKey> keys) {
+			return new PerformanceOverviewResult(window, matched, matched_at_least, returned, groups_below_5_transactions,
+					transaction_groups, keys, next_cursor, caveats);
+		}
+	}
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public record GroupKey(@Nullable String project_slug, String name, @Nullable String op) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -49,6 +59,8 @@ class PerformanceOverviewTool implements Tool {
 	}
 
 	private static final String DEFAULT_SORT = "total_ms";
+
+	private static final int MAX_PREVIEW_BYTES = 1024;
 
 	static final int DEFAULT_LIMIT = 20;
 
@@ -119,15 +131,45 @@ class PerformanceOverviewTool implements Tool {
 		BoundedCount matched = BoundedCount.of(counts.ranked());
 		long belowTheFloor = counts.distinct() - counts.ranked();
 		if (groups.isEmpty()) {
-			caveats.add(belowTheFloor > 0
-					? "No Transaction Group is ranked: each one received holds fewer than "
-							+ TransactionGroupController.minSamples() + " Transactions, too few for its percentiles to mean much."
-					: "No Transaction was received that matches, so there is no Transaction Group to rank.");
+			if (belowTheFloor > 0) {
+				caveats.add("No Transaction Group is ranked: each one received holds fewer than "
+						+ TransactionGroupController.minSamples() + " Transactions, too few for its percentiles to mean much.");
+			}
+			else if (release != null && arguments.omits(CommonInputs.STATISTICS_FROM) && arguments.omits(CommonInputs.TO)) {
+				caveats.add("No Transaction matched this Release and the other filters between " + window.from() + " and "
+						+ window.to() + ". To check the preceding window, pass " + window.from() + " as to.");
+			}
+			else {
+				caveats.add("No Transaction was received that matches, so there is no Transaction Group to rank.");
+			}
 		}
-		return support.budget().page(groups, arguments.get(LIMIT),
+		ResponseBudget budget = support.budget();
+		PerformanceOverviewResult page = budget.page(groups, arguments.get(LIMIT),
 				shown -> new PerformanceOverviewResult(ToolSupport.Window.of(window), matched.matched(),
-						matched.matchedAtLeast(), belowTheFloor, shown.stream().map(RankedGroup::group).toList(),
+						matched.matchedAtLeast(), shown.size(), belowTheFloor,
+						shown.stream().map(RankedGroup::group).toList(), null,
 						shown.size() < groups.size() ? cursor.after(position(shown.getLast(), ranking)) : null, caveats));
+		return preview(page, groups.subList(page.returned(), groups.size()), budget);
+	}
+
+	private static PerformanceOverviewResult preview(PerformanceOverviewResult page, List<RankedGroup> remaining,
+			ResponseBudget budget) {
+		if (remaining.isEmpty()) {
+			return page;
+		}
+		int ceiling = Math.min(ResponseBudget.MAX_BYTES, budget.bytes(page) + MAX_PREVIEW_BYTES);
+		int available = ceiling - budget.bytes(page.withNextGroupKeys(List.of()));
+		List<GroupKey> keys = new ArrayList<>();
+		for (RankedGroup row : remaining) {
+			TransactionGroupPayload group = row.group();
+			GroupKey key = new GroupKey(group.project_slug(), group.name(), group.op());
+			available -= budget.bytes(key) + (keys.isEmpty() ? 0 : 1);
+			if (available < 0) {
+				break;
+			}
+			keys.add(key);
+		}
+		return keys.isEmpty() ? page : page.withNextGroupKeys(keys);
 	}
 
 	private TransactionGroupController.@Nullable GroupPosition position(PageCursor cursor) {

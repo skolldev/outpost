@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,23 +21,27 @@ class IssueSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record IssueSearchResult(ToolSupport.@Nullable Window window, @Nullable Long matched,
-			@Nullable Long matched_at_least, List<IssuePayload> issues, @Nullable String next_cursor, List<String> caveats) {
+			@Nullable Long matched_at_least, int returned, List<IssuePayload> issues, @Nullable String next_cursor,
+			List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record IssuePayload(long id, @Nullable String project_slug, String title, @Nullable String culprit,
+	public record IssuePayload(long id, @Nullable String project_slug, String status, String title, @Nullable String culprit,
 			String level, String first_seen, String last_seen, long events_received_all_time,
 			long application_users_affected, @Nullable Boolean drops_new_events, @Nullable Long events_dropped,
 			@Nullable String last_dropped) {
 	}
 
-	static final String DEFAULT_STATUS = "unresolved";
+	private static final String BOTH = "both";
+
+	static final String DEFAULT_STATUS = BOTH;
 
 	static final int DEFAULT_LIMIT = 25;
 
 	static final int MAX_LIMIT = IssueController.PAGE_SIZE;
 
-	static final List<String> STATUSES = IssueController.STATUSES;
+	static final List<String> STATUSES = Stream.concat(Stream.of(BOTH), IssueController.STATUSES.stream())
+		.toList();
 
 	private static final Map<String, String> SORTS = sorts();
 
@@ -69,7 +75,7 @@ class IssueSearchTool implements Tool {
 
 	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_issues", """
 			List Issues, the error Events Outpost grouped as one failure, seen in a time window, most recently \
-			seen first. Each call lists one status.""",
+			seen first. By default includes unresolved and resolved Issues.""",
 			CommonInputs.PROJECT_SLUGS, ENVIRONMENTS, STATUS, RELEASE, TITLE_CONTAINS, CommonInputs.FROM,
 			CommonInputs.TO, SORT, LIMIT, PageCursor.INPUT);
 
@@ -108,6 +114,7 @@ class IssueSearchTool implements Tool {
 			Map<String, Object> mapped = new LinkedHashMap<>();
 			mapped.put("id", rs.getLong("id"));
 			mapped.put("project_id", rs.getLong("project_id"));
+			mapped.put("status", rs.getString("status"));
 			mapped.put("title", rs.getString("title"));
 			mapped.put("culprit", rs.getString("culprit"));
 			mapped.put("level", rs.getString("level"));
@@ -122,7 +129,7 @@ class IssueSearchTool implements Tool {
 			return mapped;
 		}, search.params().toArray());
 
-		IssueFilter filter = new IssueFilter(projectIds, environments, status, release, window.fromInstant(),
+		IssueFilter filter = new IssueFilter(projectIds, environments, statuses(status), release, window.fromInstant(),
 				window.toInstant(), title);
 		BoundedCount matched = support.matched(IssueController.buildIssueCountQuery(filter));
 		List<String> caveats = new ArrayList<>();
@@ -146,20 +153,22 @@ class IssueSearchTool implements Tool {
 		}
 		KeysetPage page = IssueController.issuePage(sort);
 		return support.budget().page(rows, arguments.get(LIMIT), shown -> new IssueSearchResult(muted ? null : window,
-				matched.matched(), matched.matchedAtLeast(), shown.stream().map(row -> payload(row, projects, muted)).toList(),
+				matched.matched(), matched.matchedAtLeast(), shown.size(),
+				shown.stream().map(row -> payload(row, projects, muted)).toList(),
 				shown.size() < rows.size() ? cursor.after(page.cursorAfter(shown.getLast())) : null, caveats));
 	}
 
 	private List<String> matchesOfAnotherStatus(IssueFilter filter) {
 		List<String> matches = new ArrayList<>();
-		for (String status : STATUSES) {
-			if (!status.equals(filter.status())) {
+		for (String status : IssueController.STATUSES) {
+			if (!filter.statuses().contains(status)) {
+				String label = IssueController.MUTED.equals(status) ? "muted (all time)" : status;
 				BoundedCount matched = support.matched(IssueController.buildIssueCountQuery(filter.withStatus(status)));
 				if (matched.matched() == null) {
-					matches.add("over " + matched.matchedAtLeast() + " " + status);
+					matches.add("over " + matched.matchedAtLeast() + " " + label);
 				}
 				else if (matched.matched() > 0) {
-					matches.add(matched.matched() + " " + status);
+					matches.add(matched.matched() + " " + label);
 				}
 			}
 		}
@@ -184,7 +193,7 @@ class IssueSearchTool implements Tool {
 
 	private static IssuePayload payload(Map<String, Object> row, ToolSupport.Projects projects, boolean muted) {
 		return new IssuePayload((Long) row.get("id"), projects.slug((Long) row.get("project_id")),
-				(String) row.get("title"), (String) row.get("culprit"), (String) row.get("level"),
+				(String) row.get("status"), (String) row.get("title"), (String) row.get("culprit"), (String) row.get("level"),
 				row.get("first_seen").toString(), row.get("last_seen").toString(), (Long) row.get("event_count"),
 				(Long) row.get("users_affected"),
 				muted ? (Boolean) row.get("drops_new_events") : null,
@@ -194,7 +203,21 @@ class IssueSearchTool implements Tool {
 
 	static SearchQuery buildIssueSearchQuery(List<Long> project, List<String> environment, String status,
 			String release, Instant from, Instant to, String query, String sort, String cursor) {
-		return IssueController.buildIssueQuery(project, environment, status, release, from, to, query, sort, cursor);
+		Function<String, SearchQuery> page = selected -> IssueController.buildIssueQuery(project, environment,
+				selected, release, from, to, query, sort, cursor);
+		if (!BOTH.equals(status)) {
+			return page.apply(status);
+		}
+		SearchQuery open = page.apply("unresolved");
+		SearchQuery resolved = page.apply("resolved");
+		List<Object> params = new ArrayList<>(open.params());
+		params.addAll(resolved.params());
+		return new SearchQuery("(" + open.sql() + ") UNION ALL (" + resolved.sql() + ")"
+				+ IssueController.issuePage(sort).build(null).sql(), params);
+	}
+
+	static List<String> statuses(String status) {
+		return BOTH.equals(status) ? List.of("unresolved", "resolved") : List.of(status);
 	}
 
 	static List<String> sortKeys() {

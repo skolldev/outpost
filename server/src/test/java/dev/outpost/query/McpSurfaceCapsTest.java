@@ -194,6 +194,8 @@ class McpSurfaceCapsTest {
 	private List<Call> callsWhoseFieldsTheWidestOnesLeaveOut() {
 		long incident = jdbc.sql("SELECT max(incident_id) FROM uptime_check").query(Long.class).single();
 		return List.of(
+				new Call("performance_overview", PerformanceOverviewTool.PerformanceOverviewResult.class,
+						Map.of("from", WIDEST_WINDOW, "limit", 1)),
 				new Call("list_log_records", LogSearchTool.LogSearchResult.class,
 						Map.of("from", WIDEST_WINDOW, "project_slugs", List.of("seed-0"), "environments",
 								List.of("production"), "release", "app@1.0.0")),

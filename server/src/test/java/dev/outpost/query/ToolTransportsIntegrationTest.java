@@ -263,7 +263,7 @@ class ToolTransportsIntegrationTest {
 	@Test
 	void aValueThatIsNotOneOfTheChoicesIsRefused() {
 		assertThat(refusal("list_issues", Map.of("status", "any")))
-			.isEqualTo("status must be one of unresolved, resolved, muted; got 'any'.");
+			.isEqualTo("status must be one of both, unresolved, resolved, muted; got 'any'.");
 		answers("list_issues", Map.of("status", " resolved "))
 			.forEach(result -> assertThat(result.path("issues").size()).isZero());
 	}

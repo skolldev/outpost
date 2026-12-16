@@ -5,11 +5,16 @@ import java.time.Instant;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environment, @Nullable String status,
+record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environment, List<String> statuses,
 		@Nullable String release, @Nullable Instant from, @Nullable Instant to, @Nullable String text) {
 
+	IssueFilter(@Nullable List<Long> project, @Nullable List<String> environment, @Nullable String status,
+			@Nullable String release, @Nullable Instant from, @Nullable Instant to, @Nullable String text) {
+		this(project, environment, blank(status) ? List.of() : List.of(status), release, from, to, text);
+	}
+
 	IssueFilter until(@Nullable Instant to) {
-		return new IssueFilter(project, environment, status, release, from, to, text);
+		return new IssueFilter(project, environment, statuses, release, from, to, text);
 	}
 
 	IssueFilter withStatus(String status) {
@@ -18,9 +23,12 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 
 	void appendTo(StringBuilder sql, List<Object> params) {
 		QuerySupport.appendInClause(sql, "project_id", project, params);
-		if (!blank(status)) {
+		if (statuses.size() == 1) {
 			sql.append(" AND status = ?");
-			params.add(status);
+			params.add(statuses.getFirst());
+		}
+		else {
+			QuerySupport.appendInClause(sql, "status", statuses, params);
 		}
 		if (environment != null && !environment.isEmpty()) {
 			sql.append(" AND EXISTS (SELECT 1 FROM issue_env_stats s WHERE s.issue_id = issue.id AND s.environment IN ("
@@ -31,7 +39,7 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 			sql.append(" AND EXISTS (SELECT 1 FROM issue_release_stats s WHERE s.issue_id = issue.id AND s.release = ?)");
 			params.add(release);
 		}
-		boolean windowed = !IssueController.MUTED.equals(status);
+		boolean windowed = !statuses.contains(IssueController.MUTED);
 		if (windowed && from != null) {
 			appendSince(sql, params, Timestamp.from(from));
 		}
@@ -47,7 +55,7 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 	}
 
 	private void appendSince(StringBuilder sql, List<Object> params, Timestamp since) {
-		boolean canReturnDropping = blank(status);
+		boolean canReturnDropping = statuses.isEmpty();
 		if (canReturnDropping) {
 			sql.append(" AND (last_seen >= ? OR (drops_new_events AND last_dropped_at >= ?))");
 			params.add(since);
