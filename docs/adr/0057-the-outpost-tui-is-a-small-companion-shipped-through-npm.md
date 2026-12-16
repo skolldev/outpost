@@ -21,8 +21,8 @@ The [[Outpost TUI]] is a terminal interface a developer leaves open beside other
 
 - **TypeScript and Ink, on Node 22.19 or newer.** 22.19 is the first Node 22 in which a program can add the operating system's certificates to the ones it trusts.
 - **The code lives in `tui/`** in this repository, so one pull request can change both sides of an endpoint. It shares no code with `ui/`.
-- **It ships as `@skolldev/outpost` on npm**, with the command `outpost`. The unscoped name belongs to an unrelated package. The package is one bundled JavaScript file with no dependencies to install and no install scripts.
-- **It is released with the server under the same [[Outpost Version]].** npm hands out the newest TUI while an Installation may be months old, so the TUI compares versions at startup. If the server is too old, it stops and prints the command that installs the matching version. An Installation that has no `/api/tui/**` at all gets a message naming the oldest Outpost Version that does.
+- **It ships as `@skolldev/outpost` on npm**, with the command `outpost`. The unscoped name belongs to an unrelated package. The package is one bundled JavaScript file with no dependencies to install and no install scripts. The file checks the Node version before it loads anything else, so an older Node gets a sentence instead of a stack trace. For that, the bundle loads Node's own modules only when they are used: an import of something an older Node lacks would fail before the check.
+- **It is released with the server under the same [[Outpost Version]].** npm hands out the newest TUI while an Installation may be months old, so the TUI compares versions at startup. If the server is too old, it stops and prints the command that installs the matching version. Too old means an earlier minor version. A patch release only fixes things (ADR-0042), so a server behind by a patch is no reason to stop. The command therefore asks for the newest patch of the server's minor version (`@skolldev/outpost@0.5`). An Installation that has no `/api/tui/**` at all gets a message naming the oldest Outpost Version that does, 0.5.0.
 
 ### Networks
 
@@ -44,4 +44,4 @@ The [[Outpost TUI]] is a terminal interface a developer leaves open beside other
 - **A network configured only through PAC needs `HTTPS_PROXY` set by hand** if the Installation is behind that proxy.
 - **The live tail may be held back by a proxy that buffers responses.** `NO_PROXY` for the Installation's host is the answer.
 - **The repository now has React, in `tui/`, beside Angular.**
-- **A release has a second artifact.** The release build publishes the package CI tested, not a rebuild, as it does for the image. The npm scope has to be claimed by hand before the first release.
+- **A release has a second artifact.** The release build publishes the package CI tested, not a rebuild, as it does for the image. CI installs that package and starts it on Windows, macOS and Linux first. npm offers it only after a maintainer approves it (ADR-0042), so a new Outpost Version can be out a little before its TUI.

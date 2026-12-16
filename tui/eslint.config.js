@@ -26,7 +26,7 @@ const noComments = {
 export default defineConfig([
   globalIgnores(['dist/']),
   {
-    files: ['src/**/*.{ts,tsx}', 'vitest.config.ts'],
+    files: ['{src,scripts}/**/*.{ts,tsx}', 'vitest.config.ts'],
     extends: [
       eslint.configs.recommended,
       tseslint.configs.recommended,

@@ -2,7 +2,14 @@
   "name": "@skolldev/outpost",
   "version": "0.0.0",
   "description": "Outpost's terminal interface: watch and triage Issues beside other work",
-  "private": true,
+  "license": "AGPL-3.0-only",
+  "homepage": "https://getoutpost.dev",
+  "bugs": "https://github.com/skolldev/outpost/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/skolldev/outpost.git",
+    "directory": "tui"
+  },
   "type": "module",
   "packageManager": "pnpm@11.9.0",
   "engines": {
@@ -11,8 +18,12 @@
   "bin": {
     "outpost": "dist/cli.js"
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node scripts/build.ts",
+    "check:packed": "pnpm build && pnpm pack --out outpost.tgz && node scripts/check-packed-install.ts outpost.tgz",
     "start": "pnpm -s build && node dist/cli.js",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
@@ -21,17 +32,17 @@
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm prettier:check && pnpm test"
   },
-  "dependencies": {
-    "ink": "^8.0.0",
-    "react": "^19.0.0"
-  },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@lydell/node-pty": "1.1.0",
     "@types/node": "^22.19.0",
     "@types/react": "^19.0.0",
+    "esbuild": "0.28.2",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.2.0",
+    "ink": "^8.0.0",
     "prettier": "3.10.2",
+    "react": "^19.0.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "vitest": "5.1.2"

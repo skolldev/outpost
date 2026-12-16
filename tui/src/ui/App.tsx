@@ -1,3 +1,4 @@
+import { useApp } from 'ink';
 import { useEffect, useEffectEvent, useMemo, useReducer, useState } from 'react';
 import type { Attention } from '../attention.js';
 import { EVERYTHING, type Filter } from '../filter.js';
@@ -5,11 +6,14 @@ import type { HttpClient } from '../net/http-client.js';
 import type { FiltersByInstallation } from '../remembered-filters.js';
 import { parseInstallationUrl, type SignIn, type StartingPoint } from '../sign-in.js';
 import { checkInstallation, TuiApi } from '../tui-api.js';
+import { problemWithOutpost } from '../versions.js';
+import { watch } from '../watch.js';
 import { MainScreen } from './MainScreen.js';
 import { newIssues, NOTHING_NEW } from './new-issues.js';
 import { TokenStep, UrlStep } from './SignInScreen.js';
 
 export interface AppProps {
+  readonly version: string;
   readonly start: StartingPoint;
   readonly tokenComesFromVariable: boolean;
   readonly http: HttpClient;
@@ -27,6 +31,7 @@ type Screen =
   | { readonly name: 'issues'; readonly url: string; readonly token: string };
 
 export function App({
+  version,
   start,
   tokenComesFromVariable,
   http,
@@ -47,6 +52,28 @@ export function App({
     () => (url && token ? new TuiApi(http, url, token) : undefined),
     [http, url, token],
   );
+
+  const { exit } = useApp();
+  useEffect(() => {
+    if (!api || !url) {
+      return;
+    }
+    const answered = new AbortController();
+    void watch({
+      load: (signal) => api.version(signal),
+      everyMs: refreshEveryMs,
+      onLoaded: (server) => {
+        answered.abort();
+        const problem = problemWithOutpost(url, server, version);
+        if (problem) {
+          exit(new Error(problem));
+        }
+      },
+      onFailed: () => undefined,
+      signal: answered.signal,
+    });
+    return () => answered.abort();
+  }, [api, url, version, refreshEveryMs, exit]);
 
   const alert = useEffectEvent((count: number) => attention.alert(count));
   useEffect(() => {

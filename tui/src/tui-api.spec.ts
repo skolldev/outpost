@@ -158,8 +158,11 @@ describe('checkInstallation', () => {
 
   it('refuses something else', async () => {
     expect(await problem((_, response) => response.end('<html>'))).toContain('Check the URL');
+  });
+
+  it('names the oldest Outpost Version it can use where there is no /api/tui', async () => {
     expect(await problem((_, response) => response.writeHead(404).end())).toContain(
-      'upgrade that Outpost',
+      'the Outpost TUI needs Outpost 0.5.0 or newer',
     );
   });
 

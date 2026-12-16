@@ -3,6 +3,7 @@ import { levelsFrom, type LowestLevel } from './log-level.js';
 import type { Answer, AnswerHead, HttpClient } from './net/http-client.js';
 import { eventData } from './net/server-sent-events.js';
 import { onOneLine, parseTelemetry } from './terminal-text.js';
+import { NEEDS_OUTPOST } from './versions.js';
 
 export interface Project {
   readonly id: number;
@@ -277,6 +278,6 @@ function unexpected(installation: string, answer: AnswerHead): UnexpectedAnswer 
 
 function notAnInstallation(installation: string, { route }: AnswerHead): UnexpectedAnswer {
   return new UnexpectedAnswer(
-    `${installation} answered, but not like an Outpost this program can use. Check the URL, or upgrade that Outpost. Connected ${route}.`,
+    `${installation} answered, but not like an Outpost this program can use. Check the URL. If it is an Outpost, upgrade it: ${NEEDS_OUTPOST}. Connected ${route}.`,
   );
 }

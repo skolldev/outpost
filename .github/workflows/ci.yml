@@ -81,12 +81,60 @@ jobs:
 
       - run: pnpm run build
 
-  # Runs on the oldest Node the TUI supports (ADR-0057).
-  tui:
+  # Runs on the oldest Node the TUI supports (ADR-0057). The package it uploads is
+  # the one `tui-package` installs and `release-tui` hands to npm.
+  tui-build:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tui != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tui
+    steps:
+      # The parent commit decides whether this is a release build.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: tui/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.19.0
+          cache: pnpm
+          cache-dependency-path: tui/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run prettier:check
+      - run: pnpm run test
+
+      # The bundle contains its version, so it is set before the build.
+      - name: Set the Outpost Version
+        run: npm pkg set version="$(cd .. && server/scripts/outpost-version.sh)"
+      - run: pnpm run build
+      - run: pnpm pack --out outpost.tgz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tui-package
+          path: tui/outpost.tgz
+          if-no-files-found: error
+          overwrite: true
+
+  tui-package:
+    needs: tui-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: tui
@@ -105,11 +153,39 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm run typecheck
-      - run: pnpm run lint
-      - run: pnpm run prettier:check
-      - run: pnpm run test
-      - run: pnpm run build
+      - uses: actions/download-artifact@v8
+        with:
+          name: tui-package
+          path: tui
+
+      - run: node scripts/check-packed-install.ts outpost.tgz
+
+      - if: matrix.os == 'ubuntu-latest'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 18
+
+      - name: Check that an older Node is told which version it needs
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          npm install --global ./outpost.tgz
+          if outpost 2> problem.txt; then
+            echo "::error::outpost started on $(node --version)."
+            exit 1
+          fi
+          cat problem.txt
+          grep -q '^The Outpost TUI needs Node 22.19 or newer' problem.txt
+
+  # The required check for the TUI. The matrix above cannot be one: its three names
+  # never report when it is skipped.
+  tui:
+    needs: [changes, tui-build, tui-package]
+    if: ${{ !cancelled() && needs.changes.outputs.tui != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: needs.tui-build.result != 'success' || needs.tui-package.result != 'success'
+        run: exit 1
 
   ui:
     needs: changes
@@ -389,14 +465,14 @@ jobs:
 
   # A release build is a main commit that changes the version line in
   # server/build.gradle (ADR-0042); `push-image` reports a version without `+` for it.
-  # Once ui, server and push-image pass, the image CI built and tested from that
+  # Once ui, server, push-image and tui pass, the image CI built and tested from that
   # commit gets the release tags without a rebuild, and the vX.Y.Z tag and the
   # GitHub Release are created. Unlike `publish`, this job shares no concurrency
   # group, so a later main commit cannot replace it while it waits. Re-running
   # a failed release build's checks publishes it.
   release:
     if: github.ref == 'refs/heads/main' && !contains(needs.push-image.outputs.version, '+')
-    needs: [ui, server, push-image]
+    needs: [ui, server, push-image, tui]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -474,3 +550,37 @@ jobs:
           pnpm -s changelog notes "$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" --latest
+
+  # Stages the package `tui-package` tested on npm, where a maintainer approves it
+  # with two-factor authentication (ADR-0042). npm trusts this workflow by its file
+  # name, so there is no npm token, and renaming ci.yml breaks this job.
+  release-tui:
+    needs: [push-image, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    env:
+      VERSION: ${{ needs.push-image.outputs.version }}
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: tui-package
+
+      - name: Stage the TUI on npm
+        run: |
+          if npm view "@skolldev/outpost@$VERSION" version >/dev/null 2>&1; then
+            echo "@skolldev/outpost@$VERSION is already on npm."
+            exit 0
+          fi
+          npm stage publish ./outpost.tgz --provenance --access public
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          @skolldev/outpost@$VERSION is staged. Nobody can install it until a maintainer approves it:
+
+              npm stage list @skolldev/outpost
+              npm stage approve <stage-id>
+          EOF

@@ -11,6 +11,8 @@ import { configFile, saveSignIn, startingPoint } from './sign-in.js';
 import { App } from './ui/App.js';
 import { ColorEnabled } from './ui/color.js';
 
+declare const TUI_VERSION: string;
+
 const REFRESH_EVERY_MS = 10_000;
 
 async function main(): Promise<void> {
@@ -27,6 +29,7 @@ async function main(): Promise<void> {
   const app = render(
     <ColorEnabled value={!env['NO_COLOR']}>
       <App
+        version={TUI_VERSION}
         start={start}
         tokenComesFromVariable={!!env['OUTPOST_TOKEN']?.trim()}
         http={http}

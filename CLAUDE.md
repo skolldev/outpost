@@ -38,6 +38,7 @@ with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
 - TUI: `cd tui && pnpm install && pnpm check` type-checks, lints, checks formatting
   and runs the tests (they need `openssl`). `pnpm start` builds and runs it; it needs
   an interactive terminal, and `OUTPOST_URL` and `OUTPOST_TOKEN` skip the sign-in.
+  `pnpm check:packed` installs the npm package into a temporary folder and starts it.
 - Site: `cd site && pnpm install && pnpm build`.
 - Before opening a PR, run the `pr-video` skill: it records an annotated
   walkthrough of a user-visible change, which the PR attaches with
