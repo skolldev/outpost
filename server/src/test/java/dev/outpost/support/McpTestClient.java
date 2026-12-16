@@ -69,9 +69,8 @@ public final class McpTestClient {
 	public JsonNode callTool(String token, String name, Map<String, Object> arguments) {
 		JsonNode result = rpc(token, "tools/call", Map.of("name", name, "arguments", arguments));
 		assertThat(result.path("isError").asBoolean(false)).as("%s failed: %s", name, result).isFalse();
-		assertThat(result.path("structuredContent").isObject()).as("%s returned no structured result: %s", name,
-				result).isTrue();
-		return result.path("structuredContent");
+		assertThat(result.path("content").size()).as("%s: %s", name, result).isEqualTo(1);
+		return mapper.readTree(result.path("content").get(0).path("text").asString());
 	}
 
 	public String callToolExpectingError(String token, String name, Map<String, Object> arguments) {
@@ -79,6 +78,21 @@ public final class McpTestClient {
 		assertThat(result.path("isError").asBoolean()).as("%s was expected to fail: %s", name, result).isTrue();
 		String text = result.path("content").get(0).path("text").asString();
 		assertThat(text.lines()).as("%s repeated a line of its error: %s", name, text).doesNotHaveDuplicates();
+		return text;
+	}
+
+	public String refusal(String token, String name, Map<String, Object> arguments) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setBearerAuth(token);
+		ResponseEntity<byte[]> response = rest.exchange(url("/api/agent/tools/" + name), HttpMethod.POST,
+				new HttpEntity<>(mapper.writeValueAsString(arguments), headers), byte[].class);
+		String body = new String(response.getBody(), StandardCharsets.UTF_8);
+		assertThat(response.getStatusCode()).as("%s %s: %s", name, arguments, body).isEqualTo(HttpStatus.BAD_REQUEST);
+		JsonNode error = mapper.readTree(body);
+		assertThat(error.propertyNames()).as(body).containsExactly("error");
+		String text = callToolExpectingError(token, name, arguments);
+		assertThat(error.path("error").asString()).isEqualTo(text);
 		return text;
 	}
 

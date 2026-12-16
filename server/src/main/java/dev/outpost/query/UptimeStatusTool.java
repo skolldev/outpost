@@ -2,23 +2,31 @@ package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.outpost.uptime.UptimeStatusService;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UptimeStatusTool {
+@Order(11)
+class UptimeStatusTool implements Tool {
 
-	public record UptimeStatusResult(int window_days, List<MonitorPayload> monitors, List<String> caveats) {
+	public record UptimeStatusResult(ToolSupport.Window window, List<MonitorPayload> monitors, List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record MonitorPayload(long id, String project_slug, String environment, String url, int interval_seconds,
-			String status, @Nullable OpenIncidentPayload open_incident, long checks_received, long checks_failed,
-			@Nullable Double successful_checks_pct, List<DayPayload> days) {
+			String last_check, @Nullable OpenIncidentPayload open_incident, long checks_received, long checks_failed,
+			@Nullable Double successful_checks_pct, List<DayPayload> days_with_failed_checks) {
+
+		MonitorPayload withNewestDays(int most) {
+			return new MonitorPayload(id, project_slug, environment, url, interval_seconds, last_check, open_incident,
+					checks_received, checks_failed, successful_checks_pct, days_with_failed_checks
+						.subList(Math.max(0, days_with_failed_checks.size() - most), days_with_failed_checks.size()));
+		}
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -26,91 +34,87 @@ public class UptimeStatusTool {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record DayPayload(String date, long checks_received, long checks_failed, double successful_checks_pct,
-			@Nullable Integer avg_latency_ms) {
+	public record DayPayload(String date, long checks_received, long checks_failed, @Nullable Integer avg_latency_ms) {
 	}
 
 	static final int DEFAULT_DAYS = 7;
+
+	private static final ToolInput<Integer> DAYS = ToolInput.between("days", 1, UptimeStatusService.WINDOW_DAYS)
+		.describedAs("Days of history, ending today in UTC.")
+		.withDefault(DEFAULT_DAYS);
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_uptime_monitors", """
+			List Uptime Monitors with their last Uptime Check and any open Incident, which opens after three \
+			consecutive failed Checks. list_uptime_incidents and list_failed_uptime_checks show the history.""",
+			CommonInputs.PROJECT_SLUGS, DAYS);
 
 	private final UptimeStatusService uptime;
 
 	private final ToolSupport support;
 
-	public UptimeStatusTool(UptimeStatusService uptime, ToolSupport support) {
+	UptimeStatusTool(UptimeStatusService uptime, ToolSupport support) {
 		this.uptime = uptime;
 		this.support = support;
 	}
 
-	@McpTool(name = "uptime_status", title = "Uptime status", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Uptime status", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					Every Uptime Monitor with its current state (up, down or unknown), the Incident open against it \
-					if any, and a per-day rollup of the Uptime Checks behind that. status is `down` while an \
-					Incident is open (three consecutive failed Checks open one), and `unknown` when no Check has \
-					been recorded yet. For a Monitor's Incident history and the failed Uptime Checks behind it, pass \
-					its id to list_uptime_incidents and find_failed_uptime_checks. Read the `caveats` array: the \
-					percentages count probes, not availability.""")
-	public UptimeStatusResult uptimeStatus(
-			@McpToolParam(required = false,
-					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
-			@McpToolParam(required = false, description = "Days of daily history to return, most recent last. "
-					+ "Defaults to " + DEFAULT_DAYS + ", clamped to " + UptimeStatusService.WINDOW_DAYS
-					+ ".") Integer days) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
+	@Override
+	public UptimeStatusResult call(ToolArguments arguments) {
+		List<Long> projectIds = support.projects().resolve(arguments.get(CommonInputs.PROJECT_SLUGS));
+		int days = arguments.get(DAYS);
+		ToolSupport.Window window = new ToolSupport.Window(UptimeStatusService.startOfHistory(days).toString(),
+				Instant.now().toString());
+		List<MonitorPayload> monitors = uptime.overview(support.jdbcClient(), projectIds, days)
+			.monitors()
+			.stream()
+			.map(UptimeStatusTool::payload)
+			.toList();
+
+		int daysEach = support.budget().most(0, days, most -> answer(window, monitors, monitors.size(), most));
+		return support.budget().page(monitors, monitors.size(), shown -> answer(window, shown, monitors.size(), daysEach));
+	}
+
+	private static UptimeStatusResult answer(ToolSupport.Window window, List<MonitorPayload> monitors, int all,
+			int daysEach) {
 		List<String> caveats = new ArrayList<>();
-		List<Long> projectIds = support.projects().resolve(project_slugs);
-		int window = days(days, caveats);
-
-		List<MonitorPayload> monitors = new ArrayList<>();
-		for (UptimeStatusService.MonitorOverview monitor : uptime.overview(support.jdbcClient(), projectIds, window)
-			.monitors()) {
-			List<DayPayload> buckets = monitor.days()
-				.stream()
-				.map(day -> new DayPayload(day.date().toString(), day.total(), day.failures(), day.uptimePct(),
-						day.avgLatencyMs()))
-				.toList();
-			long received = buckets.stream().mapToLong(DayPayload::checks_received).sum();
-			long failed = buckets.stream().mapToLong(DayPayload::checks_failed).sum();
-			monitors.add(new MonitorPayload(monitor.id(), monitor.projectSlug(), monitor.environment(),
-					monitor.url(), monitor.intervalSeconds(), monitor.status(), incident(monitor), received, failed,
-					received == 0 ? null : Math.round((received - failed) * 10_000.0 / received) / 100.0, buckets));
-		}
-
-		if (monitors.isEmpty()) {
+		if (all == 0) {
 			caveats.add("No Uptime Monitor matched. Monitors are created in the Outpost UI under Uptime; an "
 					+ "installation with none is not evidence that anything is up.");
 		}
-		caveats.add("successful_checks_pct is the share of Uptime Checks that succeeded, not availability. "
-				+ "Outpost probes on each Monitor's interval, so time between probes is unobserved, and an "
-				+ "interval in which Outpost itself was not running records no Checks at all.");
-		caveats.add("An open Incident is opened by three consecutive failed Uptime Checks and closed by the first "
-				+ "success, so status lags a change by up to three intervals. An Incident that opened before "
-				+ "the window is still reported, because it is still open now.");
-		return new UptimeStatusResult(window, monitors, caveats);
+		if (monitors.stream().anyMatch(monitor -> monitor.days_with_failed_checks().size() > daysEach)) {
+			caveats.add("days_with_failed_checks lists only the " + daysEach + " newest such days of each Monitor; "
+					+ "checks_failed counts them all. Name fewer Projects in project_slugs, or ask for fewer days, to see "
+					+ "every one.");
+		}
+		if (monitors.size() < all) {
+			caveats.add("Only " + monitors.size() + " of " + all + " Uptime Monitors fit in this answer. Name Projects in "
+					+ "project_slugs to see the others.");
+		}
+		return new UptimeStatusResult(window, monitors.stream().map(monitor -> monitor.withNewestDays(daysEach)).toList(),
+				caveats);
+	}
+
+	private static MonitorPayload payload(UptimeStatusService.MonitorOverview monitor) {
+		long received = monitor.days().stream().mapToLong(UptimeStatusService.DayBucket::total).sum();
+		long failed = monitor.days().stream().mapToLong(UptimeStatusService.DayBucket::failures).sum();
+		return new MonitorPayload(monitor.id(), monitor.projectSlug(), monitor.environment(), monitor.url(),
+				monitor.intervalSeconds(), monitor.lastCheck().name().toLowerCase(Locale.ROOT), incident(monitor), received,
+				failed, received == 0 ? null : Math.round((received - failed) * 10_000.0 / received) / 100.0,
+				monitor.days()
+					.stream()
+					.filter(day -> day.failures() > 0)
+					.map(day -> new DayPayload(day.date().toString(), day.total(), day.failures(), day.avgLatencyMs()))
+					.toList());
 	}
 
 	private static OpenIncidentPayload incident(UptimeStatusService.MonitorOverview monitor) {
 		UptimeStatusService.OpenIncident incident = monitor.openIncident();
 		return incident == null ? null
 				: new OpenIncidentPayload(incident.id(), incident.openedAt().toString(), incident.lastError());
-	}
-
-	private static int days(Integer requested, List<String> caveats) {
-		if (requested == null) {
-			caveats.add("days was not supplied, so the default of " + DEFAULT_DAYS + " days of history was applied.");
-			return DEFAULT_DAYS;
-		}
-		if (requested < 1) {
-			caveats.add("days was " + requested + ", which is below the 1-day minimum; 1 day was used.");
-			return 1;
-		}
-		if (requested > UptimeStatusService.WINDOW_DAYS) {
-			caveats.add("days was clamped from " + requested + " to the " + UptimeStatusService.WINDOW_DAYS
-					+ "-day maximum, which is as far back as the rollup goes.");
-			return UptimeStatusService.WINDOW_DAYS;
-		}
-		return requested;
 	}
 
 }

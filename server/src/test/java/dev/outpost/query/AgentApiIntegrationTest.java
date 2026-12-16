@@ -94,21 +94,27 @@ class AgentApiIntegrationTest {
 		mcp.connect(readToken);
 		for (Map<String, Object> arguments : List.<Map<String, Object>>of(Map.of("project_slugs", List.of("nope")),
 				Map.of("status", "any"))) {
-			ResponseEntity<String> response = call("find_issues", arguments, readToken);
+			ResponseEntity<String> response = call("list_issues", arguments, readToken);
 
 			assertThat(response.getStatusCode()).as("%s", arguments).isEqualTo(HttpStatus.BAD_REQUEST);
 			assertThat(mapper.readTree(response.getBody()).path("error").asString()).as("%s", arguments)
-				.isEqualTo(mcp.callToolExpectingError(readToken, "find_issues", arguments));
+				.isEqualTo(mcp.callToolExpectingError(readToken, "list_issues", arguments));
 		}
 	}
 
 	@Test
-	void anUnknownToolIsNotFoundAndSaysWhereTheListIs() {
+	void anUnknownToolIsNotFoundAndListsTheToolsThereAre() {
 		ResponseEntity<String> response = call("drop_tables", Map.of(), readToken);
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-		assertThat(mapper.readTree(response.getBody()).path("error").asString()).contains("drop_tables",
-				"GET /api/agent");
+		List<String> names = mapper.readTree(get("/api/agent", readToken).getBody())
+			.path("tools")
+			.valueStream()
+			.map(tool -> tool.path("name").asString())
+			.toList();
+		assertThat(names).hasSize(13);
+		assertThat(mapper.readTree(response.getBody()).path("error").asString())
+			.isEqualTo("No Tool is named 'drop_tables'. Tools: " + String.join(", ", names) + ".");
 	}
 
 	@Test

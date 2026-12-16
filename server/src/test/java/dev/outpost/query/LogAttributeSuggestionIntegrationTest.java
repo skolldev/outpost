@@ -151,7 +151,7 @@ class LogAttributeSuggestionIntegrationTest {
 		assertThat(values).hasSize(LogAttributeSuggestions.MAX_VALUES);
 		assertThat(values.getFirst()).containsEntry("value", "r-01").containsEntry("count", 2);
 		assertThat(caveats(tool(busy, "request.id"))).anySatisfy(caveat -> assertThat(caveat)
-			.contains("More than " + LogAttributeSuggestions.MAX_VALUES + " distinct values were found"));
+			.contains("More distinct values were found than the " + LogAttributeSuggestions.MAX_VALUES + " returned"));
 	}
 
 	@Test
@@ -212,7 +212,7 @@ class LogAttributeSuggestionIntegrationTest {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setBearerAuth(ApiTokenRows.insert(jdbc, "agent-" + slug, ApiTokenService.SCOPE_TELEMETRY_READ));
-		ResponseEntity<Map> response = rest.exchange(url("/api/agent/tools/list_log_attributes"), HttpMethod.POST,
+		ResponseEntity<Map> response = rest.exchange(url("/api/agent/tools/list_log_attribute_values"), HttpMethod.POST,
 				new HttpEntity<>(Map.of("key", key, "project_slugs", List.of(slug)), headers), Map.class);
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		return cast(response.getBody());

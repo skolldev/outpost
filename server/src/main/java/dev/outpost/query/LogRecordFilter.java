@@ -19,13 +19,17 @@ record LogRecordFilter(@Nullable List<Long> project, @Nullable List<String> envi
 				window);
 	}
 
-	static LogRecordFilter inProject(long project, TimeWindow window) {
-		return new LogRecordFilter(List.of(project), null, null, null, null, null, List.of(), window);
+	static LogRecordFilter inEnvironment(long project, String environment, TimeWindow window) {
+		return new LogRecordFilter(List.of(project), List.of(environment), null, null, null, null, List.of(), window);
 	}
 
 	LogRecordFilter withoutAttribute(String key) {
 		return new LogRecordFilter(project, environment, level, traceId, release, text,
 				attributes.stream().filter(attribute -> !attribute.key().equals(key)).toList(), window);
+	}
+
+	LogRecordFilter atAnyLevel() {
+		return new LogRecordFilter(project, environment, null, traceId, release, text, attributes, window);
 	}
 
 	void appendTo(StringBuilder sql, List<Object> params) {

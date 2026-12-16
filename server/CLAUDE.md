@@ -84,6 +84,8 @@ a ticket can predate them.
   `GuardDataset.seedUnlessUnwrittenSinceLastSeed` seeds only when something
   has written to the database since the last seed. A test that writes pays for
   the next class's reseed, so keep `*PerformanceTest` classes read-only.
+  Those classes run with `webEnvironment = NONE`; a `RANDOM_PORT` class is
+  another context with its own Postgres, so it seeds its own copy there.
 - Gotchas learned the hard way:
   - Call the app over HTTP with `support/HttpTestClient`: it sends PATCH and
     returns 4xx/5xx responses instead of throwing.

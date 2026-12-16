@@ -100,6 +100,9 @@ tasks.named('test') {
 	inputs.dir('src/main/java')
 		.withPropertyName('mainSourcesReadByMcpToolQueryReuseTest')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	inputs.files(fileTree('../docs/adr') { include '0056-*.md' })
+		.withPropertyName('capTableReadByMcpSurfaceCapsTest')
+		.withPathSensitivity(PathSensitivity.NONE)
 }
 
 def pitTargets = { String property ->

@@ -3,152 +3,195 @@ package dev.outpost.query;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.sql.Array;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToDoubleFunction;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
-public class PerformanceOverviewTool {
+@Order(9)
+class PerformanceOverviewTool implements Tool {
 
-	public record PerformanceOverviewResult(String from, String to, boolean range_clamped, String sorted_by,
-			long distinct_transaction_groups, boolean more_groups_matched,
-			List<TransactionGroupPayload> transaction_groups, List<String> caveats) {
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public record PerformanceOverviewResult(ToolSupport.Window window, @Nullable Long matched,
+			@Nullable Long matched_at_least, int returned, long groups_below_5_transactions,
+			List<TransactionGroupPayload> transaction_groups, @Nullable List<GroupKey> next_group_keys,
+			@Nullable String next_cursor, List<String> caveats) {
+
+		private PerformanceOverviewResult withNextGroupKeys(List<GroupKey> keys) {
+			return new PerformanceOverviewResult(window, matched, matched_at_least, returned, groups_below_5_transactions,
+					transaction_groups, keys, next_cursor, caveats);
+		}
+	}
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public record GroupKey(@Nullable String project_slug, String name, @Nullable String op) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record TransactionGroupPayload(@Nullable String project_slug, String name, @Nullable String op,
-			long transactions_received, String last_seen, double total_ms, double avg_ms, double max_ms, double p50_ms,
-			double p95_ms, double p99_ms) {
+			long transactions_received, String last_transaction_at, double total_ms, double avg_ms, double max_ms,
+			double p50_ms, double p95_ms, double p99_ms) {
 	}
 
-	private static final Map<String, String> SORTS = sorts();
+	private record RankedGroup(long projectId, TransactionGroupPayload group) {
+	}
 
-	private static Map<String, String> sorts() {
-		Map<String, String> sorts = new LinkedHashMap<>();
-		sorts.put("total_ms", "total_ms");
-		sorts.put("p95_ms", "p95");
-		sorts.put("p50_ms", "p50");
-		sorts.put("transactions_received", "count");
-		return Map.copyOf(sorts);
+	private record Ranking(String controllerSort, ToDoubleFunction<TransactionGroupPayload> value) {
+	}
+
+	private static final Map<String, Ranking> SORTS = sorts();
+
+	private static Map<String, Ranking> sorts() {
+		Map<String, Ranking> sorts = new LinkedHashMap<>();
+		sorts.put("total_ms", new Ranking("total_ms", TransactionGroupPayload::total_ms));
+		sorts.put("p95_ms", new Ranking("p95", TransactionGroupPayload::p95_ms));
+		sorts.put("p50_ms", new Ranking("p50", TransactionGroupPayload::p50_ms));
+		sorts.put("transactions_received", new Ranking("count", TransactionGroupPayload::transactions_received));
+		return Collections.unmodifiableMap(sorts);
 	}
 
 	private static final String DEFAULT_SORT = "total_ms";
 
-	public enum Sort {
-
-		total_ms, p95_ms, p50_ms, transactions_received
-
-	}
+	private static final int MAX_NEXT_GROUP_KEYS_BYTES = 1024;
 
 	static final int DEFAULT_LIMIT = 20;
+
+	private static final ToolInput<String> NAME_CONTAINS = ToolInput.text("name_contains");
+
+	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet())
+		.withDefault(DEFAULT_SORT);
+
+	private static final ToolInput<Integer> LIMIT = ToolInput
+		.between("limit", 1, TransactionGroupController.maxGroups())
+		.withDefault(DEFAULT_LIMIT);
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("performance_overview", """
+			Rank Transaction Groups, a Project's recurring requests or jobs keyed by name and op, by time spent, \
+			worst first. It answers what is slow; list_issues answers what is broken. Figures cover the \
+			Transactions received, a sample when an SDK samples traces.""",
+			CommonInputs.PROJECT_SLUGS, CommonInputs.ENVIRONMENTS, CommonInputs.RELEASE, NAME_CONTAINS, SORT,
+			CommonInputs.STATISTICS_FROM, CommonInputs.TO, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 
 	private final ToolSupport support;
 
-	public PerformanceOverviewTool(ToolSupport support) {
+	private final ObjectMapper mapper;
+
+	PerformanceOverviewTool(ToolSupport support, ObjectMapper mapper) {
 		this.jdbc = support.jdbc();
 		this.support = support;
+		this.mapper = mapper;
 	}
 
-	@McpTool(name = "performance_overview", title = "Transaction Group performance", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Transaction Group performance", readOnlyHint = true,
-					destructiveHint = false, idempotentHint = true, openWorldHint = false),
-			description = """
-					Transaction Groups ranked by duration, worst first. A Transaction Group is the recurring \
-					activity that Transactions sharing a Project, name and op are instances of, typically a route \
-					or a job. Answers "what is slow"; it does not answer "what is broken", which is find_issues. To \
-					see the Transactions behind one group, including Trace IDs for get_trace and how many of them \
-					belong to a Trace that recorded an error, call find_transactions with the group's name and op. \
-					last_seen is the start of the group's most recent Transaction in the window. You must read the \
-					`caveats` array before drawing a conclusion from these numbers: they describe the Transactions Outpost received, which is a \
-					sample whenever a Project's SDK samples traces.""")
-	public PerformanceOverviewResult performanceOverview(
-			@McpToolParam(required = false,
-					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
-			@McpToolParam(required = false, description = "Environment Names from list_projects. Matched exactly. "
-					+ "Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
-					+ "shows each Project's recent versions. Narrows which Transactions are measured; it does not "
-					+ "split the groups.") String release,
-			@McpToolParam(required = false,
-					description = "Case-insensitive substring of the Transaction Group name.") String query,
-			@McpToolParam(required = false, description = "total_ms (the default), p95_ms, p50_ms or "
-					+ "transactions_received. All rank worst first.") Sort sort,
-			@McpToolParam(required = false, description = "Start of the window: an ISO-8601 instant, or an ISO-8601 "
-					+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-					+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`; anything earlier than 30 days before "
-					+ "`to` is clamped.") String from,
-			@McpToolParam(required = false,
-					description = "End of the window as an ISO-8601 instant. Defaults to now.") String to,
-			@McpToolParam(required = false, description = "Transaction Groups to return. Defaults to " + DEFAULT_LIMIT
-					+ ".") Integer limit) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
-		List<String> caveats = new ArrayList<>();
+	@Override
+	public PerformanceOverviewResult call(ToolArguments arguments) {
+		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
+		List<String> environments = arguments.get(CommonInputs.ENVIRONMENTS);
+		String release = arguments.get(CommonInputs.RELEASE);
+		ToolSupport.Window requested = ToolSupport.window(arguments, CommonInputs.STATISTICS_FROM, CommonInputs.TO,
+				cursor.firstReadAt());
 		ToolSupport.Projects projects = support.projects();
-		List<Long> projectIds = projects.resolve(project_slugs);
+		List<Long> projectIds = projects.resolve(arguments.get(CommonInputs.PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		ToolSupport.Window requested = ToolSupport.window(from, to, caveats);
-		String sortedBy = sort(sort);
-		int size = limit(limit);
+		Ranking ranking = SORTS.get(arguments.get(SORT));
 
+		List<String> caveats = new ArrayList<>();
 		TimeWindow window = ToolSupport.statisticsWindow(requested, caveats);
-		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(query);
+		TransactionFilter filter = TransactionFilter.of(projectIds, environments, release, window).containing(arguments.get(NAME_CONTAINS));
 
-		SearchQuery search = buildPerformanceOverviewQuery(filter, SORTS.get(sortedBy));
-		List<TransactionGroupPayload> groups = jdbc.query(search.sql(), (rs, row) -> {
+		SearchQuery search = buildPerformanceOverviewQuery(filter, ranking.controllerSort(),
+				cursor.reading(() -> position(cursor)));
+		List<RankedGroup> groups = jdbc.query(search.sql(), (rs, row) -> {
 			Array percentiles = rs.getArray("percentiles");
 			Double[] p = (Double[]) percentiles.getArray();
-			return new TransactionGroupPayload(projects.slug(rs.getLong("project_id")), rs.getString("name"),
-					rs.getString("op"), rs.getLong("txn_count"), rs.getTimestamp("last_seen").toInstant().toString(),
-					rs.getDouble("total_ms"), rs.getDouble("avg_ms"), rs.getDouble("max_ms"), p[0], p[1], p[2]);
+			return new RankedGroup(rs.getLong("project_id"), new TransactionGroupPayload(
+					projects.slug(rs.getLong("project_id")), rs.getString("name"), rs.getString("op"), rs.getLong("txn_count"),
+					rs.getTimestamp("last_seen").toInstant().toString(), rs.getDouble("total_ms"), rs.getDouble("avg_ms"),
+					rs.getDouble("max_ms"), p[0], p[1], p[2]));
 		}, search.params().toArray());
 
-		boolean more = groups.size() > size;
-		groups = groups.subList(0, Math.min(groups.size(), size));
-
 		SearchQuery cardinality = buildPerformanceCardinalityQuery(filter);
-		long distinct = jdbc.queryForObject(cardinality.sql(), Long.class, cardinality.params().toArray());
-
-		if (more) {
-			caveats.add("More Transaction Groups matched than the " + size + " returned. This is the worst "
-					+ size + " by " + sortedBy + ", not the whole list; narrow with project_slugs, "
-					+ "environments or query rather than reading it as complete.");
-		}
-		caveats.add("transactions_received counts the Transactions Outpost received, not the requests served. "
-				+ "Sentry SDKs sample traces and Outpost stores no sample rate, so these totals are a sample "
-				+ "of real activity. Uniform sampling scales every group equally and leaves this ranking "
-				+ "intact; per-transaction sampling does not, and nothing in the data reveals which applies.");
-		caveats.add("Transaction Group names are reported exactly as the SDK sent them and are never normalized. "
-				+ "distinct_transaction_groups is " + distinct + " for this window; a number far larger than the "
-				+ "groups returned usually means a Project is not parameterizing its URLs, so each one becomes "
-				+ "its own group.");
-		caveats.add("Transaction Groups holding fewer than " + TransactionGroupController.minSamples()
-				+ " Transactions in the window are excluded from this ranking, because a percentile over one sample is "
-				+ "that sample wearing three labels. They are still counted in "
-				+ "distinct_transaction_groups, which is why the two numbers do not reconcile.");
+		TransactionGroupController.GroupCounts counts = jdbc.queryForObject(cardinality.sql(),
+				TransactionGroupController::mapGroupCounts, cardinality.params().toArray());
+		BoundedCount matched = BoundedCount.of(counts.ranked());
+		long belowTheFloor = counts.distinct() - counts.ranked();
 		if (groups.isEmpty()) {
-			caveats.add("No Transaction Group is in this result. Either no Transactions were received in the "
-					+ "window, or every group in it holds fewer than " + TransactionGroupController.minSamples()
-					+ " Transactions; distinct_transaction_groups tells the two apart.");
+			if (belowTheFloor > 0) {
+				caveats.add("No Transaction Group is ranked: each one received holds fewer than "
+						+ TransactionGroupController.minSamples() + " Transactions, too few for its percentiles to mean much.");
+			}
+			else {
+				caveats.add("No Transaction was received that matches, so there is no Transaction Group to rank.");
+			}
 		}
-
-		return new PerformanceOverviewResult(window.from().toString(), window.to().toString(), window.clamped(),
-				sortedBy, distinct, more, groups, caveats);
+		ResponseBudget budget = support.budget();
+		PerformanceOverviewResult page = budget.page(groups, arguments.get(LIMIT),
+				shown -> new PerformanceOverviewResult(ToolSupport.Window.of(window), matched.matched(),
+						matched.matchedAtLeast(), shown.size(), belowTheFloor,
+						shown.stream().map(RankedGroup::group).toList(), null,
+						shown.size() < groups.size() ? cursor.after(position(shown.getLast(), ranking)) : null, caveats));
+		return namingNextGroups(page, groups.subList(page.returned(), groups.size()), budget);
 	}
 
-	static SearchQuery buildPerformanceOverviewQuery(TransactionFilter filter, String sort) {
-		return TransactionGroupController.buildLeaderboardQuery(filter, sort);
+	private static PerformanceOverviewResult namingNextGroups(PerformanceOverviewResult page, List<RankedGroup> remaining,
+			ResponseBudget budget) {
+		if (remaining.isEmpty()) {
+			return page;
+		}
+		int ceiling = Math.min(ResponseBudget.MAX_BYTES, budget.bytes(page) + MAX_NEXT_GROUP_KEYS_BYTES);
+		int available = ceiling - budget.bytes(page.withNextGroupKeys(List.of()));
+		List<GroupKey> keys = new ArrayList<>();
+		for (RankedGroup row : remaining) {
+			TransactionGroupPayload group = row.group();
+			GroupKey key = new GroupKey(group.project_slug(), group.name(), group.op());
+			available -= budget.bytes(key) + (keys.isEmpty() ? 0 : 1);
+			if (available < 0) {
+				break;
+			}
+			keys.add(key);
+		}
+		return keys.isEmpty() ? page : page.withNextGroupKeys(keys);
+	}
+
+	private TransactionGroupController.@Nullable GroupPosition position(PageCursor cursor) {
+		if (cursor.isFirstPage()) {
+			return null;
+		}
+		try {
+			return mapper.readValue(cursor.position(), TransactionGroupController.GroupPosition.class);
+		}
+		catch (JacksonException e) {
+			throw new KeysetPage.InvalidCursorException(e);
+		}
+	}
+
+	private String position(RankedGroup last, Ranking ranking) {
+		return mapper.writeValueAsString(new TransactionGroupController.GroupPosition(ranking.value().applyAsDouble(last.group()),
+				last.projectId(), last.group().name(), last.group().op()));
+	}
+
+	static SearchQuery buildPerformanceOverviewQuery(TransactionFilter filter, String sort,
+			TransactionGroupController.@Nullable GroupPosition after) {
+		return TransactionGroupController.buildLeaderboardQuery(filter, sort, after);
 	}
 
 	static SearchQuery buildPerformanceCardinalityQuery(TransactionFilter filter) {
-		return TransactionGroupController.buildDistinctGroupQuery(filter);
+		return TransactionGroupController.buildGroupCountsQuery(filter);
 	}
 
 	static List<String> sortKeys() {
@@ -156,18 +199,7 @@ public class PerformanceOverviewTool {
 	}
 
 	static String controllerSort(String sort) {
-		return SORTS.get(sort);
-	}
-
-	private static String sort(@Nullable Sort requested) {
-		return requested == null ? DEFAULT_SORT : requested.name();
-	}
-
-	private static int limit(Integer requested) {
-		if (requested == null) {
-			return DEFAULT_LIMIT;
-		}
-		return Math.max(1, Math.min(requested, TransactionGroupController.maxGroups()));
+		return SORTS.get(sort).controllerSort();
 	}
 
 }

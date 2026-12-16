@@ -2,6 +2,7 @@ package dev.outpost.query;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -26,8 +27,19 @@ public final class KeysetPage {
 			return new KeyColumn(column, column, Long::parseLong, String::valueOf);
 		}
 
+		public static KeyColumn doubles(String column) {
+			return new KeyColumn(column, column, Double::parseDouble, String::valueOf);
+		}
+
 		public static KeyColumn uuid(String column) {
 			return new KeyColumn(column, column, UUID::fromString, Object::toString);
+		}
+	}
+
+	public static final class InvalidCursorException extends IllegalArgumentException {
+
+		InvalidCursorException(RuntimeException cause) {
+			super("invalid cursor", cause);
 		}
 	}
 
@@ -57,6 +69,10 @@ public final class KeysetPage {
 		return new KeysetPage(sort, id, pageSize, true);
 	}
 
+	int pageSize() {
+		return pageSize;
+	}
+
 	public Tail build(String cursor) {
 		return build(cursor, pageSize + 1);
 	}
@@ -65,15 +81,24 @@ public final class KeysetPage {
 		StringBuilder sql = new StringBuilder();
 		List<Object> params = new ArrayList<>();
 		if (cursor != null && !cursor.isBlank()) {
-			String[] parts = decode(cursor);
+			List<Object> position = position(cursor);
 			sql.append(" AND (").append(sort.column()).append(", ").append(id.column()).append(ascending ? ") > (?, ?)" : ") < (?, ?)");
-			params.add(sort.bind().apply(parts[0]));
-			params.add(id.bind().apply(parts[1]));
+			params.addAll(position);
 		}
 		String direction = ascending ? " ASC" : " DESC";
 		sql.append(" ORDER BY ").append(sort.column()).append(direction).append(", ").append(id.column()).append(direction)
 			.append(" LIMIT ").append(rows);
 		return new Tail(sql.toString(), params);
+	}
+
+	private List<Object> position(String cursor) {
+		try {
+			String[] parts = decode(cursor);
+			return List.of(sort.bind().apply(parts[0]), id.bind().apply(parts[1]));
+		}
+		catch (IllegalArgumentException | DateTimeException e) {
+			throw new InvalidCursorException(e);
+		}
 	}
 
 	public Page paginate(List<Map<String, Object>> rows) {
@@ -86,11 +111,13 @@ public final class KeysetPage {
 		List<Map<String, Object>> pageRows = hasMore ? rows.subList(0, trim) : rows;
 		String nextCursor = null;
 		if (hasMore && !pageRows.isEmpty()) {
-			Map<String, Object> last = pageRows.get(pageRows.size() - 1);
-			nextCursor = encode(sort.format().apply(last.get(sort.key())),
-					id.format().apply(last.get(id.key())));
+			nextCursor = cursorAfter(pageRows.get(pageRows.size() - 1));
 		}
 		return new Page(pageRows, nextCursor);
+	}
+
+	public String cursorAfter(Map<String, Object> row) {
+		return encode(sort.format().apply(row.get(sort.key())), id.format().apply(row.get(id.key())));
 	}
 
 	private static String encode(String sortValue, String id) {

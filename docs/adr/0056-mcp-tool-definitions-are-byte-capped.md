@@ -6,7 +6,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
 - **Four byte caps, enforced by a failing test.** `McpSurfaceCapsTest` connects with the MCP Java SDK's own `McpSyncClient` over streamable HTTP. It reads the caps from the table below, so raising one means amending this ADR in the same diff.
   - It also reads `GET /api/agent`, which serves the same text.
-  - Each Tool is called at its widest settings against `GuardDataset`, and every response must fit the response cap.
+  - Each Tool is called at its widest settings against `GuardDataset`, and every response must fit the response cap. A result field that no measured response fills in fails the test, so no response is measured with fields missing. `matched_at_least` is exempt where `matched` was filled in, because it takes that field's place.
   - When it fails, the message names the size, the cap and the largest Tools, and says to cut a sentence or move a fact into a result, caveat or error, not to raise the cap.
 
   Bytes are counted as compact UTF-8 JSON, because tokens depend on the tokenizer.
@@ -18,7 +18,9 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   | instructions | 1024 |
   | one Tool response | 20000 |
 
-  The approved wording measured 11,802 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The response cap is about half the 10,000-token size at which Claude Code warns.
+  The approved wording measured 11,903 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The response cap is about half the 10,000-token size at which Claude Code warns.
+
+  `ApprovedMcpSurfaceTest` compares the live `instructions` and `tools/list` result with `server/src/test/resources/approved-mcp-surface.json`, so a wording change shows up in review as a diff of exactly what agents receive.
 
 - **A description holds three kinds of sentence.**
   - *Choose*: what the Tool does and which sibling to use instead.
@@ -41,28 +43,34 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   - Two names break the rule on purpose:
     - `performance_overview` keeps the word an agent looks for when asked what is slow;
     - `list_uptime_incidents` keeps `uptime_` so an Incident is not read as a generic incident.
-  - An input or result-field name that needs a sentence to be understood is renamed instead. Examples: `title_contains` instead of `query`, `events_received_all_time`, `records_in_sample`, `same_for_all`.
+  - An input or result-field name that needs a sentence to be understood is renamed instead. Examples: `title_contains` instead of `query`, `events_received_all_time`, `records_in_sample`, `same_on_this_page`.
 
 - **Inputs are declared once per Tool.** That one declaration builds the schema and reads the arguments, on both transports. The SDK's own input validation is switched off with a `McpServerCustomizer`.
   - The schema has `additionalProperties: false`, so a misspelt input is refused instead of being ignored and widening the query.
   - `null`, `[]` and `""` mean omitted. A digit string is read as an integer, and a bare string as a one-item list. Strings are trimmed. A `trace_id` is lower-cased, and an `event_id` may have dashes or not.
   - Anything ambiguous is refused, including JSON inside a string and an out-of-range `limit`.
   - A window wider than a Tool reads is clamped, because a superset cannot mislead, and the echoed `window` shows the clamp.
+  - `to` takes a duration back from now, as `from` takes one back from `to`.
   - `op: "(none)"` selects the Transaction Group without an op; it is the Tools' spelling of ADR-0049's third op state.
 
 - **Results explain themselves.**
-  - Every list returns `matched` (exact up to 10,000, otherwise `matched_at_least`), its rows, and `next_cursor` while more remain.
-  - A cursor carries a hash of its Tool, sort and filters, and is refused with any other query.
-  - Pages of Issues report how many matching Issues changed since the first page, because a keyset cursor over a changing sort key can skip them.
+  - The lists that page are `list_issues`, `list_log_records`, `performance_overview`, `list_transactions`, `list_uptime_incidents` and `list_failed_uptime_checks`. Each returns `matched` (exact up to 10,000, otherwise `matched_at_least`), `returned` (rows on this page), its rows, and `next_cursor` while more remain. When every row on a page of two or more shares them, the Project, Environment and Release of Log Records, and the URLs and error of failed Checks, appear once in `same_on_this_page`.
+  - A cursor carries a hash of its Tool, sort and filters, and is refused with any other query. It also carries the time of the first page, so a window that defaults to ending now stays where the first page put it. With `trace_id`, omitting the log window start reads all retained history and differs from an explicit `P14D` on every page.
+  - `performance_overview` uses up to 1,024 spare bytes for `next_group_keys`. These are the next complete Project, name and op keys in rank order, drawn from rows already fetched. Only full rows count toward `returned` and advance the cursor. In the comparison, agents stopped at the first page even when the group they needed ranked just beyond it.
+  - Spans page on their start time and row id, not their `span_id`: an SDK can send the same `span_id` twice in a Trace, and a page that ended between the two would skip one.
+  - The other lists take no cursor. Over the cap they list less of each row, then fewer rows, and a caveat says what was left out.
+  - `list_issues` defaults to `both`, labels each Issue with its status and excludes muted Issues unless requested. The query merges two individually limited pages in the same order, applying the cursor to both. This keeps the indexed status predicates from ADR-0016. One bounded count covers both statuses.
+  - Pages of Issues report how many matching Issues received Events since the first page, because a keyset cursor over a changing sort key can skip them. `issue.last_received_at` records that arrival, because `last_seen` is the SDK's timestamp and a late Event moves an Issue without reaching it.
   - A response stays under the response cap at run time: a list stops early and returns `next_cursor`, so paging always moves forward and cannot loop. A cut string ends `…[+N chars]`, or `…[+N chars, not retrievable]` when no Tool returns the rest. `get_event_payload` lists the top-level keys too large to return, with their sizes, and fetches them through `keys`.
-  - The window is always `window: {from, to}`.
+  - The window is always `window: {from, to}`. `list_log_attribute_keys` returns `window: {from}`, because it reads a catalogue that only a start can narrow. A muted list of Issues has no `window`, because none is applied.
   - Ids appear only where a Tool takes them (ADR-0027).
-  - Series are sparse: only the uptime days with failed Checks, only non-empty occurrence buckets.
+  - Uptime lists only days with failed Checks. Issue frequency includes every bucket, including zero stored Events, so quiet periods between bursts are visible. Counts cover only the requested window, including partial edge buckets.
+  - `list_projects` returns Release versions without creation dates. Outpost can create a Release before production deployment, for example when it receives a source map. Agents in the comparison mistook those dates for deployments.
   - `caveats` carry only facts about that answer: what was cut, clamped or left out, and why a result is empty. Defaults are not narrated there.
 
 - **An error says what was wrong and what to pass instead.**
   - Unknown inputs name the inputs the Tool takes. Unknown slugs and Environment Names list the known ones when there are few. An unknown Release lists versions that start the same way.
-  - A missing Issue, Event, Trace or Monitor names the Tool that lists them.
+  - A missing Issue, Event, Monitor or Incident names the Tool that returns its id. No Tool lists Traces, so a missing Trace says why it may be absent.
   - No library, JDBC or SQL text reaches an agent. Every unexpected failure gets one fixed sentence with a log reference.
   - Error kinds are types, not text matches. On the Agent API they map to statuses: refused input 400, unknown Tool 404 (listing the Tools), statement timeout 503, any other failure 500.
 
@@ -77,7 +85,9 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
 ## Consequences
 
-- **Adding a sentence means removing one.** At the approved wording, the largest Tool has 5 bytes of headroom and `tools/list` has 486. That is deliberate: the next fact must go where a result or error can carry it, or replace a weaker sentence.
+- **Adding a sentence means removing one.** At the approved wording, the largest Tool has 5 bytes of headroom and `tools/list` has 385. That is deliberate: the next fact must go where a result or error can carry it, or replace a weaker sentence.
 - **Tools are registered as hand-built tool specifications, not `@McpTool`**, because Spring AI's generator emits `$schema` and `format` and cannot put `default`, `minimum` or `maximum` on a method parameter.
 - **Users who allowlisted the old Tool names are asked for permission again once.** There are no aliases; an unknown Tool's error lists the current names.
-- **The surface was checked against the old one** before it shipped: the same questions with known answers, run several times on each, with no answer worse and no more refused calls.
+- **The surface was checked against v0.4.0** before it shipped: twelve questions with known answers, ten runs each. It scored 219 of 240 points against 202, with 33% fewer input tokens and no refused calls on either side. One question got worse by more than the 0.5 points allowed, and that was accepted: asked which error spikes after each Release, 3 of 10 agents never opened the Issue that does (#506).
+  - Giving each Issue in `list_issues` its stored Events per day took that question from 7 correct runs in 10 to none. Every agent chose the largest spike, which was a different Issue.
+  - Giving each Release in `list_projects` the time it was first seen per Environment left it at 7. Correct answers then matched bursts to Releases, but the same share of agents never opened the Issue.

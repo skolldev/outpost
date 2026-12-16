@@ -96,6 +96,15 @@ public class ReleaseController {
 		return new SearchQuery("SELECT count(*) FROM release WHERE version = ?", List.of(version));
 	}
 
+	static SearchQuery buildNewestVersionsStartingWithQuery(String start, int limit) {
+		return new SearchQuery("""
+				SELECT version FROM release WHERE starts_with(version, ?)
+				GROUP BY version
+				ORDER BY max(created_at) DESC, max(id) DESC
+				LIMIT ?
+				""", List.of(start, limit));
+	}
+
 	@GetMapping("/{version}/artifacts")
 	public List<Artifact> artifacts(@PathVariable String version, @RequestParam long project) {
 		return jdbc.sql("""

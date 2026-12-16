@@ -3,120 +3,126 @@ package dev.outpost.query;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.springframework.ai.mcp.annotation.McpTool;
-import org.springframework.ai.mcp.annotation.McpToolParam;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
-public class IssueSearchTool {
+@Order(2)
+class IssueSearchTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record IssueSearchResult(ToolSupport.Window window, String applied_status, String applied_sort,
-			List<IssuePayload> issues, @Nullable String next_cursor, List<String> caveats) {
+	public record IssueSearchResult(ToolSupport.@Nullable Window window, @Nullable Long matched,
+			@Nullable Long matched_at_least, int returned, List<IssuePayload> issues, @Nullable String next_cursor,
+			List<String> caveats) {
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record IssuePayload(long id, @Nullable String project_slug, String title, @Nullable String culprit,
-			String level, String first_seen, String last_seen, long events_received,
-			@Nullable Boolean drops_new_events, @Nullable Long events_dropped, @Nullable String last_dropped) {
+	public record IssuePayload(long id, @Nullable String project_slug, String status, String title, @Nullable String culprit,
+			String level, String first_seen, String last_seen, long events_received_all_time,
+			long application_users_affected, @Nullable Boolean drops_new_events, @Nullable Long events_dropped,
+			@Nullable String last_dropped) {
 	}
 
-	static final String DEFAULT_STATUS = "unresolved";
+	private static final String BOTH = "both";
+
+	static final String DEFAULT_STATUS = BOTH;
 
 	static final int DEFAULT_LIMIT = 25;
 
 	static final int MAX_LIMIT = IssueController.PAGE_SIZE;
 
-	static final List<String> STATUSES = IssueController.STATUSES;
+	static final List<String> STATUSES = Stream.concat(Stream.of(BOTH), IssueController.STATUSES.stream())
+		.toList();
 
-	public enum Status {
+	private static final Map<String, String> SORTS = sorts();
 
-		unresolved, resolved, muted
-
+	private static Map<String, String> sorts() {
+		Map<String, String> sorts = new LinkedHashMap<>();
+		sorts.put("last_seen", "last_seen");
+		sorts.put("events_received_all_time", "count");
+		sorts.put("first_seen", "first_seen");
+		return Collections.unmodifiableMap(sorts);
 	}
-
-	private static final Map<String, String> SORTS = Map.of("last_seen", "last_seen", "events_received", "count",
-			"first_seen", "first_seen");
 
 	private static final String DEFAULT_SORT = "last_seen";
 
-	public enum Sort {
+	private static final ToolInput<List<String>> ENVIRONMENTS = ToolInput.texts("environments")
+		.describedAs("Issues with an Event in these Environment Names from list_projects.");
 
-		last_seen, events_received, first_seen
+	private static final ToolInput<String> STATUS = ToolInput.oneOf("status", STATUSES).withDefault(DEFAULT_STATUS);
 
-	}
+	private static final ToolInput<String> RELEASE = ToolInput.text("release")
+		.describedAs("Issues with an Event in this exact version from list_projects, such as shop@1.4.2.");
+
+	private static final ToolInput<String> TITLE_CONTAINS = ToolInput.text("title_contains")
+		.describedAs("Also matches the Culprit.");
+
+	private static final ToolInput<String> SORT = ToolInput.oneOf("sort", SORTS.keySet())
+		.describedAs("Each sorts newest or largest first.")
+		.withDefault(DEFAULT_SORT);
+
+	private static final ToolInput<Integer> LIMIT = ToolInput.between("limit", 1, MAX_LIMIT)
+		.withDefault(DEFAULT_LIMIT);
+
+	private static final ToolDeclaration DECLARATION = ToolDeclaration.of("list_issues", """
+			List Issues, the error Events Outpost grouped as one failure, seen in a time window, most recently \
+			seen first. By default includes unresolved and resolved Issues.""",
+			CommonInputs.PROJECT_SLUGS, ENVIRONMENTS, STATUS, RELEASE, TITLE_CONTAINS, CommonInputs.FROM,
+			CommonInputs.TO, SORT, LIMIT, PageCursor.INPUT);
 
 	private final JdbcTemplate jdbc;
 
 	private final ToolSupport support;
 
-	public IssueSearchTool(ToolSupport support) {
+	IssueSearchTool(ToolSupport support) {
 		this.jdbc = support.jdbc();
 		this.support = support;
 	}
 
-	@McpTool(name = "find_issues", title = "Find Issues", generateOutputSchema = true,
-			annotations = @McpTool.McpAnnotations(title = "Find Issues", readOnlyHint = true, destructiveHint = false,
-					idempotentHint = true, openWorldHint = false),
-			description = """
-					Issues matching a filter, newest activity first unless sort says otherwise. An Issue is a \
-					group of Events sharing a fingerprint. Use this to find an issue_id, then call \
-					get_issue_context for its Event, stack, Log Records and Trace. Filters are combined with \
-					AND. Results are paged: pass the returned next_cursor back as cursor for the next page. \
-					Every Issue returned has the status reported as applied_status, so the Issues themselves \
-					do not repeat it. Read the `caveats` array. It names \
-					the defaults that were applied when you omitted a parameter.""")
-	public IssueSearchResult findIssues(
-			@McpToolParam(required = false,
-					description = "Project slugs from list_projects. Omit for every Project.") List<String> project_slugs,
-			@McpToolParam(required = false, description = "Environment Names from list_projects, e.g. production. "
-					+ "Matched exactly. Omit for every Environment.") List<String> environments,
-			@McpToolParam(required = false, description = "unresolved (the default), resolved, or muted. "
-					+ "A muted Issue's Events are still stored unless its drops_new_events is true, in which case "
-					+ "they are counted in events_dropped and not stored. There is no value for both: call twice.") Status status,
-			@McpToolParam(required = false, description = "Exact release version, e.g. shop@1.4.2; list_projects "
-					+ "shows each Project's recent versions.") String release,
-			@McpToolParam(required = false,
-					description = "Case-insensitive substring of the Issue title or culprit.") String query,
-			@McpToolParam(required = false, description = "Start of the window: an ISO-8601 instant, or an ISO-8601 "
-					+ "duration such as PT1H or P2D meaning that far back from `to`. Defaults to "
-					+ ToolSupport.DEFAULT_WINDOW_DAYS + " days before `to`.") String from,
-			@McpToolParam(required = false,
-					description = "End of the window as an ISO-8601 instant. Defaults to now.") String to,
-			@McpToolParam(required = false,
-					description = "last_seen (the default), events_received, or first_seen "
-					+ "(newest Issues first).") Sort sort,
-			@McpToolParam(required = false, description = "Issues to return. Defaults to " + DEFAULT_LIMIT
-					+ ", at most " + MAX_LIMIT + ".") Integer limit,
-			@McpToolParam(required = false, description = "next_cursor from a previous call.") String cursor) {
+	@Override
+	public ToolDeclaration declaration() {
+		return DECLARATION;
+	}
 
-		List<String> caveats = new ArrayList<>();
+	@Override
+	public IssueSearchResult call(ToolArguments arguments) {
+		PageCursor cursor = PageCursor.open(DECLARATION, arguments);
+		List<String> environments = arguments.get(ENVIRONMENTS);
+		String release = arguments.get(RELEASE);
+		String status = arguments.get(STATUS);
+		String title = arguments.get(TITLE_CONTAINS);
+		boolean muted = IssueController.MUTED.equals(status);
+		ToolSupport.Window window = ToolSupport.window(arguments, CommonInputs.FROM, CommonInputs.TO, cursor.firstReadAt());
 		ToolSupport.Projects projects = support.projects();
-		List<Long> projectIds = projects.resolve(project_slugs);
+		List<Long> projectIds = projects.resolve(arguments.get(CommonInputs.PROJECT_SLUGS));
 		support.requireKnownEnvironments(environments);
 		support.requireKnownRelease(release);
-		ToolSupport.Window window = ToolSupport.window(from, to, caveats);
-		String appliedStatus = status(status, caveats);
-		String appliedSort = sort(sort);
-		int size = ToolSupport.limit(limit, DEFAULT_LIMIT, MAX_LIMIT, "Issues", caveats);
+		String sort = SORTS.get(arguments.get(SORT));
 
-		SearchQuery search = buildIssueSearchQuery(projectIds, environments, appliedStatus, release,
-				window.fromInstant(), window.toInstant(), query, SORTS.get(appliedSort), cursor);
+		SearchQuery search = cursor.reading(() -> buildIssueSearchQuery(projectIds, environments, status, release,
+				window.fromInstant(), window.toInstant(), title, sort, cursor.position()));
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), (rs, row) -> {
 			Map<String, Object> mapped = new LinkedHashMap<>();
 			mapped.put("id", rs.getLong("id"));
 			mapped.put("project_id", rs.getLong("project_id"));
+			mapped.put("status", rs.getString("status"));
 			mapped.put("title", rs.getString("title"));
 			mapped.put("culprit", rs.getString("culprit"));
 			mapped.put("level", rs.getString("level"));
 			mapped.put("first_seen", rs.getTimestamp("first_seen").toInstant());
 			mapped.put("last_seen", rs.getTimestamp("last_seen").toInstant());
 			mapped.put("event_count", rs.getLong("event_count"));
+			mapped.put("users_affected", rs.getLong("users_affected"));
 			mapped.put("drops_new_events", rs.getBoolean("drops_new_events"));
 			mapped.put("dropped_event_count", rs.getLong("dropped_event_count"));
 			java.sql.Timestamp lastDropped = rs.getTimestamp("last_dropped_at");
@@ -124,33 +130,77 @@ public class IssueSearchTool {
 			return mapped;
 		}, search.params().toArray());
 
-		KeysetPage.Page page = IssueController.issuePage(SORTS.get(appliedSort)).paginate(rows, size);
-		if (page.nextCursor() != null) {
-			caveats.add("More Issues matched than the " + size + " returned. Pass next_cursor back as cursor to read "
-					+ "the rest, raise limit to at most " + MAX_LIMIT + ", or narrow the filter. This page is not "
-					+ "the whole answer.");
+		IssueFilter filter = new IssueFilter(projectIds, environments, statuses(status), release, window.fromInstant(),
+				window.toInstant(), title);
+		BoundedCount matched = support.matched(IssueController.buildIssueCountQuery(filter));
+		List<String> caveats = new ArrayList<>();
+		if (!cursor.isFirstPage()) {
+			BoundedCount changed = support.matched(IssueController.buildIssuesReceivingEventsSinceQuery(
+					arguments.omits(CommonInputs.TO) ? filter.until(null) : filter, cursor.firstReadAt()));
+			caveats.addAll(changedSinceTheFirstPage(changed));
 		}
-		List<IssuePayload> issues = page.rows()
-			.stream()
-			.map(row -> payload(row, projects, status == Status.muted))
-			.toList();
-		if (status == Status.muted) {
-			caveats.add((issues.isEmpty() ? "No Issue matched. " : "")
+		boolean nothingMatched = rows.isEmpty() && cursor.isFirstPage();
+		if (rows.isEmpty() && !nothingMatched) {
+			caveats.add("No Issue is left after the previous page.");
+		}
+		if (muted) {
+			caveats.add((nothingMatched ? "No Issue matched. " : "")
 					+ "Muting is a decision, not telemetry in a window, so every muted Issue matching the other "
-					+ "filters is returned and from/to were not applied.");
+					+ "filters is returned, from and to were not applied and no window is returned.");
 		}
-		else if (issues.isEmpty()) {
+		else if (nothingMatched) {
 			caveats.add("No Issue matched. An Issue is in the window when it was last seen after " + window.from()
 					+ " and first seen before " + window.to() + ", so an older Issue that has gone quiet is "
 					+ "outside it rather than absent.");
 		}
-		return new IssueSearchResult(window, appliedStatus, appliedSort, issues, page.nextCursor(), caveats);
+		if (nothingMatched) {
+			caveats.addAll(matchesOfAnotherStatus(filter, muted ? " between " + window.from() + " and " + window.to() : ""));
+		}
+		KeysetPage page = IssueController.issuePage(sort);
+		return support.budget().page(rows, arguments.get(LIMIT), shown -> new IssueSearchResult(muted ? null : window,
+				matched.matched(), matched.matchedAtLeast(), shown.size(),
+				shown.stream().map(row -> payload(row, projects, muted)).toList(),
+				shown.size() < rows.size() ? cursor.after(page.cursorAfter(shown.getLast())) : null, caveats));
+	}
+
+	private List<String> matchesOfAnotherStatus(IssueFilter filter, String period) {
+		List<String> matches = new ArrayList<>();
+		for (String status : IssueController.STATUSES) {
+			if (!filter.statuses().contains(status)) {
+				String label = IssueController.MUTED.equals(status) ? "muted (all time)" : status;
+				BoundedCount matched = support.matched(IssueController.buildIssueCountQuery(filter.withStatus(status)));
+				if (matched.matched() == null) {
+					matches.add("over " + matched.matchedAtLeast() + " " + label);
+				}
+				else if (matched.matched() > 0) {
+					matches.add(matched.matched() + " " + label);
+				}
+			}
+		}
+		return matches.isEmpty() ? List.of()
+				: List.of("Issues of another status match the other filters" + period + ": " + String.join(", ", matches)
+						+ ". Pass that status to list them.");
+	}
+
+	private static List<String> changedSinceTheFirstPage(BoundedCount changed) {
+		if (changed.matched() != null && changed.matched() == 0) {
+			return List.of();
+		}
+		return List.of((changed.matched() != null ? changed.matched() : "Over " + changed.matchedAtLeast())
+				+ " matching Issues received Events after the first page was read and may be missing from these pages; "
+				+ "omit cursor to read from the start.");
+	}
+
+	@Override
+	public Set<String> fieldsAnotherToolReturnsWhole() {
+		return Set.of("title", "culprit");
 	}
 
 	private static IssuePayload payload(Map<String, Object> row, ToolSupport.Projects projects, boolean muted) {
 		return new IssuePayload((Long) row.get("id"), projects.slug((Long) row.get("project_id")),
-				(String) row.get("title"), (String) row.get("culprit"), (String) row.get("level"),
+				(String) row.get("status"), (String) row.get("title"), (String) row.get("culprit"), (String) row.get("level"),
 				row.get("first_seen").toString(), row.get("last_seen").toString(), (Long) row.get("event_count"),
+				(Long) row.get("users_affected"),
 				muted ? (Boolean) row.get("drops_new_events") : null,
 				muted ? (Long) row.get("dropped_event_count") : null,
 				muted ? (String) row.get("last_dropped_at") : null);
@@ -158,7 +208,19 @@ public class IssueSearchTool {
 
 	static SearchQuery buildIssueSearchQuery(List<Long> project, List<String> environment, String status,
 			String release, Instant from, Instant to, String query, String sort, String cursor) {
-		return IssueController.buildIssueQuery(project, environment, status, release, from, to, query, sort, cursor);
+		Function<String, SearchQuery> page = selected -> IssueController.buildIssueQuery(project, environment,
+				selected, release, from, to, query, sort, cursor);
+		List<SearchQuery> pages = statuses(status).stream().map(page).toList();
+		if (pages.size() == 1) {
+			return pages.getFirst();
+		}
+		return new SearchQuery(pages.stream().map(SearchQuery::sql).collect(Collectors.joining(") UNION ALL (", "(", ")"))
+				+ IssueController.issuePage(sort).build(null).sql(),
+				pages.stream().flatMap(each -> each.params().stream()).toList());
+	}
+
+	static List<String> statuses(String status) {
+		return BOTH.equals(status) ? List.of("unresolved", "resolved") : List.of(status);
 	}
 
 	static List<String> sortKeys() {
@@ -167,20 +229,6 @@ public class IssueSearchTool {
 
 	static String controllerSort(String sort) {
 		return SORTS.get(sort);
-	}
-
-	private static String status(@Nullable Status requested, List<String> caveats) {
-		if (requested == null) {
-			caveats.add("status was not supplied, so the default of '" + DEFAULT_STATUS
-					+ "' was applied, so resolved and muted Issues are not in this result. Call again with "
-					+ "status=resolved or status=muted to see those.");
-			return DEFAULT_STATUS;
-		}
-		return requested.name();
-	}
-
-	private static String sort(@Nullable Sort requested) {
-		return requested == null ? DEFAULT_SORT : requested.name();
 	}
 
 }

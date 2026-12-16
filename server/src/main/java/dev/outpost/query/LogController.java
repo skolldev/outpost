@@ -24,6 +24,8 @@ public class LogController {
 
 	static final int PAGE_SIZE = 100;
 
+	static final int NEWEST_LEVELS_SAMPLE = 10_000;
+
 	private static final KeysetPage PAGE = KeysetPage.of(KeysetPage.KeyColumn.instant("\"timestamp\"", "timestamp"),
 			KeysetPage.KeyColumn.uuid("id"), PAGE_SIZE);
 
@@ -113,6 +115,27 @@ public class LogController {
 		KeysetPage.Tail tail = keyset.build(cursor);
 		sql.append(tail.sql());
 		params.addAll(tail.params());
+		return new SearchQuery(sql.toString(), params);
+	}
+
+	static SearchQuery buildLogCountQuery(LogRecordFilter filter) {
+		StringBuilder sql = new StringBuilder("SELECT 1 FROM log_record WHERE 1=1");
+		List<Object> params = new ArrayList<>();
+		filter.appendTo(sql, params);
+		return new SearchQuery(BoundedCount.of(sql.toString()), params);
+	}
+
+	static SearchQuery buildNewestLevelsQuery(LogRecordFilter filter) {
+		StringBuilder sql = new StringBuilder("""
+				SELECT level, count(*) AS records FROM (
+				    SELECT level FROM log_record WHERE 1=1
+				""");
+		List<Object> params = new ArrayList<>();
+		filter.appendTo(sql, params);
+		sql.append(" ORDER BY \"timestamp\" DESC, id DESC LIMIT ").append(NEWEST_LEVELS_SAMPLE).append("""
+				) newest
+				GROUP BY level ORDER BY records DESC, level
+				""");
 		return new SearchQuery(sql.toString(), params);
 	}
 
