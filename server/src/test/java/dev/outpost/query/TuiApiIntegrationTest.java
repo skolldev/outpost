@@ -412,7 +412,7 @@ class TuiApiIntegrationTest {
 	@Test
 	void servesTheMostRecentLogRecordsNewestFirst() {
 		Instant now = Instant.parse(Instant.now().toString().substring(0, 19) + "Z");
-		ProcessedLog older = log(shop, "production", "warn", "slow", now.minusSeconds(60));
+		ProcessedLog older = logRecord(shop, "production", "warn", "slow", now.minusSeconds(60));
 		ProcessedLog newer = new ProcessedLog(UUID.randomUUID(), shop, "staging", "shop@1", now,
 				"4bf92f3577b34da6a3ce929d0e0e4736", "b0e6f15b45c36285", "error", 17, "boom",
 				mapper.readTree("{\"cart.size\": 3}"));
@@ -434,10 +434,10 @@ class TuiApiIntegrationTest {
 	void servesOnePageOfLogRecordsAndSaysWhenThereAreMore() {
 		Instant now = Instant.now();
 		logs.store(IntStream.range(0, LogController.PAGE_SIZE)
-			.mapToObj(i -> log(shop, "production", "info", "record " + i, now.minusSeconds(i)))
+			.mapToObj(i -> logRecord(shop, "production", "info", "record " + i, now.minusSeconds(i)))
 			.toList());
 		JsonNode full = json("/api/tui/logs");
-		logs.store(List.of(log(shop, "production", "info", "one too many", now.minusSeconds(3600))));
+		logs.store(List.of(logRecord(shop, "production", "info", "one too many", now.minusSeconds(3600))));
 		JsonNode overfull = json("/api/tui/logs");
 
 		assertThat(full.path("logs")).hasSize(LogController.PAGE_SIZE);
@@ -449,8 +449,8 @@ class TuiApiIntegrationTest {
 	@Test
 	void recentLogRecordsReachBackOneWeek() {
 		Instant now = Instant.now();
-		logs.store(List.of(log(shop, "production", "warn", "six days", now.minus(Duration.ofDays(6))),
-				log(shop, "production", "warn", "eight days", now.minus(Duration.ofDays(8)))));
+		logs.store(List.of(logRecord(shop, "production", "warn", "six days", now.minus(Duration.ofDays(6))),
+				logRecord(shop, "production", "warn", "eight days", now.minus(Duration.ofDays(8)))));
 
 		assertThat(bodies("")).containsExactly("six days");
 	}
@@ -459,9 +459,9 @@ class TuiApiIntegrationTest {
 	void narrowsLogRecordsByProjectEnvironmentLevelAndText() {
 		long blog = project("blog", "Blog");
 		Instant now = Instant.now();
-		logs.store(List.of(log(shop, "production", "error", "Payment failed", now),
-				log(shop, "staging", "warn", "Payment is slow", now.minusSeconds(1)),
-				log(blog, "production", "info", "Post saved", now.minusSeconds(2))));
+		logs.store(List.of(logRecord(shop, "production", "error", "Payment failed", now),
+				logRecord(shop, "staging", "warn", "Payment is slow", now.minusSeconds(1)),
+				logRecord(blog, "production", "info", "Post saved", now.minusSeconds(2))));
 
 		assertThat(bodies("")).containsExactly("Payment failed", "Payment is slow", "Post saved");
 		assertThat(bodies("?project=" + blog)).containsExactly("Post saved");
@@ -475,17 +475,17 @@ class TuiApiIntegrationTest {
 	void theLiveTailSendsOnlyMatchingRecordsShapedLikeTheRecentOnes() throws Exception {
 		long blog = project("blog", "Blog");
 		Instant now = Instant.now();
-		ProcessedLog match = log(shop, "production", "error", "Payment failed", now);
+		ProcessedLog match = logRecord(shop, "production", "error", "Payment failed", now);
 
 		HttpResponse<InputStream> tail = tail(
 				"&project=" + shop + "&environment=production&level=error&query=payment", readToken);
 		assertThat(tail.statusCode()).isEqualTo(200);
 		assertThat(tail.headers().firstValue("Content-Type")).hasValueSatisfying(
 				type -> assertThat(type).startsWith("text/event-stream"));
-		logs.store(List.of(log(blog, "production", "error", "Payment failed", now),
-				log(shop, "staging", "error", "Payment failed", now),
-				log(shop, "production", "warn", "Payment failed", now),
-				log(shop, "production", "error", "Cart failed", now), match));
+		logs.store(List.of(logRecord(blog, "production", "error", "Payment failed", now),
+				logRecord(shop, "staging", "error", "Payment failed", now),
+				logRecord(shop, "production", "warn", "Payment failed", now),
+				logRecord(shop, "production", "error", "Cart failed", now), match));
 
 		try (BufferedReader lines = new BufferedReader(
 				new InputStreamReader(tail.body(), StandardCharsets.UTF_8))) {
@@ -512,13 +512,13 @@ class TuiApiIntegrationTest {
 				.build(), HttpResponse.BodyHandlers.ofInputStream());
 	}
 
-	private ProcessedLog log(long projectId, String environment, String level, String body, Instant timestamp) {
+	private ProcessedLog logRecord(long projectId, String environment, String level, String body, Instant timestamp) {
 		return new ProcessedLog(UUID.randomUUID(), projectId, environment, null, timestamp, null, null, level, null,
 				body, mapper.createObjectNode());
 	}
 
 	private List<String> bodies(String filter) {
-		return json("/api/tui/logs" + filter).path("logs").valueStream().map(log -> log.path("body").asString()).toList();
+		return json("/api/tui/logs" + filter).path("logs").valueStream().map(record -> record.path("body").asString()).toList();
 	}
 
 	private List<Long> issueIds(String filter) {

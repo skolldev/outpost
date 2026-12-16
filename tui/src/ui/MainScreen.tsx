@@ -6,7 +6,6 @@ import { messageOf } from '../message-of.js';
 import { onOneLine } from '../terminal-text.js';
 import {
   logParams,
-  TokenRefused,
   withParams,
   type Issue,
   type LogRecord,
@@ -15,9 +14,10 @@ import {
 } from '../tui-api.js';
 import { watch } from '../watch.js';
 import { Colored } from './color.js';
+import { reportFailure } from './failure.js';
 import { FilterPicker } from './FilterPicker.js';
-import { linesNeeded } from './format.js';
-import { firstVisible, issueAfterMove, issueList, NO_ISSUES } from './issue-list.js';
+import { firstVisible, linesNeeded } from './format.js';
+import { issueAfterMove, issueList, NO_ISSUES } from './issue-list.js';
 import { IssuePeekPane } from './IssuePeekPane.js';
 import { IssueRow } from './IssueRow.js';
 import { footer, Keys } from './key-help.js';
@@ -98,13 +98,9 @@ export function MainScreen({
   const peeked = opened?.kind === 'peek' ? opened.issue : undefined;
   const readSettledSoFar = useEffectEvent(() => settledSoFar());
 
-  const onFailed = useEffectEvent((error: unknown) => {
-    if (error instanceof TokenRefused) {
-      onTokenRefused(error.message);
-    } else {
-      setProblem(messageOf(error));
-    }
-  });
+  const onFailed = useEffectEvent((error: unknown) =>
+    reportFailure(error, onTokenRefused, setProblem),
+  );
 
   const changeFilter = (next: Filter) =>
     onFilterChanged(next).catch((error: unknown) => {
@@ -200,6 +196,7 @@ export function MainScreen({
   const changeStatus = (status: TriagedStatus) => {
     if (issue && mayChangeStatus) {
       look(issue);
+      look(list.issues[list.selected + 1] ?? list.issues[list.selected - 1]);
       triage.change(issue, status);
       setOpened(undefined);
     }

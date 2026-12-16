@@ -51,6 +51,21 @@ describe('where recent Log Records and the live tail meet', () => {
     expect(shown(connected('abc'), connected('xyz', true))).toBe('xyz');
     expect(shown(connected('abc'), connected('xyz'))).toBe('abcxyz');
   });
+
+  it('starts over although one held record is dated later than the missed ones', () => {
+    expect(shown(connected('abF'), connected('xyzF', true))).toBe('xyzF');
+    expect(after(connected('abF'), moved(-1), connected('xyzF', true))).toMatchObject({
+      missedSome: true,
+    });
+  });
+
+  it('does not bring back older records in place of newer ones when they are large', () => {
+    const large = ['a', 'b', 'c', 'd'].map((id) => record(id, 4_000_000));
+    const page: LogRecordsAction = { type: 'connected', oldestFirst: large, hasMore: false };
+
+    expect(shown(page)).toBe('cd');
+    expect(shown(page, page)).toBe('cd');
+  });
 });
 
 describe('pausing', () => {

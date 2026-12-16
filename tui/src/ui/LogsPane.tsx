@@ -2,8 +2,7 @@ import { Box, Text } from 'ink';
 import { onOneLine } from '../terminal-text.js';
 import type { LogRecord } from '../tui-api.js';
 import { Colored, Level } from './color.js';
-import { clock } from './format.js';
-import { firstVisible } from './issue-list.js';
+import { clock, firstVisible } from './format.js';
 import type { LogRecords } from './log-records.js';
 import type { Logs } from './use-logs.js';
 

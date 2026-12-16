@@ -44,10 +44,6 @@ export function issueList(list: IssueList, action: IssueListAction): IssueList {
   }
 }
 
-export function firstVisible(selected: number, total: number, rows: number): number {
-  return Math.max(0, Math.min(selected - Math.floor(rows / 2), total - rows));
-}
-
 function keepingSelection(
   before: IssueList,
   served: readonly Issue[],

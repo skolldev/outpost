@@ -2,8 +2,8 @@ import { useEffect, useEffectEvent, useReducer, useState } from 'react';
 import type { Filter } from '../filter.js';
 import { followLogs } from '../follow-logs.js';
 import { shiftedLevel, type LowestLevel } from '../log-level.js';
-import { messageOf } from '../message-of.js';
-import { TokenRefused, type TuiApi } from '../tui-api.js';
+import type { TuiApi } from '../tui-api.js';
+import { reportFailure } from './failure.js';
 import { logRecords, NO_RECORDS } from './log-records.js';
 
 const FIRST_LEVEL: LowestLevel = 'warn';
@@ -24,13 +24,9 @@ export function useLogs({ api, filter, everyMs, onTokenRefused }: LogsOptions) {
   const [connected, setConnected] = useState(false);
   const [problem, setProblem] = useState<string>();
 
-  const onFailed = useEffectEvent((error: unknown) => {
-    if (error instanceof TokenRefused) {
-      onTokenRefused(error.message);
-    } else {
-      setProblem(messageOf(error));
-    }
-  });
+  const onFailed = useEffectEvent((error: unknown) =>
+    reportFailure(error, onTokenRefused, setProblem),
+  );
 
   useEffect(() => {
     if (!filter) {

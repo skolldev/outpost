@@ -45,14 +45,14 @@ export function rememberedFilters(file: string, directory: string): RememberedFi
 }
 
 function parsed(saved: unknown): Filter {
-  const { projects, environments } = asObject(saved);
+  const { projects, environmentNames } = asObject(saved);
   return {
     projects: listOf(projects)
       .map(asObject)
       .flatMap(({ id, name }) =>
         Number.isSafeInteger(id) ? [{ id: id as number, name: String(name ?? id) }] : [],
       ),
-    environments: listOf(environments).filter((name) => typeof name === 'string'),
+    environmentNames: listOf(environmentNames).filter((name) => typeof name === 'string'),
   };
 }
 

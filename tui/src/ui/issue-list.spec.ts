@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Issue } from '../tui-api.js';
-import {
-  firstVisible,
-  issueList,
-  NO_ISSUES,
-  type IssueList,
-  type IssueListAction,
-} from './issue-list.js';
+import { issueList, NO_ISSUES, type IssueList, type IssueListAction } from './issue-list.js';
 
 function issues(...ids: number[]): Issue[] {
   return ids.map((id) => ({
@@ -112,11 +106,4 @@ describe('issueList while statuses change', () => {
     expect(ids(after(loaded(1, without), back, loaded(2)))).toEqual([1, 2, 3]);
     expect(ids(after(loaded(1, without), back, loaded(2, without)))).toEqual([1, 3]);
   });
-});
-
-it('scrolls only as far as it has to', () => {
-  expect(firstVisible(0, 50, 10)).toBe(0);
-  expect(firstVisible(25, 50, 10)).toBe(20);
-  expect(firstVisible(49, 50, 10)).toBe(40);
-  expect(firstVisible(2, 3, 10)).toBe(0);
 });

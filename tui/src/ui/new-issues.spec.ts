@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { EVERYTHING } from '../filter.js';
 import { newIssues, NOTHING_NEW, type NewIssuesAction } from './new-issues.js';
 
-const SHOP = { projects: [{ id: 1, name: 'Shop' }], environments: [] };
+const SHOP = { projects: [{ id: 1, name: 'Shop' }], environmentNames: [] };
 
 function loaded(
   issueIds: readonly number[],
@@ -50,8 +50,10 @@ it('marks a new Issue that a changed filter reveals, without an alert', () => {
   expect(state.alert).toBeUndefined();
 });
 
-it('alerts for an Issue that arrived while the connection was down', () => {
-  expect(after(loaded([3]), loaded([3, 4])).alert).toEqual({ newIssues: 1 });
+it('alerts for an Issue that arrives in the very refresh that changes the filter', () => {
+  const state = after(loaded([3], 3, { filter: SHOP }), loaded([3, 8], 8));
+
+  expect(state.alert).toEqual({ newIssues: 1 });
 });
 
 it('does not mark an Issue again once it was looked at', () => {

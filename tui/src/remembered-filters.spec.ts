@@ -7,8 +7,8 @@ import { EVERYTHING } from './filter.js';
 import { rememberedFilters } from './remembered-filters.js';
 
 const OUTPOST = 'https://outpost.test';
-const SHOP = { projects: [{ id: 1, name: 'Shop API' }], environments: ['production'] };
-const BLOG = { projects: [{ id: 2, name: 'Blog' }], environments: [] };
+const SHOP = { projects: [{ id: 1, name: 'Shop API' }], environmentNames: ['production'] };
+const BLOG = { projects: [{ id: 2, name: 'Blog' }], environmentNames: [] };
 
 let file: string;
 
@@ -52,7 +52,9 @@ it.each([
   ['another shape', JSON.stringify({ [OUTPOST]: { '/src': { projects: 'all' } }, x: 1 })],
   [
     'broken entries',
-    JSON.stringify({ [OUTPOST]: { '/src': { projects: [{ id: '1' }, null], environments: [7] } } }),
+    JSON.stringify({
+      [OUTPOST]: { '/src': { projects: [{ id: '1' }, null], environmentNames: [7] } },
+    }),
   ],
 ])('shows everything when the file holds %s', async (_, content) => {
   const filters = rememberedFilters(file, '/src');

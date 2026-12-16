@@ -30,7 +30,7 @@ const outpost = {
   answerIsLost: false,
   beforeChange: () => Promise.resolve(),
   projects: [] as Project[],
-  environments: new Map<number, string[]>(),
+  environmentNames: new Map<number, string[]>(),
   newestIssueId: 0,
   logs: [] as LogRecord[],
   hasMoreLogs: false,
@@ -100,7 +100,7 @@ async function changeStatus(
   response.end(JSON.stringify({ status, previous_status }));
 }
 
-function log(id: string, body: string, more: Partial<LogRecord> = {}): LogRecord {
+function logRecord(id: string, body: string, more: Partial<LogRecord> = {}): LogRecord {
   return {
     id,
     project_id: 1,
@@ -136,7 +136,7 @@ async function answerLogs(params: URLSearchParams, response: ServerResponse): Pr
 }
 
 function environmentsOf(projectIds: readonly number[]) {
-  const perProject = [...outpost.environments]
+  const perProject = [...outpost.environmentNames]
     .filter(([id]) => projectIds.length === 0 || projectIds.includes(id))
     .map(([, names]) => names);
   const existing = [...new Set(perProject.flat())];
@@ -265,7 +265,7 @@ beforeEach(async () => {
     answerIsLost: false,
     beforeChange: () => Promise.resolve(),
     projects: [{ id: 1, slug: 'shop', name: 'Shop API' }],
-    environments: new Map(),
+    environmentNames: new Map(),
     newestIssueId: 0,
     logs: [],
     hasMoreLogs: false,
@@ -1050,7 +1050,10 @@ async function inLogs(options: Parameters<typeof open>[1] = {}): Promise<Termina
 
 describe('the Log Records', () => {
   it('run below the Issues, each with time, level as a word, Project and text', async () => {
-    outpost.logs = [log('a', 'first line'), log('b', 'second line', { level: 'error' })];
+    outpost.logs = [
+      logRecord('a', 'first line'),
+      logRecord('b', 'second line', { level: 'error' }),
+    ];
     const terminal = open({ url, token: TOKEN });
 
     await terminal.shows('second line');
@@ -1071,7 +1074,7 @@ describe('the Log Records', () => {
   it('follow the live tail', async () => {
     const terminal = await inLogs();
 
-    arrive(log('a', 'fresh from the tail'));
+    arrive(logRecord('a', 'fresh from the tail'));
 
     await terminal.shows('fresh from the tail');
   });
@@ -1082,30 +1085,30 @@ describe('the Log Records', () => {
     const terminal = open({ url, token: TOKEN });
     await expect.poll(() => outpost.tails.size).toBe(1);
     await expect.poll(() => letAnswer).toBeDefined();
-    arrive(log('a', 'in both'));
+    arrive(logRecord('a', 'in both'));
 
     letAnswer?.();
     await terminal.shows('in both');
-    arrive(log('b', 'later'));
+    arrive(logRecord('b', 'later'));
 
     await terminal.shows('later');
     expect(terminal.frame().split('in both')).toHaveLength(2);
   });
 
   it('reconnect by themselves and fill in what was missed', async () => {
-    outpost.logs = [log('a', 'before')];
+    outpost.logs = [logRecord('a', 'before')];
     const terminal = await inLogs();
     await terminal.shows('before');
 
     outpost.failWith = 503;
     outpost.tails.forEach((tail) => tail.destroy());
     await terminal.shows('reconnecting…');
-    outpost.logs.push(log('b', 'while away'));
+    outpost.logs.push(logRecord('b', 'while away'));
     outpost.failWith = undefined;
 
     await terminal.shows('while away');
     await expect.poll(() => outpost.tails.size).toBe(1);
-    arrive(log('c', 'back again'));
+    arrive(logRecord('c', 'back again'));
     await terminal.shows('back again');
     expect(terminal.frame().split('before')).toHaveLength(2);
   });
@@ -1150,13 +1153,13 @@ describe('the Log Records', () => {
   });
 
   it('pause when scrolled up, count what arrives and resume at the bottom', async () => {
-    outpost.logs = [log('a', 'one'), log('b', 'two')];
+    outpost.logs = [logRecord('a', 'one'), logRecord('b', 'two')];
     const terminal = await inLogs();
     await terminal.shows('two');
 
     await terminal.press('k');
     expect(selectedLine(terminal)).toContain('one');
-    arrive(log('c', 'three'), log('d', 'four'));
+    arrive(logRecord('c', 'three'), logRecord('d', 'four'));
 
     await terminal.shows('paused, 2 new below');
     expect(terminal.frame()).not.toContain('three');
@@ -1172,12 +1175,12 @@ describe('the Log Records', () => {
   });
 
   it('say that more than the counted ones arrived when some were missed while paused', async () => {
-    outpost.logs = [log('a', 'one'), log('b', 'two')];
+    outpost.logs = [logRecord('a', 'one'), logRecord('b', 'two')];
     const terminal = await inLogs();
     await terminal.shows('two');
     await terminal.press('k');
 
-    outpost.logs = [log('x', 'much later')];
+    outpost.logs = [logRecord('x', 'much later')];
     outpost.hasMoreLogs = true;
     outpost.tails.forEach((tail) => tail.destroy());
 
@@ -1191,7 +1194,10 @@ describe('the Log Records', () => {
   it('draw a hostile record as plain text on one line', async () => {
     const hostile = '\x1b]0;owned\x07\x1b[2Jpay\r\nload\x9b31m';
     outpost.logs = [
-      log('a', hostile, { level: hostile, attributes: { [hostile]: hostile, deep: [hostile] } }),
+      logRecord('a', hostile, {
+        level: hostile,
+        attributes: { [hostile]: hostile, deep: [hostile] },
+      }),
     ];
     const terminal = await inLogs({ color: false });
     await terminal.shows('pay load');
@@ -1215,7 +1221,7 @@ describe('the Log Records', () => {
 });
 
 describe('one Log Record', () => {
-  const RECORD = log('a', 'Payment failed\nno stock', {
+  const RECORD = logRecord('a', 'Payment failed\nno stock', {
     level: 'error',
     release: 'shop@2.1.0',
     trace_id: 'abc/1',
@@ -1237,14 +1243,14 @@ describe('one Log Record', () => {
     expect(frame).toMatch(/Release +shop@2\.1\.0/);
     expect(frame).toMatch(/cart\.size 3/);
     expect(frame).toMatch(/http\.method POST/);
-    arrive(log('b', 'meanwhile'));
+    arrive(logRecord('b', 'meanwhile'));
     await terminal.press(ESCAPE);
     await terminal.shows('meanwhile');
     expect(terminal.frame()).not.toContain('paused');
   });
 
   it('opens its Trace in the browser, when it has one', async () => {
-    outpost.logs = [log('z', 'without a Trace'), RECORD];
+    outpost.logs = [logRecord('z', 'without a Trace'), RECORD];
     const terminal = await inLogs();
     await terminal.shows('Payment failed');
     await terminal.press('\r');
@@ -1263,7 +1269,7 @@ describe('one Log Record', () => {
 
   it('scrolls when it is longer than the screen', async () => {
     const body = Array.from({ length: 60 }, (_, i) => `line ${i}.`).join('\n');
-    outpost.logs = [log('a', body, { attributes: { last: 'attribute' } })];
+    outpost.logs = [logRecord('a', body, { attributes: { last: 'attribute' } })];
     const terminal = await inLogs();
     await terminal.shows('line 0.');
     await terminal.press('\r');
@@ -1282,7 +1288,7 @@ describe('one Log Record', () => {
 
 describe('the two panes', () => {
   it('fill the screen one at a time with z', async () => {
-    outpost.logs = [log('a', 'a record')];
+    outpost.logs = [logRecord('a', 'a record')];
     const terminal = open({ url, token: TOKEN });
     await terminal.shows('a record');
 
@@ -1298,7 +1304,7 @@ describe('the two panes', () => {
   });
 
   it('take turns in a small terminal', async () => {
-    outpost.logs = [log('a', 'a record')];
+    outpost.logs = [logRecord('a', 'a record')];
     const terminal = await inLogs({ rows: 12 });
     await terminal.shows('a record');
     expect(terminal.frame()).not.toContain('Checkout failed');
@@ -1311,7 +1317,7 @@ describe('the two panes', () => {
 
   it('fit the terminal with more than either can show', async () => {
     outpost.issues = Array.from({ length: 40 }, (_, i) => issue(i + 1, `Number ${i + 1}.`));
-    outpost.logs = Array.from({ length: 40 }, (_, i) => log(`${i}`, `record ${i}.`));
+    outpost.logs = Array.from({ length: 40 }, (_, i) => logRecord(`${i}`, `record ${i}.`));
     const terminal = open({ url, token: TOKEN });
 
     await terminal.shows('record 39.');
@@ -1332,7 +1338,7 @@ describe('the filter', () => {
       { ...BLOG, slug: 'blog' },
       { ...SHOP, slug: 'shop' },
     ];
-    outpost.environments = new Map([
+    outpost.environmentNames = new Map([
       [1, ['production', 'staging']],
       [2, ['production', 'preview']],
     ]);
@@ -1365,13 +1371,15 @@ describe('the filter', () => {
     expect(lastRequest('issues')).toContain(narrowed);
     await expect.poll(() => lastRequest('logs', true)).toContain(narrowed);
     await expect.poll(() => lastRequest('logs')).toContain(narrowed);
-    expect(savedFilters).toEqual([{ [url]: { projects: [SHOP], environments: ['production'] } }]);
+    expect(savedFilters).toEqual([
+      { [url]: { projects: [SHOP], environmentNames: ['production'] } },
+    ]);
   });
 
   it('drops an Environment Name the newly selected Projects do not share', async () => {
     const terminal = open(
       { url, token: TOKEN },
-      remembering({ projects: [SHOP], environments: ['production', 'staging'] }),
+      remembering({ projects: [SHOP], environmentNames: ['production', 'staging'] }),
     );
     await terminal.shows('Checkout failed');
 
@@ -1400,7 +1408,7 @@ describe('the filter', () => {
   it('can be cleared', async () => {
     const terminal = open(
       { url, token: TOKEN },
-      remembering({ projects: [SHOP], environments: ['staging'] }),
+      remembering({ projects: [SHOP], environmentNames: ['staging'] }),
     );
     await terminal.shows('Showing Shop API · staging');
 
@@ -1416,7 +1424,7 @@ describe('the filter', () => {
   it('is restored at the start, for the first request already', async () => {
     const terminal = open(
       { url, token: TOKEN },
-      remembering({ projects: [SHOP], environments: [] }),
+      remembering({ projects: [SHOP], environmentNames: [] }),
     );
 
     await terminal.shows('Checkout failed');
@@ -1432,20 +1440,20 @@ describe('the filter', () => {
       { url, token: TOKEN },
       remembering({
         projects: [{ id: 9, name: 'Old shop' }],
-        environments: ['qa', 'staging'],
+        environmentNames: ['qa', 'staging'],
       }),
     );
 
     await terminal.shows('removed from the filter: Old shop, qa.');
     await terminal.shows('Checkout failed');
     expect(terminal.frame()).toContain('Showing every Project · staging');
-    expect(savedFilters).toEqual([{ [url]: { projects: [], environments: ['staging'] } }]);
+    expect(savedFilters).toEqual([{ [url]: { projects: [], environmentNames: ['staging'] } }]);
   });
 
   it('keeps an Environment Name that exists, though not in every Project', async () => {
     const terminal = open(
       { url, token: TOKEN },
-      remembering({ projects: [SHOP, BLOG], environments: ['staging'] }),
+      remembering({ projects: [SHOP, BLOG], environmentNames: ['staging'] }),
     );
 
     await terminal.shows('Checkout failed');
@@ -1472,7 +1480,7 @@ describe('the filter', () => {
   it('travels to the browser from both lists', async () => {
     const terminal = open(
       { url, token: TOKEN },
-      remembering({ projects: [SHOP], environments: ['staging'] }),
+      remembering({ projects: [SHOP], environmentNames: ['staging'] }),
     );
     await terminal.shows('Checkout failed');
 
@@ -1500,14 +1508,41 @@ describe('new Issues', () => {
     expect(terminal.frame()).toMatch(/new Brand new/);
     expect(terminal.frame()).toMatch(/new Also new/);
     await expect.poll(() => titles.at(-1)).toBe(2);
-    expect(alerts).toEqual([2]);
+    await expect.poll(() => alerts).toEqual([2]);
 
     await terminal.press('k');
     expect(selectedLine(terminal)).toContain('Also new');
     expect(terminal.frame()).not.toMatch(/new Also new/);
     expect(terminal.frame()).toMatch(/new Brand new/);
-    expect(titles.at(-1)).toBe(1);
-    expect(alerts).toEqual([2]);
+    await expect.poll(() => titles.at(-1)).toBe(1);
+    await expect.poll(() => alerts).toEqual([2]);
+  });
+
+  it('count as selected when resolving another one moves the selection to them', async () => {
+    const terminal = open({ url, token: TOKEN });
+    await terminal.shows('Checkout failed');
+    outpost.issues = [outpost.issues[0] as Issue, issue(8, 'Brand new'), issue(9, 'Also new')];
+    await terminal.shows('new Brand new');
+
+    await terminal.press('r');
+
+    expect(selectedLine(terminal)).toContain('Brand new');
+    expect(terminal.frame()).not.toContain('new Brand new');
+    expect(terminal.frame()).toContain('new Also new');
+  });
+
+  it('alert when they arrived while the connection was down, unlike the old ones', async () => {
+    const terminal = open({ url, token: TOKEN });
+    await terminal.shows('Checkout failed');
+    outpost.failWith = 503;
+    await terminal.shows('reconnecting… last updated');
+    outpost.issues = [issue(8, 'Brand new'), ...outpost.issues];
+    outpost.failWith = undefined;
+
+    await terminal.shows('new Brand new');
+
+    expect(terminal.frame()).not.toContain('new Checkout failed');
+    await expect.poll(() => alerts).toEqual([1]);
   });
 
   it('stay new when they land on an empty list nobody is looking at', async () => {
@@ -1521,7 +1556,7 @@ describe('new Issues', () => {
     await expect.poll(() => titles.at(-1)).toBe(1);
     await terminal.press('j');
     expect(terminal.frame()).not.toContain('new Brand new');
-    expect(titles.at(-1)).toBe(0);
+    await expect.poll(() => titles.at(-1)).toBe(0);
   });
 
   it('do not include an old one that a wider filter reveals', async () => {
@@ -1529,7 +1564,7 @@ describe('new Issues', () => {
     outpost.issues = [issue(1, 'Checkout failed'), issue(2, 'Post lost', { project_id: 2 })];
     const terminal = open(
       { url, token: TOKEN },
-      { filters: { [url]: { projects: [{ id: 1, name: 'Shop API' }], environments: [] } } },
+      { filters: { [url]: { projects: [{ id: 1, name: 'Shop API' }], environmentNames: [] } } },
     );
     await terminal.shows('Checkout failed');
 
@@ -1542,7 +1577,7 @@ describe('new Issues', () => {
     expect(alerts).toEqual([]);
   });
 
-  it('are still told from old ones after the connection came back or the token changed', async () => {
+  it('are still told from old ones after signing in again', async () => {
     const terminal = open({ url, token: TOKEN });
     await terminal.shows('Checkout failed');
     outpost.expired.add(TOKEN);
@@ -1555,6 +1590,6 @@ describe('new Issues', () => {
 
     await terminal.shows('new Brand new');
     expect(terminal.frame()).not.toContain('new Checkout failed');
-    expect(alerts).toEqual([1]);
+    await expect.poll(() => alerts).toEqual([1]);
   });
 });

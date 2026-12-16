@@ -29,14 +29,10 @@ export function logRecords(state: LogRecords, action: LogRecordsAction): LogReco
   switch (action.type) {
     case 'cleared':
       return NO_RECORDS;
-    case 'connected': {
-      const fresh = unheard(state, action.oldestFirst);
-      const overlaps = fresh.length < action.oldestFirst.length;
-      const missedSome = action.hasMore && !overlaps && state.records.length > 0;
-      return received(state, fresh, missedSome);
-    }
+    case 'connected':
+      return reconnected(state, action);
     case 'arrived':
-      return received(state, unheard(state, action.records), false);
+      return received(state, unheard(state, action.records));
     case 'moved': {
       const selected = Math.max(0, state.selected + action.by);
       return selected >= last ? resumed(state) : { ...state, selected, paused: true };
@@ -66,19 +62,37 @@ function resumed({ records, waiting, waitingFollowsRecords }: LogRecords): LogRe
   return live(waitingFollowsRecords ? newest([...records, ...waiting]) : waiting);
 }
 
-function received(state: LogRecords, fresh: readonly LogRecord[], missedSome: boolean): LogRecords {
-  if (!state.paused) {
-    return live(newest(missedSome ? fresh : [...state.records, ...fresh]));
+function reconnected(state: LogRecords, { oldestFirst, hasMore }: RecentLogs): LogRecords {
+  const fresh = unheard(state, oldestFirst);
+  const reachesWhatIsHeld = oldestFirst[0] !== fresh[0];
+  const missedSome = hasMore && !reachesWhatIsHeld && state.records.length > 0;
+  if (state.paused) {
+    return missedSome
+      ? {
+          ...state,
+          waiting: newest(oldestFirst),
+          arrived: state.arrived + fresh.length,
+          missedSome: true,
+          waitingFollowsRecords: false,
+        }
+      : received(state, fresh);
   }
-  const candidates = missedSome ? fresh : [...state.waiting, ...fresh];
+  const served = new Set(oldestFirst.map(({ id }) => id));
+  const older = missedSome ? [] : state.records.filter(({ id }) => !served.has(id));
+  return live(newest([...older, ...oldestFirst]));
+}
+
+function received(state: LogRecords, fresh: readonly LogRecord[]): LogRecords {
+  if (!state.paused) {
+    return live(newest([...state.records, ...fresh]));
+  }
+  const candidates = [...state.waiting, ...fresh];
   const waiting = newest(candidates);
   return {
     ...state,
     waiting,
     arrived: state.arrived + fresh.length,
-    missedSome: state.missedSome || missedSome,
-    waitingFollowsRecords:
-      state.waitingFollowsRecords && !missedSome && waiting.length === candidates.length,
+    waitingFollowsRecords: state.waitingFollowsRecords && waiting.length === candidates.length,
   };
 }
 

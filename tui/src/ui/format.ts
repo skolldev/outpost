@@ -33,3 +33,7 @@ export function clock(instant: string, now: Date): string {
     ? at.toTimeString().slice(0, 8)
     : at.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
 }
+
+export function firstVisible(selected: number, total: number, rows: number): number {
+  return Math.max(0, Math.min(selected - Math.floor(rows / 2), total - rows));
+}

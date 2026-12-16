@@ -39,7 +39,7 @@ public class TuiController {
 	public record TuiIssues(List<TuiIssue> issues, boolean hasMore, boolean canChangeStatus, long newestIssueId) {
 	}
 
-	public record TuiEnvironments(List<String> shared, List<String> existing) {
+	public record TuiEnvironmentNames(List<String> shared, List<String> existing) {
 	}
 
 	public record TuiLogRecords(List<ProcessedLog> logs, boolean hasMore) {
@@ -82,10 +82,10 @@ public class TuiController {
 	}
 
 	@GetMapping("/environments")
-	public TuiEnvironments environments(@RequestParam(required = false) @Nullable List<Long> project) {
+	public TuiEnvironmentNames environments(@RequestParam(required = false) @Nullable List<Long> project) {
 		SearchQuery shared = ProjectController.buildSharedEnvironmentNamesQuery(project);
 		SearchQuery existing = ProjectController.buildEnvironmentsQuery(project);
-		return new TuiEnvironments(jdbc.sql(shared.sql()).params(shared.params()).query(String.class).list(),
+		return new TuiEnvironmentNames(jdbc.sql(shared.sql()).params(shared.params()).query(String.class).list(),
 				jdbc.sql(existing.sql())
 					.params(existing.params())
 					.query((rs, row) -> rs.getString("name"))

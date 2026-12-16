@@ -2,25 +2,25 @@ import type { Project } from './tui-api.js';
 
 export interface Filter {
   readonly projects: readonly Pick<Project, 'id' | 'name'>[];
-  readonly environments: readonly string[];
+  readonly environmentNames: readonly string[];
 }
 
 export type Param = [name: string, value: string];
 
-export const EVERYTHING: Filter = { projects: [], environments: [] };
+export const EVERYTHING: Filter = { projects: [], environmentNames: [] };
 
-export function isEverything({ projects, environments }: Filter): boolean {
-  return projects.length === 0 && environments.length === 0;
+export function isEverything({ projects, environmentNames }: Filter): boolean {
+  return projects.length === 0 && environmentNames.length === 0;
 }
 
-export function filterParams({ projects, environments }: Filter): Param[] {
+export function filterParams({ projects, environmentNames }: Filter): Param[] {
   return [
     ...projects.map(({ id }): Param => ['project', String(id)]),
-    ...environments.map((name): Param => ['environment', name]),
+    ...environmentNames.map((name): Param => ['environment', name]),
   ];
 }
 
-export function describeFilter({ projects, environments }: Filter): string {
+export function describeFilter({ projects, environmentNames }: Filter): string {
   const names = projects.map(({ name }) => name).join(', ') || 'every Project';
-  return [names, environments.join(', ')].filter((part) => part).join(' · ');
+  return [names, environmentNames.join(', ')].filter((part) => part).join(' · ');
 }

@@ -1,11 +1,11 @@
 import { Box, Text, useInput } from 'ink';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { EVERYTHING, type Filter } from '../filter.js';
-import { messageOf } from '../message-of.js';
 import { onOneLine } from '../terminal-text.js';
-import { TokenRefused, type Project, type TuiApi } from '../tui-api.js';
+import type { Project, TuiApi } from '../tui-api.js';
 import { Colored } from './color.js';
-import { firstVisible } from './issue-list.js';
+import { reportFailure } from './failure.js';
+import { firstVisible } from './format.js';
 
 interface FilterPickerProps {
   readonly api: TuiApi;
@@ -44,11 +44,11 @@ export function FilterPicker({
   const [at, setAt] = useState(0);
 
   const settle = useEffectEvent((next: Offer) => {
-    const environments =
+    const environmentNames =
       prunes && !next.problem
-        ? draft.environments.filter((name) => next.names.includes(name))
-        : draft.environments;
-    const settled = { ...draft, environments };
+        ? draft.environmentNames.filter((name) => next.names.includes(name))
+        : draft.environmentNames;
+    const settled = { ...draft, environmentNames };
     setOffer(next);
     setDraft(settled);
     if (applies) {
@@ -56,13 +56,9 @@ export function FilterPicker({
     }
   });
 
-  const fail = useEffectEvent((error: unknown) => {
-    if (error instanceof TokenRefused) {
-      onTokenRefused(error.message);
-    } else {
-      settle({ names: [], problem: messageOf(error) });
-    }
-  });
+  const fail = useEffectEvent((error: unknown) =>
+    reportFailure(error, onTokenRefused, (problem) => settle({ names: [], problem })),
+  );
 
   const projectIds = JSON.stringify(draft.projects.map(({ id }) => id).sort((a, b) => a - b));
   useEffect(() => {
@@ -82,10 +78,12 @@ export function FilterPicker({
     return () => left.abort();
   }, [api, projectIds]);
 
-  const environments = [...new Set([...(offer?.names ?? []), ...draft.environments])].sort();
+  const environmentNames = [
+    ...new Set([...(offer?.names ?? []), ...draft.environmentNames]),
+  ].sort();
   const choices: readonly Choice[] = [
     ...projects.map((project): Choice => ({ kind: 'project', project })),
-    ...environments.map((name): Choice => ({ kind: 'environment', name })),
+    ...environmentNames.map((name): Choice => ({ kind: 'environment', name })),
   ];
   const selected = choices[Math.min(at, choices.length - 1)];
 
@@ -97,7 +95,7 @@ export function FilterPicker({
 
   const toggle = (choice: Choice) => {
     if (choice.kind === 'environment') {
-      setDraft({ ...draft, environments: toggled(draft.environments, choice.name) });
+      setDraft({ ...draft, environmentNames: toggled(draft.environmentNames, choice.name) });
       return;
     }
     const { id, name } = choice.project;
@@ -139,7 +137,7 @@ export function FilterPicker({
   const lines: readonly Line[] = [
     { kind: 'heading', text: 'Projects (none selected shows every Project)' },
     ...choices.filter(({ kind }) => kind === 'project'),
-    { kind: 'heading', text: environmentsHeading(offer, environments.length) },
+    { kind: 'heading', text: environmentsHeading(offer, environmentNames.length) },
     ...choices.filter(({ kind }) => kind === 'environment'),
   ];
   const first = firstVisible(selected ? lines.indexOf(selected) : 0, lines.length, rows);
@@ -159,7 +157,7 @@ export function FilterPicker({
             picked={
               line.kind === 'project'
                 ? draft.projects.some(({ id }) => id === line.project.id)
-                : draft.environments.includes(line.name)
+                : draft.environmentNames.includes(line.name)
             }
             selected={line === selected}
           />
