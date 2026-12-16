@@ -29,6 +29,8 @@ export const tooltipPositionVariants = cva('absolute', {
   selector: '[hlmTooltip]',
   providers: [
     provideBrnTooltipDefaultOptions({
+      showDelay: 150,
+      hideDelay: 100,
       svgClasses: DEFAULT_TOOLTIP_SVG_CLASS,
       tooltipContentClasses: DEFAULT_TOOLTIP_CONTENT_CLASSES,
       arrowClasses: (position: BrnTooltipPosition) => hlm(tooltipPositionVariants({ position })),
