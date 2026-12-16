@@ -329,6 +329,22 @@ describe('ApiTokensSettings', () => {
     expect(screen.queryByRole('combobox', { name: 'Owner' })).not.toBeInTheDocument();
   });
 
+  it('says what each scope is for', async () => {
+    server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
+    await renderTokens();
+    await openNewToken(userEvent.setup());
+
+    expect(screen.getByLabelText(/telemetry:read/)).toHaveAccessibleName(
+      /Read telemetry from agents and the Outpost TUI\./,
+    );
+    expect(screen.getByLabelText(/issues:write/)).toHaveAccessibleName(
+      /Resolve and mute Issues from the Outpost TUI\./,
+    );
+    expect(screen.getByLabelText(/artifacts:write/)).toHaveAccessibleName(
+      /Upload source maps from CI with sentry-cli\./,
+    );
+  });
+
   it('disables the create button until a name is entered', async () => {
     server.use(http.get(`${BASE}/tokens`, () => HttpResponse.json([])));
     await renderTokens();
@@ -483,6 +499,41 @@ describe('ApiTokensSettings', () => {
       await change(user);
 
       expect(preset()).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('is not chosen for an Installation Token, whatever its expiry', async () => {
+      await renderTokens();
+      const user = userEvent.setup();
+      await openNewToken(user);
+      await user.click(preset());
+
+      await pickOption(user, 'Owner', 'Installation');
+      await pickOption(user, 'Expires', '90 days');
+
+      expect(preset()).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('replaces a name of only spaces', async () => {
+      await renderTokens();
+      const user = userEvent.setup();
+      await openNewToken(user);
+      await user.type(screen.getByLabelText('Name'), '  ');
+
+      await user.click(preset());
+
+      expect(screen.getByLabelText('Name')).toHaveValue('Outpost TUI');
+    });
+
+    it('leaves no history entry that would open the form again', async () => {
+      await renderTokens('member');
+      const router = TestBed.inject(Router);
+      const navigate = vi.spyOn(router, 'navigate');
+      await router.navigateByUrl('/?preset=tui');
+
+      await screen.findByRole('dialog');
+      await waitFor(() => expect(router.url).toBe('/'));
+
+      expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ replaceUrl: true }));
     });
 
     it('is chosen when the Outpost TUI opens the page, once', async () => {
