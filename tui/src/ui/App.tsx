@@ -6,7 +6,7 @@ import type { HttpClient } from '../net/http-client.js';
 import type { FiltersByInstallation } from '../remembered-filters.js';
 import { parseInstallationUrl, type SignIn, type StartingPoint } from '../sign-in.js';
 import { checkInstallation, TuiApi } from '../tui-api.js';
-import { outpostTooOld } from '../versions.js';
+import { problemWithOutpost } from '../versions.js';
 import { watch } from '../watch.js';
 import { MainScreen } from './MainScreen.js';
 import { newIssues, NOTHING_NEW } from './new-issues.js';
@@ -64,7 +64,7 @@ export function App({
       everyMs: refreshEveryMs,
       onLoaded: (server) => {
         answered.abort();
-        const problem = outpostTooOld(url, server, version);
+        const problem = problemWithOutpost(url, server, version);
         if (problem) {
           exit(new Error(problem));
         }

@@ -17,8 +17,8 @@ runs it without installing. To install the `outpost` command:
 npm install -g @skolldev/outpost
 ```
 
-The TUI has the same version numbers as Outpost and works with every newer Outpost. When yours is
-older, it stops and prints the command that installs the matching version.
+The TUI has the same version numbers as Outpost and works with a newer one. When yours is an earlier
+minor version, the TUI stops and prints the command that installs the matching version.
 
 ## Sign in
 

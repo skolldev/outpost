@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { build, type Plugin } from 'esbuild';
 import { thirdPartyLicenses } from './third-party-licenses.ts';
 
-const OLDEST_SYNTAX = 'node16';
+const OLDEST_SYNTAX = 'node14.18';
 
 const root = resolve(import.meta.dirname, '..');
 const dist = join(root, 'dist');

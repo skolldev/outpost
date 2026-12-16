@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { nodeTooOld } from './versions.js';
+import { problemWithNode } from './versions.js';
 
-const problem = nodeTooOld(process.versions.node);
+const problem = problemWithNode(process.versions.node);
 if (problem) {
   console.error(problem);
   process.exitCode = 1;

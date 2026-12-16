@@ -83,7 +83,7 @@ jobs:
 
   # Runs on the oldest Node the TUI supports (ADR-0057). The package it uploads is
   # the one `tui-package` installs and `release-tui` hands to npm.
-  tui:
+  tui-build:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.tui != 'false' }}
     runs-on: ubuntu-latest
@@ -128,7 +128,7 @@ jobs:
           overwrite: true
 
   tui-package:
-    needs: tui
+    needs: tui-build
     strategy:
       fail-fast: false
       matrix:
@@ -175,6 +175,17 @@ jobs:
           fi
           cat problem.txt
           grep -q '^The Outpost TUI needs Node 22.19 or newer' problem.txt
+
+  # The required check for the TUI. The matrix above cannot be one: its three names
+  # never report when it is skipped.
+  tui:
+    needs: [changes, tui-build, tui-package]
+    if: ${{ !cancelled() && needs.changes.outputs.tui != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: needs.tui-build.result != 'success' || needs.tui-package.result != 'success'
+        run: exit 1
 
   ui:
     needs: changes
@@ -454,14 +465,14 @@ jobs:
 
   # A release build is a main commit that changes the version line in
   # server/build.gradle (ADR-0042); `push-image` reports a version without `+` for it.
-  # Once ui, server, push-image and tui-package pass, the image CI built and tested from that
+  # Once ui, server, push-image and tui pass, the image CI built and tested from that
   # commit gets the release tags without a rebuild, and the vX.Y.Z tag and the
   # GitHub Release are created. Unlike `publish`, this job shares no concurrency
   # group, so a later main commit cannot replace it while it waits. Re-running
   # a failed release build's checks publishes it.
   release:
     if: github.ref == 'refs/heads/main' && !contains(needs.push-image.outputs.version, '+')
-    needs: [ui, server, push-image, tui-package]
+    needs: [ui, server, push-image, tui]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

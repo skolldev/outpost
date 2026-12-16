@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { nodeTooOld, outpostTooOld } from './versions.js';
+import { problemWithNode, problemWithOutpost } from './versions.js';
 
 const AT = 'https://outpost.test';
 
-describe('outpostTooOld', () => {
+describe('problemWithOutpost', () => {
   it.each([
     ['the same version', '0.7.0', '0.7.0'],
     ['an older patch', '0.7.1', '0.7.4'],
@@ -12,7 +12,7 @@ describe('outpostTooOld', () => {
     ['a build between releases', '0.7.0+1a2b3c4', '0.7.0'],
     ['a version it cannot read', 'nightly', '0.7.0'],
   ])('accepts %s', (_, server, tui) => {
-    expect(outpostTooOld(AT, server, tui)).toBeUndefined();
+    expect(problemWithOutpost(AT, server, tui)).toBeUndefined();
   });
 
   it.each([
@@ -20,27 +20,27 @@ describe('outpostTooOld', () => {
     ['an older major version', '0.12.0', '1.0.0', '0.12'],
     ['an older build between releases', '0.6.1+1a2b3c4', '0.7.0', '0.6'],
   ])('answers %s with the matching TUI', (_, server, tui, matching) => {
-    expect(outpostTooOld(AT, server, tui)).toContain(
+    expect(problemWithOutpost(AT, server, tui)).toContain(
       `npm install -g @skolldev/outpost@${matching}`,
     );
   });
 
   it('names the oldest usable version where no TUI was ever released for that Outpost', () => {
-    expect(outpostTooOld(AT, '0.4.0+1a2b3c4', '0.5.0')).toBe(
+    expect(problemWithOutpost(AT, '0.4.0+1a2b3c4', '0.5.0')).toBe(
       'https://outpost.test runs Outpost 0.4.0+1a2b3c4, but the Outpost TUI needs Outpost 0.5.0 or newer.',
     );
   });
 });
 
-describe('nodeTooOld', () => {
+describe('problemWithNode', () => {
   it.each(['22.19.0', '22.20.1', '24.0.0'])('accepts Node %s', (version) => {
-    expect(nodeTooOld(version)).toBeUndefined();
+    expect(problemWithNode(version)).toBeUndefined();
   });
 
   it.each(['22.18.9', '20.19.0', '9.0.0'])(
     'refuses Node %s and names the one it needs',
     (version) => {
-      expect(nodeTooOld(version)).toBe(
+      expect(problemWithNode(version)).toBe(
         `The Outpost TUI needs Node 22.19 or newer. This is Node ${version}.`,
       );
     },
