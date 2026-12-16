@@ -22,6 +22,19 @@ updates:
         update-types: ['version-update:semver-major']
 
   - package-ecosystem: 'npm'
+    directory: '/tui'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 5
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 3
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: 'npm'
     directory: '/site'
     schedule:
       interval: 'weekly'

@@ -34,6 +34,8 @@ Two areas are out of scope:
 
 `ng lint` reads the same config and applies the same suppressions, but it cannot fail on stale ones, so CI uses the ESLint CLI.
 
+The same rule, without a baseline, is in `tui/eslint.config.js`, so `tui/` allows no comments at all.
+
 ## Considered options
 
 - **Checkstyle with a "no comments" rule and a suppressions file.** Suppressions are per file, so a suppressed file could gain new comments freely. That isn't a ratchet.

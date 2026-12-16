@@ -100,6 +100,13 @@ public class ApiTokenService {
 			.optional();
 	}
 
+	public boolean expired(String bearerToken) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM api_token WHERE token_hash = ? AND expires_at <= now())")
+			.param(hash(bearerToken))
+			.query(Boolean.class)
+			.single();
+	}
+
 	private static ApiToken mapToken(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
 		long ownerUserId = rs.getLong("owner_user_id");
 		Long owner = rs.wasNull() ? null : ownerUserId;

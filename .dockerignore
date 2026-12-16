@@ -23,4 +23,5 @@ server/src/main/resources/static
 demo
 docs
 site
+tui
 *.md

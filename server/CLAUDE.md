@@ -11,10 +11,10 @@ a ticket can predate them.
 - `ingest/`, `pipeline/`: 0021 (spool, row budget), 0046 (OTLP logs), 0055 (OTLP spans), 0022 (partitions, dedupe),
   0024 (txn/span model), 0023 (grouping), 0054 (attribute key catalog)
 - `artifacts/`, `symbolication/`: 0019, 0023
-- `auth/`: 0020, 0017, 0044, 0040, 0041
+- `auth/`: 0020, 0017, 0044, 0040, 0041, 0058
 - `notifications/`: 0025
 - `query/` (controllers, MCP Tools, agent API): 0026, 0014, 0015, 0028, 0016,
-  0027, 0039, 0048, 0049, 0053, 0054, 0056
+  0027, 0039, 0048, 0049, 0053, 0054, 0056, 0058
 - `uptime/`: 0029
 - `retention/`: 0030
 
@@ -49,7 +49,7 @@ a ticket can predate them.
 - Auth: `/api/internal/**` requires a session (free via `SecurityConfig`);
   admin-only mutations get `@PreAuthorize("hasRole('ADMIN')")` per method or
   class. Ingest (`/api/{projectId}/**`) self-authenticates by DSN key;
-  `/api/0/**` uses bearer-token scopes.
+  `/api/0/**` and `/api/tui/**` use bearer-token scopes.
 - Environments and releases are auto-created on ingest (upserts in
   `pipeline/TelemetryOrigins`, called by each store), not managed via admin
   endpoints.
