@@ -244,7 +244,7 @@ class ToolSupport {
 	}
 
 	@Nullable
-	static <R> String sameForAll(List<R> rows, Function<R, @Nullable String> field) {
+	static <R> String sharedByEveryRow(List<R> rows, Function<R, @Nullable String> field) {
 		if (rows.size() < 2) {
 			return null;
 		}

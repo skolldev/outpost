@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.annotation.Order;
@@ -138,18 +139,22 @@ class IssueSearchTool implements Tool {
 					arguments.omits(CommonInputs.TO) ? filter.until(null) : filter, cursor.firstReadAt()));
 			caveats.addAll(changedSinceTheFirstPage(changed));
 		}
+		boolean nothingMatched = rows.isEmpty() && cursor.isFirstPage();
+		if (rows.isEmpty() && !nothingMatched) {
+			caveats.add("No Issue is left after the previous page.");
+		}
 		if (muted) {
-			caveats.add((rows.isEmpty() ? "No Issue matched. " : "")
+			caveats.add((nothingMatched ? "No Issue matched. " : "")
 					+ "Muting is a decision, not telemetry in a window, so every muted Issue matching the other "
 					+ "filters is returned, from and to were not applied and no window is returned.");
 		}
-		else if (rows.isEmpty()) {
+		else if (nothingMatched) {
 			caveats.add("No Issue matched. An Issue is in the window when it was last seen after " + window.from()
 					+ " and first seen before " + window.to() + ", so an older Issue that has gone quiet is "
 					+ "outside it rather than absent.");
 		}
-		if (rows.isEmpty()) {
-			caveats.addAll(matchesOfAnotherStatus(filter));
+		if (nothingMatched) {
+			caveats.addAll(matchesOfAnotherStatus(filter, muted ? " between " + window.from() + " and " + window.to() : ""));
 		}
 		KeysetPage page = IssueController.issuePage(sort);
 		return support.budget().page(rows, arguments.get(LIMIT), shown -> new IssueSearchResult(muted ? null : window,
@@ -158,7 +163,7 @@ class IssueSearchTool implements Tool {
 				shown.size() < rows.size() ? cursor.after(page.cursorAfter(shown.getLast())) : null, caveats));
 	}
 
-	private List<String> matchesOfAnotherStatus(IssueFilter filter) {
+	private List<String> matchesOfAnotherStatus(IssueFilter filter, String period) {
 		List<String> matches = new ArrayList<>();
 		for (String status : IssueController.STATUSES) {
 			if (!filter.statuses().contains(status)) {
@@ -173,7 +178,7 @@ class IssueSearchTool implements Tool {
 			}
 		}
 		return matches.isEmpty() ? List.of()
-				: List.of("Issues of another status match the other filters: " + String.join(", ", matches)
+				: List.of("Issues of another status match the other filters" + period + ": " + String.join(", ", matches)
 						+ ". Pass that status to list them.");
 	}
 
@@ -205,15 +210,13 @@ class IssueSearchTool implements Tool {
 			String release, Instant from, Instant to, String query, String sort, String cursor) {
 		Function<String, SearchQuery> page = selected -> IssueController.buildIssueQuery(project, environment,
 				selected, release, from, to, query, sort, cursor);
-		if (!BOTH.equals(status)) {
-			return page.apply(status);
+		List<SearchQuery> pages = statuses(status).stream().map(page).toList();
+		if (pages.size() == 1) {
+			return pages.getFirst();
 		}
-		SearchQuery open = page.apply("unresolved");
-		SearchQuery resolved = page.apply("resolved");
-		List<Object> params = new ArrayList<>(open.params());
-		params.addAll(resolved.params());
-		return new SearchQuery("(" + open.sql() + ") UNION ALL (" + resolved.sql() + ")"
-				+ IssueController.issuePage(sort).build(null).sql(), params);
+		return new SearchQuery(pages.stream().map(SearchQuery::sql).collect(Collectors.joining(") UNION ALL (", "(", ")"))
+				+ IssueController.issuePage(sort).build(null).sql(),
+				pages.stream().flatMap(each -> each.params().stream()).toList());
 	}
 
 	static List<String> statuses(String status) {

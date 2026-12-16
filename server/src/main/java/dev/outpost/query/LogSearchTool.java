@@ -30,9 +30,9 @@ class LogSearchTool implements Tool {
 	public record SameOnThisPage(@Nullable String project_slug, @Nullable String environment, @Nullable String release) {
 
 		static SameOnThisPage of(List<Map<String, Object>> rows, ToolSupport.Projects projects) {
-			return new SameOnThisPage(ToolSupport.sameForAll(rows, row -> projects.slug((Long) row.get("project_id"))),
-					ToolSupport.sameForAll(rows, row -> (String) row.get("environment")),
-					ToolSupport.sameForAll(rows, row -> (String) row.get("release")));
+			return new SameOnThisPage(ToolSupport.sharedByEveryRow(rows, row -> projects.slug((Long) row.get("project_id"))),
+					ToolSupport.sharedByEveryRow(rows, row -> (String) row.get("environment")),
+					ToolSupport.sharedByEveryRow(rows, row -> (String) row.get("release")));
 		}
 
 		boolean isEmpty() {

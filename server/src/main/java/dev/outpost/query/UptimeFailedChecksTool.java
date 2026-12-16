@@ -25,9 +25,9 @@ class UptimeFailedChecksTool implements Tool {
 	public record SameOnThisPage(@Nullable String requested_url, @Nullable String final_url, @Nullable String error) {
 
 		static SameOnThisPage of(List<UptimeStatusService.FailedCheck> checks) {
-			return new SameOnThisPage(ToolSupport.sameForAll(checks, UptimeStatusService.FailedCheck::requestedUrl),
-					ToolSupport.sameForAll(checks, UptimeStatusService.FailedCheck::finalUrl),
-					ToolSupport.sameForAll(checks, UptimeStatusService.FailedCheck::error));
+			return new SameOnThisPage(ToolSupport.sharedByEveryRow(checks, UptimeStatusService.FailedCheck::requestedUrl),
+					ToolSupport.sharedByEveryRow(checks, UptimeStatusService.FailedCheck::finalUrl),
+					ToolSupport.sharedByEveryRow(checks, UptimeStatusService.FailedCheck::error));
 		}
 
 		boolean isEmpty() {

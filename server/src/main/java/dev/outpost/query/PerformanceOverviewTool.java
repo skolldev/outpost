@@ -60,7 +60,7 @@ class PerformanceOverviewTool implements Tool {
 
 	private static final String DEFAULT_SORT = "total_ms";
 
-	private static final int MAX_PREVIEW_BYTES = 1024;
+	private static final int MAX_NEXT_GROUP_KEYS_BYTES = 1024;
 
 	static final int DEFAULT_LIMIT = 20;
 
@@ -145,15 +145,15 @@ class PerformanceOverviewTool implements Tool {
 						matched.matchedAtLeast(), shown.size(), belowTheFloor,
 						shown.stream().map(RankedGroup::group).toList(), null,
 						shown.size() < groups.size() ? cursor.after(position(shown.getLast(), ranking)) : null, caveats));
-		return preview(page, groups.subList(page.returned(), groups.size()), budget);
+		return namingNextGroups(page, groups.subList(page.returned(), groups.size()), budget);
 	}
 
-	private static PerformanceOverviewResult preview(PerformanceOverviewResult page, List<RankedGroup> remaining,
+	private static PerformanceOverviewResult namingNextGroups(PerformanceOverviewResult page, List<RankedGroup> remaining,
 			ResponseBudget budget) {
 		if (remaining.isEmpty()) {
 			return page;
 		}
-		int ceiling = Math.min(ResponseBudget.MAX_BYTES, budget.bytes(page) + MAX_PREVIEW_BYTES);
+		int ceiling = Math.min(ResponseBudget.MAX_BYTES, budget.bytes(page) + MAX_NEXT_GROUP_KEYS_BYTES);
 		int available = ceiling - budget.bytes(page.withNextGroupKeys(List.of()));
 		List<GroupKey> keys = new ArrayList<>();
 		for (RankedGroup row : remaining) {

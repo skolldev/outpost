@@ -271,7 +271,6 @@ class ToolPagingIntegrationTest {
 		assertThat(pages).hasSize(2);
 		assertThat(pages.getFirst().path("matched").asInt()).isEqualTo(3);
 		assertThat(pages.getFirst().path("same_on_this_page").path("project_slug").asString()).isEqualTo("shop");
-		assertThat(pages.getFirst().has("same_for_all")).isFalse();
 		assertThat(pages.getLast().has("same_on_this_page")).isFalse();
 		assertThat(pages.getLast().path("log_records").get(0).path("project_slug").asString()).isEqualTo("worker");
 		assertThat(call("list_log_records", Map.of("body_contains", "unseen")).path("returned").asInt(-1)).isZero();
@@ -966,8 +965,10 @@ class ToolPagingIntegrationTest {
 		jdbc.sql("UPDATE issue SET status = 'muted' WHERE id = (SELECT min(id) FROM issue WHERE title LIKE '%Crash%')").update();
 		assertThat(caveats(call("list_issues", Map.of("title_contains", "Crash", "status", "unresolved")))).last()
 			.isEqualTo("Issues of another status match the other filters: 2 resolved, 1 muted (all time). Pass that status to list them.");
-		assertThat(caveats(call("list_issues", Map.of("title_contains", "Unrelated", "status", "muted")))).last()
-			.isEqualTo("Issues of another status match the other filters: 1 unresolved. Pass that status to list them.");
+		assertThat(caveats(call("list_issues", Map.of("title_contains", "Unrelated", "status", "muted",
+				"from", "2026-01-01T00:00:00Z", "to", "9999-01-01T00:00:00Z")))).last()
+			.isEqualTo("Issues of another status match the other filters between 2026-01-01T00:00:00Z and "
+					+ "9999-01-01T00:00:00Z: 1 unresolved. Pass that status to list them.");
 
 		assertThat(caveats(call("list_issues", Map.of("title_contains", "nothing")))).singleElement()
 			.satisfies(caveat -> assertThat(caveat).startsWith("No Issue matched."));
@@ -977,6 +978,30 @@ class ToolPagingIntegrationTest {
 		jdbc.sql("UPDATE issue SET status = 'resolved' WHERE title LIKE '%Flood%'").update();
 		assertThat(caveats(call("list_issues", Map.of("title_contains", "Flood", "status", "unresolved")))).last()
 			.isEqualTo("Issues of another status match the other filters: over 10000 resolved. Pass that status to list them.");
+	}
+
+	@Test
+	void aLaterPageLeftEmptyByIssuesThatMovedDoesNotSayNothingMatched() {
+		for (String status : List.of("both", "muted")) {
+			jdbc.sql("DELETE FROM issue").update();
+			issues(2, "Crash");
+			issues(1, "Resolved elsewhere");
+			jdbc.sql("UPDATE issue SET status = ? WHERE title LIKE 'Crash%'")
+				.param("muted".equals(status) ? "muted" : "unresolved").update();
+			jdbc.sql("UPDATE issue SET last_seen = last_seen - interval '1 hour' WHERE title = 'Crash 1'").update();
+			Map<String, Object> crashes = Map.of("title_contains", "Crash", "status", status, "limit", 1);
+			String cursor = cursor(call("list_issues", crashes));
+			jdbc.sql("UPDATE issue SET last_seen = last_seen + interval '90 minutes' WHERE title = 'Crash 1'").update();
+
+			Map<String, Object> next = new HashMap<>(crashes);
+			next.put("cursor", cursor);
+			JsonNode second = call("list_issues", next);
+
+			assertThat(second.path("issues")).as(status).isEmpty();
+			assertThat(second.path("matched").asInt()).as(status).isEqualTo(2);
+			assertThat(caveats(second)).as(status).contains("No Issue is left after the previous page.")
+				.noneMatch(caveat -> caveat.contains("No Issue matched") || caveat.contains("another status"));
+		}
 	}
 
 	@Test

@@ -247,6 +247,11 @@ class IssueContextTool implements Tool {
 			caveats.add("Only the " + kept.frames().rows().size() + " frames nearest the throw site are returned, of "
 					+ kept.frames().available() + " in the stack.");
 		}
+		if (sourceLinesWereCut(context)) {
+			caveats.add("Source lines around a frame are returned only for the " + APP_FRAMES_WITH_SOURCE_LINES
+					+ " in_app frames nearest the throw site, at most " + SOURCE_LINES_EACH_SIDE
+					+ " on each side. get_event_payload returns them all.");
+		}
 		if (kept.breadcrumbs().incomplete()) {
 			caveats.add("Only the " + kept.breadcrumbs().rows().size() + " breadcrumbs immediately before the Event are "
 					+ "returned, of " + kept.breadcrumbs().available() + " recorded.");
@@ -363,6 +368,21 @@ class IssueContextTool implements Tool {
 					sourceLines ? linesAfter(frame) : null));
 		}
 		return new Nearest<>(nearest, frames.size());
+	}
+
+	private static boolean sourceLinesWereCut(Context context) {
+		JsonNode values = exceptionValues(context.data());
+		JsonNode frames = values.path(values.size() - 1).path("stacktrace").path("frames");
+		int withSourceLines = 0;
+		for (int i = frames.size() - 1; i >= Math.max(0, frames.size() - MAX_STACK_FRAMES); i--) {
+			JsonNode frame = frames.get(i);
+			int longestSide = Math.max(frame.path("pre_context").size(), frame.path("post_context").size());
+			boolean returned = frame.path("in_app").asBoolean(false) && withSourceLines++ < APP_FRAMES_WITH_SOURCE_LINES;
+			if (longestSide > (returned ? SOURCE_LINES_EACH_SIDE : 0)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Nullable

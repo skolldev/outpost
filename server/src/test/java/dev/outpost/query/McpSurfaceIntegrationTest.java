@@ -342,6 +342,44 @@ class McpSurfaceIntegrationTest {
 	}
 
 	@Test
+	void sourceLinesLeftOutAreDisclosedAndCompleteOnesAreNot() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+		String whole = frame(true, 5, 5);
+
+		assertThat(sourceLineCaveats(issueId, whole, whole, whole, whole, whole)).isEmpty();
+		assertThat(sourceLineCaveats(issueId, frame(false, 0, 0), frame(true, 0, 0))).isEmpty();
+		for (List<String> cut : List.of(List.of(frame(true, 6, 5)), List.of(frame(true, 5, 6)),
+				List.of(frame(false, 1, 0)), List.of(frame(false, 0, 1)),
+				List.of(whole, whole, whole, whole, whole, whole))) {
+			assertThat(sourceLineCaveats(issueId, cut.toArray(String[]::new))).as("%s", cut).singleElement()
+				.isEqualTo("Source lines around a frame are returned only for the 5 in_app frames nearest the throw site, "
+						+ "at most 5 on each side. get_event_payload returns them all.");
+		}
+		String[] fortyOne = IntStream.range(0, 41).mapToObj(i -> i == 0 ? whole : frame(false, 0, 0)).toArray(String[]::new);
+		assertThat(sourceLineCaveats(issueId, fortyOne)).isEmpty();
+		fortyOne[1] = frame(false, 1, 0);
+		assertThat(sourceLineCaveats(issueId, fortyOne)).hasSize(1);
+	}
+
+	private static String frame(boolean inApp, int linesBefore, int linesAfter) {
+		return """
+				{"function": "f", "in_app": %s, "context_line": "failing", "pre_context": [%s], "post_context": [%s]}"""
+			.formatted(inApp, String.join(",", java.util.Collections.nCopies(linesBefore, "\"b\"")),
+					String.join(",", java.util.Collections.nCopies(linesAfter, "\"a\"")));
+	}
+
+	private List<String> sourceLineCaveats(long issueId, String... frames) {
+		jdbc.sql("UPDATE event SET data = jsonb_set(data, '{exception,values,0,stacktrace,frames}', ?::jsonb) "
+				+ "WHERE issue_id = ?")
+			.param("[" + String.join(",", frames) + "]")
+			.param(issueId)
+			.update();
+		return caveats(callTool(Map.of("issue_id", issueId))).stream().filter(caveat -> caveat.startsWith("Source lines")).toList();
+	}
+
+	@Test
 	void aFrameWithoutSourceLinesHasNoFieldsForThem() {
 		postEnvelope(errorEnvelope());
 		long issueId = awaitIssue();
