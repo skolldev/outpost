@@ -159,14 +159,17 @@ class TuiApiIntegrationTest {
 
 	@Test
 	void saysWhenThereAreMoreIssuesThanItServes() {
-		for (int i = 0; i <= IssueController.PAGE_SIZE; i++) {
+		for (int i = 0; i < IssueController.PAGE_SIZE; i++) {
 			issue("issue " + i, "unresolved", NOON.minusSeconds(i));
 		}
+		JsonNode full = json("/api/tui/issues?status=unresolved");
+		issue("one too many", "unresolved", NOON.minusSeconds(IssueController.PAGE_SIZE));
+		JsonNode overfull = json("/api/tui/issues?status=unresolved");
 
-		JsonNode page = json("/api/tui/issues?status=unresolved");
-
-		assertThat(page.path("issues")).hasSize(IssueController.PAGE_SIZE);
-		assertThat(page.path("has_more").asBoolean()).isTrue();
+		assertThat(full.path("issues")).hasSize(IssueController.PAGE_SIZE);
+		assertThat(full.path("has_more").asBoolean()).isFalse();
+		assertThat(overfull.path("issues")).isEqualTo(full.path("issues"));
+		assertThat(overfull.path("has_more").asBoolean()).isTrue();
 	}
 
 	private long project(String slug, String name) {
