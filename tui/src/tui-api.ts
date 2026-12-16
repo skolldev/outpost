@@ -19,6 +19,28 @@ export interface Issue {
 export interface IssuePage {
   readonly issues: readonly Issue[];
   readonly has_more: boolean;
+  readonly can_change_status?: boolean;
+}
+
+export type IssueStatus = 'unresolved' | 'resolved' | 'muted';
+
+export interface Frame {
+  readonly file: string | null;
+  readonly line: number | null;
+}
+
+export interface IssuePeek {
+  readonly id: number;
+  readonly message: string;
+  readonly culprit: string | null;
+  readonly event_count: number;
+  readonly users_affected: number;
+  readonly first_seen: string;
+  readonly last_seen: string;
+  readonly environments: readonly string[];
+  readonly release: string | null;
+  readonly trace_id: string | null;
+  readonly in_app_frames: readonly Frame[];
 }
 
 export class TokenRefused extends Error {}
@@ -26,6 +48,7 @@ export class TokenRefused extends Error {}
 export class UnexpectedAnswer extends Error {}
 
 const VERSION = '/api/tui/outpost-version';
+const ISSUE_GONE = 'Outpost no longer has this Issue.';
 
 export class TuiApi {
   constructor(
@@ -47,22 +70,60 @@ export class TuiApi {
     return this.get('/api/tui/issues?status=unresolved', signal);
   }
 
-  private async get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  peek(issueId: number, signal?: AbortSignal): Promise<IssuePeek> {
+    return this.get(`/api/tui/issues/${issueId}`, signal, ISSUE_GONE);
+  }
+
+  async changeStatus(
+    issueId: number,
+    status: IssueStatus,
+    signal?: AbortSignal,
+  ): Promise<IssueStatus> {
+    const answer = await this.authorized((headers) =>
+      this.http.patch(
+        new URL(`${this.installation}/api/tui/issues/${issueId}`),
+        headers,
+        { status },
+        signal,
+      ),
+    );
+    if (answer.status === 403 && hasBearerChallenge(answer)) {
+      throw new Error('This API Token does not have the issues:write Scope.');
+    }
+    return this.read<{ previous_status: IssueStatus }>(answer, ISSUE_GONE).previous_status;
+  }
+
+  private async get<T>(path: string, signal?: AbortSignal, notFound?: string): Promise<T> {
+    const answer = await this.authorized((headers) =>
+      this.http.get(new URL(`${this.installation}${path}`), headers, signal),
+    );
+    if (answer.status === 403 && hasBearerChallenge(answer)) {
+      throw new TokenRefused('This API Token does not have the telemetry:read Scope.');
+    }
+    return this.read(answer, notFound);
+  }
+
+  private async authorized(
+    send: (headers: Readonly<Record<string, string>>) => Promise<Answer>,
+  ): Promise<Answer> {
     if (!/^[\x21-\x7e]+$/.test(this.token)) {
       throw unknownToken();
     }
-    const answer = await this.http.get(
-      new URL(`${this.installation}${path}`),
-      { accept: 'application/json', authorization: `Bearer ${this.token}` },
-      signal,
-    );
+    const answer = await send({
+      accept: 'application/json',
+      authorization: `Bearer ${this.token}`,
+    });
     if (asksForToken(answer)) {
       throw answer.headers['www-authenticate']?.includes('expired')
         ? new TokenRefused('This API Token has expired. Create a new one.')
         : unknownToken();
     }
-    if (answer.status === 403 && hasBearerChallenge(answer)) {
-      throw new TokenRefused('This API Token does not have the telemetry:read Scope.');
+    return answer;
+  }
+
+  private read<T>(answer: Answer, notFound?: string): T {
+    if (answer.status === 404 && notFound) {
+      throw new Error(notFound);
     }
     if (answer.status !== 200) {
       throw unexpected(this.installation, answer);

@@ -104,6 +104,17 @@ class ApiTokenIntegrationTest {
 	}
 
 	@Test
+	void membersAndAdminsCanBothGrantIssuesWrite() {
+		List<String> scopes = List.of(ApiTokenService.SCOPE_TELEMETRY_READ, "issues:write");
+
+		create(memberCookie, Map.of("name", "members", "scopes", scopes));
+		create(adminCookie, Map.of("name", "admins", "scopes", scopes, "personal", false));
+
+		assertThat(list(adminCookie)).hasSize(2)
+			.allSatisfy(token -> assertThat(token.get("scopes")).isEqualTo(scopes));
+	}
+
+	@Test
 	void aMemberCannotCreateAnInstallationToken() {
 		ResponseEntity<Map> response = post(TOKENS, memberCookie, Map.of("name", "shared", "scopes",
 				List.of(ApiTokenService.SCOPE_TELEMETRY_READ), "personal", false));

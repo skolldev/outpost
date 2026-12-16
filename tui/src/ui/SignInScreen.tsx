@@ -35,15 +35,15 @@ export function TokenStep({
   onBack,
 }: TokenStepProps) {
   const step = useStep(problem, onSubmit);
-  const tokenPage = `${installation}/settings/api-tokens`;
+  const tokenPage = `${installation}/settings/api-tokens?preset=tui`;
   return (
     <Step
       problem={step.problem}
       keys="Enter on an empty line opens the page · Esc changes the URL · Ctrl+C quits"
     >
       <Text>
-        Paste an API Token with the telemetry:read Scope. Press Enter to open the page that creates
-        one:
+        Paste an API Token. Press Enter to open the page that creates one, with the Outpost TUI
+        preset chosen:
       </Text>
       <Colored color="cyan">{tokenPage}</Colored>
       <Prompt

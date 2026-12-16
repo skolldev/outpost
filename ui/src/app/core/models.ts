@@ -239,7 +239,7 @@ export interface ReleaseArtifact {
   uploaded_at: string;
 }
 
-export type TokenScope = 'telemetry:read' | 'artifacts:write';
+export type TokenScope = 'telemetry:read' | 'issues:write' | 'artifacts:write';
 
 export interface ApiToken {
   id: number;

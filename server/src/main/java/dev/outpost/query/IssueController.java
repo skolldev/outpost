@@ -7,11 +7,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +34,8 @@ public class IssueController {
 	static final String MUTED = "muted";
 
 	static final List<String> STATUSES = List.of("unresolved", "resolved", MUTED);
+
+	static final String UNKNOWN_STATUS = "status must be unresolved, resolved or muted";
 
 	private static final KeysetPage BY_LAST_SEEN = KeysetPage.of(KeysetPage.KeyColumn.instant("last_seen"),
 			KeysetPage.KeyColumn.longs("id"), PAGE_SIZE);
@@ -214,7 +218,7 @@ public class IssueController {
 		Object status = body.get("status");
 		Object drops = body.get("drops_new_events");
 		if (status != null && !STATUSES.contains(status)) {
-			return badRequest("status must be unresolved, resolved or muted");
+			return badRequest(UNKNOWN_STATUS);
 		}
 		if (drops != null && !(drops instanceof Boolean)) {
 			return badRequest("drops_new_events must be true or false");
@@ -231,12 +235,20 @@ public class IssueController {
 		if (Boolean.TRUE.equals(drops) && !MUTED.equals(nextStatus)) {
 			return badRequest("drops_new_events applies only to a muted Issue");
 		}
-		jdbc.update("""
-				UPDATE issue SET status = ?,
-				    drops_new_events = CASE WHEN ?::text <> 'muted' THEN false ELSE COALESCE(?::boolean, drops_new_events) END
-				WHERE id = ?
-				""", nextStatus, nextStatus, drops, id);
+		SearchQuery change = buildStatusChange(id, nextStatus, (Boolean) drops);
+		jdbc.query(change.sql(), (rs, i) -> rs.getString("previous_status"), change.params().toArray());
 		return issue(id);
+	}
+
+	static SearchQuery buildStatusChange(long id, String status, @Nullable Boolean dropsNewEvents) {
+		return new SearchQuery("""
+				WITH before AS (SELECT id, status FROM issue WHERE id = ? FOR NO KEY UPDATE)
+				UPDATE issue SET status = ?,
+				    drops_new_events = CASE WHEN ?::text <> 'muted' THEN false
+				                            ELSE COALESCE(?::boolean, issue.drops_new_events) END
+				FROM before WHERE issue.id = before.id
+				RETURNING before.status AS previous_status
+				""", Arrays.asList(id, status, status, dropsNewEvents));
 	}
 
 	private static ResponseEntity<Map<String, Object>> badRequest(String detail) {

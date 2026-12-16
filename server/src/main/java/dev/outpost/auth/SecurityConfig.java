@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -44,6 +45,9 @@ public class SecurityConfig {
 				.permitAll()
 				.requestMatchers("/api/internal/**").authenticated()
 				.requestMatchers("/api/0/**").hasAuthority("SCOPE_" + ApiTokenService.SCOPE_ARTIFACTS_WRITE)
+				.requestMatchers(HttpMethod.PATCH, ApiTokenFilter.TUI_API + "/**")
+				.hasAllAuthorities("SCOPE_" + ApiTokenService.SCOPE_TELEMETRY_READ,
+						"SCOPE_" + ApiTokenService.SCOPE_ISSUES_WRITE)
 				.requestMatchers("/mcp", "/mcp/**", ApiTokenFilter.AGENT_API, ApiTokenFilter.AGENT_API + "/**",
 						ApiTokenFilter.TUI_API, ApiTokenFilter.TUI_API + "/**")
 				.hasAuthority("SCOPE_" + ApiTokenService.SCOPE_TELEMETRY_READ)
@@ -71,9 +75,12 @@ public class SecurityConfig {
 	private static void denyAccess(HttpServletRequest request, HttpServletResponse response,
 			org.springframework.security.access.AccessDeniedException e) throws IOException {
 		boolean mcpSurface = ApiTokenFilter.mcpSurface(request.getRequestURI());
-		if (mcpSurface || ApiTokenFilter.tuiSurface(request.getRequestURI())) {
+		boolean tuiSurface = ApiTokenFilter.tuiSurface(request.getRequestURI());
+		if (mcpSurface || tuiSurface) {
+			boolean changesStatus = tuiSurface && HttpMethod.PATCH.matches(request.getMethod());
 			response.setHeader("WWW-Authenticate",
-					"Bearer error=\"insufficient_scope\", scope=\"" + ApiTokenService.SCOPE_TELEMETRY_READ + "\"");
+					"Bearer error=\"insufficient_scope\", scope=\"" + ApiTokenService.SCOPE_TELEMETRY_READ
+							+ (changesStatus ? " " + ApiTokenService.SCOPE_ISSUES_WRITE : "") + "\"");
 		}
 		response.sendError(mcpSurface ? HttpStatus.UNAUTHORIZED.value() : HttpStatus.FORBIDDEN.value());
 	}
