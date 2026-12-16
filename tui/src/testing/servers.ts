@@ -32,14 +32,39 @@ export function privateAuthority(): Authority {
   const directory = mkdtempSync(join(tmpdir(), 'outpost-tui-ca-'));
   onTestFinished(() => rmSync(directory, { recursive: true }));
   const file = (name: string) => join(directory, name);
-  const openssl = (...args: string[]) => execFileSync('openssl', args, { stdio: 'pipe' });
+  const openssl = (...args: string[]) =>
+    execFileSync('openssl', args, { cwd: directory, stdio: 'pipe' });
   const read = (name: string) => readFileSync(file(name), 'utf8');
   const newKey = ['-newkey', 'rsa:2048', '-nodes'];
 
   writeFileSync(
     file('ca.cnf'),
-    '[req]\ndistinguished_name=dn\nx509_extensions=ca\nprompt=no\n[dn]\nCN=Corp CA\n[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\n',
+    `[req]
+distinguished_name=dn
+x509_extensions=extensions
+prompt=no
+[dn]
+CN=Corp CA
+[extensions]
+basicConstraints=critical,CA:TRUE
+keyUsage=critical,keyCertSign
+[ca]
+default_ca=authority
+[authority]
+certificate=ca.pem
+private_key=ca.key
+database=index.txt
+serial=serial
+new_certs_dir=.
+default_md=sha256
+policy=policy
+unique_subject=no
+[policy]
+commonName=supplied
+`,
   );
+  writeFileSync(file('index.txt'), '');
+  writeFileSync(file('serial'), '07\n');
   openssl(
     'req',
     '-x509',
@@ -72,18 +97,16 @@ export function privateAuthority(): Authority {
         file('leaf.csr'),
       );
       openssl(
-        'x509',
-        '-req',
+        'ca',
+        '-batch',
+        '-notext',
+        '-config',
+        file('ca.cnf'),
         '-in',
         file('leaf.csr'),
-        '-CA',
-        file('ca.pem'),
-        '-CAkey',
-        file('ca.key'),
-        '-set_serial',
-        '7',
-        '-days',
-        expired ? '0' : '2',
+        ...(expired
+          ? ['-startdate', '20200101000000Z', '-enddate', '20200102000000Z']
+          : ['-days', '2']),
         '-extfile',
         file('leaf.ext'),
         '-out',
