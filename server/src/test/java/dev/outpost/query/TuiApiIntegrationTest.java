@@ -2,6 +2,7 @@ package dev.outpost.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zaxxer.hikari.HikariDataSource;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.db.PartitionManager;
@@ -66,6 +67,9 @@ class TuiApiIntegrationTest {
 
 	@Autowired
 	LogStore logs;
+
+	@Autowired
+	HikariDataSource connections;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -407,6 +411,16 @@ class TuiApiIntegrationTest {
 		assertThat(json("/api/tui/environments?project=" + shop + "&project=" + blog)).isEqualTo(mapper.readTree("""
 				{"shared": ["production"], "existing": ["dev", "production", "staging"]}
 				"""));
+	}
+
+	@Test
+	@Timeout(20)
+	void everyEndpointGivesItsDatabaseConnectionBack() {
+		for (String endpoint : ENDPOINTS) {
+			for (int call = 0; call <= connections.getMaximumPoolSize(); call++) {
+				assertThat(get(endpoint, readToken).getStatusCode()).as(endpoint).isEqualTo(HttpStatus.OK);
+			}
+		}
 	}
 
 	@Test

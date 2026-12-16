@@ -89,6 +89,7 @@ public class TuiController {
 				jdbc.sql(existing.sql())
 					.params(existing.params())
 					.query((rs, row) -> rs.getString("name"))
+					.list()
 					.stream()
 					.distinct()
 					.sorted()
