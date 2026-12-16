@@ -22,7 +22,7 @@ try {
   await startAndQuit();
   console.log(`The installed outpost command starts on ${process.platform}.`);
 } finally {
-  rmSync(prefix, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  removePrefix();
 }
 
 function install(file: string): void {
@@ -49,14 +49,27 @@ function checkNothingElseIsInstalled(): void {
   }
 }
 
+function removePrefix(): void {
+  try {
+    rmSync(prefix, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (error) {
+    console.warn(`Could not remove ${prefix}.`, error);
+  }
+}
+
 async function startAndQuit(): Promise<void> {
   const [command, args] = ON_WINDOWS
     ? ['cmd.exe', ['/c', join(prefix, 'outpost.cmd')]]
     : [join(prefix, 'bin', 'outpost'), []];
-  const env: NodeJS.ProcessEnv = { ...process.env, APPDATA: prefix, XDG_CONFIG_HOME: prefix };
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    APPDATA: prefix,
+    XDG_CONFIG_HOME: prefix,
+    CI: 'false',
+  };
   delete env['OUTPOST_URL'];
   delete env['OUTPOST_TOKEN'];
-  const terminal = spawn(command, args, { cols: 100, rows: 24, cwd: prefix, env });
+  const terminal = spawn(command, args, { cols: 100, rows: 24, cwd: tmpdir(), env });
 
   let shown = '';
   let asked = false;
