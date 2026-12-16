@@ -21,6 +21,16 @@ updates:
       - dependency-name: '@angular*'
         update-types: ['version-update:semver-major']
 
+  - package-ecosystem: 'npm'
+    directory: '/site'
+    schedule:
+      interval: 'weekly'
+    cooldown:
+      default-days: 5
+      semver-major-days: 30
+      semver-minor-days: 7
+      semver-patch-days: 3
+
   - package-ecosystem: 'gradle'
     directory: '/server'
     schedule:

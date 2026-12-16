@@ -1,0 +1,21 @@
+{
+  "name": "outpost-site",
+  "type": "module",
+  "private": true,
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "capture": "node scripts/capture.mjs"
+  },
+  "dependencies": {
+    "astro": "^5.14.1",
+    "sharp": "^0.34.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "playwright": "^1.62.0",
+    "tailwindcss": "^4.1.18"
+  }
+}

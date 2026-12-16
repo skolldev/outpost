@@ -22,7 +22,64 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/outpost
 
 jobs:
+  # A PR that only touches site/ skips the product's jobs, and one that leaves
+  # site/ alone skips the site's. A skipped required check counts as passed, so
+  # the jobs below compare with 'false': they run on main, on workflow_dispatch
+  # and when this job fails.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      product: ${{ steps.diff.outputs.product }}
+      site: ${{ steps.diff.outputs.site }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+
+      # --no-renames also lists the old path of a file moved into site/.
+      - id: diff
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          if ! grep -qv '^site/' <<< "$files"; then
+            echo "product=false" >> "$GITHUB_OUTPUT"
+          fi
+          if ! grep -Eq '^(site/|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            echo "site=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Cloudflare deploys the site (site/README.md); this only proves it builds.
+  site:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.site != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: site/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run build
+
   ui:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.product != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -82,9 +139,11 @@ jobs:
           grep -q 'Mutating: ui/src/app/shared/ui.ts (formatTotalDuration)' mutate.out
           grep -Eq '[0-9]+ KILLED' mutate.out
 
-  # Every PR adds a .changelog/ entry (or an --empty one); see .changelog/README.md.
+  # Every PR that touches more than site/ adds a .changelog/ entry (or an
+  # --empty one); see .changelog/README.md.
   changelog:
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.product != 'false' && github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -130,6 +189,8 @@ jobs:
           args: -color
 
   server:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.product != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -179,6 +240,8 @@ jobs:
   # runs its build stages on the build platform and the runtime stage only
   # copies the jar.
   image:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.product != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

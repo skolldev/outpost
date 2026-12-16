@@ -1,0 +1,56 @@
+---
+import Logo from './Logo.astro';
+import { GITHUB_URL } from '../consts';
+---
+
+<header
+  class="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur supports-backdrop-filter:bg-background/70 translate-z-0 will-change-[transform,backdrop-filter]"
+>
+  <nav
+    class="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3"
+    aria-label="Primary"
+  >
+    <a href="#top" class="flex items-center gap-2 text-base font-semibold text-foreground">
+      <Logo class="size-6 text-primary" />
+      Outpost
+    </a>
+
+    <div class="ml-auto flex items-center gap-1 text-sm">
+      <a
+        href="#features"
+        class="hidden rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground sm:block"
+        >Features</a
+      >
+      <a
+        href="#agents"
+        class="hidden rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground sm:block"
+        >Agents</a
+      >
+      <a
+        href="#throughput"
+        class="hidden rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground sm:block"
+        >Throughput</a
+      >
+      <a
+        href="#limits"
+        class="hidden rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground sm:block"
+        >Limits</a
+      >
+      <a
+        href="#deploy"
+        class="hidden rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground sm:block"
+        >Deploy</a
+      >
+      <a
+        href={GITHUB_URL}
+        class="rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground"
+        >GitHub</a
+      >
+      <a
+        href="#deploy"
+        class="ml-1 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground transition hover:opacity-90"
+        >Get started</a
+      >
+    </div>
+  </nav>
+</header>

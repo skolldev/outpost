@@ -1,0 +1,123 @@
+---
+import Base from '../layouts/Base.astro';
+import Nav from '../components/Nav.astro';
+import Hero from '../components/Hero.astro';
+import DependencyContrast from '../components/DependencyContrast.astro';
+import FeaturePillar from '../components/FeaturePillar.astro';
+import SdkSwap from '../components/SdkSwap.astro';
+import Releases from '../components/Releases.astro';
+import Agents from '../components/Agents.astro';
+import Essentials from '../components/Essentials.astro';
+import Throughput from '../components/Throughput.astro';
+import Limits from '../components/Limits.astro';
+import Deploy from '../components/Deploy.astro';
+import Footer from '../components/Footer.astro';
+
+import issueDetailLight from '../assets/screens/issue-detail-light.png';
+import issueDetailDark from '../assets/screens/issue-detail-dark.png';
+import logsLight from '../assets/screens/logs-light.png';
+import logsDark from '../assets/screens/logs-dark.png';
+import traceDetailLight from '../assets/screens/trace-detail-light.png';
+import traceDetailDark from '../assets/screens/trace-detail-dark.png';
+import performanceLight from '../assets/screens/performance-light.png';
+import performanceDark from '../assets/screens/performance-dark.png';
+import uptimeMonitorLight from '../assets/screens/uptime-monitor-light.png';
+import uptimeMonitorDark from '../assets/screens/uptime-monitor-dark.png';
+
+const title = 'Outpost - Error tracking you can actually host';
+const description =
+  'Self-hosted, Sentry SDK compatible observability: issues, logs, traces, performance, ' +
+  'releases and uptime, backed by one PostgreSQL database and a single container.';
+---
+
+<Base title={title} description={description}>
+  <Nav />
+  <main id="main">
+    <Hero />
+    <DependencyContrast />
+
+    <div id="features">
+      <FeaturePillar
+        eyebrow="Errors"
+        title="Errors that group themselves"
+        body="Events from the Sentry SDKs are grouped into issues per project, each showing where it was raised, when it was first and last seen, and how often it happens."
+        bullets={[
+          'Stack traces mapped back to your source, with vendor frames hidden',
+          'Breadcrumbs and full event context',
+          'Logs from around the time of the error',
+        ]}
+        light={issueDetailLight}
+        dark={issueDetailDark}
+        alt="An issue detail page for a TypeError: the stack trace resolved from a minified bundle back to product-detail.component.ts, with source context lines and the throwing line highlighted."
+        side="right"
+      />
+
+      <FeaturePillar
+        eyebrow="Logs"
+        title="Logs, live"
+        body="Search logs per project and environment, filter by level or attribute, or watch them live."
+        bullets={[
+          'A volume chart by level, to spot the spike before reading the lines',
+          'Each record linked to the trace it came from',
+        ]}
+        light={logsLight}
+        dark={logsDark}
+        alt="The Logs page: a log volume chart stacked by level above a stream of log records with level pills, a search box, an attribute filter and a live tail toggle."
+        side="left"
+      />
+
+      <FeaturePillar
+        eyebrow="Tracing"
+        title="Traces across services"
+        body="Follow one request as a waterfall, from the browser page load to the backend query that made it slow."
+        bullets={[
+          'Waterfalls that cross projects, with span attributes',
+          'Errors pinned to the span that raised them',
+          'Hide asset loads to focus on your own code',
+        ]}
+        light={traceDetailLight}
+        dark={traceDetailDark}
+        alt="A trace waterfall for a failed checkout: three transactions across three services, colour-coded per service, with database spans nested underneath and three errors pinned to the spans that raised them."
+        side="right"
+      />
+
+      <FeaturePillar
+        eyebrow="Performance"
+        title="See which endpoint got slower"
+        body="Transactions are grouped by name into a performance table with throughput, total time and p50 / p95 / p99 per group. Open one to see its latency over time, then jump to a slow trace and a typical one to compare."
+        bullets={[
+          'Sort by total time to find what costs the most',
+          'Percentiles from every transaction',
+          'Filter by release to see what a deploy changed',
+        ]}
+        light={performanceLight}
+        dark={performanceDark}
+        alt="A transaction group page for GET /api/v2/search: p50, p95 and p99 tiles above a duration chart where p95 steps up partway through the month and stays up."
+        side="left"
+      />
+
+      <FeaturePillar
+        eyebrow="Uptime"
+        title="Uptime and notifications"
+        body="Check a URL on a schedule and open an incident when it goes down."
+        bullets={[
+          '90 days of availability per monitor, with why each check failed, such as a timeout or an HTTP 502',
+          'Webhook and Microsoft Teams notifications for new issues and incidents',
+        ]}
+        light={uptimeMonitorLight}
+        dark={uptimeMonitorDark}
+        alt="An uptime monitor page: a monitor that is down, its 90-day availability stripe, and an incident timeline with an ongoing timeout incident above a resolved HTTP 502 one."
+        side="right"
+      />
+    </div>
+
+    <SdkSwap />
+    <Releases />
+    <Agents />
+    <Essentials />
+    <Throughput />
+    <Limits />
+    <Deploy />
+  </main>
+  <Footer />
+</Base>

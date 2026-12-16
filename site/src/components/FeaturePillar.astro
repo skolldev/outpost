@@ -1,0 +1,48 @@
+---
+import Screenshot from './Screenshot.astro';
+import type { ImageMetadata } from 'astro';
+
+interface Props {
+  id?: string;
+  eyebrow: string;
+  title: string;
+  body: string;
+  bullets: string[];
+  light: ImageMetadata;
+  dark: ImageMetadata;
+  alt: string;
+  side?: 'left' | 'right';
+}
+
+const { id, eyebrow, title, body, bullets, light, dark, alt, side = 'right' } = Astro.props;
+---
+
+<section id={id} class="mx-auto max-w-6xl px-5 py-20">
+  <div class="grid items-center gap-10 md:grid-cols-2 md:gap-14">
+    <div class={side === 'left' ? 'md:order-2' : ''}>
+      <p class="text-sm font-semibold uppercase tracking-wide text-primary">{eyebrow}</p>
+      <h2 class="mt-3 text-3xl font-semibold sm:text-4xl">{title}</h2>
+      <p class="mt-4 text-muted-foreground">{body}</p>
+      <ul class="mt-6 space-y-3">
+        {
+          bullets.map((bullet) => (
+            <li class="flex gap-3 text-sm">
+              <span
+                class="mt-2 size-1.5 shrink-0 rounded-full"
+                style="background-color: var(--primary)"
+              />
+              <span class="text-muted-foreground">{bullet}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <Screenshot
+      light={light}
+      dark={dark}
+      alt={alt}
+      class={side === 'left' ? 'md:order-1' : ''}
+    />
+  </div>
+</section>

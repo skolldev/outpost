@@ -1,0 +1,35 @@
+---
+import CodeBlock from './CodeBlock.astro';
+import Logo from './Logo.astro';
+import { GITHUB_URL, LICENSE, LICENSE_URL } from '../consts';
+---
+
+<section class="border-t border-border bg-card/50">
+  <div class="mx-auto max-w-6xl px-5 py-20 text-center">
+    <h2 class="text-3xl font-semibold sm:text-4xl">Get started</h2>
+    <p class="mx-auto mt-4 max-w-xl text-muted-foreground">
+      Copy the compose file, fill in the placeholders, and run docker compose up.
+    </p>
+    <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+      <a
+        href={GITHUB_URL}
+        class="inline-flex w-full items-center justify-center rounded-[var(--radius)] border border-border bg-card px-5 py-3 text-sm font-medium text-foreground transition hover:bg-accent sm:w-auto"
+        >View on GitHub</a
+      >
+    </div>
+  </div>
+</section>
+
+<footer class="border-t border-border">
+  <div
+    class="mx-auto flex max-w-6xl flex-col items-center gap-4 px-5 py-10 text-sm text-muted-foreground sm:flex-row"
+  >
+    <span class="flex items-center gap-2 font-semibold text-foreground">
+      <Logo class="size-5 text-primary" />
+      Outpost
+    </span>
+    <span class="sm:ml-auto">Built with Spring Boot 4 and Angular 22.</span>
+    <a href={GITHUB_URL} class="transition hover:text-foreground">GitHub</a>
+    <a href={LICENSE_URL} class="transition hover:text-foreground">{LICENSE}</a>
+  </div>
+</footer>

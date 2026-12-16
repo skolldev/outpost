@@ -6,7 +6,7 @@ commands below from `ui/`.
 - **Add an entry:** `pnpm changelog`. It asks what kind of change it is and for a one-line summary.
   Non-interactive: `pnpm changelog add --type fixed -m "Failed uptime checks now show why they failed."`
 - **No entry needed?** `pnpm changelog add --empty`. CI requires every PR to add a file here
-  (Dependabot PRs are exempt).
+  (Dependabot PRs and PRs that only touch `site/` are exempt).
 - **Release:** run the "Prepare release" workflow, or `pnpm release` from a clean checkout. It
   merges all entries into `ui/public/CHANGELOG.md` under the next Outpost Version, deletes them,
   writes that version into `server/build.gradle` and opens a `Release X.Y.Z` PR. The app shows

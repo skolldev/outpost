@@ -1,0 +1,28 @@
+---
+import Screenshot from './Screenshot.astro';
+import releasesLight from '../assets/screens/releases-light.png';
+import releasesDark from '../assets/screens/releases-dark.png';
+---
+
+<section class="mx-auto max-w-6xl px-5 py-20">
+  <div class="mx-auto max-w-2xl text-center">
+    <p class="text-sm font-semibold uppercase tracking-wide text-primary">
+      Releases and source maps
+    </p>
+    <h2 class="mt-3 text-3xl font-semibold sm:text-4xl">
+      Minified frames, matched by Debug ID
+    </h2>
+    <p class="mt-4 text-muted-foreground">
+      Upload source maps per release with
+      <span class="font-mono text-[13px] text-foreground">sentry-cli</span>. Outpost matches
+      them to minified frames by Debug ID, so hashed filenames don't matter.
+    </p>
+  </div>
+
+  <Screenshot
+    light={releasesLight}
+    dark={releasesDark}
+    alt="The Releases page for Storefront Web: release storefront-web@4.18.2 expanded to show its minified bundle and source map, paired by Debug ID, with stored sizes; other releases list their bundle, artifact and issue counts."
+    class="mx-auto mt-12 max-w-4xl"
+  />
+</section>

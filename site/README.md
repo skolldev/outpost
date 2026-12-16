@@ -1,0 +1,63 @@
+# Outpost site
+
+Marketing landing page for Outpost, at https://getoutpost.dev. Not part of the
+product: the image build leaves this directory out.
+
+Astro 5 + Tailwind v4.
+
+```bash
+pnpm install
+pnpm dev
+pnpm build
+pnpm preview
+```
+
+## Design tokens
+
+`src/styles/global.css` copies the product UI's tokens verbatim from
+`ui/src/styles.css`, so screenshots of the app sit natively in the page
+instead of looking pasted in. If you change a token there, change it here.
+
+## Screenshots
+
+`src/assets/screens/` holds light and dark captures of a local Outpost filled
+by the demo seeder. To refresh them, run `docker compose up -d` and
+`python3 demo/seed/seed.py --live` (leave it running) in the repo root, then
+`pnpm capture` here. `scripts/capture.mjs` lists the shots and how each entity
+is picked.
+
+## Reviewing a change
+
+`scripts/review.mjs` renders the built page at 1440 / 768 / 375px in both
+themes into `.review/`, reporting page height and any console errors:
+
+```bash
+pnpm preview --port 4321 &
+node scripts/review.mjs
+```
+
+## Deployment
+
+Cloudflare Workers Builds deploys `main` to https://getoutpost.dev whenever a
+commit changes `site/`. Outpost's image and releases are not involved. The build
+is fully static (`astro build` into `dist/`), so no Astro adapter is needed.
+
+`wrangler.jsonc` holds the Worker's name and the output directory. The rest lives
+in the Cloudflare dashboard, on the `outpost-site` Worker:
+
+| Setting           | Value                 |
+| ----------------- | --------------------- |
+| Git repository    | `skolldev/outpost`    |
+| Production branch | `main`                |
+| Root directory    | `site`                |
+| Build command     | `pnpm run build`      |
+| Deploy command    | `npx wrangler deploy` |
+| Build watch paths | include `site/*`      |
+| Custom domain     | `getoutpost.dev`      |
+
+`site:` in `astro.config.mjs` sets the canonical link and the absolute OG image
+URL. Change it there if the domain changes.
+
+The site is live as soon as a change merges, but people running `:latest` only
+get a feature with the next Outpost Version. Merge copy about a new feature once
+the version that contains it is published.
