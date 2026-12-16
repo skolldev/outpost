@@ -49,7 +49,7 @@ a ticket can predate them.
 - Auth: `/api/internal/**` requires a session (free via `SecurityConfig`);
   admin-only mutations get `@PreAuthorize("hasRole('ADMIN')")` per method or
   class. Ingest (`/api/{projectId}/**`) self-authenticates by DSN key;
-  `/api/0/**` uses bearer-token scopes.
+  `/api/0/**` and `/api/tui/**` use bearer-token scopes.
 - Environments and releases are auto-created on ingest (upserts in
   `pipeline/TelemetryOrigins`, called by each store), not managed via admin
   endpoints.

@@ -1,0 +1,108 @@
+import type { RequestListener } from 'node:http';
+import { describe, expect, it } from 'vitest';
+import { trustNodeAndOperatingSystem } from './net/certificates.js';
+import { HttpClient } from './net/http-client.js';
+import { httpServer } from './testing/servers.js';
+import { checkInstallation, TokenRefused, TuiApi, UnexpectedAnswer } from './tui-api.js';
+
+const http = new HttpClient({ env: {}, trust: trustNodeAndOperatingSystem(() => []) });
+
+async function installation(listener: RequestListener): Promise<string> {
+  return `${(await httpServer(listener)).origin}/outpost`;
+}
+
+async function refusal(listener: RequestListener, token = 'outpost_1'): Promise<unknown> {
+  const api = new TuiApi(http, await installation(listener), token);
+  return api.unresolvedIssues().catch((error: unknown) => error);
+}
+
+describe('TuiApi', () => {
+  it('sends the token below the path of the Installation', async () => {
+    const url = await installation((request, response) =>
+      response.end(
+        JSON.stringify({ outpost_version: `${request.url} ${request.headers.authorization}` }),
+      ),
+    );
+
+    expect(await new TuiApi(http, url, 'outpost_1').version()).toBe(
+      '/outpost/api/tui/outpost-version Bearer outpost_1',
+    );
+  });
+
+  it('strips control sequences from a hostile Issue title', async () => {
+    const url = await installation((_, response) =>
+      response.end(JSON.stringify({ issues: [{ title: '\u001b[2J\u001b]0;owned\u0007boom' }] })),
+    );
+
+    expect((await new TuiApi(http, url, 'outpost_1').unresolvedIssues()).issues[0]?.title).toBe(
+      'boom',
+    );
+  });
+
+  it.each([
+    [
+      'expired',
+      401,
+      'Bearer error="invalid_token", error_description="The access token expired"',
+      'has expired',
+    ],
+    ['revoked or unknown', 401, 'Bearer error="invalid_token"', 'may have been revoked'],
+    ['missing the Scope', 403, undefined, 'does not have the telemetry:read Scope'],
+  ])('says why when the token is %s', async (_, status, challenge, reason) => {
+    const error = await refusal((_request, response) =>
+      response.writeHead(status, challenge ? { 'www-authenticate': challenge } : {}).end(),
+    );
+
+    expect(error).toBeInstanceOf(TokenRefused);
+    expect((error as Error).message).toContain(reason);
+  });
+
+  it('refuses a token that cannot be sent without sending it', async () => {
+    expect(await refusal(() => expect.unreachable(), 'outpost_\n1')).toBeInstanceOf(TokenRefused);
+  });
+
+  it('does not blame the token for a refusal that is not from Outpost', async () => {
+    const error = await refusal((_, response) =>
+      response.writeHead(401, { 'www-authenticate': 'Basic realm="gateway"' }).end(),
+    );
+
+    expect(error).toBeInstanceOf(UnexpectedAnswer);
+  });
+
+  it('reports an error answer', async () => {
+    expect(await refusal((_, response) => response.writeHead(503).end())).toMatchObject({
+      message: expect.stringContaining('answered with an error (503)') as string,
+    });
+  });
+});
+
+describe('checkInstallation', () => {
+  const problem = async (listener: RequestListener) =>
+    checkInstallation(http, await installation(listener)).then(
+      () => undefined,
+      (error: Error) => error.message,
+    );
+
+  it('accepts an Outpost, which asks for a token', async () => {
+    expect(
+      await problem((_, response) =>
+        response.writeHead(401, { 'www-authenticate': 'Bearer' }).end(),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('refuses something else', async () => {
+    expect(await problem((_, response) => response.end('<html>'))).toContain('Check the URL');
+    expect(await problem((_, response) => response.writeHead(404).end())).toContain(
+      'upgrade that Outpost',
+    );
+  });
+
+  it('names where a redirect leads', async () => {
+    expect(
+      await problem((_, response) =>
+        response.writeHead(301, { location: 'https://outpost.test/' }).end(),
+      ),
+    ).toContain('redirects to https://outpost.test/.');
+  });
+});

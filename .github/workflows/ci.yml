@@ -23,15 +23,16 @@ env:
 
 jobs:
   # A PR that only touches site/ skips the product's jobs, and one that leaves
-  # site/ alone skips the site's. A skipped required check counts as passed, so
-  # the jobs below compare with 'false': they run on main, on workflow_dispatch
-  # and when this job fails.
+  # site/ alone skips the site's. The same goes for tui/ and its job. A skipped
+  # required check counts as passed, so the jobs below compare with 'false': they
+  # run on main, on workflow_dispatch and when this job fails.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       product: ${{ steps.diff.outputs.product }}
       site: ${{ steps.diff.outputs.site }}
+      tui: ${{ steps.diff.outputs.tui }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
@@ -49,6 +50,9 @@ jobs:
           fi
           if ! grep -Eq '^(site/|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "site=false" >> "$GITHUB_OUTPUT"
+          fi
+          if ! grep -Eq '^(tui/|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            echo "tui=false" >> "$GITHUB_OUTPUT"
           fi
 
   # Cloudflare deploys the site (site/README.md); this only proves it builds.
@@ -75,6 +79,36 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - run: pnpm run build
+
+  # Runs on the oldest Node the TUI supports (ADR-0057).
+  tui:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.tui != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tui
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: tui/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.19.0
+          cache: pnpm
+          cache-dependency-path: tui/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run prettier:check
+      - run: pnpm run test
       - run: pnpm run build
 
   ui:

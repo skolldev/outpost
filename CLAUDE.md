@@ -7,6 +7,8 @@ logs, traces, releases, uptime monitoring.
 
 - `server/` — Spring Boot 4 / Java 25 backend
 - `ui/` — Angular 22 frontend
+- `tui/` — the Outpost TUI, a terminal interface (TypeScript, Ink 8, Node ≥22.19).
+  Read ADR-0057 and ADR-0058 before changing it; it shares no code with `ui/`
 
 Read `server/CLAUDE.md` or `ui/CLAUDE.md` before proposing or changing
 anything in that tree. Each loads by itself only once a file there is opened
@@ -33,6 +35,9 @@ with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
   `cd ui && pnpm -s test:report [--include <spec>]` runs the suite once and
   prints one line, or each failing test with its message and spec line. Use
   it where Wallaby isn't connected, and before opening a PR.
+- TUI: `cd tui && pnpm install && pnpm check` type-checks, lints, checks formatting
+  and runs the tests (they need `openssl`). `pnpm start` builds and runs it; it needs
+  an interactive terminal, and `OUTPOST_URL` and `OUTPOST_TOKEN` skip the sign-in.
 - Site: `cd site && pnpm install && pnpm build`.
 - Before opening a PR, run the `pr-video` skill: it records an annotated
   walkthrough of a user-visible change, which the PR attaches with

@@ -16,7 +16,7 @@ public class OutpostVersionController {
 		this.outpostVersion = new OutpostVersion(build.getVersion());
 	}
 
-	@GetMapping("/api/internal/outpost-version")
+	@GetMapping({ "/api/internal/outpost-version", "/api/tui/outpost-version" })
 	public OutpostVersion outpostVersion() {
 		return outpostVersion;
 	}

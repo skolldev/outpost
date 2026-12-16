@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -43,15 +44,28 @@ public class SecurityConfig {
 				.permitAll()
 				.requestMatchers("/api/internal/**").authenticated()
 				.requestMatchers("/api/0/**").hasAuthority("SCOPE_" + ApiTokenService.SCOPE_ARTIFACTS_WRITE)
-				.requestMatchers("/mcp", "/mcp/**", ApiTokenFilter.AGENT_API, ApiTokenFilter.AGENT_API + "/**")
+				.requestMatchers("/mcp", "/mcp/**", ApiTokenFilter.AGENT_API, ApiTokenFilter.AGENT_API + "/**",
+						ApiTokenFilter.TUI_API, ApiTokenFilter.TUI_API + "/**")
 				.hasAuthority("SCOPE_" + ApiTokenService.SCOPE_TELEMETRY_READ)
 				.anyRequest().permitAll())
 			.exceptionHandling(handling -> handling
-				.authenticationEntryPoint((request, response, e) -> response.sendError(HttpStatus.UNAUTHORIZED.value()))
+				.authenticationEntryPoint((request, response, e) -> refuseAnonymous(request, response, apiTokens))
 				.accessDeniedHandler(SecurityConfig::denyAccess))
 			.addFilterBefore(new SessionCookieFilter(sessions), UsernamePasswordAuthenticationFilter.class)
 			.addFilterBefore(new ApiTokenFilter(apiTokens), UsernamePasswordAuthenticationFilter.class)
 			.build();
+	}
+
+	private static void refuseAnonymous(HttpServletRequest request, HttpServletResponse response,
+			ApiTokenService apiTokens) throws IOException {
+		if (ApiTokenFilter.tuiSurface(request.getRequestURI())) {
+			response.setHeader("WWW-Authenticate", ApiTokenFilter.bearerToken(request)
+				.map(token -> apiTokens.expired(token)
+						? "Bearer error=\"invalid_token\", error_description=\"The access token expired\""
+						: "Bearer error=\"invalid_token\"")
+				.orElse("Bearer"));
+		}
+		response.sendError(HttpStatus.UNAUTHORIZED.value());
 	}
 
 	private static void denyAccess(HttpServletRequest request, HttpServletResponse response,
@@ -84,7 +98,9 @@ public class SecurityConfig {
 
 		static final String AGENT_API = "/api/agent";
 
-		private static final List<String> BEARER_SURFACES = List.of("/api/0", MCP, AGENT_API);
+		static final String TUI_API = "/api/tui";
+
+		private static final List<String> BEARER_SURFACES = List.of("/api/0", MCP, AGENT_API, TUI_API);
 
 		private final ApiTokenService apiTokens;
 
@@ -95,10 +111,9 @@ public class SecurityConfig {
 		@Override
 		protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 				throws ServletException, IOException {
-			String header = request.getHeader("Authorization");
-			if (bearerSurface(request.getRequestURI()) && header != null && header.startsWith("Bearer ")
+			if (bearerSurface(request.getRequestURI())
 					&& SecurityContextHolder.getContext().getAuthentication() == null) {
-				apiTokens.authenticate(header.substring("Bearer ".length()).strip()).ifPresent(token -> {
+				bearerToken(request).flatMap(apiTokens::authenticate).ifPresent(token -> {
 					var authorities = token.scopes().stream()
 						.map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope))
 						.toList();
@@ -128,8 +143,18 @@ public class SecurityConfig {
 			return false;
 		}
 
+		static Optional<String> bearerToken(HttpServletRequest request) {
+			String header = request.getHeader("Authorization");
+			return header != null && header.startsWith("Bearer ")
+					? Optional.of(header.substring("Bearer ".length()).strip()) : Optional.empty();
+		}
+
 		static boolean mcpSurface(String uri) {
 			return below(uri, MCP);
+		}
+
+		static boolean tuiSurface(String uri) {
+			return below(uri, TUI_API);
 		}
 
 		private static boolean below(String uri, String surface) {
