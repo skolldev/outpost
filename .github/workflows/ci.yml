@@ -433,7 +433,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
 
-      - run: pnpm install --frozen-lockfile
+      # Install scripts stay off: this job's token can write to the repository.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
         working-directory: ui
 
       # gh release create also pushes the vX.Y.Z tag at this commit.
