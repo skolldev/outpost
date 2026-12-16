@@ -1,0 +1,117 @@
+---
+import CodeBlock from './CodeBlock.astro';
+
+/**
+ * Measured ingest capacity. Numbers come from the benchmark in the product repo
+ * (server/src/test/java/dev/outpost/bench), not from an estimate - the command
+ * below is the one that produced them, so anyone can check the claim.
+ *
+ * Errors and transactions last measured 31 July 2026; log records 30 October
+ * 2026, after the log ladder was raised to 640 envelopes/s (docs/performance/
+ * measuring-ingest.md). Transactions are a floor: the ladder tops out at 1,600
+ * and Outpost kept up. Logs kept up with a flat queue at 32,000 records/s and
+ * saturated near 43,000 at the next step, so 32,000 is the quotable rate.
+ * Errors are the one path where the July ladder found the knee. Quote a rate only if a run
+ * sustained it with a flat queue - a step past the knee reports a number too,
+ * and it is a backlog collapse rather than a capacity.
+ */
+const signals = [
+  {
+    signal: 'Errors',
+    rate: '≥1,600',
+    unit: 'events / second',
+  },
+  {
+    signal: 'Transactions',
+    rate: '≥1,600',
+    unit: 'transactions / second',
+  },
+  {
+    signal: 'Log records',
+    rate: '≥32,000',
+    unit: 'records / second',
+  },
+];
+
+const conditions = [
+  'A 14-core laptop, 2 GB heap, PostgreSQL in a container',
+  'Default settings, one project',
+  'Load generator on the same machine, competing for the same CPUs',
+];
+---
+
+<section id="throughput" class="border-y border-border bg-card/50">
+  <div class="mx-auto max-w-6xl px-5 py-20">
+    <div class="max-w-2xl">
+      <h2 class="text-3xl font-semibold sm:text-4xl">Measured ingest rates</h2>
+      <p class="mt-4 text-muted-foreground">
+        Rates Outpost sustained in local benchmarks from July and October 2026. Your hardware
+        will differ; run the benchmark to find out.
+      </p>
+    </div>
+
+    <dl class="mt-10 grid gap-4 md:grid-cols-3">
+      {
+        signals.map((item) => (
+          <div class="rounded-[var(--radius)] border border-border bg-card p-6">
+            <dt class="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+              {item.signal}
+            </dt>
+            <dd class="mt-4">
+              <span class="font-mono text-4xl font-semibold text-foreground">{item.rate}</span>
+              <span class="mt-1 block text-sm text-muted-foreground">{item.unit}</span>
+            </dd>
+          </div>
+        ))
+      }
+    </dl>
+
+    <div class="mt-10 grid gap-8 md:grid-cols-2">
+      <div>
+        <h3 class="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Measured on
+        </h3>
+        <ul class="mt-4 space-y-2 text-sm text-muted-foreground">
+          {conditions.map((condition) => <li>{condition}</li>)}
+        </ul>
+
+        <h3 class="mt-8 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          For best performance
+        </h3>
+        <p class="mt-4 text-sm text-muted-foreground">
+          Keep Outpost close to PostgreSQL, put spools on fast local storage, and watch queue
+          depth. If it keeps rising, add host or database capacity or reduce incoming load.
+        </p>
+
+        <h3 class="mt-8 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          When the buffer fills
+        </h3>
+        <p class="mt-4 text-sm text-muted-foreground">
+          Outpost asks Sentry SDKs to back off instead of falling over. In a 47-second
+          overload test at 3,200 envelopes per second, it received 150,400 envelopes,
+          stored all 129,923 it accepted, rejected 20,477 cleanly, and returned no server
+          errors.
+        </p>
+      </div>
+
+      <div>
+        <h3 class="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Check it yourself
+        </h3>
+        <p class="mt-4 text-sm text-muted-foreground">
+          The benchmark ships with the source and writes detailed Markdown and JSON reports
+          for your hardware.
+        </p>
+        <CodeBlock
+          class="mt-4"
+          label="outpost/server"
+          code="./gradlew ingestBenchmark"
+        />
+        <p class="mt-4 text-sm text-muted-foreground">
+          Queue depth, queueing delay, processing time, persistence time and outcome counts
+          are exported to Prometheus by a running instance.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>

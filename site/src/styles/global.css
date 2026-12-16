@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+/*
+ * Dark mode is driven by a `dark` class on <html>, set from the OS preference
+ * in Base.astro - the same hook the product's stylesheet keys off, and the
+ * same one scripts/capture.mjs injects to take the dark screenshots.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Outpost site theme.
+ *
+ * Token values are copied verbatim from the product UI
+ * (outpost/ui/src/styles.css, :root and :root.dark) so screenshots of the app
+ * sit natively in the page instead of looking pasted in.
+ *
+ * PostHog-inspired: warm cream canvas, white cards, royal-blue primary,
+ * orange-red destructive, warm neutral grays. Sans-serif only - no serif.
+ */
+
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono",
+    monospace;
+
+  --radius: 0.5rem;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+
+  --color-level-error: var(--level-error);
+  --color-level-error-bg: var(--level-error-bg);
+  --color-level-warn: var(--level-warn);
+  --color-level-warn-bg: var(--level-warn-bg);
+  --color-level-info: var(--level-info);
+  --color-level-info-bg: var(--level-info-bg);
+  --color-level-success: var(--level-success);
+  --color-level-success-bg: var(--level-success-bg);
+}
+
+:root {
+  color-scheme: light;
+
+  --background: oklch(0.965 0.008 100);
+  --foreground: oklch(0.185 0.01 65);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.185 0.01 65);
+  --primary: oklch(0.53 0.243 264);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.93 0.008 100);
+  --secondary-foreground: oklch(0.25 0.01 65);
+  --muted: oklch(0.93 0.008 100);
+  /* Darkened from the app's 0.5 to reach WCAG AA on the cream canvas. */
+  --muted-foreground: oklch(0.44 0.012 75);
+  --accent: oklch(0.92 0.015 75);
+  --accent-foreground: oklch(0.25 0.01 65);
+  --destructive: oklch(0.62 0.22 33);
+  --border: oklch(0.875 0.008 100);
+  --ring: oklch(0.53 0.243 264);
+
+  --level-error: oklch(0.55 0.22 27);
+  --level-error-bg: oklch(0.955 0.035 27);
+  --level-warn: oklch(0.52 0.12 70);
+  --level-warn-bg: oklch(0.94 0.06 80);
+  --level-info: oklch(0.52 0.16 255);
+  --level-info-bg: oklch(0.95 0.04 255);
+  --level-success: oklch(0.55 0.15 150);
+  --level-success-bg: oklch(0.94 0.05 150);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --background: oklch(0.17 0.008 260);
+  --foreground: oklch(0.96 0.005 90);
+  --card: oklch(0.215 0.01 260);
+  --card-foreground: oklch(0.96 0.005 90);
+  --primary: oklch(0.66 0.19 264);
+  --primary-foreground: oklch(0.17 0.008 260);
+  --secondary: oklch(0.27 0.012 260);
+  --secondary-foreground: oklch(0.96 0.005 90);
+  --muted: oklch(0.27 0.012 260);
+  --muted-foreground: oklch(0.7 0.01 90);
+  --accent: oklch(0.3 0.015 260);
+  --accent-foreground: oklch(0.96 0.005 90);
+  --destructive: oklch(0.68 0.19 30);
+  --border: oklch(1 0 0 / 10%);
+  --ring: oklch(0.66 0.19 264);
+
+  --level-error: oklch(0.75 0.16 27);
+  --level-error-bg: oklch(0.6 0.2 27 / 18%);
+  --level-warn: oklch(0.82 0.13 80);
+  --level-warn-bg: oklch(0.6 0.12 80 / 20%);
+  --level-info: oklch(0.75 0.14 255);
+  --level-info-bg: oklch(0.6 0.16 255 / 20%);
+  --level-success: oklch(0.75 0.15 150);
+  --level-success-bg: oklch(0.55 0.15 150 / 20%);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+
+  /* Headings get weight and tight tracking, never a different family. */
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

@@ -13,6 +13,8 @@ anything in that tree. Each loads by itself only once a file there is opened
 with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
 - `demo/seed/` — Python seeder that fills a local instance with realistic
   telemetry; **not part of the product** — don't model conventions on it
+- `site/` — Astro landing page (getoutpost.dev), deployed by Cloudflare on merge
+  to `main`; **not part of the product**. See `site/README.md`
 - `docker-compose.yml` — Outpost (published image) + local Postgres;
   `compose.build.yml` overrides it to build from source
 
@@ -31,6 +33,7 @@ with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
   `cd ui && pnpm -s test:report [--include <spec>]` runs the suite once and
   prints one line, or each failing test with its message and spec line. Use
   it where Wallaby isn't connected, and before opening a PR.
+- Site: `cd site && pnpm install && pnpm build`.
 - Before opening a PR, run the `pr-video` skill: it records an annotated
   walkthrough of a user-visible change, which the PR attaches with
   `gh pr create --attach`.
@@ -46,8 +49,9 @@ server and the interface in `models.ts` must line up field for field.
 
 ## Changelog entries
 
-Every PR must add a file under `.changelog/` (CI checks it; Dependabot PRs are
-exempt). Agents have no TTY, so pass all flags, from `ui/`:
+Every PR must add a file under `.changelog/` (CI checks it; Dependabot PRs and
+PRs that only touch `site/` are exempt). Agents have no TTY, so pass all flags,
+from `ui/`:
 
 ```sh
 pnpm changelog add --type fixed -m "Outpost now starts correctly when the server's time zone is not UTC."

@@ -1,0 +1,40 @@
+---
+const items = [
+  {
+    title: 'Users and roles',
+    body: 'Admins and Members. Invites and password resets are single-use links.',
+  },
+  {
+    title: 'API tokens',
+    body: 'Scoped tokens for sentry-cli uploads and agent access, plus per-project DSN keys you can revoke.',
+  },
+  {
+    title: 'Data retention',
+    body: 'Optionally delete telemetry older than a set number of days.',
+  },
+  {
+    title: 'Shareable views',
+    body: 'Project, environment and time-range filters live in the URL, so whatever you are looking at is a link.',
+  },
+];
+---
+
+<section class="mx-auto max-w-6xl px-5 py-20">
+  <div class="max-w-2xl">
+    <h2 class="text-3xl font-semibold sm:text-4xl">Also in the box</h2>
+    <p class="mt-4 text-muted-foreground">
+      The parts you need once more than one person uses it.
+    </p>
+  </div>
+
+  <ul class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {
+      items.map((item) => (
+        <li class="rounded-[var(--radius)] border border-border bg-card p-5">
+          <h3 class="font-medium text-foreground">{item.title}</h3>
+          <p class="mt-2 text-sm text-muted-foreground">{item.body}</p>
+        </li>
+      ))
+    }
+  </ul>
+</section>

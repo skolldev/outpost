@@ -1,0 +1,137 @@
+---
+import CodeBlock from './CodeBlock.astro';
+
+const compose = `
+services:
+  outpost:
+    image: ghcr.io/skolldev/outpost:0.1   # follows 0.1.x patch releases
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    environment:
+      OUTPOST_DB_URL: jdbc:postgresql://db:5432/outpost
+      OUTPOST_DB_USER: outpost
+      OUTPOST_DB_PASSWORD: <strong-password>
+      OUTPOST_PUBLIC_URL: https://outpost.example.com
+      OUTPOST_ADMIN_EMAIL: you@example.com
+      OUTPOST_ADMIN_PASSWORD: <strong-password>
+    stop_grace_period: 60s
+    depends_on: { db: { condition: service_healthy } }
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_DB: outpost, POSTGRES_USER: outpost, POSTGRES_PASSWORD: <strong-password> }
+    volumes: ["outpost-pg:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U outpost"], interval: 5s }
+
+volumes: { outpost-pg: {} }`;
+
+const kubernetes = `apiVersion: apps/v1
+kind: Deployment
+metadata: { name: outpost }
+spec:
+  replicas: 1                    # single instance: do not scale up
+  strategy: { type: Recreate }   # avoid two instances running during rollout
+  template:
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: outpost
+          image: ghcr.io/skolldev/outpost:0.1
+          ports: [{ containerPort: 8080 }]
+          env:
+            - { name: OUTPOST_DB_URL, value: "jdbc:postgresql://<host>:5432/outpost" }
+            - { name: OUTPOST_DB_USER, value: outpost }
+            - { name: OUTPOST_PUBLIC_URL, value: "https://outpost.example.com" }
+            - { name: OUTPOST_ADMIN_EMAIL, value: "you@example.com" }
+            - name: OUTPOST_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: outpost, key: db-password } }
+            - name: OUTPOST_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: outpost, key: admin-password } }
+          livenessProbe: { httpGet: { path: /healthz, port: 8080 } }
+          readinessProbe: { httpGet: { path: /readyz, port: 8080 } }`;
+---
+
+<section id="deploy" class="mx-auto max-w-6xl px-5 py-20">
+  <div class="max-w-2xl">
+    <h2 class="text-3xl font-semibold sm:text-4xl">Deploy</h2>
+  </div>
+
+  <div class="mt-8" data-tabs>
+    <div class="flex gap-1 border-b border-border" role="tablist" aria-label="Deployment target">
+      <button
+        type="button"
+        role="tab"
+        id="tab-compose"
+        aria-controls="panel-compose"
+        aria-selected="true"
+        class="rounded-t-md px-4 py-2 text-sm font-medium text-foreground aria-selected:border-b-2 aria-selected:border-primary"
+      >
+        Docker Compose
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-k8s"
+        aria-controls="panel-k8s"
+        aria-selected="false"
+        class="rounded-t-md px-4 py-2 text-sm font-medium text-muted-foreground aria-selected:border-b-2 aria-selected:border-primary aria-selected:text-foreground"
+      >
+        Kubernetes
+      </button>
+    </div>
+
+    <div id="panel-compose" role="tabpanel" aria-labelledby="tab-compose" class="pt-5">
+      <CodeBlock code={compose} label="compose.yml" />
+    </div>
+
+    <div id="panel-k8s" role="tabpanel" aria-labelledby="tab-k8s" class="pt-5" hidden>
+      <CodeBlock code={kubernetes} label="Deployment (condensed)" />
+      <p class="mt-3 text-sm text-muted-foreground">
+        Provision Postgres however you normally do, such as a managed database or
+        CloudNativePG. Add a Secret holding the two passwords, a Service on 8080 and an
+        Ingress with TLS; the README has the details.
+      </p>
+    </div>
+  </div>
+
+  <p class="mt-6 text-sm text-muted-foreground">
+    Images are published to
+    <span class="font-mono text-[13px] text-foreground">ghcr.io/skolldev/outpost</span>. Pin a
+    minor version in production: before 1.0 a new minor version may change behaviour. Any
+    version upgrades directly to any newer one, but migrations only go forward, so back up
+    Postgres first.
+  </p>
+
+  <p class="mt-4 text-sm text-muted-foreground">
+    Serve Outpost on its own subdomain behind a TLS proxy, and back up the
+    <span class="font-mono text-[13px] text-foreground">outpost-pg</span> volume. That volume
+    is the entire installation.
+  </p>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((group) => {
+    const tabs = [...group.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+
+    const select = (tab: HTMLButtonElement) => {
+      tabs.forEach((candidate) => {
+        const selected = candidate === tab;
+        candidate.setAttribute('aria-selected', String(selected));
+        const panel = document.getElementById(candidate.getAttribute('aria-controls') ?? '');
+        if (panel) panel.hidden = !selected;
+      });
+      tab.focus();
+    };
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => select(tab));
+      tab.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+        event.preventDefault();
+        const step = event.key === 'ArrowRight' ? 1 : -1;
+        select(tabs[(index + step + tabs.length) % tabs.length]);
+      });
+    });
+  });
+</script>

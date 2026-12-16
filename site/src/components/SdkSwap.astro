@@ -1,0 +1,38 @@
+---
+import CodeBlock from './CodeBlock.astro';
+
+
+const diff = `<span class="text-muted-foreground">  Sentry.init({</span>
+<span style="color: var(--level-error)">-   dsn: "https://abc123@o42.ingest.sentry.io/1337",</span>
+<span style="color: var(--level-success)">+   dsn: "https://abc123@outpost.example.com/1",</span>
+<span class="text-muted-foreground">    tracesSampleRate: 1.0,
+  });</span>`;
+
+const plain = `Sentry.init({
+  dsn: "https://abc123@outpost.example.com/1",
+  tracesSampleRate: 1.0,
+});`;
+---
+
+<section class="border-y border-border bg-card/50">
+  <div class="mx-auto max-w-6xl px-5 py-20">
+    <div class="grid items-center gap-10 md:grid-cols-2 md:gap-14">
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-primary">Keep your SDKs</p>
+        <h2 class="mt-3 text-3xl font-semibold sm:text-4xl">
+          You don't instrument for Outpost.
+        </h2>
+        <p class="mt-4 text-muted-foreground">
+          You instrument for Sentry and point the DSN at your own server. Outpost accepts the
+          Sentry SDKs and
+          <span class="font-mono text-[13px] text-foreground">sentry-cli</span> uploads, though not
+          the whole Sentry API (<a href="#limits" class="text-primary underline underline-offset-4"
+            >see the limits</a
+          >).
+        </p>
+      </div>
+
+      <CodeBlock code={plain} html={diff} label="DSN change" />
+    </div>
+  </div>
+</section>

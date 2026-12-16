@@ -1,0 +1,96 @@
+---
+const needs = [
+  { name: 'PostgreSQL', detail: 'every event, log, span and source map' },
+  {
+    name: 'The Outpost container',
+    detail: 'the UI and SDK ingest in one process, on one port',
+  },
+];
+
+const avoids = [
+  'Kafka, RabbitMQ or any message broker',
+  'Redis or Memcached',
+  'ClickHouse, Snuba or any column store',
+  'Elasticsearch or any search cluster',
+  'S3 or any object store',
+  'Symbolicator, Relay or any sidecar service',
+  'A separate web server for the UI',
+];
+---
+
+<section class="border-y border-border bg-card/50">
+  <div class="mx-auto max-w-6xl px-5 py-20">
+    <h2 class="max-w-2xl text-3xl font-semibold sm:text-4xl">
+      What you don't have to run
+    </h2>
+    <p class="mt-4 max-w-2xl text-muted-foreground">
+      Most self-hosted observability stacks ask you to operate a message broker, a column
+      store and an object store before you see a single stack trace. Outpost asks for a
+      database.
+    </p>
+
+    <div class="mt-10 grid gap-5 md:grid-cols-2">
+      <div class="rounded-[var(--radius)] border border-border bg-card p-6">
+        <h3 class="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Outpost needs
+        </h3>
+        <ul class="mt-5 space-y-4">
+          {
+            needs.map((item) => (
+              <li class="flex gap-3">
+                <svg
+                  class="mt-0.5 size-5 shrink-0"
+                  style="color: var(--level-success)"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill-rule="evenodd"
+                    d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z"
+                    clip-rule="evenodd"
+                  />
+                </svg>
+                <span>
+                  <span class="font-medium text-foreground">{item.name}</span>
+                  <span class="block text-sm text-muted-foreground">{item.detail}</span>
+                </span>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+
+      <div class="rounded-[var(--radius)] border border-border bg-card p-6">
+        <h3 class="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Outpost does not need
+        </h3>
+        <ul class="mt-5 space-y-3">
+          {
+            avoids.map((item) => (
+              <li class="flex gap-3 text-muted-foreground">
+                <svg
+                  class="mt-0.5 size-5 shrink-0 opacity-70"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path
+                    fill-rule="evenodd"
+                    d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM7.28 7.28a.75.75 0 0 1 1.06 0L10 8.94l1.66-1.66a.75.75 0 1 1 1.06 1.06L11.06 10l1.66 1.66a.75.75 0 1 1-1.06 1.06L10 11.06l-1.66 1.66a.75.75 0 0 1-1.06-1.06L8.94 10 7.28 8.34a.75.75 0 0 1 0-1.06Z"
+                    clip-rule="evenodd"
+                  />
+                </svg>
+                <span class="line-through decoration-border decoration-1">{item}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </div>
+
+    <p class="mt-8 text-sm text-muted-foreground">
+      One database to back up. One process to restart.
+    </p>
+  </div>
+</section>

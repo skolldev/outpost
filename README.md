@@ -298,6 +298,7 @@ published by default. Queue depth, queueing delay and processing time are export
 | `server/`   | Spring Boot 4 / Java 25 backend (Gradle). Ingest, processing and query API. Plain JDBC, Flyway, no ORM. |
 | `ui/`       | Angular 22 frontend (pnpm). Standalone components, signals, Tailwind v4, spartan/ui.                    |
 | `demo/`     | Demo data seeder. Not part of the product.                                                              |
+| `site/`     | Landing page at getoutpost.dev (Astro). Not part of the product.                                        |
 | `docs/adr/` | Architecture decision records.                                                                          |
 
 Start Postgres, then run each side natively:
@@ -344,8 +345,8 @@ Issues and pull requests are welcome. CI runs lint, format check, build and test
 `server/CLAUDE.md` and `ui/CLAUDE.md`.
 
 Every PR adds a changelog entry: run `pnpm changelog` in `ui/`, or
-`pnpm changelog add --empty` when nothing user-facing changed. See
-[.changelog/README.md](.changelog/README.md).
+`pnpm changelog add --empty` when nothing user-facing changed. PRs that only touch
+`site/` need none. See [.changelog/README.md](.changelog/README.md).
 
 ## License
 

@@ -1,0 +1,40 @@
+---
+import CodeBlock from './CodeBlock.astro';
+
+const config = `{
+  "mcpServers": {
+    "outpost": {
+      "type": "http",
+      "url": "https://outpost.example.com/mcp",
+      "headers": { "Authorization": "Bearer <api-token>" }
+    }
+  }
+}`;
+
+---
+
+<section id="agents" class="border-y border-border bg-card/50">
+  <div class="mx-auto max-w-6xl px-5 py-20">
+    <div class="grid items-center gap-10 md:grid-cols-2 md:gap-14">
+      <div>
+        <p class="text-sm font-semibold uppercase tracking-wide text-primary">Coding agents</p>
+        <h2 class="mt-3 text-3xl font-semibold sm:text-4xl">Let your agent read the telemetry</h2>
+        <p class="mt-4 text-muted-foreground">
+          Outpost serves an MCP endpoint from the same process, so a coding agent can pull an
+          issue's stack trace, the logs around it and the trace behind it while it works on the
+          fix. Access uses a read-only API token you can revoke at any time.
+        </p>
+        <p class="mt-4 text-sm text-muted-foreground">
+          Agent can't use MCP? The same tools are served over plain HTTP, with a skill that
+          teaches the agent to call them.
+        </p>
+        <p class="mt-4 text-sm text-muted-foreground">
+          It can find issues, search logs, fetch traces, compare transaction performance and
+          check uptime.
+        </p>
+      </div>
+
+      <CodeBlock code={config} label="MCP client configuration" />
+    </div>
+  </div>
+</section>
