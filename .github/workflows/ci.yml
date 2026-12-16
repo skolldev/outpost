@@ -266,16 +266,46 @@ jobs:
   # One image: the Angular bundle is compiled into the Spring Boot jar, so the
   # build context is the repo root rather than a component directory.
   #
-  # Independent of ui and server. A PR only proves the image builds; main also
-  # pushes it under its commit SHA with provenance and SBOM attestations
-  # (unsigned, ADR-0042), and `publish` decides what `edge` is.
+  # Proves the image builds, everywhere but on main, where `push-image` builds
+  # it. Its token cannot write packages: a Dependabot PR that bumps an action
+  # runs the new version here before anyone has reviewed it.
   #
   # Both architectures build on the amd64 runner without QEMU: the Dockerfile
   # runs its build stages on the build platform and the runtime stage only
   # copies the jar.
   image:
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.product != 'false' }}
+    if: ${{ !cancelled() && needs.changes.outputs.product != 'false' && github.ref != 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The parent commit decides whether this is a release build.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: version
+        run: echo "outpost=$(server/scripts/outpost-version.sh)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      # Reads the layer cache but never writes it: a cache written from a PR is
+      # visible to that PR alone and still counts against the repository's cache
+      # quota.
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          provenance: false
+          build-args: OUTPOST_VERSION=${{ steps.version.outputs.outpost }}
+          cache-from: type=gha,scope=outpost
+
+  # Independent of ui and server. Pushes main's image under its commit SHA with
+  # provenance and SBOM attestations (unsigned, ADR-0042), and `publish` decides
+  # what `edge` is.
+  push-image:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -295,36 +325,32 @@ jobs:
       - uses: docker/setup-buildx-action@v4
 
       - uses: docker/login-action@v4.8.0
-        if: github.ref == 'refs/heads/main'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      # Only main writes the layer cache. PRs read it: a cache written from a PR
-      # is visible to that PR alone and still counts against the repository's
-      # cache quota.
       - uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.ref == 'refs/heads/main' }}
+          push: true
           tags: ${{ env.IMAGE }}:${{ github.sha }}
-          annotations: ${{ github.ref == 'refs/heads/main' && 'index:org.opencontainers.image.source=https://github.com/skolldev/outpost' || '' }}
-          provenance: ${{ github.ref == 'refs/heads/main' && 'mode=max' || 'false' }}
-          sbom: ${{ github.ref == 'refs/heads/main' }}
+          annotations: index:org.opencontainers.image.source=https://github.com/skolldev/outpost
+          provenance: mode=max
+          sbom: true
           build-args: OUTPOST_VERSION=${{ steps.version.outputs.outpost }}
           cache-from: type=gha,scope=outpost
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=outpost' || '' }}
+          cache-to: type=gha,mode=max,scope=outpost
 
-  # `edge` is the newest commit on main whose required checks are green.
+  # `edge` is the newest commit on main whose ui, server and push-image are green.
   # `latest` is reserved for the newest Outpost Version (ADR-0042). Each
   # run works that commit out afresh instead of assuming it is its own: runs
   # finish in any order, a later run replaces the one waiting in this
   # concurrency group, and the tip of main may be red.
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [ui, server, image]
+    needs: [ui, server, push-image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency: publish-edge
@@ -347,7 +373,7 @@ jobs:
             # shellcheck disable=SC2016 # $passed is a jq variable
             gh api "repos/$GITHUB_REPOSITORY/commits/$1/check-runs?per_page=100" --jq '
               [.check_runs[] | select(.conclusion == "success") | .name] as $passed
-              | ["ui", "server", "image"] - $passed | length == 0'
+              | ["ui", "server", "push-image"] - $passed | length == 0'
           }
 
           newest_green=$GITHUB_SHA
@@ -362,15 +388,15 @@ jobs:
           docker buildx imagetools create --tag "$IMAGE:edge" "$IMAGE:$newest_green"
 
   # A release build is a main commit that changes the version line in
-  # server/build.gradle (ADR-0042); `image` reports a version without `+` for it.
-  # Once ui, server and image pass, the image CI built and tested from that
+  # server/build.gradle (ADR-0042); `push-image` reports a version without `+` for it.
+  # Once ui, server and push-image pass, the image CI built and tested from that
   # commit gets the release tags without a rebuild, and the vX.Y.Z tag and the
   # GitHub Release are created. Unlike `publish`, this job shares no concurrency
   # group, so a later main commit cannot replace it while it waits. Re-running
   # a failed release build's checks publishes it.
   release:
-    if: github.ref == 'refs/heads/main' && !contains(needs.image.outputs.version, '+')
-    needs: [ui, server, image]
+    if: github.ref == 'refs/heads/main' && !contains(needs.push-image.outputs.version, '+')
+    needs: [ui, server, push-image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -378,7 +404,7 @@ jobs:
       packages: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.image.outputs.version }}
+      VERSION: ${{ needs.push-image.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
