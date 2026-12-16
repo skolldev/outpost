@@ -68,7 +68,7 @@
     "eslint-config-prettier": "10.1.8",
     "husky": "9.1.7",
     "jsdom": "29.1.1",
-    "lint-staged": "17.6.3",
+    "lint-staged": "17.7.0",
     "msw": "3.0.5",
     "postcss": "8.5.32",
     "prettier": "3.10.1",
