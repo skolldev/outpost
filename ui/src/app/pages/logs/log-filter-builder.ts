@@ -75,7 +75,11 @@ const SETTLE_MS = 250;
         aria-label="Add filter"
         class="w-80 max-w-[90vw] gap-3"
       >
-        <form class="flex flex-col gap-3" (ngSubmit)="submit()">
+        <form
+          class="flex flex-col gap-3"
+          (ngSubmit)="submit()"
+          (keydown.escape)="dismissWhenFieldCleared($event)"
+        >
           <div class="flex flex-col gap-1.5">
             <label hlmLabel id="log-filter-key-label" for="log-filter-key"
               ><span class="sr-only">Filter key</span><span aria-hidden="true">Key</span></label
@@ -262,6 +266,10 @@ export class LogFilterBuilder {
 
   focusDraftValue(): void {
     this.draftValueField()?.nativeElement.querySelector('input')?.focus();
+  }
+
+  dismissWhenFieldCleared(escape: Event): void {
+    if (escape.defaultPrevented) this.close();
   }
 
   submit(): void {

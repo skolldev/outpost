@@ -1532,7 +1532,10 @@ describe('IssueDetailPage', () => {
     await renderDetail();
     const mute = await screen.findByRole('button', { name: 'Mute' });
 
-    mute.focus();
+    const user = userEvent.setup();
+    screen.getByRole('button', { name: 'Resolve' }).focus();
+    await user.tab();
+    expect(mute).toHaveFocus();
 
     const hint = 'New events are still stored. It stays out of Unresolved. Shortcut: m';
     expect(await screen.findByRole('tooltip')).toHaveTextContent(hint);
