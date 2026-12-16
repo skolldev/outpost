@@ -80,8 +80,11 @@ from; the ADRs it cites hold the reasons.
     name it, and has no `role` input. Provide
     `provideBrnPopoverDefaultOptions({ role: null })` and put
     `role="dialog"` plus `aria-label` on `hlm-popover-content`.
-  - `hlmAutocompleteList` drops `aria-label`; name the list with
-    `aria-labelledby` pointing at the field's label.
+  - Name the `hlmAutocompleteList` with `aria-labelledby` pointing at the
+    field's label; nothing names it by default.
+  - Escape in a field with text and no open list clears the field and cancels
+    the event, so a surrounding popover stays open; handle
+    `(keydown.escape)` around the field to close it.
   - The autocomplete input cancels every Enter, so a surrounding `<form>`
     never submits; handle `(keydown.enter)` on the field.
   - In specs, arrow keys move no highlight: CDK key managers read
