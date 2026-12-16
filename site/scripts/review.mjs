@@ -38,10 +38,13 @@ for (const scheme of ["light", "dark"]) {
     });
 
     await page.goto(URL_, { waitUntil: "networkidle" });
-    // Force every lazy image to decode before the full-page shot.
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForTimeout(1200);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // Load and decode every lazy image before the full-page shot. The other
+    // theme's images are display: none, so they are left alone.
+    await page.evaluate(async () => {
+      const shown = [...document.images].filter((image) => image.offsetParent);
+      for (const image of shown) image.loading = "eager";
+      await Promise.all(shown.map((image) => image.decode()));
+    });
     await page.waitForTimeout(300);
 
     await page.screenshot({
