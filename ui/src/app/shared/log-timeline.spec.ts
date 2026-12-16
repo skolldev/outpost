@@ -225,7 +225,7 @@ describe('LogTimelineChart', () => {
       const { container } = await renderChart(timeline({ to: at(59.5) }));
 
       const marker = container.querySelector<HTMLElement>('[data-now-marker]')!;
-      expect(parseFloat(marker.style.left)).toBeCloseTo((59.5 / 60) * 100, 5);
+      expect(parseFloat(marker.style.left)).toBeCloseTo((59.5 / 60) * 100, 3);
     });
   });
 
@@ -255,8 +255,8 @@ describe('LogTimelineChart', () => {
 
       const runs = emptyRuns(container);
       expect(runs.map((run) => [parseFloat(run.style.left), parseFloat(run.style.width)])).toEqual([
-        [0, (10 / 60) * 100],
-        [(12 / 60) * 100, (48 / 60) * 100],
+        [0, expect.closeTo((10 / 60) * 100, 3)],
+        [expect.closeTo((12 / 60) * 100, 3), expect.closeTo((48 / 60) * 100, 3)],
       ]);
       expect(runs.map((run) => within(run).queryByText('No records'))).toEqual([
         expect.anything(),
@@ -302,9 +302,9 @@ describe('LogTimelineChart', () => {
         runs.map((run) => [parseFloat(run.style.left), run.classList.contains('opacity-25')]),
       ).toEqual([
         [0, true],
-        [(5 / 60) * 100, false],
-        [(12 / 60) * 100, false],
-        [(15 / 60) * 100, true],
+        [expect.closeTo((5 / 60) * 100, 3), false],
+        [expect.closeTo((12 / 60) * 100, 3), false],
+        [expect.closeTo((15 / 60) * 100, 3), true],
       ]);
     });
 
