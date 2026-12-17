@@ -37,7 +37,7 @@ describe('LogsPage', () => {
     }
 
     const SETUP =
-      /Not sending log records yet\? Turn on logs in a Sentry SDK .*, or send them from an OpenTelemetry exporter\./;
+      /Not sending log records yet\? Call.* with Sentry's Angular SDK 11, set.* and add.* in Spring Boot, or send them from an OpenTelemetry exporter\./;
 
     it('explains how log records arrive when no filter is set', async () => {
       noLogs();
@@ -47,8 +47,9 @@ describe('LogsPage', () => {
         await screen.findByRole('heading', { name: 'No log records in the last 14 days.' }),
       ).toBeInTheDocument();
       expect(screen.getByText(SETUP)).toBeInTheDocument();
-      expect(screen.getByText('enableLogs: true')).toHaveClass('whitespace-nowrap');
+      expect(screen.getByText('Sentry.logger')).toHaveClass('whitespace-nowrap');
       expect(screen.getByText('logs.enabled: true')).toHaveClass('whitespace-nowrap');
+      expect(screen.getByText('sentry-logback')).toHaveClass('whitespace-nowrap');
       expect(screen.queryByText(/Search finds text/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Clear/ })).not.toBeInTheDocument();
     });

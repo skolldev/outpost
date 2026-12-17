@@ -156,11 +156,23 @@
               Sentry SDK
             </h3>
             <p class="mb-2 text-xs text-muted-foreground">
-              Angular (main.ts) — or Spring Boot (application.yaml) below.
+              Angular, in <code class="rounded bg-muted px-1">src/main.ts</code>. With
+              <code class="rounded bg-muted px-1">@sentry/angular</code> 11,
+              <code class="rounded bg-muted px-1">Sentry.logger.info(…)</code> sends Log Records.
             </p>
             <pre
-              class="mb-3 overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
+              class="overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
               >{{ angularSnippet(key.dsn) }}</pre>
+            <p class="mb-2 mt-3 text-xs text-muted-foreground">
+              Spring Boot, in <code class="rounded bg-muted px-1">build.gradle</code>. Log Records
+              need <code class="rounded bg-muted px-1">sentry-logback</code> next to the starter.
+            </p>
+            <pre
+              class="overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
+              >{{ springDependencies }}</pre>
+            <p class="mb-2 mt-3 text-xs text-muted-foreground">
+              Then in <code class="rounded bg-muted px-1">application.yaml</code>:
+            </p>
             <pre
               class="overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
               >{{ springSnippet(key.dsn) }}</pre>
