@@ -28,8 +28,8 @@ choice, because an email address can change and many users can share an IP addre
 
 ### Attachments
 
-An Attachment is a file the SDK sent with one Event, such as a log file. It is kept with that Event,
-up to a [size limit](/docs/reference/limits/#ingest).
+An Attachment is a file the SDK sent with one Event, such as a screenshot of the app when the error
+happened. It is kept with that Event, up to a [size limit](/docs/reference/limits/#ingest).
 
 ## Issues
 
@@ -126,9 +126,10 @@ URL, the triggers it fires on, and the Projects and Environment Names it covers.
 
 The triggers are:
 
-- **A new Issue**: the first Event of an Issue arrived. Further Events do not notify, and neither does
-  an Event that reopens a resolved Issue.
-- **An Incident started** or **was resolved**, for an
+- **[A new Issue](/docs/reference/webhook-payloads/#new_issue)**: the first Event of an Issue arrived.
+  Further Events do not notify, and neither does an Event that reopens a resolved Issue.
+- **[An Incident started](/docs/reference/webhook-payloads/#incident_started)** or
+  **[was resolved](/docs/reference/webhook-payloads/#incident_resolved)**, for an
   [Uptime Monitor](/docs/learn/projects-environments-releases/#uptime-monitors).
 
 A channel posts to Microsoft Teams, or as generic JSON to your own receiver. Delivery is best effort: a
