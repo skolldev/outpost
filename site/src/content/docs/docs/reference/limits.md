@@ -2,7 +2,7 @@
 title: Limits
 description: Size limits, time limits and history limits, and which of them you can change.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 A limit can be changed where a table links to its setting. All others are fixed.

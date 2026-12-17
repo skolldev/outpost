@@ -2,7 +2,7 @@
 title: Health and metrics
 description: The health endpoints, and the metrics Outpost exports for Prometheus.
 sidebar:
-  order: 6
+  order: 7
 ---
 
 ## Health

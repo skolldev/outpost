@@ -2,7 +2,7 @@
 title: Webhook payloads
 description: The JSON and Teams messages Outpost sends to a Notification Channel, and how it delivers them.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 A Notification Channel sends each Notification as an HTTP `POST` with `Content-Type: application/json`.
