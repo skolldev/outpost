@@ -40,7 +40,8 @@ Besides the ingest metrics below, it exports the usual metrics of the Java proce
 
 ## Ingest metrics
 
-Watch `outpost_ingest_queue_depth` first. If it keeps rising, Outpost is not keeping up. Once it reaches
+Outpost queues telemetry before it saves it, as [How Outpost runs](/docs/learn/what-outpost-is/#how-outpost-runs)
+explains. Watch `outpost_ingest_queue_depth` first. If it keeps rising, Outpost is not keeping up. Once it reaches
 the capacity, senders are told to back off.
 
 | Metric                                    | Labels              | What it measures                                                                   |

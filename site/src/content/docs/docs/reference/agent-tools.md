@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-A Tool is one read-only operation that a coding agent can call. Outpost offers the same Tools in two
+A [Tool](/docs/learn/access/#tools) is one read-only operation that a coding agent can call. Outpost offers the same Tools in two
 ways:
 
 - the **MCP Surface**, at `/mcp`, for agents that support MCP over streamable HTTP
@@ -18,7 +18,7 @@ Both need an API Token with the [`telemetry:read`](/docs/reference/scopes/#telem
 Tools report the telemetry Outpost received. They do not infer a cause, and they do not estimate what is
 missing:
 
-- **Counts are of received telemetry.** When an SDK samples traces, the number of Transactions is lower
+- **Counts are of [received telemetry](/docs/learn/traces-and-logs/#sampling).** When an SDK samples traces, the number of Transactions is lower
   than the number of requests the Project served.
 - **Stacks may not be symbolicated.** Without matching source maps, frames name generated files and
   lines. `get_issue` says so when that is the case.
@@ -65,7 +65,7 @@ deployed, for example when source maps are uploaded.
 
 ### `list_issues`
 
-Lists Issues, each with its status, Culprit, first and last occurrence, number of Events and number of
+Lists Issues, each with its [status](/docs/learn/issues/#issue-status), Culprit, first and last occurrence, number of Events and number of
 Application Users affected. An Issue is in the time window when it was first seen before the window ends
 and last seen after it starts.
 
@@ -176,7 +176,7 @@ and no other Tool does. It counts Log Records but does not list them; use `list_
 
 ### `performance_overview`
 
-Ranks Transaction Groups by the time spent in them, with the number of Transactions and the average,
+Ranks [Transaction Groups](/docs/learn/traces-and-logs/#transaction-groups) by the time spent in them, with the number of Transactions and the average,
 maximum, p50, p95 and p99 duration.
 
 | Input                                                              | Default    | Meaning                                                   |

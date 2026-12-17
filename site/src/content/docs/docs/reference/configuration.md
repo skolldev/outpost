@@ -10,7 +10,7 @@ a change.
 
 Durations take a unit, such as `30s`, `5m` or `1h`. Sizes are in bytes.
 
-An Admin sets the Data Retention Policy, Notification Channels and Uptime Monitors under **Settings**,
+An Admin sets the [Data Retention Policy](/docs/learn/traces-and-logs/#data-retention-policy), Notification Channels and Uptime Monitors under **Settings**,
 not with variables.
 
 ## Essential settings
@@ -53,7 +53,7 @@ Outpost has to be served from the root of a host. A path below it, such as
 
 Default: none
 
-The email address of the first Admin. Outpost creates this account when it starts and has no Outpost
+The email address of the first [Admin](/docs/learn/access/#outpost-users). Outpost creates this account when it starts and has no Outpost
 Users yet. Later changes have no effect.
 
 Without both this and [`OUTPOST_ADMIN_PASSWORD`](#outpost_admin_password), a new Installation has no
