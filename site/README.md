@@ -1,20 +1,39 @@
 # Outpost site
 
-Marketing landing page for Outpost, at https://getoutpost.dev. Not part of the
-product: the image build leaves this directory out.
+Landing page and documentation for Outpost, at https://getoutpost.dev. Not part
+of the product: the image build leaves this directory out.
 
-Astro 7 + Tailwind v4.
+Astro 7 + Tailwind v4, with Starlight for the documentation.
 
 ```bash
 pnpm install
 pnpm dev
 pnpm build
 pnpm preview
+pnpm test
+pnpm check:docs
 ```
+
+## Documentation
+
+Pages live in `src/content/docs/docs/` and are served at `/docs/`. `CLAUDE.md`
+has the rules for writing them, and ADR-0059 the reasons.
+
+The live site has no docs until `LAUNCHED` in `src/docs/view.mjs` is true.
+`pnpm dev` always shows them, including what the next version adds. To see them
+as readers will:
+
+```bash
+DOCS=published pnpm exec astro dev
+```
+
+`pnpm check:docs` fails on a broken link or anchor. After launch it also fails
+when a URL in `docs-urls.txt` stops working, or when a new one is missing from
+it; `pnpm check:docs --update` adds the new ones.
 
 ## Design tokens
 
-`src/styles/global.css` copies the product UI's tokens verbatim from
+`src/styles/tokens.css` copies the product UI's tokens verbatim from
 `ui/src/styles.css`, so screenshots of the app sit natively in the page
 instead of looking pasted in. If you change a token there, change it here.
 

@@ -15,8 +15,9 @@ anything in that tree. Each loads by itself only once a file there is opened
 with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
 - `demo/seed/` — Python seeder that fills a local instance with realistic
   telemetry; **not part of the product** — don't model conventions on it
-- `site/` — Astro landing page (getoutpost.dev), deployed by Cloudflare on merge
-  to `main`; **not part of the product**. See `site/README.md`
+- `site/` — Astro landing page and documentation (getoutpost.dev), deployed by
+  Cloudflare on merge to `main`; **not part of the product**. See
+  `site/README.md`, and read `site/CLAUDE.md` before writing docs
 - `docker-compose.yml` — Outpost (published image) + local Postgres;
   `compose.build.yml` overrides it to build from source
 
@@ -39,7 +40,7 @@ with Read, Edit or Write, which shell reads (`cat`, `grep`) don't trigger.
   and runs the tests (they need `openssl`). `pnpm start` builds and runs it; it needs
   an interactive terminal, and `OUTPOST_URL` and `OUTPOST_TOKEN` skip the sign-in.
   `pnpm check:packed` installs the npm package into a temporary folder and starts it.
-- Site: `cd site && pnpm install && pnpm build`.
+- Site: `cd site && pnpm install && pnpm build && pnpm test && pnpm check:docs`.
 - Before opening a PR, run the `pr-video` skill: it records an annotated
   walkthrough of a user-visible change, which the PR attaches with
   `gh pr create --attach`.
@@ -52,6 +53,12 @@ All API JSON is **snake_case**: the backend serializes Java records via a
 global Jackson `SNAKE_CASE` strategy, and `ui/src/app/core/models.ts` mirrors
 the JSON field names verbatim. When adding an endpoint, the record DTO on the
 server and the interface in `models.ts` must line up field for field.
+
+## Documentation
+
+A PR that changes behaviour described in `site/src/content/docs/` updates those
+pages in the same PR, inside `since` and `until` blocks so that nothing
+unreleased goes live (`site/CLAUDE.md`).
 
 ## Changelog entries
 
