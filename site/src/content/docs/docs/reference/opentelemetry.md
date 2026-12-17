@@ -5,7 +5,8 @@ sidebar:
   order: 5
 ---
 
-Outpost accepts Log Records and Spans from OpenTelemetry exporters over OTLP/HTTP. Issues come only from
+Outpost accepts [Log Records](/docs/learn/traces-and-logs/#log-records) and [Spans](/docs/learn/traces-and-logs/#spans) from
+[OpenTelemetry exporters](/docs/learn/what-outpost-is/#opentelemetry-exporters) over OTLP/HTTP. Issues come only from
 [Sentry SDKs](/docs/reference/sentry-compatibility/): an exception recorded on a Span does not create one.
 
 ## Endpoints
@@ -52,7 +53,7 @@ name, the Span's or Log Record's value is kept. It also derives these fields:
 | op          | the span kind in lower case, such as `server` or `client`                                                         |
 | Span status | the status code: `unset`, `ok` or `error`                                                                         |
 
-A Span becomes a Transaction when it has no parent, its parent is in another process, or its kind is
+A Span becomes a [Transaction](/docs/learn/traces-and-logs/#transactions) when it has no parent, its parent is in another process, or its kind is
 `SERVER` or `CONSUMER`.
 
 ## Not implemented

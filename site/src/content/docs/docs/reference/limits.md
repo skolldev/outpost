@@ -9,6 +9,8 @@ A limit can be changed where a table links to its setting. All others are fixed.
 
 ## Installation
 
+[How Outpost runs](/docs/learn/what-outpost-is/#how-outpost-runs) explains why these limits exist.
+
 - Outpost runs as one instance. It has no replicas and no high availability, and an upgrade stops it
   before the new version starts.
 - Delivery of telemetry is not guaranteed. Outpost answers before it saves, so a crash, or a shutdown that
@@ -45,7 +47,7 @@ Telemetry with a timestamp outside these limits is stored with the time it arriv
 | Uptime Checks and closed Incidents          | 90 days, or the Data Retention Policy's period if one is set    |
 | Delivery history of Notification Channels   | 30 days                                                         |
 
-Expired data is deleted once a day, at 02:00 UTC.
+Expired data is deleted once a day, at 02:00 UTC. See [Data Retention Policy](/docs/learn/traces-and-logs/#data-retention-policy).
 
 ## Performance
 

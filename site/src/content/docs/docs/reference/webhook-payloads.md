@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-A Notification Channel sends each Notification as an HTTP `POST` with `Content-Type: application/json`.
+A [Notification Channel](/docs/learn/issues/#notification-channels) sends each Notification as an HTTP `POST` with `Content-Type: application/json`.
 Its type decides the format:
 
 - **Generic JSON** is for your own receiver. Its format is versioned and documented here.

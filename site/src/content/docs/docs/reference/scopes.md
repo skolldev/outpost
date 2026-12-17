@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-A Scope is a permission an API Token carries. Choose the Scopes when you create the token under
+A [Scope](/docs/learn/access/#scopes) is a permission an [API Token](/docs/learn/access/#api-tokens) carries. Choose the Scopes when you create the token under
 **Settings → API tokens**. They cannot be changed afterwards.
 
 Send the token in the `Authorization` header:
@@ -20,7 +20,7 @@ Authorization: Bearer <api-token>
 | `issues:write`    | changing Issue status from the Outpost TUI | Admins and Members |
 | `artifacts:write` | uploading source maps                      | Admins             |
 
-No Scope allows managing settings, Projects or Outpost Users. Sending telemetry takes a Project Key
+No Scope allows managing settings, Projects or Outpost Users. Sending telemetry takes a [Project Key](/docs/learn/access/#project-keys)
 instead of an API Token.
 
 ## `telemetry:read`

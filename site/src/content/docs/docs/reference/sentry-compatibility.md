@@ -6,7 +6,8 @@ sidebar:
 ---
 
 Outpost accepts telemetry from Sentry SDKs and source maps from `sentry-cli`. It is not a replacement for
-the rest of Sentry's API or features. [OpenTelemetry](/docs/reference/opentelemetry/) has a page of its
+the rest of Sentry's API or features, as [Sentry Compatibility](/docs/learn/what-outpost-is/#sentry-compatibility)
+explains. [OpenTelemetry](/docs/reference/opentelemetry/) has a page of its
 own.
 
 `<project-id>` below is the number at the end of a Project's DSN.
@@ -50,12 +51,13 @@ envelope itself.
 
 An envelope with items Outpost ignores still gets a `200`, so the SDK reports no error.
 
-Telemetry without an Environment is stored under `production`. Environments and Releases are created when
-the first telemetry that names them arrives.
+Telemetry without an [Environment](/docs/learn/projects-environments-releases/#environments) is stored under `production`.
+Environments and [Releases](/docs/learn/projects-environments-releases/#releases) are created when the first
+telemetry that names them arrives.
 
 ## `sentry-cli` uploads
 
-`sentry-cli` can upload source maps with an API Token that has the
+`sentry-cli` can upload source maps for [Symbolication](/docs/learn/issues/#symbolication) with an API Token that has the
 [`artifacts:write`](/docs/reference/scopes/#artifactswrite) Scope. Outpost implements the requests behind
 `sourcemaps upload`, `releases new` and `releases finalize`:
 
