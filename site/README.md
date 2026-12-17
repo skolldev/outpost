@@ -46,6 +46,15 @@ scripts/check-compose.sh [image]
 
 `OUTPOST_PORT` picks another port if 8080 is taken.
 
+`src/examples/kubernetes.yaml` is the manifest for the Kubernetes guide. CI checks it
+against the Kubernetes schema, and that it sets the same environment variables for
+Outpost as `compose.yml`. Nothing applies it to a cluster, so apply it to one by hand
+when it changes. To run the check locally (it needs Docker):
+
+```bash
+scripts/check-kubernetes.sh
+```
+
 After a release, CI runs `scripts/release-docs.mjs` and opens a PR with the
 result: `next` blocks get the version, and the examples pin the new image.
 

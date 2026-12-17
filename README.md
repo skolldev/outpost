@@ -216,45 +216,11 @@ Back up the `outpost-pg` volume. That volume is the entire installation.
 
 ### Kubernetes
 
-There are no manifests in the repo. This is the minimal shape. Provision Postgres however
-you normally do, such as a managed database or CloudNativePG.
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata: { name: outpost }
-spec:
-  replicas: 1 # single instance: do not scale up
-  strategy: { type: Recreate } # avoid two instances running during rollout
-  selector: { matchLabels: { app: outpost } }
-  template:
-    metadata: { labels: { app: outpost } }
-    spec:
-      terminationGracePeriodSeconds: 60 # the ingest drain needs it; the 30s default cuts it short
-      containers:
-        - name: outpost
-          image: ghcr.io/skolldev/outpost:0.5
-          ports: [{ containerPort: 8080 }]
-          env:
-            - {
-                name: OUTPOST_DB_URL,
-                value: "jdbc:postgresql://<postgres-host>:5432/outpost",
-              }
-            - { name: OUTPOST_DB_USER, value: outpost }
-            - { name: OUTPOST_PUBLIC_URL, value: "https://outpost.example.com" }
-            - { name: OUTPOST_ADMIN_EMAIL, value: "you@example.com" }
-            - name: OUTPOST_DB_PASSWORD
-              valueFrom: { secretKeyRef: { name: outpost, key: db-password } }
-            - name: OUTPOST_ADMIN_PASSWORD
-              valueFrom:
-                { secretKeyRef: { name: outpost, key: admin-password } }
-          livenessProbe: { httpGet: { path: /healthz, port: 8080 } }
-          readinessProbe: { httpGet: { path: /readyz, port: 8080 } }
-```
-
-Add a `Secret` named `outpost` holding `db-password` and `admin-password`, a `Service` on
-8080, and an Ingress routing `/` to it with TLS. If the ingress controller buffers
-responses, turn that off for `/api/internal/logs` so the live log tail streams.
+[`site/src/examples/kubernetes.yaml`](site/src/examples/kubernetes.yaml) runs Outpost with a
+`Deployment`, a `Service` and an `Ingress`. Provision Postgres however you normally do, such
+as a managed database or CloudNativePG, and fill in the placeholders. If the ingress
+controller buffers responses, turn that off for `/api/internal/logs` so the live log tail
+streams.
 
 ## Throughput
 

@@ -65,12 +65,13 @@ jobs:
 
   # Cloudflare deploys the site (site/README.md); this proves it builds, that no
   # docs link is broken, and that the Reference pages cover the server's settings,
-  # Tools and Scopes (ADR-0059).
+  # Tools and Scopes (ADR-0059). It also checks the Kubernetes example without a
+  # cluster, so apply that by hand when it changes.
   site:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.site != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: site
@@ -92,6 +93,7 @@ jobs:
       - run: pnpm run build
       - run: pnpm run test
       - run: pnpm run check:docs
+      - run: scripts/check-kubernetes.sh
 
   # Starts the Compose example in the docs with the image it pins, so a PR cannot
   # break the documented install. Main runs `start-image` instead, with its own

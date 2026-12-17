@@ -1,0 +1,73 @@
+---
+title: Deploy on Kubernetes
+description: Run Outpost on a Kubernetes cluster with a Deployment, a Service and an Ingress, next to a PostgreSQL database you provide.
+sidebar:
+  order: 2
+---
+
+import { Code } from '@astrojs/starlight/components';
+import manifest from '../../../../../examples/kubernetes.yaml?raw';
+
+You need a Kubernetes cluster with an ingress controller, and a host name for Outpost, such as
+`outpost.example.com`. Outpost has to be served from the root of that host, not from a path below it.
+
+This manifest was last applied to a cluster running Kubernetes 1.34.
+
+## Provide PostgreSQL
+
+The manifest does not include a database. Provide PostgreSQL the way you usually do, such as a managed
+database or CloudNativePG, with:
+
+- a database named `outpost`
+- a user named `outpost` that owns it
+
+Outpost creates its tables when it first starts.
+
+## Write the manifest
+
+Save this file as `outpost.yaml`:
+
+<Code code={manifest} lang="yaml" title="outpost.yaml" />
+
+Then edit it:
+
+- In the `Secret`, set `db-password` to the database user's password, and `admin-password` to the
+  password of the first [Admin](/docs/learn/access/#roles).
+- Replace `<postgres-host>` in [`OUTPOST_DB_URL`](/docs/reference/configuration/#outpost_db_url) with
+  the database's host name.
+- Set [`OUTPOST_PUBLIC_URL`](/docs/reference/configuration/#outpost_public_url) to the HTTPS address
+  of your host name, and [`OUTPOST_ADMIN_EMAIL`](/docs/reference/configuration/#outpost_admin_email)
+  to the first Admin's email address.
+- In the `Ingress`, replace `outpost.example.com` with your host name, and name the TLS `Secret` that
+  holds its certificate. Add `ingressClassName` if the cluster has no default ingress class.
+
+If the ingress controller buffers responses, turn buffering off for Outpost. Otherwise the live view of
+**Logs** stalls.
+
+Keep the rest as it is:
+
+- `replicas: 1` and the `Recreate` strategy, because Outpost runs as
+  [one instance](/docs/reference/limits/#installation).
+- `terminationGracePeriodSeconds: 60`, so that Outpost has time to
+  [shut down](/docs/reference/configuration/#outpost_shutdown_phase_timeout).
+- The volume at `/tmp`, because the root file system is read-only and the
+  [spool directory](/docs/reference/configuration/#outpost_ingest_spool_directory) is there.
+
+## Apply it
+
+```bash
+kubectl apply -f outpost.yaml
+kubectl rollout status deployment/outpost
+```
+
+Outpost stops when it cannot reach the database while it starts, and Kubernetes restarts it, so a few
+restarts while the database comes up are expected. The Pod is ready once
+[`/readyz`](/docs/reference/health-and-metrics/#health) answers `200`.
+
+Open your host name and sign in as the first Admin.
+
+## Next
+
+- [Back up and restore](/docs/guides/running/back-up-and-restore/) the database
+- [Health and metrics](/docs/reference/health-and-metrics/): metrics are on port `9090`, which the
+  `Service` leaves out
