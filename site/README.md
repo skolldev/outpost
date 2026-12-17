@@ -31,6 +31,21 @@ DOCS=published pnpm exec astro dev
 when a URL in `docs-urls.txt` stops working, or when a new one is missing from
 it; `pnpm check:docs --update` adds the new ones.
 
+## Examples
+
+`src/examples/compose.yml` is the Compose file for the landing page and the docs.
+Import it with `?raw` instead of copying it. CI starts each build of `main` with it before a
+release. To do the same locally, with the image it pins or another one:
+
+```bash
+scripts/check-compose.sh [image]
+```
+
+`OUTPOST_PORT` picks another port if 8080 is taken.
+
+After a release, CI runs `scripts/release-docs.mjs` and opens a PR with the
+result: `next` blocks get the version, and the examples pin the new image.
+
 ## Design tokens
 
 `src/styles/tokens.css` copies the product UI's tokens verbatim from

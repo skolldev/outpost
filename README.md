@@ -154,9 +154,9 @@ Outpost is built for individuals and small teams.
 Images are published to
 [`ghcr.io/skolldev/outpost`](https://github.com/skolldev/outpost/pkgs/container/outpost).
 
-**Pin a minor version in production,** such as `:0.5`, which follows that line's patch
-releases. Before 1.0 a new minor version may change behaviour. `:latest` is fine for trying
-Outpost out.
+**Pin a minor version in production,** such as `ghcr.io/skolldev/outpost:0.5`, which
+follows that line's patch releases. Before 1.0 a new minor version may change behaviour.
+`:latest` is fine for trying Outpost out.
 
 **Upgrading.** Any version upgrades directly to any newer one, so skipping versions is
 fine. Migrations only go forward and downgrades are not supported, so back up Postgres

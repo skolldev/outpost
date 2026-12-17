@@ -24,6 +24,7 @@
     "@xterm/headless": "^6.0.0",
     "node-html-parser": "^9.0.22",
     "playwright": "^1.65.2",
+    "satteri": "^0.11.7",
     "tailwindcss": "^4.3.5"
   }
 }

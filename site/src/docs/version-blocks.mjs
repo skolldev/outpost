@@ -1,6 +1,9 @@
-const VERSION = /^\d+\.\d+$/;
+const VERSION = /^\d+\.\d+(\.[1-9]\d*)?$/;
 
 export const isSince = (value) => value === 'next' || VERSION.test(value);
+
+/** 0.6.0 is "0.6". A patch release is named in full, because 0.6.0 lacks what it adds. */
+export const sinceVersion = (outpostVersion) => outpostVersion.replace(/\.0$/, '');
 
 export const sinceLabel = (version) =>
   version === 'next' ? 'In the next version' : `Since ${version}`;

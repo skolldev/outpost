@@ -1,30 +1,6 @@
 ---
 import CodeBlock from './CodeBlock.astro';
-
-const compose = `
-services:
-  outpost:
-    image: ghcr.io/skolldev/outpost:0.5   # follows 0.5.x patch releases
-    restart: unless-stopped
-    ports: ["8080:8080"]
-    environment:
-      OUTPOST_DB_URL: jdbc:postgresql://db:5432/outpost
-      OUTPOST_DB_USER: outpost
-      OUTPOST_DB_PASSWORD: <strong-password>
-      OUTPOST_PUBLIC_URL: https://outpost.example.com
-      OUTPOST_ADMIN_EMAIL: you@example.com
-      OUTPOST_ADMIN_PASSWORD: <strong-password>
-    stop_grace_period: 60s
-    depends_on: { db: { condition: service_healthy } }
-
-  db:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment: { POSTGRES_DB: outpost, POSTGRES_USER: outpost, POSTGRES_PASSWORD: <strong-password> }
-    volumes: ["outpost-pg:/var/lib/postgresql/data"]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U outpost"], interval: 5s }
-
-volumes: { outpost-pg: {} }`;
+import compose from '../examples/compose.yml?raw';
 
 const kubernetes = `apiVersion: apps/v1
 kind: Deployment
@@ -84,7 +60,7 @@ spec:
     </div>
 
     <div id="panel-compose" role="tabpanel" aria-labelledby="tab-compose" class="pt-5">
-      <CodeBlock code={compose} label="compose.yml" />
+      <CodeBlock code={compose.trimEnd()} label="compose.yml" />
     </div>
 
     <div id="panel-k8s" role="tabpanel" aria-labelledby="tab-k8s" class="pt-5" hidden>
