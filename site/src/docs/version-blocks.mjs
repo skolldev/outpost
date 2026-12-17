@@ -1,4 +1,4 @@
-const VERSION = /^\d+\.\d+$/;
+const VERSION = /^\d+\.\d+(\.[1-9]\d*)?$/;
 
 export const isSince = (value) => value === 'next' || VERSION.test(value);
 

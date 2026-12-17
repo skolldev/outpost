@@ -294,7 +294,7 @@ jobs:
 
       - run: server/scripts/check-migration-order.sh origin/${{ github.base_ref }}
 
-      - run: shellcheck server/scripts/*.sh
+      - run: shellcheck server/scripts/*.sh site/scripts/*.sh
 
       # Also runs shellcheck over every `run:` script in the workflows.
       - uses: docker://rhysd/actionlint:1.7.12
@@ -422,6 +422,18 @@ jobs:
           cache-from: type=gha,scope=outpost
           cache-to: type=gha,mode=max,scope=outpost
 
+  # Starts main's image with the Compose file the docs show, so a change that breaks
+  # the documented install is not released.
+  start-image:
+    if: github.ref == 'refs/heads/main'
+    needs: push-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: site/scripts/check-compose.sh "$IMAGE:$GITHUB_SHA"
+
   # `edge` is the newest commit on main whose ui, server and push-image are green.
   # `latest` is reserved for the newest Outpost Version (ADR-0042). Each
   # run works that commit out afresh instead of assuming it is its own: runs
@@ -468,14 +480,14 @@ jobs:
 
   # A release build is a main commit that changes the version line in
   # server/build.gradle (ADR-0042); `push-image` reports a version without `+` for it.
-  # Once ui, server, push-image and tui pass, the image CI built and tested from that
-  # commit gets the release tags without a rebuild, and the vX.Y.Z tag and the
-  # GitHub Release are created. Unlike `publish`, this job shares no concurrency
+  # Once ui, server, push-image, start-image and tui pass, the image CI built and
+  # tested from that commit gets the release tags without a rebuild, and the
+  # vX.Y.Z tag and the GitHub Release are created. Unlike `publish`, this job shares no concurrency
   # group, so a later main commit cannot replace it while it waits. Re-running
   # a failed release build's checks publishes it.
   release:
     if: github.ref == 'refs/heads/main' && !contains(needs.push-image.outputs.version, '+')
-    needs: [ui, server, push-image, tui]
+    needs: [ui, server, push-image, start-image, tui]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -553,6 +565,70 @@ jobs:
           pnpm -s changelog notes "$VERSION" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md" --latest
+
+  # Publishes the docs for what this version added and moves the examples to its
+  # image, in a PR (ADR-0059). The branch starts at the release commit, not at the
+  # tip of main: a `next` block merged since then belongs to a later version, and
+  # merging the PR leaves it alone.
+  release-docs:
+    needs: [push-image, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.push-image.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: site/package.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+
+      # Install scripts stay off: this job's token can write to the repository.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: site
+
+      - run: node site/scripts/release-docs.mjs "$VERSION"
+
+      # A PR opened with the workflow token starts no workflows, so CI is started
+      # on the branch directly to report the required checks. The PR comes last:
+      # once it exists, running this job again does nothing.
+      - name: Open the pull request
+        run: |
+          git add README.md site/src
+          if git diff --cached --quiet; then
+            echo "The docs need no change for $VERSION."
+            exit 0
+          fi
+          branch="docs/release-$VERSION"
+          if [ "$(gh pr list --head "$branch" --state all --json number --jq length)" != 0 ]; then
+            echo "$branch already has a pull request."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -q -c "$branch"
+          git commit -q -m "Update the docs for $VERSION"
+          git push -q --force origin "$branch"
+          gh workflow run ci.yml --ref "$branch"
+          gh pr create --head "$branch" --base main --title "Update the docs for $VERSION" --body-file - <<EOF
+          Outpost $VERSION is released, so the docs can describe it.
+
+          - Blocks and pages marked \`next\` now name the version that added them, and the text they replace is gone.
+          - The examples pin the new minor version, if it changed.
+
+          Merging this deploys the site. It starts from the release commit, so docs for later changes stay hidden.
+          EOF
 
   # Stages the package `tui-package` tested on npm, where a maintainer approves it
   # with two-factor authentication (ADR-0042). npm trusts this workflow by its file

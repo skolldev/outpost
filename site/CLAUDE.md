@@ -58,7 +58,8 @@ Outpost deletes telemetry after 90 days.
 Readers see the first until the release and the second after it, labelled with
 the version. A page that is new as a whole has `since: next` in its frontmatter.
 
-After a release, `next` becomes the version and the `until` block is deleted.
+After a release, CI opens a PR in which `next` becomes the version, `until` blocks
+are gone and the examples pin the new image. Merge it to publish the docs.
 Remove a `since` label once nobody is likely to run an older version.
 
 ## URLs

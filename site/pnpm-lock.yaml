@@ -39,6 +39,9 @@ importers:
       playwright:
         specifier: ^1.65.2
         version: 1.65.2
+      satteri:
+        specifier: ^0.11.7
+        version: 0.11.7
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5

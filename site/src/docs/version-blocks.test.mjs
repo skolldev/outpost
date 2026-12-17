@@ -45,6 +45,11 @@ test('a released block is shown in both views with its version', async () => {
   }
 });
 
+test('a block can name the patch release that added it', async () => {
+  const { html } = await render('published', ':::since{version="0.6.1"}\nFaster.\n:::');
+  assert.match(html, /Since 0\.6\.1/);
+});
+
 test('a wrong version fails the build', async () => {
   await assert.rejects(render('published', ':::since{version="soon"}\nx\n:::'), /needs version=/);
   await assert.rejects(render('published', ':::since\nx\n:::'), /needs version=/);
