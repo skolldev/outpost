@@ -3,7 +3,7 @@
 // CI's release-docs job runs it and opens a pull request with the result.
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { pinExamples, publishNext } from './docs-release.mjs';
+import { pinExamples, publishNext } from './publish-next.mjs';
 
 const version = process.argv[2] ?? '';
 if (!/^\d+\.\d+\.\d+$/.test(version)) {

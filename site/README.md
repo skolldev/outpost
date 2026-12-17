@@ -33,8 +33,8 @@ it; `pnpm check:docs --update` adds the new ones.
 
 ## Examples
 
-`src/examples/compose.yml` is the Compose file every page shows. Import it with
-`?raw` instead of copying it. CI starts each build of `main` with it before a
+`src/examples/compose.yml` is the Compose file for the landing page and the docs.
+Import it with `?raw` instead of copying it. CI starts each build of `main` with it before a
 release. To do the same locally, with the image it pins or another one:
 
 ```bash

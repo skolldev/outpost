@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pinExamples, publishNext } from './docs-release.mjs';
+import { createSatteriMarkdownProcessor } from '@astrojs/markdown-satteri';
+import { versionBlocks } from '../src/docs/version-blocks.mjs';
+import { pinExamples, publishNext } from './publish-next.mjs';
 
 test('a release labels what is new with its version and drops what it replaces', () => {
   const page = `Outpost keeps telemetry.
@@ -141,4 +143,67 @@ ghcr.io/skolldev/outpost:0.5.1 ghcr.io/skolldev/outpost:latest
     pinExamples('Pin ghcr.io/skolldev/outpost:0.5.', '0.6.0'),
     'Pin ghcr.io/skolldev/outpost:0.6.',
   );
+});
+
+async function render(view, markdown) {
+  const processor = await createSatteriMarkdownProcessor({
+    syntaxHighlight: false,
+    features: { directive: true },
+    mdastPlugins: [versionBlocks(view)],
+  });
+  const { code } = await processor.render(markdown);
+  // Removing a block can remove the blank line that gave list items paragraphs,
+  // and the box of a block is one too.
+  return code.replace(/<\/?p>|<div class="since">|<\/div>|\n/g, '');
+}
+
+test('a released page renders as the preview of the next version did', async () => {
+  const pages = {
+    'first in a list step': `1. First
+2. :::until{version="next"}
+   Old step.
+   :::
+
+   :::since{version="next"}
+   New step.
+   :::
+3. Third
+`,
+    'in a quote': `> Before
+>
+> :::until{version="next"}
+> Old.
+> :::
+>
+> :::since{version="next"}
+> New.
+> :::
+
+After
+`,
+    'first in a quote': `> :::until{version="next"}
+> Old.
+> :::
+> New.
+`,
+    'between two paragraphs without blank lines': `Before
+:::until{version="next"}
+Old.
+:::
+After
+`,
+    'last in a list step': `- Step
+
+  :::until{version="next"}
+  Old.
+  :::
+
+- Next
+`,
+  };
+  for (const [place, page] of Object.entries(pages)) {
+    const preview = (await render('upcoming', page)).replace('In the next version', 'Since 0.6');
+    assert.doesNotMatch(preview, /Old/);
+    assert.equal(await render('published', publishNext(page, '0.6.0')), preview, place);
+  }
 });

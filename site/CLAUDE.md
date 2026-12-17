@@ -59,7 +59,8 @@ Readers see the first until the release and the second after it, labelled with
 the version. A page that is new as a whole has `since: next` in its frontmatter.
 
 After a release, CI opens a PR in which `next` becomes the version, `until` blocks
-are gone and the examples pin the new image. Merge it to publish the docs.
+are gone and the examples pin the new image. Merge it before the next release, or
+its blocks get that version instead.
 Remove a `since` label once nobody is likely to run an older version.
 
 ## URLs

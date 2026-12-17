@@ -11,7 +11,7 @@ Outpost had no published [[Outpost Version]]. CI pushed every main commit to a p
   - it adds the release tags to that commit's `:<sha>` image;
   - it pushes the `vX.Y.Z` git tag;
   - it creates a GitHub Release from that version's changelog section.
-- **An image that does not start is not released.** `start-image` runs every main build with the Compose file the docs show, waits for `/healthz` and `/readyz`, and signs in as the admin.
+- **An image that does not start is not released.** `start-image` runs every main build with the site's Compose example, waits for `/healthz` and `/readyz`, and signs in as the admin.
 - **The docs follow in a PR of their own.** After `release`, `release-docs` opens it if the docs or the examples need a change (ADR-0059).
 - **The [[Outpost TUI]] is staged on npm, and a maintainer approves it.** After `release`, `release-tui` runs `npm stage publish` with the package `tui-package` installed and started, under the same Outpost Version. Nobody can install it until a maintainer runs `npm stage approve`, which asks for two-factor authentication.
   - npm trusts this repository's `ci.yml` (trusted publishing), so no npm token exists. The trusted publisher may only stage, because any branch of this repository can change `ci.yml`. Renaming `ci.yml` breaks the job until npmjs.com names the new file.

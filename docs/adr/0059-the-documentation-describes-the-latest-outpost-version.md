@@ -21,5 +21,5 @@ Outpost's documentation is at getoutpost.dev/docs, built with Starlight inside `
 
 ## Consequences
 
-- **Every release with `next` blocks needs one more pull request**, and the docs lag behind the release until it is merged.
+- **Every release that adds `next` blocks or a new minor version needs one more pull request**, and the docs lag behind the release until it is merged.
 - **The site overrides the version of `@astrojs/markdown-satteri` that Starlight asks for**, so that Starlight and Astro use the same Markdown processor. The override goes once Starlight's range includes it.

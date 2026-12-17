@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Prepare release runs CI on the release branch this way: a PR opened with the
-  # workflow token starts no workflows, so its required checks would never report.
+  # Prepare release and `release-docs` run CI on their branches this way: a PR
+  # opened with the workflow token starts no workflows, so its required checks
+  # would never report.
   workflow_dispatch:
 
 permissions:
@@ -422,7 +423,7 @@ jobs:
           cache-from: type=gha,scope=outpost
           cache-to: type=gha,mode=max,scope=outpost
 
-  # Starts main's image with the Compose file the docs show, so a change that breaks
+  # Starts main's image with the site's Compose example, so a change that breaks
   # the documented install is not released.
   start-image:
     if: github.ref == 'refs/heads/main'
@@ -605,8 +606,7 @@ jobs:
       # once it exists, running this job again does nothing.
       - name: Open the pull request
         run: |
-          git add README.md site/src
-          if git diff --cached --quiet; then
+          if git diff --quiet; then
             echo "The docs need no change for $VERSION."
             exit 0
           fi
@@ -618,6 +618,9 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -q -c "$branch"
+          # The empty changelog entry every PR needs (.changelog/README.md).
+          printf -- '---\n---\n' > ".changelog/docs-$VERSION.md"
+          git add .changelog README.md site/src
           git commit -q -m "Update the docs for $VERSION"
           git push -q --force origin "$branch"
           gh workflow run ci.yml --ref "$branch"
@@ -627,7 +630,7 @@ jobs:
           - Blocks and pages marked \`next\` now name the version that added them, and the text they replace is gone.
           - The examples pin the new minor version, if it changed.
 
-          Merging this deploys the site. It starts from the release commit, so docs for later changes stay hidden.
+          Merging this deploys the site. Merge it before the next release, or these blocks get that version instead. The branch starts from the release commit, so docs for later changes stay hidden.
           EOF
 
   # Stages the package `tui-package` tested on npm, where a maintainer approves it
