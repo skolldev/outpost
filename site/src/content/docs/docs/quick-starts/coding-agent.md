@@ -75,6 +75,12 @@ export OUTPOST_TOKEN=<api-token>
 
 Checked with Codex CLI 0.166.
 
+### Other agents
+
+Many agents can add an MCP server themselves. After you create the token, choose **Copy configuration**,
+paste it into the agent, and ask it to add Outpost as an MCP server. The configuration holds the token,
+so the agent sees it.
+
 ## Connect over the Agent API
 
 The [Agent API](/docs/learn/access/#agent-api) offers the same Tools over plain HTTP, for agents without
