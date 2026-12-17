@@ -26,6 +26,10 @@ by the demo seeder. To refresh them, run `docker compose up -d` and
 `pnpm capture` here. `scripts/capture.mjs` lists the shots and how each entity
 is picked.
 
+`src/assets/tui/` holds screens of the Outpost TUI as coloured text, at a desktop
+and a phone width. With the same Outpost running, build the TUI (`cd tui &&
+pnpm install && pnpm build`) and run `pnpm capture:tui` here.
+
 ## Reviewing a change
 
 `scripts/review.mjs` renders the built page at 1440 / 768 / 375px in both

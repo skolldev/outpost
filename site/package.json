@@ -7,14 +7,17 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "capture": "node scripts/capture.mjs"
+    "capture": "node scripts/capture.mjs",
+    "capture:tui": "node scripts/capture-tui.mjs"
   },
   "dependencies": {
     "astro": "^7.5.2",
     "sharp": "^0.35.6"
   },
   "devDependencies": {
+    "@lydell/node-pty": "1.1.0",
     "@tailwindcss/vite": "^4.3.5",
+    "@xterm/headless": "^6.0.0",
     "playwright": "^1.65.2",
     "tailwindcss": "^4.3.5"
   }
