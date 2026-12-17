@@ -43,22 +43,22 @@ Besides the ingest metrics below, it exports the usual metrics of the Java proce
 Watch `outpost_ingest_queue_depth` first. If it keeps rising, Outpost is not keeping up. Once it reaches
 the capacity, senders are told to back off.
 
-| Metric                                     | Labels              | What it measures                                                                  |
-| ------------------------------------------ | ------------------- | --------------------------------------------------------------------------------- |
-| `outpost_ingest_queue_depth`               |                     | requests waiting to be processed                                                  |
-| `outpost_ingest_queue_capacity`            |                     | how many may wait                                                                 |
-| `outpost_ingest_queue_wait_seconds`        | `signal`            | how long telemetry waited in the queue                                            |
-| `outpost_ingest_envelopes_total`           | `outcome`           | requests from Sentry SDKs                                                         |
-| `outpost_ingest_otlp_requests_total`       | `signal`, `outcome` | requests from OpenTelemetry exporters                                             |
-| `outpost_ingest_items_total`               | `signal`, `outcome` | items queued (`accepted`) or turned away by a full queue (`rejected`)             |
-| `outpost_ingest_process_seconds`           | `signal`            | time spent processing an item                                                     |
-| `outpost_ingest_store_seconds`             | `signal`            | time spent writing a batch to the database                                        |
-| `outpost_ingest_batch_size`                |                     | requests a worker took from the queue at once                                     |
-| `outpost_ingest_flush_rows`                |                     | rows written at once                                                              |
-| `outpost_ingest_dropped_total`             | `stage`             | items lost while processing (`pipeline`) or writing (`store`); should stay at zero |
-| `outpost_ingest_duplicates_total`          |                     | Events that were already stored, such as after an SDK retried                     |
-| `outpost_ingest_spool_reaped_files_total`  |                     | leftover spool files deleted; should stay at zero                                 |
-| `outpost_ingest_spool_reaped_bytes_total`  |                     | size of those files                                                               |
+| Metric                                    | Labels              | What it measures                                                                   |
+| ----------------------------------------- | ------------------- | ---------------------------------------------------------------------------------- |
+| `outpost_ingest_queue_depth`              |                     | requests waiting to be processed                                                   |
+| `outpost_ingest_queue_capacity`           |                     | how many may wait                                                                  |
+| `outpost_ingest_queue_wait_seconds`       | `signal`            | how long telemetry waited in the queue                                             |
+| `outpost_ingest_envelopes_total`          | `outcome`           | requests from Sentry SDKs                                                          |
+| `outpost_ingest_otlp_requests_total`      | `signal`, `outcome` | requests from OpenTelemetry exporters                                              |
+| `outpost_ingest_items_total`              | `signal`, `outcome` | items queued (`accepted`) or turned away by a full queue (`rejected`)              |
+| `outpost_ingest_process_seconds`          | `signal`            | time spent processing an item                                                      |
+| `outpost_ingest_store_seconds`            | `signal`            | time spent writing a batch to the database                                         |
+| `outpost_ingest_batch_size`               |                     | requests a worker took from the queue at once                                      |
+| `outpost_ingest_flush_rows`               |                     | rows written at once                                                               |
+| `outpost_ingest_dropped_total`            | `stage`             | items lost while processing (`pipeline`) or writing (`store`); should stay at zero |
+| `outpost_ingest_duplicates_total`         |                     | Events that were already stored, such as after an SDK retried                      |
+| `outpost_ingest_spool_reaped_files_total` |                     | leftover spool files deleted; should stay at zero                                  |
+| `outpost_ingest_spool_reaped_bytes_total` |                     | size of those files                                                                |
 
 `signal` is `error`, `log`, `transaction` or `span`. OpenTelemetry requests are only `log` or `span`.
 

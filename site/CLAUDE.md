@@ -18,6 +18,7 @@ triage Issues. Most of them know Sentry. Contributor material stays in the repo.
 | Reference (`reference/`)                    | what each setting, Tool, Scope, endpoint and payload does | Learn            |
 
 - **One home per fact.** Other pages link to it, with at most a one-line gloss.
+  The Limits page is an overview, so it may repeat a value that it links to.
 - **No concept before its home.** Learn is read in order, so a page uses only
   concepts that earlier pages taught.
 - **Quick starts and guides teach nothing.** They give steps and link to the rest.

@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: Every environment variable Outpost reads, with its default.
+description: The environment variables that configure Outpost, with their defaults.
 sidebar:
   order: 1
 ---
@@ -10,8 +10,8 @@ a change.
 
 Durations take a unit, such as `30s`, `5m` or `1h`. Sizes are in bytes.
 
-Data retention, Notification Channels and Uptime Monitors have no variables. An Admin sets them under
-**Settings**.
+An Admin sets the Data Retention Policy, Notification Channels and Uptime Monitors under **Settings**,
+not with variables.
 
 ## Essential settings
 
@@ -43,7 +43,7 @@ The URL people and SDKs reach Outpost at, such as `https://outpost.example.com`.
 
 - DSNs and the OpenTelemetry endpoint
 - the MCP address shown with a new API Token
-- invitation and password reset links
+- Invitation and Password Reset links
 - links in Notifications
 
 Outpost has to be served from the root of a host. A path below it, such as
@@ -102,8 +102,8 @@ read the files again after a restart.
 
 Default: `50000`
 
-How many accepted requests may wait at once. When the queue is full, Outpost answers `429` and tells
-the sender to wait 30 seconds.
+How many accepted requests may wait at once. When the queue is full, Outpost
+[tells senders to back off](/docs/reference/sentry-compatibility/#responses).
 
 ### `OUTPOST_INGEST_MAX_BATCH`
 
@@ -157,11 +157,11 @@ cancels it. This keeps an agent's query from slowing down ingest.
 
 Default: `10000`
 
-How many expired Events data retention deletes in one database transaction.
+How many expired Events the Data Retention Policy deletes in one database transaction.
 
 ### `OUTPOST_RETENTION_CHUNK_TIMEOUT_SECONDS`
 
 Default: `30`
 
-How many seconds one step of data retention may take. A step that takes longer is left for the next
+How many seconds one step of the daily deletion of expired telemetry may take. A step that takes longer is left for the next
 daily run.

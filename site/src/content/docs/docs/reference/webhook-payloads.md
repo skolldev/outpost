@@ -9,7 +9,7 @@ A Notification Channel sends each Notification as an HTTP `POST` with `Content-T
 Its type decides the format:
 
 - **Generic JSON** is for your own receiver. Its format is versioned and documented here.
-- **Microsoft Teams** is for a Teams channel. Its format can change with any Outpost Version, so do not
+- **Teams** is for a Microsoft Teams channel. Its format can change with any Outpost Version, so do not
   build a receiver for it.
 
 ## Delivery
@@ -18,7 +18,7 @@ Its type decides the format:
 - Outpost waits 10 seconds for an answer and tries 3 times in total. After that the Notification is
   recorded as failed and is not sent again.
 - A Notification Channel gets at most 10 Notifications in a minute. Further ones are recorded as
-  suppressed and are not sent later. A test is always sent.
+  suppressed and are not sent later. A test counts towards the 10 but is never suppressed.
 - Payloads are not signed. Anyone who knows the URL can post to it, so treat the URL as a secret.
 - The URL may point to a private address or `localhost`.
 
@@ -28,10 +28,10 @@ An Issue or Incident stays visible in Outpost when its Notification was not deli
 
 Every payload has these fields:
 
-| Field     | Type    | Meaning                                                                        |
-| --------- | ------- | ------------------------------------------------------------------------------ |
-| `version` | integer | version of the format, currently `1`                                           |
-| `type`    | string  | `new_issue`, `incident_started`, `incident_resolved` or `test`                 |
+| Field     | Type    | Meaning                                                        |
+| --------- | ------- | -------------------------------------------------------------- |
+| `version` | integer | version of the format, currently `1`                           |
+| `type`    | string  | `new_issue`, `incident_started`, `incident_resolved` or `test` |
 
 Within a `version`, fields are only added. Existing fields keep their name and meaning, so ignore fields
 you do not know. All times are ISO-8601 instants in UTC.
@@ -57,21 +57,21 @@ does an Event that reopens a resolved Issue.
 }
 ```
 
-| Field               | Type           | Meaning                                                     |
-| ------------------- | -------------- | ----------------------------------------------------------- |
-| `project.id`        | integer        | id of the Project                                           |
-| `project.slug`      | string         | Project Slug                                                |
-| `project.name`      | string         | Project Name                                                |
-| `issue.id`          | integer        | id of the Issue                                             |
-| `issue.title`       | string         | exception type and message, or the message                  |
-| `issue.culprit`     | string or null | Culprit, or `null` when Outpost could not derive one        |
-| `issue.environment` | string or null | Environment Name of the first Event                         |
-| `issue.first_seen`  | string         | time of the first Event                                     |
-| `issue.link`        | string         | address of the Issue in Outpost                             |
+| Field               | Type           | Meaning                                              |
+| ------------------- | -------------- | ---------------------------------------------------- |
+| `project.id`        | integer        | id of the Project                                    |
+| `project.slug`      | string         | Project Slug                                         |
+| `project.name`      | string         | Project Name                                         |
+| `issue.id`          | integer        | id of the Issue                                      |
+| `issue.title`       | string         | exception type and message, or the message           |
+| `issue.culprit`     | string or null | Culprit, or `null` when Outpost could not derive one |
+| `issue.environment` | string or null | Environment Name of the first Event                  |
+| `issue.first_seen`  | string         | time of the first Event                              |
+| `issue.link`        | string         | address of the Issue in Outpost                      |
 
 ### `incident_started`
 
-Sent once per Incident, when the third failed Uptime Check in a row opens it.
+Sent once per Incident, when it opens.
 
 ```json
 {
@@ -91,15 +91,15 @@ Sent once per Incident, when the third failed Uptime Check in a row opens it.
 }
 ```
 
-| Field                     | Type           | Meaning                                             |
-| ------------------------- | -------------- | --------------------------------------------------- |
-| `project.*`               |                | as in `new_issue`                                   |
-| `monitor.id`              | integer        | id of the Uptime Monitor                            |
-| `monitor.url`             | string         | the probed URL                                      |
-| `monitor.environment`     | string         | Environment Name of the Uptime Monitor              |
-| `monitor.link`            | string         | address of the Uptime Monitor in Outpost            |
-| `incident.failure_reason` | string or null | the HTTP status, such as `HTTP 503`, or the error   |
-| `incident.opened_at`      | string         | when the Incident opened                            |
+| Field                     | Type           | Meaning                                           |
+| ------------------------- | -------------- | ------------------------------------------------- |
+| `project.*`               |                | as in `new_issue`                                 |
+| `monitor.id`              | integer        | id of the Uptime Monitor                          |
+| `monitor.url`             | string         | the probed URL                                    |
+| `monitor.environment`     | string         | Environment Name of the Uptime Monitor            |
+| `monitor.link`            | string         | address of the Uptime Monitor in Outpost          |
+| `incident.failure_reason` | string or null | the HTTP status, such as `HTTP 503`, or the error |
+| `incident.opened_at`      | string         | when the Incident opened                          |
 
 ### `incident_resolved`
 
@@ -135,7 +135,8 @@ Sent once per Incident, when the next successful Uptime Check closes it.
 
 ### `test`
 
-Sent when an Admin tests a Notification Channel. It ignores the channel's triggers and filters.
+Sent when an Admin tests a Notification Channel. It ignores the channel's triggers and filters. A
+disabled Notification Channel cannot be tested.
 
 ```json
 {
@@ -148,25 +149,25 @@ Sent when an Admin tests a Notification Channel. It ignores the channel's trigge
 }
 ```
 
-| Field          | Type    | Meaning                             |
-| -------------- | ------- | ----------------------------------- |
-| `channel.id`   | integer | id of the Notification Channel      |
-| `channel.name` | string  | its name                            |
-| `message`      | string  | a sentence to display               |
-| `fired_at`     | string  | when the test was sent              |
-| `link`         | string  | address of the settings in Outpost  |
+| Field          | Type    | Meaning                            |
+| -------------- | ------- | ---------------------------------- |
+| `channel.id`   | integer | id of the Notification Channel     |
+| `channel.name` | string  | its name                           |
+| `message`      | string  | a sentence to display              |
+| `fired_at`     | string  | when the test was sent             |
+| `link`         | string  | address of the settings in Outpost |
 
-## Microsoft Teams
+## Teams
 
 Outpost posts an Adaptive Card to the URL of a Teams Workflows webhook. Each card has a button that opens
 the Issue, Uptime Monitor or settings in Outpost.
 
-| Type                | Heading                    | Facts                                             |
-| ------------------- | -------------------------- | ------------------------------------------------- |
-| `new_issue`         | title of the Issue         | Project, Culprit, Environment, First seen         |
-| `incident_started`  | URL of the Uptime Monitor  | Project, Monitor, Environment, Failure, Opened    |
-| `incident_resolved` | URL of the Uptime Monitor  | Project, Monitor, Environment, Downtime, Resolved |
-| `test`              | the test message           | none                                              |
+| Type                | Heading                   | Facts                                             |
+| ------------------- | ------------------------- | ------------------------------------------------- |
+| `new_issue`         | title of the Issue        | Project, Culprit, Environment, First seen         |
+| `incident_started`  | URL of the Uptime Monitor | Project, Monitor, Environment, Failure, Opened    |
+| `incident_resolved` | URL of the Uptime Monitor | Project, Monitor, Environment, Downtime, Resolved |
+| `test`              | the test message          | none                                              |
 
 A fact without a value, such as a missing Culprit, is left out.
 
@@ -183,8 +184,20 @@ The card is wrapped in a message, as Teams expects:
         "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
         "version": "1.4",
         "body": [
-          { "type": "TextBlock", "text": "New issue", "weight": "Bolder", "size": "Small", "isSubtle": true },
-          { "type": "TextBlock", "text": "TypeError: x is undefined", "weight": "Bolder", "size": "Large", "wrap": true },
+          {
+            "type": "TextBlock",
+            "text": "New issue",
+            "weight": "Bolder",
+            "size": "Small",
+            "isSubtle": true
+          },
+          {
+            "type": "TextBlock",
+            "text": "TypeError: x is undefined",
+            "weight": "Bolder",
+            "size": "Large",
+            "wrap": true
+          },
           {
             "type": "FactSet",
             "facts": [

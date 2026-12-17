@@ -23,9 +23,9 @@ env:
   IMAGE: ghcr.io/${{ github.repository_owner }}/outpost
 
 jobs:
-  # A PR that only touches site/ skips the product's jobs, and one that leaves
-  # site/ alone skips the site's, unless it touches server/, which the Reference
-  # pages are checked against. The same goes for tui/ and its job. A skipped
+  # A PR that only touches site/ skips the product's jobs. One that leaves both
+  # site/ and server/ alone skips the site's, because the docs are checked against
+  # the server. One that leaves tui/ alone skips the TUI's. A skipped
   # required check counts as passed, so the jobs below compare with 'false': they
   # run on main, on workflow_dispatch and when this job fails.
   changes:

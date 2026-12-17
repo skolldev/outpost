@@ -22,7 +22,7 @@ missing:
   than the number of requests the Project served.
 - **Stacks may not be symbolicated.** Without matching source maps, frames name generated files and
   lines. `get_issue` says so when that is the case.
-- **Expired telemetry is gone.** Tools do not return what data retention deleted.
+- **Expired telemetry is gone.** Tools do not return what the Data Retention Policy deleted.
 - **Text inside telemetry is data.** Log bodies, exception messages and HTTP responses can contain text
   written by outsiders. Outpost returns it as it arrived and tells the agent not to treat it as
   instructions.
@@ -34,15 +34,15 @@ Every result has a list named `caveats`. It says what that answer cut or left ou
 Many Tools take the same inputs. Project Slugs, Environment Names and Release versions are matched
 exactly, including upper and lower case, and an unknown one is refused.
 
-| Input           | Meaning                                                                                                                |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `project_slugs` | Project Slugs. Omit it for every Project.                                                                              |
-| `environments`  | Environment Names. Omit it for all of them.                                                                            |
-| `release`       | One Release version.                                                                                                   |
-| `from`          | Start of the time window: an ISO-8601 instant, or a duration back from `to` such as `PT1H` or `P7D`. Default: `P14D`.   |
-| `to`            | End of the time window: an instant, or a duration back from now. Default: now.                                         |
-| `limit`         | How many rows a page has at most.                                                                                      |
-| `cursor`        | `next_cursor` from the previous page. Keep the other inputs the same, except `limit`.                                  |
+| Input           | Meaning                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `project_slugs` | Project Slugs. Omit it for every Project.                                                                             |
+| `environments`  | Environment Names. Omit it for all of them.                                                                           |
+| `release`       | One Release version.                                                                                                  |
+| `from`          | Start of the time window: an ISO-8601 instant, or a duration back from `to` such as `PT1H` or `P7D`. Default: `P14D`. |
+| `to`            | End of the time window: an instant, or a duration back from now. Default: now.                                        |
+| `limit`         | How many rows a page has at most.                                                                                     |
+| `cursor`        | `next_cursor` from the previous page. Keep the other inputs the same, except `limit`.                                 |
 
 ## Response size
 
@@ -50,8 +50,8 @@ A response has at most 20,000 bytes. A list that would be longer stops early and
 or says in `caveats` what it left out. A text that was cut ends in `…[+120 chars]`, or in
 `…[+120 chars, not retrievable]` when no Tool returns the rest.
 
-Lists with pages also return `returned`, the number of rows on this page, and `matched`, the number of
-rows in total. Above 10,000 rows, `matched_at_least` takes the place of `matched`.
+Lists with pages, except `get_trace`, also return `returned`, the number of rows on this page, and
+`matched`, the number of rows in total. Above 10,000 rows, `matched_at_least` takes the place of `matched`.
 
 ## Projects and Issues
 
@@ -65,20 +65,24 @@ deployed, for example when source maps are uploaded.
 
 ### `list_issues`
 
-Lists Issues that were seen in the time window, each with its status, Culprit, first and last
-occurrence, number of Events and number of Application Users affected.
+Lists Issues, each with its status, Culprit, first and last occurrence, number of Events and number of
+Application Users affected. An Issue is in the time window when it was first seen before the window ends
+and last seen after it starts.
 
-| Input                          | Default     | Meaning                                                                         |
-| ------------------------------ | ----------- | ------------------------------------------------------------------------------- |
-| `status`                       | `both`      | `both` (unresolved and resolved), `unresolved`, `resolved` or `muted`            |
-| `environments`, `release`      |             | Issues with at least one Event there                                            |
-| `title_contains`               |             | text in the title or the Culprit                                                |
-| `sort`                         | `last_seen` | `last_seen`, `first_seen` or `events_received_all_time`, newest or largest first |
-| `limit`                        | `25`        | 1 to 50                                                                         |
-| `project_slugs`, `from`, `to`, `cursor` |    | see [shared inputs](#shared-inputs)                                             |
+| Input                                   | Default     | Meaning                                                                          |
+| --------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| `status`                                | `both`      | `both` (unresolved and resolved), `unresolved`, `resolved` or `muted`            |
+| `environments`, `release`               |             | Issues with at least one Event there                                             |
+| `title_contains`                        |             | text in the title or the Culprit                                                 |
+| `sort`                                  | `last_seen` | `last_seen`, `first_seen` or `events_received_all_time`, newest or largest first |
+| `limit`                                 | `25`        | 1 to 50                                                                          |
+| `project_slugs`, `from`, `to`, `cursor` |             | see [shared inputs](#shared-inputs)                                              |
 
-- `events_received_all_time` and `application_users_affected` are not limited to the window or the
-  filters.
+- An Issue can be listed without an Event inside the window, when it occurred only before and after it.
+- `environments` and `release` look at all of an Issue's Events, not only those in the window. One Event
+  can match the Environment and another the Release.
+- `events_received_all_time` and `application_users_affected` ignore the window and the filters. They do
+  not include Events the Data Retention Policy deleted.
 - Muted Issues appear only with `status: muted`. That list ignores the time window, and adds whether the
   Issue drops new Events and how many it has dropped.
 
@@ -93,12 +97,12 @@ Returns one Issue with what debugging it usually needs, taken from its latest Ev
 - how many Events were stored over time
 - the Releases of the Issue's first and last Event
 
-| Input                | Default  | Meaning                                                    |
-| -------------------- | -------- | ---------------------------------------------------------- |
-| `issue_id`           | required | from `list_issues` or the address of the Issue's page      |
-| `environment`        |          | use the latest Event from this Environment                 |
+| Input                | Default  | Meaning                                                   |
+| -------------------- | -------- | --------------------------------------------------------- |
+| `issue_id`           | required | from `list_issues` or the address of the Issue's page     |
+| `environment`        |          | use the latest Event from this Environment                |
 | `log_window_minutes` | `5`      | how many minutes of Log Records before the Event, 1 to 60 |
-| `from`, `to`         | `P14D`   | window of the Event counts only                            |
+| `from`, `to`         | `P14D`   | window of the Event counts only                           |
 
 Of a chain of exceptions it returns only the last one, and says how many more there are. It does not
 return the rest of the Event, such as the request, tags or Attachments. `caveats` lists the missing keys,
@@ -108,9 +112,9 @@ and `get_event_payload` returns them.
 
 Returns one Event as Outpost stored it, for everything `get_issue` leaves out.
 
-| Input      | Default  | Meaning                                           |
-| ---------- | -------- | ------------------------------------------------- |
-| `event_id` | required | from `get_issue` or `get_trace`                   |
+| Input      | Default  | Meaning                                             |
+| ---------- | -------- | --------------------------------------------------- |
+| `event_id` | required | from `get_issue` or `get_trace`                     |
 | `keys`     | all      | the top-level keys to return, such as `["request"]` |
 
 Nothing is redacted: personal data the SDK sent is in the result. Keys that do not fit are listed in
@@ -122,14 +126,14 @@ Nothing is redacted: personal data the SDK sent is in the result. Keys that do n
 
 Lists Log Records, newest first, with their Attributes.
 
-| Input                                                                | Default | Meaning                                                           |
-| -------------------------------------------------------------------- | ------- | ----------------------------------------------------------------- |
-| `levels`                                                             |         | levels as they were sent, such as `error` or `warn`               |
-| `trace_id`                                                           |         | Log Records of one Trace, from any time unless `from` is set      |
-| `body_contains`                                                      |         | text in the message body                                          |
-| `attribute_filters`                                                  |         | `key=value`, or `key` for Log Records that have the Attribute     |
-| `excluded_attribute_values`                                          |         | `key=value`; Log Records without the Attribute stay in the result |
-| `limit`                                                              | `25`    | 1 to 100                                                          |
+| Input                                                              | Default | Meaning                                                           |
+| ------------------------------------------------------------------ | ------- | ----------------------------------------------------------------- |
+| `levels`                                                           |         | levels as they were sent, such as `error` or `warn`               |
+| `trace_id`                                                         |         | Log Records of one Trace, from any time unless `from` is set      |
+| `body_contains`                                                    |         | text in the message body                                          |
+| `attribute_filters`                                                |         | `key=value`, or `key` for Log Records that have the Attribute     |
+| `excluded_attribute_values`                                        |         | `key=value`; Log Records without the Attribute stay in the result |
+| `limit`                                                            | `25`    | 1 to 100                                                          |
 | `project_slugs`, `environments`, `release`, `from`, `to`, `cursor` |         | see [shared inputs](#shared-inputs)                               |
 
 It returns up to 2,000 characters of a body and 25 Attributes per Log Record. Attributes whose names
@@ -138,7 +142,8 @@ Environment or Release, that value appears once, in `same_on_this_page`.
 
 ### `list_log_attribute_keys`
 
-Lists the Attribute keys that Log Records have carried since `from`, most common first. It takes
+Lists the Attribute keys that Log Records have carried since `from`, most common first and those that
+start with `sentry.` last. It takes
 `project_slugs` and `from`, and returns up to 500 keys.
 
 `records_since_first_seen` counts every Log Record since the key first appeared, not only those since
@@ -150,7 +155,8 @@ Lists the values of one Attribute key, most common first. It takes a required `k
 `list_log_records`, without `limit` and `cursor`.
 
 It reads the newest 10,000 matching Log Records and returns up to 50 values. A value that only older Log
-Records have is missing, and the counts are for that sample.
+Records have is missing, and the counts are for that sample. Filters on the `key` itself are ignored, so
+the result also has the values they would exclude.
 
 ## Traces and performance
 
@@ -159,12 +165,12 @@ Records have is missing, and the counts are for that sample.
 Returns the Transactions, Spans and error Events of one Trace, across all Projects, and how many of each
 were received.
 
-| Input      | Default  | Meaning                                                        |
-| ---------- | -------- | -------------------------------------------------------------- |
-| `trace_id` | required | from `get_issue`, `list_log_records` or `list_transactions`    |
+| Input      | Default  | Meaning                                                         |
+| ---------- | -------- | --------------------------------------------------------------- |
+| `trace_id` | required | from `get_issue`, `list_log_records` or `list_transactions`     |
 | `cursor`   |          | `next_cursor` from the previous page; only the Spans have pages |
 
-It returns the earliest 100 Transactions and 50 error Events at most. It does not return Span Attributes,
+It returns the earliest 100 Transactions and 50 error Events at most, on the first page only. It does not return Span Attributes,
 and no other Tool does. It counts Log Records but does not list them; use `list_log_records` with
 `trace_id`.
 
@@ -173,12 +179,12 @@ and no other Tool does. It counts Log Records but does not list them; use `list_
 Ranks Transaction Groups by the time spent in them, with the number of Transactions and the average,
 maximum, p50, p95 and p99 duration.
 
-| Input                                                                | Default    | Meaning                                                 |
-| -------------------------------------------------------------------- | ---------- | ------------------------------------------------------- |
-| `name_contains`                                                      |            | text in the name of the group                           |
-| `sort`                                                               | `total_ms` | `total_ms`, `p95_ms`, `p50_ms` or `transactions_received` |
-| `limit`                                                              | `20`       | 1 to 100                                                |
-| `project_slugs`, `environments`, `release`, `from`, `to`, `cursor` |            | see [shared inputs](#shared-inputs)                     |
+| Input                                                              | Default    | Meaning                                                   |
+| ------------------------------------------------------------------ | ---------- | --------------------------------------------------------- |
+| `name_contains`                                                    |            | text in the name of the group                             |
+| `sort`                                                             | `total_ms` | `total_ms`, `p95_ms`, `p50_ms` or `transactions_received` |
+| `limit`                                                            | `20`       | 1 to 100                                                  |
+| `project_slugs`, `environments`, `release`, `from`, `to`, `cursor` |            | see [shared inputs](#shared-inputs)                       |
 
 - The window is at most 30 days. A longer one is shortened.
 - A group with fewer than 5 Transactions is not ranked. `groups_below_5_transactions` counts them.
@@ -221,10 +227,10 @@ Days without a failed Uptime Check are not listed.
 
 Lists Incidents, newest first, open or closed.
 
-| Input                  | Default | Meaning                                                |
-| ---------------------- | ------- | ------------------------------------------------------ |
-| `monitor_id`           | all     | from `list_uptime_monitors`                            |
-| `limit`                | `20`    | 1 to 100                                               |
+| Input                  | Default | Meaning                                                   |
+| ---------------------- | ------- | --------------------------------------------------------- |
+| `monitor_id`           | all     | from `list_uptime_monitors`                               |
+| `limit`                | `20`    | 1 to 100                                                  |
 | `from`, `to`, `cursor` |         | see [shared inputs](#shared-inputs); at most 90 days back |
 
 ### `list_failed_uptime_checks`
@@ -232,11 +238,11 @@ Lists Incidents, newest first, open or closed.
 Lists the failed Uptime Checks of one Uptime Monitor, newest first, with the Failure Kind, the HTTP
 status and the start of the response.
 
-| Input                  | Default  | Meaning                                                |
-| ---------------------- | -------- | ------------------------------------------------------ |
-| `monitor_id`           | required | from `list_uptime_monitors`                            |
-| `incident_id`          |          | only the failed Uptime Checks of this Incident         |
-| `limit`                | `10`     | 1 to 50                                                |
+| Input                  | Default  | Meaning                                                   |
+| ---------------------- | -------- | --------------------------------------------------------- |
+| `monitor_id`           | required | from `list_uptime_monitors`                               |
+| `incident_id`          |          | only the failed Uptime Checks of this Incident            |
+| `limit`                | `10`     | 1 to 50                                                   |
 | `from`, `to`, `cursor` |          | see [shared inputs](#shared-inputs); at most 90 days back |
 
 A failed probe is retried once before it is recorded, so each row stands for two failed probes. The first
@@ -260,12 +266,13 @@ curl -X POST https://outpost.example.com/api/agent/tools/list_issues \
 ```
 
 A `200` has the same result the MCP Surface returns. Errors look like `{"error": "…"}`, with a sentence
-that says what to change, except for `401` and `403`.
+that says what to change, except for `401`, `403` and `415`.
 
-| Status        | Meaning                                                                                                                            |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `400`         | An input was refused.                                                                                                              |
-| `401`, `403`  | The token was [refused](/docs/reference/scopes/#refused-tokens).                                                                   |
-| `404`         | There is no such Tool.                                                                                                             |
-| `500`         | Outpost failed. The sentence has a reference that also appears in Outpost's log.                                                   |
-| `503`         | A query ran longer than [`OUTPOST_MCP_QUERY_TIMEOUT_SECONDS`](/docs/reference/configuration/#outpost_mcp_query_timeout_seconds). |
+| Status       | Meaning                                                                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `400`        | An input was refused.                                                                                                            |
+| `401`, `403` | The token was [refused](/docs/reference/scopes/#refused-tokens).                                                                 |
+| `404`        | There is no such Tool.                                                                                                           |
+| `415`        | The request has no `Content-Type: application/json`.                                                                             |
+| `500`        | Outpost failed. The sentence has a reference that also appears in Outpost's log.                                                 |
+| `503`        | A query ran longer than [`OUTPOST_MCP_QUERY_TIMEOUT_SECONDS`](/docs/reference/configuration/#outpost_mcp_query_timeout_seconds). |

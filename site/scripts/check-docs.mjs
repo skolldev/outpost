@@ -10,7 +10,7 @@ import { brokenLinks, docsUrls, readRedirects, readSite, urlProblems } from './d
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const URLS = at('docs-urls.txt');
-const server = (path) => readFileSync(at(`../server/src/${path}`), 'utf8');
+const serverSource = (path) => readFileSync(at(`../server/src/${path}`), 'utf8');
 
 function build(view) {
   const directory = at(`.check/${view}`);
@@ -43,9 +43,9 @@ if (LAUNCHED && process.argv.includes('--update')) {
 // The code is ahead of the published docs, so the upcoming ones have to match it.
 const uncovered = coverageProblems(
   {
-    applicationYaml: server('main/resources/application.yaml'),
-    mcpSurface: server('test/resources/approved-mcp-surface.json'),
-    apiTokenService: server('main/java/dev/outpost/auth/ApiTokenService.java'),
+    applicationYaml: serverSource('main/resources/application.yaml'),
+    mcpSurface: serverSource('test/resources/approved-mcp-surface.json'),
+    apiTokenService: serverSource('main/java/dev/outpost/auth/ApiTokenService.java'),
   },
   upcoming,
 );
