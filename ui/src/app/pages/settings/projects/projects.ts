@@ -179,7 +179,6 @@ export class ProjectsSettings {
   tracesSampleRate: 1.0,
   integrations: [Sentry.browserTracingIntegration()],
   tracePropagationTargets: ["https://api.example.com"],
-  enableLogs: true,
 });`;
   }
 
@@ -189,7 +188,8 @@ export class ProjectsSettings {
   environment: prod
   release: my-app@\${APP_VERSION}
   traces-sample-rate: 1.0
-  logs.enabled: true`;
+  logs:
+    enabled: true`;
   }
 
   otlpSnippet(key: ProjectKey): string {

@@ -161,6 +161,12 @@
             <pre
               class="mb-3 overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
               >{{ angularSnippet(key.dsn) }}</pre>
+            <p class="mb-2 text-xs text-muted-foreground">
+              In Angular, <code class="rounded bg-muted px-1">Sentry.logger.info(…)</code> sends Log
+              Records. Spring Boot sends them only with
+              <code class="rounded bg-muted px-1">io.sentry:sentry-logback</code> as a dependency,
+              next to the starter.
+            </p>
             <pre
               class="overflow-x-auto rounded bg-muted/60 p-3 text-xs leading-relaxed text-foreground"
               >{{ springSnippet(key.dsn) }}</pre>

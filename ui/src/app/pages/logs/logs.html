@@ -244,11 +244,12 @@
         }
       } @else {
         <p hlmEmptyDescription>
-          Not sending log records yet? Turn on logs in a Sentry SDK (<code
-            class="whitespace-nowrap rounded bg-muted px-1"
-            >enableLogs: true</code
-          >, or <code class="whitespace-nowrap rounded bg-muted px-1">logs.enabled: true</code> in
-          Spring Boot), or send them from an OpenTelemetry exporter.
+          Not sending log records yet? Call
+          <code class="whitespace-nowrap rounded bg-muted px-1">Sentry.logger</code> in a browser
+          Sentry SDK, set
+          <code class="whitespace-nowrap rounded bg-muted px-1">logs.enabled: true</code> and add
+          <code class="whitespace-nowrap rounded bg-muted px-1">sentry-logback</code> in Spring
+          Boot, or send them from an OpenTelemetry exporter.
         </p>
         @if (session.isAdmin()) {
           <p hlmEmptyDescription>

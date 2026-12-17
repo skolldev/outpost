@@ -340,6 +340,24 @@ describe('ProjectsSettings', () => {
     );
   });
 
+  it('shows Sentry SDK snippets that send Log Records with current SDKs', async () => {
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([KEY])),
+    );
+    await renderProjects();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: /shop-frontend/ }));
+
+    const sentry = await screen.findByRole('region', { name: 'Sentry SDK' });
+    expect(sentry).not.toHaveTextContent('enableLogs');
+    expect(sentry).toHaveTextContent(
+      'In Angular, Sentry.logger.info(…) sends Log Records. Spring Boot sends them only with io.sentry:sentry-logback as a dependency, next to the starter.',
+    );
+    expect(sentry.textContent).toContain('  logs:\n    enabled: true');
+  });
+
   it("shows the active key's OTLP endpoint and header for OpenTelemetry exporters, with metrics off", async () => {
     const revoked: ProjectKey = {
       ...KEY,
