@@ -154,7 +154,7 @@ Outpost is built for individuals and small teams.
 Images are published to
 [`ghcr.io/skolldev/outpost`](https://github.com/skolldev/outpost/pkgs/container/outpost).
 
-**Pin a minor version in production,** such as `:0.2`, which follows that line's patch
+**Pin a minor version in production,** such as `:0.5`, which follows that line's patch
 releases. Before 1.0 a new minor version may change behaviour. `:latest` is fine for trying
 Outpost out.
 
@@ -179,7 +179,7 @@ Nothing to clone or build:
 # compose.yml
 services:
   outpost:
-    image: ghcr.io/skolldev/outpost:0.4 # follows 0.4.x patch releases
+    image: ghcr.io/skolldev/outpost:0.5 # follows 0.5.x patch releases
     restart: unless-stopped
     ports: ["8080:8080"]
     environment:
@@ -233,7 +233,7 @@ spec:
       terminationGracePeriodSeconds: 60 # the ingest drain needs it; the 30s default cuts it short
       containers:
         - name: outpost
-          image: ghcr.io/skolldev/outpost:0.4
+          image: ghcr.io/skolldev/outpost:0.5
           ports: [{ containerPort: 8080 }]
           env:
             - {
