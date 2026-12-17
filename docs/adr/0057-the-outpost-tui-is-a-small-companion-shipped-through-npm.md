@@ -44,4 +44,4 @@ The [[Outpost TUI]] is a terminal interface a developer leaves open beside other
 - **A network configured only through PAC needs `HTTPS_PROXY` set by hand** if the Installation is behind that proxy.
 - **The live tail may be held back by a proxy that buffers responses.** `NO_PROXY` for the Installation's host is the answer.
 - **The repository now has React, in `tui/`, beside Angular.**
-- **A release has a second artifact.** The release build publishes the package CI tested, not a rebuild, as it does for the image. CI installs that package and starts it on Windows, macOS and Linux first. npm offers it only after a maintainer approves it (ADR-0042), so a new Outpost Version can be out a little before its TUI.
+- **A release has a second artifact.** The release build publishes the package CI tested, not a rebuild, as it does for the image. CI installs that package and starts it on Windows, macOS and Linux first. The server's release does not wait for that, and npm offers the package only after a maintainer approves it, so a new Outpost Version can be out before its TUI, or without one (ADR-0042).
