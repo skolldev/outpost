@@ -465,14 +465,15 @@ jobs:
 
   # A release build is a main commit that changes the version line in
   # server/build.gradle (ADR-0042); `push-image` reports a version without `+` for it.
-  # Once ui, server, push-image and tui pass, the image CI built and tested from that
+  # Once ui, server and push-image pass, the image CI built and tested from that
   # commit gets the release tags without a rebuild, and the vX.Y.Z tag and the
-  # GitHub Release are created. Unlike `publish`, this job shares no concurrency
-  # group, so a later main commit cannot replace it while it waits. Re-running
-  # a failed release build's checks publishes it.
+  # GitHub Release are created. Only `release-tui` waits for tui, so a missing
+  # macOS runner does not hold back the server. Unlike `publish`, this job shares
+  # no concurrency group, so a later main commit cannot replace it while it waits.
+  # Re-running a failed release build's checks publishes it.
   release:
     if: github.ref == 'refs/heads/main' && !contains(needs.push-image.outputs.version, '+')
-    needs: [ui, server, push-image, tui]
+    needs: [ui, server, push-image]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -555,7 +556,7 @@ jobs:
   # with two-factor authentication (ADR-0042). npm trusts this workflow by its file
   # name, so there is no npm token, and renaming ci.yml breaks this job.
   release-tui:
-    needs: [push-image, release]
+    needs: [push-image, release, tui]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -570,6 +571,19 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: tui-package
+
+      # `release` may have passed long before tui does. npm gives a staged package
+      # the `latest` tag, so a late re-run must not stage an older version.
+      - name: Refuse to stage behind a newer Outpost Version
+        run: |
+          newest=$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'refs/tags/v*' \
+            | sed 's#.*refs/tags/v##' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -V | tail -n 1)
+          if [ "$newest" != "$VERSION" ]; then
+            echo "::error::The newest Outpost Version is $newest, so the TUI for $VERSION is not staged."
+            exit 1
+          fi
 
       - name: Stage the TUI on npm
         run: |
