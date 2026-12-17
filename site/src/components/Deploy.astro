@@ -32,7 +32,9 @@ metadata: { name: outpost }
 spec:
   replicas: 1                    # single instance: do not scale up
   strategy: { type: Recreate }   # avoid two instances running during rollout
+  selector: { matchLabels: { app: outpost } }
   template:
+    metadata: { labels: { app: outpost } }
     spec:
       terminationGracePeriodSeconds: 60
       containers:
