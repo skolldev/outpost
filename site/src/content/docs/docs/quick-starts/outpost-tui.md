@@ -43,6 +43,11 @@ before you start it.
 The preset gives the token [`issues:write`](/docs/reference/scopes/#issueswrite) as well as
 `telemetry:read`, so the TUI can resolve and mute Issues.
 
+When `OUTPOST_URL` and `OUTPOST_TOKEN` are already set, for example for a
+[coding agent](/docs/quick-starts/coding-agent/), the TUI uses them and skips sign-in. A token made for
+an agent usually has only `telemetry:read`, so the TUI cannot resolve or mute Issues with it. To do
+that, start the TUI where the two are unset, or point `OUTPOST_TOKEN` at a token made with the preset.
+
 ## Use it
 
 Unresolved Issues are at the top, and Log Records at `warn` and above below them. `?` lists every key,
