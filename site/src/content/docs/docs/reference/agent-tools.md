@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-A [Tool](/docs/learn/access/#coding-agents) is one read-only operation that a coding agent can call. Outpost offers the same Tools in two
+A [Tool](/docs/learn/access/#tools) is one read-only operation that a coding agent can call. Outpost offers the same Tools in two
 ways:
 
 - the **MCP Surface**, at `/mcp`, for agents that support MCP over streamable HTTP

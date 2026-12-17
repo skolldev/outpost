@@ -8,25 +8,32 @@ sidebar:
 
 Outpost has three kinds of access, and each has its own credential:
 
-| Who                                           | Uses                     | To                            |
-| --------------------------------------------- | ------------------------ | ----------------------------- |
-| a person in the browser                       | a Session, after sign-in | use and manage Outpost        |
-| an SDK or OpenTelemetry exporter              | a Project Key            | send telemetry to one Project |
-| `sentry-cli`, the Outpost TUI, a coding agent | an API Token             | do what its Scopes allow      |
+| Who                                        | Uses                     | To                            |
+| ------------------------------------------ | ------------------------ | ----------------------------- |
+| a person in the browser                    | a Session, after sign-in | use and manage Outpost        |
+| an SDK or OpenTelemetry exporter           | a Project Key            | send telemetry to one Project |
+| `sentry-cli`, a terminal or a coding agent | an API Token             | do what its Scopes allow      |
 
 No credential works where another is expected. An API Token cannot sign in to the browser, and a
 Project Key cannot read anything.
 
+[Limits](/docs/reference/limits/#access) gives how long each credential lasts.
+
 ## Outpost Users
 
-An Outpost User is a person who can sign in to Outpost. Each has one of two roles:
+An Outpost User is a person who can sign in to Outpost. Everyone who can sign in sees every Project.
+
+### Roles
+
+Each Outpost User is an Admin or a Member:
 
 - An **Admin** manages the Installation: Projects and their Project Keys, Uptime Monitors, Notification
-  Channels, the Data Retention Policy, Outpost Users and every API Token.
+  Channels, the Data Retention Policy, Outpost Users and every API Token. All of these are under
+  **Settings**.
 - A **Member** can see all telemetry, change Issue status, and create API Tokens for their own use.
+  **Settings → API tokens** is the only part of **Settings** a Member can open.
 
-Everything else under **Settings** is for Admins only. A role cannot be changed after the account is
-created.
+A role cannot be changed after the account is created.
 
 The first Admin is created from [`OUTPOST_ADMIN_EMAIL`](/docs/reference/configuration/#outpost_admin_email)
 and [`OUTPOST_ADMIN_PASSWORD`](/docs/reference/configuration/#outpost_admin_password) when the
@@ -34,23 +41,22 @@ Installation starts with no accounts. Outpost refuses to delete the last Admin.
 
 ### Invitations
 
-An Admin adds people with an **Invitation**, under **Settings → Outpost users**. The Admin chooses
-only the role, and Outpost shows a link once. Whoever opens the link picks their own email address and
-password. The link works once and expires after 7 days.
+An Admin adds people with an Invitation, under **Settings → Outpost users**. The Admin chooses only
+the role, and Outpost shows a link once. Whoever opens the link picks their own email address and
+password. The link works once, and expires.
 
 An Admin never sets or learns anyone's password.
 
 ### Sessions
 
-Signing in starts a **Session**, which lasts 14 days. A Session is not ended by deleting the account or
-changing its password. Someone who has left can keep using Outpost until their Session expires, so
+Signing in starts a Session, which expires on its own. A Session is not ended by deleting the account
+or changing its password. Someone who has left can keep using Outpost until their Session expires, so
 also revoke their API Tokens. Deleting an account does that for their Personal Tokens.
 
 ### Password Resets
 
-Outpost does not send email. When someone forgets their password, an Admin creates a
-**Password Reset** for their account and passes the link on. It works once, for 24 hours, and leaves
-existing Sessions signed in.
+Outpost does not send email. When someone forgets their password, an Admin creates a Password Reset for
+their account and passes the link on. It works once, and leaves existing Sessions signed in.
 
 ## Project Keys
 
@@ -59,7 +65,7 @@ safe to ship inside a browser bundle or a mobile app.
 
 A Project gets its first Project Key when it is created. Under **Settings → Projects**, an Admin can add
 more, revoke one, or enable a revoked one again. To rotate a key, add a new one, deploy it, then revoke
-the old one. A request with a revoked key is refused with a `403`.
+the old one.
 
 ### DSNs
 
@@ -77,49 +83,55 @@ that before you copy any DSN. An OpenTelemetry exporter uses the same Project Ke
 ## API Tokens
 
 An API Token is a secret that lets a tool act on Outpost without a Session. It is shown once, when it is
-created under **Settings → API tokens**. Every API Token is one of two kinds:
+created under **Settings → API tokens**. A Member sees and revokes only their own tokens. An Admin sees
+and revokes all of them.
 
-- A **Personal Token** belongs to the Outpost User who created it. It stops working the moment that
-  account is deleted. Admins and Members can create one.
-- An **Installation Token** belongs to the Installation, so it outlives whoever created it. Use it for
-  CI. Only an Admin can create one.
+A token may have an expiry. It is fixed when the token is created and cannot be extended, so to keep
+going you create a new token and swap it in. An expired token stays listed until someone revokes it.
 
-A token can expire after 7, 30, 90 or 365 days, or never. The expiry is fixed when it is created and
-cannot be extended. To keep going, create a new token and swap it in. An expired token stays listed
-until someone revokes it.
+### Personal Tokens
 
-A Member sees and revokes only their own tokens. An Admin sees and revokes all of them.
+A Personal Token belongs to the Outpost User who created it. It stops working the moment that account
+is deleted. Admins and Members can create one.
+
+### Installation Tokens
+
+An Installation Token belongs to the Installation, so it outlives whoever created it. Use one for CI.
+Only an Admin can create one.
 
 ## Scopes
 
 A Scope is a permission an API Token carries. The Scopes are chosen when the token is created, and
-cannot be changed:
+cannot be changed. There are three:
 
-- `telemetry:read` reads telemetry. Coding agents and the Outpost TUI need it.
-- `issues:write` changes Issue status from the Outpost TUI.
-- `artifacts:write` lets `sentry-cli` upload source maps. Only an Admin can grant it.
+- [`telemetry:read`](/docs/reference/scopes/#telemetryread), for coding agents and the Outpost TUI
+- [`issues:write`](/docs/reference/scopes/#issueswrite), for changing Issue status from the Outpost TUI
+- [`artifacts:write`](/docs/reference/scopes/#artifactswrite), for uploading source maps with
+  `sentry-cli`
 
-No Scope manages settings, Projects or Outpost Users. [Scopes](/docs/reference/scopes/) has the details.
+## Coding agents
 
-## Tools that use API Tokens
+### Tools
 
-### Coding agents
+A Tool is one operation a coding agent can call, such as one that returns an Issue with its stack,
+Trace and surrounding Log Records. A Tool reports the telemetry Outpost received, and the agent draws the
+conclusions. Tools only read. [Agent Tools](/docs/reference/agent-tools/) lists them.
 
-The **MCP Surface**, at `/mcp`, offers telemetry to AI agents as a set of **Tools**, such as one that
-returns an Issue with its stack, Trace and surrounding Log Records. Agents that cannot use MCP call the
-same Tools over plain HTTP, through the **Agent API**. Both need `telemetry:read`, and neither changes
-anything, whatever other Scopes the token has.
+### MCP Surface
 
-A Tool reports the telemetry Outpost received. The agent draws the conclusions. The Agent API is made
-for agents, not scripts, and may change in any Outpost Version.
-[Agent Tools](/docs/reference/agent-tools/) lists them.
+The MCP Surface offers the Tools to agents that support MCP. It is part of Outpost, at `/mcp`, not a
+separate server.
 
-### The Outpost TUI
+### Agent API
+
+The Agent API offers the same Tools over plain HTTP, for agents that cannot use MCP. It is made for
+agents, not scripts, and may change in any Outpost Version.
+
+## Outpost TUI
 
 The Outpost TUI is a terminal view you keep open beside other work. It shows new Issues and follows Log
 Records as they arrive, and resolves or mutes an Issue with one key. Everything else is done in the
 browser.
 
-It signs in with an API Token, and on its first start opens the page that creates a Personal Token
-for it. With only `telemetry:read` it shows everything but cannot change
-Issue status, which takes `issues:write` too.
+It signs in with an API Token, and on its first start opens the page that creates a Personal Token for
+it. Without `issues:write` it shows everything but cannot change Issue status.

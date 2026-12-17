@@ -7,12 +7,12 @@ sidebar:
 ---
 
 Issues say what broke. Traces say what a request did, and how long each part took. Log Records say what
-your code wrote along the way. Outpost links all three by the trace ID.
+your code wrote along the way. Outpost links all three by the Trace ID.
 
 ## Traces
 
 A Trace is one activity followed across your code, such as a page load and the API requests it made. It
-has one trace ID, which the SDKs pass from service to service. A Trace can cross Projects, and can mix
+has one Trace ID, which the SDKs pass from service to service. A Trace can cross Projects, and can mix
 Projects that use Sentry SDKs and OpenTelemetry exporters.
 
 A Trace is made of Transactions and Spans.
@@ -26,14 +26,19 @@ each.
 How Outpost recognizes a Transaction depends on the sender:
 
 - A Sentry SDK sends a `transaction` item, or streams a segment span. Both are a Transaction.
-- An OpenTelemetry exporter sends only spans. A span is a Transaction when it has no parent, its parent
-  is in another process, or it handles an incoming request or message.
+- An OpenTelemetry exporter sends only spans. Outpost treats a span as a Transaction when it starts a
+  process's part of the Trace, or handles an incoming request or message.
+  [OpenTelemetry](/docs/reference/opentelemetry/#how-data-is-mapped) gives the exact rule.
 
 ### Spans
 
 A Span is one timed operation inside a Transaction, such as a database query or an outgoing HTTP
-request. Spans nest, and each records its duration. A Span may carry **Attributes**: named values such
-as the HTTP method or a database operation.
+request. Spans nest, and each records its duration. A Span may carry Attributes.
+
+### Attributes
+
+An Attribute is a named value on a Span, such as the HTTP method, a database operation or
+a cart value.
 
 ### Trace waterfall
 
@@ -59,46 +64,47 @@ Performance measures duration only. It has no failure rate, because Issues alrea
 
 ## Log Records
 
-A Log Record is one line your code logged. It has a time, a level, a message body and Attributes. It
+A Log Record is one line your code logged. It has a time, a level, a message body and Attributes, like a Span's. It
 arrives from a Sentry SDK's logging or from an OpenTelemetry exporter.
 
 **Logs** searches Log Records by level, message body and Attributes, or follows them live as they arrive.
 
-### Attribute filters
+### Attribute Filters
 
-An Attribute filter matches Log Records whose Attribute equals a value, or does not. Values compare as
+An Attribute Filter matches Log Records whose Attribute equals a value, or does not. Values compare as
 text, so `42` matches both the number and the string. A Log Record without the Attribute passes every
 "does not equal" filter on it.
 
-Outpost keeps a catalogue of the Attribute keys each Project's Log Records have carried, so that
-**Add filter** and coding agents can suggest them. It does not catalogue values. Suggested values are
+### Attribute Key Catalog
+
+The Attribute Key Catalog lists the Attribute keys each Project's Log Records have carried, so that
+**Add filter** can suggest them. It does not list values. Suggested values are
 sampled from recent Log Records.
 
 ## How they link
 
-Outpost links telemetry by trace ID when you look at it, not when it arrives. Telemetry that carries the
-same trace ID belongs to the same Trace, in whatever order it arrived.
+Outpost links telemetry by Trace ID when you look at it, not when it arrives. Telemetry that carries the
+same Trace ID belongs to the same Trace, in whatever order it arrived.
 
 | From                | To                                                               |
 | ------------------- | ---------------------------------------------------------------- |
 | An Issue            | the Trace of the Event shown, and the Log Records in that Trace  |
 | A Trace             | its Transactions, Spans, Events and Log Records, across Projects |
-| A Log Record        | its Trace, when it carries a trace ID                            |
+| A Log Record        | its Trace, when it carries a Trace ID                            |
 | A Transaction Group | its Traces that took at least as long as its p95                 |
 
-An Event without a trace ID shows the Log Records of its Project from 60 seconds either side instead.
+An Event without a Trace ID shows the Log Records of its Project from 60 seconds either side instead.
 
 A link is only as good as the SDK's setup. If the SDK does not trace, or the service that called it did
-not pass the trace ID on, the parts arrive as separate Traces, or with no Trace.
+not pass the Trace ID on, the parts arrive as separate Traces, or with no Trace.
 
 ## Data Retention Policy
 
-By default, Outpost keeps telemetry until you delete it. An Admin can set a Data Retention Policy under
-**Settings → Data retention**, and Outpost then deletes Events, Log Records, Transactions and Spans
-older than 30, 60, 90 or 180 days, once a day.
+By default, Outpost keeps telemetry until you delete it. A Data Retention Policy, set under
+**Settings → Data retention**, makes Outpost delete Events, Log Records, Transactions and Spans once they
+are older than the period it names.
 
 - An Issue disappears when its last Event is deleted.
 - A muted Issue stays, even with no Events left, so its next Event does not arrive as a new Issue.
-- Uptime Checks are kept for 90 days, or for the policy's period if one is set.
 
 [Limits](/docs/reference/limits/#history) lists how long each kind of data is kept.

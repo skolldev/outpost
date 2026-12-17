@@ -14,10 +14,14 @@ is one thing to look at.
 An Event is one error, or error-like message, that a Sentry SDK captured. It belongs to one Project and
 one Issue. It keeps everything the SDK sent, such as the stack trace, breadcrumbs, request and tags.
 
-An **Application User** is a user of your application whom an Event identifies. Outpost counts them
+### Application Users
+
+An Application User is a user of your application whom an Event identifies. Outpost counts them
 for each Issue. They are not people who can sign in to Outpost.
 
-An **Attachment** is a file the SDK sent with one Event, such as a log file. It is kept with that Event,
+### Attachments
+
+An Attachment is a file the SDK sent with one Event, such as a log file. It is kept with that Event,
 up to a [size limit](/docs/reference/limits/#ingest).
 
 ## Issues
@@ -28,9 +32,9 @@ two Projects is two Issues.
 The Issue list shows how many Events each Issue has, how many Application Users they affected, and when
 the first and the last arrived.
 
-### Grouping
+### Fingerprints
 
-Every Event gets a **Fingerprint** when it arrives. Events in a Project with the same Fingerprint
+Outpost groups Events by their Fingerprint. Every Event gets one when it arrives. Events in a Project with the same Fingerprint
 belong to the same Issue. Outpost takes the first of these that the Event has:
 
 1. The `fingerprint` the SDK sent. `{{ default }}` in it stands for the Fingerprint Outpost would
@@ -40,7 +44,7 @@ belong to the same Issue. Outpost takes the first of these that the Event has:
 3. The message, with ids, numbers and hex values masked.
 
 Frames are compared in a form that survives a rebuild. Content hashes in bundle file names and
-generated Java lambda and proxy class names are ignored.
+generated Java lambda and proxy class names are left out.
 
 An Event stays in the Issue it was grouped into. Changing how a Project groups, for example by sending
 a `fingerprint`, affects only Events that arrive afterwards.
@@ -57,10 +61,15 @@ A browser bundle is minified, so its stack frames point into generated code. Sym
 back into your source files, lines and function names, using source maps uploaded for the
 [Release](/docs/learn/projects-environments-releases/#releases).
 
-- `sentry-cli` uploads the source maps and minified files of a Release as an **Artifact Bundle**. Each
-  file in it is an **Artifact**.
-- `sentry-cli sourcemaps inject` gives each minified file and its source map a shared **Debug ID**.
-  Outpost matches frames to Artifacts by Debug ID, so file names do not matter.
+#### Artifact Bundles
+
+`sentry-cli` uploads the source maps and minified files of a Release as an Artifact Bundle. Each file
+in it is an **Artifact**.
+
+#### Debug IDs
+
+`sentry-cli sourcemaps inject` gives each minified file and its source map a shared Debug ID. Outpost
+matches frames to Artifacts by Debug ID, so file names do not matter.
 
 Outpost symbolicates an Event when it arrives, before it computes the Fingerprint. When source maps
 arrive later, it symbolicates the Release's stored Events again, but they stay in their Issues. Upload
@@ -78,8 +87,8 @@ Every Issue has one of three statuses:
 | **resolved**   | someone believes it is fixed               | it is stored and reopens the Issue      |
 | **muted**      | it is known noise that is not worth fixing | it is stored, and the Issue stays muted |
 
-Any Outpost User can change the status with **Resolve**, **Unresolve**, **Mute** and **Unmute** on an
-Issue, or from the Outpost TUI. Unmuting makes an Issue unresolved. Outpost does not record who changed
+You change the status with **Resolve**, **Unresolve**, **Mute** and **Unmute** on an Issue. Unmuting
+makes an Issue unresolved. Outpost does not record who changed
 a status.
 
 ### Muting
@@ -104,8 +113,8 @@ else.
 
 ## Notification Channels
 
-A Notification Channel sends a message, a **Notification**, when something happens. It has a type, a
-URL, the triggers it fires on, and the Projects and Environment Names it covers. An Admin sets it up under
+A Notification Channel sends a message, a Notification, when something happens. It has a type, a
+URL, the triggers it fires on, and the Projects and Environment Names it covers. It is set up under
 **Settings → Notification channels**.
 
 The triggers are:
@@ -115,6 +124,6 @@ The triggers are:
 - **An Incident started** or **was resolved**, for an
   [Uptime Monitor](/docs/learn/projects-environments-releases/#uptime-monitors).
 
-A channel posts to Microsoft Teams or as generic JSON to your own receiver.
-[Webhook payloads](/docs/reference/webhook-payloads/) describes both. Delivery is best effort: a
-Notification that fails three times is not sent again.
+A channel posts to Microsoft Teams, or as generic JSON to your own receiver. Delivery is best effort: a
+Notification that cannot be delivered is not sent again later.
+[Webhook payloads](/docs/reference/webhook-payloads/) describes both formats and the retries.

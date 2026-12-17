@@ -51,9 +51,9 @@ envelope itself.
 
 An envelope with items Outpost ignores still gets a `200`, so the SDK reports no error.
 
-Telemetry without an [Environment](/docs/learn/projects-environments-releases/#environments) is stored under `production`.
-Environments and [Releases](/docs/learn/projects-environments-releases/#releases) are created when the first
-telemetry that names them arrives.
+Telemetry without an Environment is stored under `production`. Outpost creates
+[Environments](/docs/learn/projects-environments-releases/#environments) and
+[Releases](/docs/learn/projects-environments-releases/#releases) as telemetry names them.
 
 ## `sentry-cli` uploads
 

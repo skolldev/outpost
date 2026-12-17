@@ -18,8 +18,7 @@ Telemetry is the operational data your code sends to Outpost: errors, traces and
 what it receives and reports it as it arrived. It does not guess what is missing, such as requests that
 an SDK left out of a sample.
 
-Outpost does not collect telemetry itself, except for probing URLs you give it. Your code sends it, in
-one of two ways.
+Your code sends telemetry to Outpost in one of two ways.
 
 ## Sentry Compatibility
 
@@ -36,9 +35,8 @@ lists what is accepted.
 An OpenTelemetry exporter sends logs and traces to Outpost over OTLP/HTTP, instead of a Sentry SDK. It may
 be an SDK's exporter or an OpenTelemetry Collector.
 
-Errors are grouped only from Sentry SDKs. An exception recorded on an OpenTelemetry span does not appear
-among them. Metrics are not accepted. [OpenTelemetry](/docs/reference/opentelemetry/) lists the
-endpoints.
+[OpenTelemetry](/docs/reference/opentelemetry/) lists what Outpost accepts this way, and what it does
+not.
 
 ## How Outpost runs
 
@@ -56,5 +54,5 @@ store. That keeps it simple to run, and sets its limits:
 
 ## Where you read it
 
-You read telemetry in the browser, in a terminal with the Outpost TUI, or through a coding agent.
+You read telemetry in the browser, in a terminal, or through a coding agent.
 [Access](/docs/learn/access/) explains how each of them signs in.
