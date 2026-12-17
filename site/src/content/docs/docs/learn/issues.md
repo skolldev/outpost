@@ -19,6 +19,13 @@ one Issue. It keeps everything the SDK sent, such as the stack trace, breadcrumb
 An Application User is a user of your application whom an Event identifies. Outpost counts them
 for each Issue. They are not people who can sign in to Outpost.
 
+Outpost identifies an Application User by the first of these fields that the Event's `user` has: `id`,
+`email`, `username`, then `ip_address`. Two Events with the same value count as the same Application
+User. An Event without any of them counts towards no Application User.
+
+Set the user in the SDK, for example with `Sentry.setUser({ id: "42" })`. An id is the steadiest
+choice, because an email address can change and many users can share an IP address.
+
 ### Attachments
 
 An Attachment is a file the SDK sent with one Event, such as a log file. It is kept with that Event,
