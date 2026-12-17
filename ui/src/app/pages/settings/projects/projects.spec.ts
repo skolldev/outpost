@@ -335,27 +335,24 @@ describe('ProjectsSettings', () => {
 
     expect(await screen.findByText('Project keys')).toBeInTheDocument();
     expect(screen.getByText(KEY.dsn)).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Sentry SDK' })).toHaveTextContent(
-      'dsn: "https://pub-abc@outpost.example/1"',
+    const sentry = screen.getByRole('region', { name: 'Sentry SDK' });
+    expect(sentry).toHaveTextContent('Log Records need sentry-logback next to the starter.');
+    const [angular, dependencies, yaml] = within(sentry)
+      .getAllByText((_, element) => element?.tagName === 'PRE')
+      .map((pre) => pre.textContent);
+    expect(angular).toContain("dsn: 'https://pub-abc@outpost.example/1',");
+    expect(angular).toContain("release: 'my-app@1.0.0',");
+    expect(angular).toContain('tracesSampleRate: 1.0,');
+    expect(angular).not.toContain('enableLogs');
+    expect(angular).not.toContain('APP_VERSION');
+    expect(dependencies).toContain(
+      "implementation 'io.sentry:sentry-spring-boot-4-starter:8.69.0'",
     );
-  });
-
-  it('shows Sentry SDK snippets that send Log Records with current SDKs', async () => {
-    server.use(
-      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
-      http.get(`${BASE}/projects/:id/keys`, () => HttpResponse.json([KEY])),
-    );
-    await renderProjects();
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole('button', { name: /shop-frontend/ }));
-
-    const sentry = await screen.findByRole('region', { name: 'Sentry SDK' });
-    expect(sentry).not.toHaveTextContent('enableLogs');
-    expect(sentry).toHaveTextContent(
-      'In Angular, Sentry.logger.info(…) sends Log Records. Spring Boot sends them only with io.sentry:sentry-logback as a dependency, next to the starter.',
-    );
-    expect(sentry.textContent).toContain('  logs:\n    enabled: true');
+    expect(dependencies).toContain("implementation 'io.sentry:sentry-logback:8.69.0'");
+    expect(yaml).toContain('dsn: https://pub-abc@outpost.example/1');
+    expect(yaml).toContain('release: my-api@1.0.0');
+    expect(yaml).toContain('  logs:\n    enabled: true');
+    expect(yaml).not.toContain('APP_VERSION');
   });
 
   it("shows the active key's OTLP endpoint and header for OpenTelemetry exporters, with metrics off", async () => {

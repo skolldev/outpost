@@ -37,7 +37,7 @@ describe('LogsPage', () => {
     }
 
     const SETUP =
-      /Not sending log records yet\? Call.* in a browser Sentry SDK, set.* and add.* in Spring Boot, or send them from an OpenTelemetry exporter\./;
+      /Not sending log records yet\? Call.* with Sentry's Angular SDK 11, set.* and add.* in Spring Boot, or send them from an OpenTelemetry exporter\./;
 
     it('explains how log records arrive when no filter is set', async () => {
       noLogs();

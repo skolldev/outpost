@@ -173,20 +173,24 @@ export class ProjectsSettings {
 
   angularSnippet(dsn: string): string {
     return `Sentry.init({
-  dsn: "${dsn}",
-  environment: "prod",                  // dev | qa | prod
-  release: "my-app@" + APP_VERSION,
-  tracesSampleRate: 1.0,
+  dsn: '${dsn}',
+  environment: 'production',
+  release: 'my-app@1.0.0',
   integrations: [Sentry.browserTracingIntegration()],
-  tracePropagationTargets: ["https://api.example.com"],
+  tracesSampleRate: 1.0,
 });`;
   }
+
+  readonly springDependencies = `dependencies {
+    implementation 'io.sentry:sentry-spring-boot-4-starter:8.69.0'
+    implementation 'io.sentry:sentry-logback:8.69.0'
+}`;
 
   springSnippet(dsn: string): string {
     return `sentry:
   dsn: ${dsn}
-  environment: prod
-  release: my-app@\${APP_VERSION}
+  environment: production
+  release: my-api@1.0.0
   traces-sample-rate: 1.0
   logs:
     enabled: true`;
