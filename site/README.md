@@ -27,7 +27,9 @@ as readers will:
 DOCS=published pnpm exec astro dev
 ```
 
-`pnpm check:docs` fails on a broken link or anchor. After launch it also fails
+`pnpm check:docs` fails on a broken link or anchor, and when the Reference pages
+and the server disagree on which settings, Tools and Scopes exist. CI also runs it
+on a PR that only changes `server/`. After launch it also fails
 when a URL in `docs-urls.txt` stops working, or when a new one is missing from
 it; `pnpm check:docs --update` adds the new ones.
 

@@ -29,6 +29,9 @@ export function readPage(html) {
     headings: (content?.querySelectorAll('h2[id], h3[id], h4[id], h5[id], h6[id], a[id]') ?? []).map(
       (element) => element.getAttribute('id'),
     ),
+    codeHeadings: (content?.querySelectorAll('h2, h3, h4') ?? [])
+      .filter((heading) => heading.querySelector('code')?.text.trim() === heading.text.trim())
+      .map((heading) => heading.text.trim()),
   };
 }
 

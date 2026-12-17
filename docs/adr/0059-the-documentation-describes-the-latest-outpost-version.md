@@ -9,7 +9,7 @@ Outpost's documentation is at getoutpost.dev/docs, built with Starlight inside `
 - **A block is published after the release, not by it.** The release pull request merges before its image exists. If it published the docs, they would describe a version nobody can install yet, and go on doing so if the release build failed. CI's `release-docs` job opens a pull request once the release is out. Its branch starts at the release commit, so a block added to `main` since then stays marked `next`.
 - **Hidden blocks are removed while the page is rendered**, not hidden with CSS, so they are absent from the table of contents and from search.
 - **CI checks the docs as they are and as they will be after the release.** A visible link can point at a page or heading that only one of the two has.
-- **Reference pages are written by hand.** The descriptions of [[Tool]]s are written for models and capped in size (ADR-0056), so they read badly as documentation.
+- **Reference pages are written by hand.** The descriptions of [[Tool]]s are written for models and capped in size (ADR-0056), so they read badly as documentation. CI compares the headings with the settings, Tools and [[Scope]]s in the code, so none is forgotten. It compares the docs as they will be after the release, because the code on `main` is already there. What a page says about each one is left to review.
 - **A URL that was ever published keeps working.** `docs-urls.txt` lists them all and only grows. A list that was regenerated each time would drop a moved page, and with it the reason to keep the redirect.
 
 ## Considered options
