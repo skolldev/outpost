@@ -55,7 +55,8 @@ jobs:
             echo "tui=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # Cloudflare deploys the site (site/README.md); this only proves it builds.
+  # Cloudflare deploys the site (site/README.md); this proves it builds and that
+  # no docs link is broken (ADR-0059).
   site:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.site != 'false' }}
@@ -80,6 +81,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm run build
+      - run: pnpm run test
+      - run: pnpm run check:docs
 
   # Runs on the oldest Node the TUI supports (ADR-0057). The package it uploads is
   # the one `tui-package` installs and `release-tui` hands to npm.

@@ -1,0 +1,64 @@
+@import "./tokens.css";
+
+/* Starlight's own colours, taken from the tokens the landing page uses. */
+:root {
+  --sl-color-white: var(--foreground);
+  --sl-color-gray-1: var(--foreground);
+  --sl-color-gray-2: var(--foreground);
+  --sl-color-gray-3: var(--muted-foreground);
+  --sl-color-gray-4: var(--muted-foreground);
+  --sl-color-gray-5: var(--border);
+  --sl-color-gray-6: var(--secondary);
+  --sl-color-gray-7: var(--card);
+  --sl-color-black: var(--background);
+
+  --sl-color-accent-low: color-mix(in oklch, var(--primary) 14%, var(--background));
+  --sl-color-accent: var(--primary);
+  --sl-color-accent-high: var(--primary);
+
+  --sl-color-blue-low: var(--level-info-bg);
+  --sl-color-blue: var(--level-info);
+  --sl-color-blue-high: var(--level-info);
+  --sl-color-orange-low: var(--level-warn-bg);
+  --sl-color-orange: var(--level-warn);
+  --sl-color-orange-high: var(--level-warn);
+  --sl-color-red-low: var(--level-error-bg);
+  --sl-color-red: var(--level-error);
+  --sl-color-red-high: var(--level-error);
+  --sl-color-green-low: var(--level-success-bg);
+  --sl-color-green: var(--level-success);
+  --sl-color-green-high: var(--level-success);
+
+  --sl-color-text: var(--foreground);
+  --sl-color-text-accent: var(--primary);
+  --sl-color-text-invert: var(--primary-foreground);
+  --sl-color-bg: var(--background);
+  --sl-color-bg-nav: var(--background);
+  --sl-color-bg-sidebar: var(--background);
+  --sl-color-bg-inline-code: var(--secondary);
+  --sl-color-bg-accent: var(--primary);
+  --sl-color-hairline-light: var(--border);
+  --sl-color-hairline: var(--border);
+  --sl-color-hairline-shade: var(--border);
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.since-label {
+  width: fit-content;
+  border-radius: 0.375rem;
+  background: var(--level-info-bg);
+  padding: 0.125rem 0.5rem;
+  color: var(--level-info);
+  font-size: var(--sl-text-xs);
+  font-weight: 500;
+}
+
+.sl-markdown-content .since-label + * {
+  margin-top: 0.5rem;
+}

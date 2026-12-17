@@ -3,3 +3,7 @@ allowBuilds:
   sharp: true
 minimumReleaseAgeExclude:
   - astro@7.5.2
+# Starlight 0.43 asks for the Markdown processor before the one Astro 7.5 ships.
+# Remove this once Starlight's own range includes 0.5.
+overrides:
+  "@astrojs/markdown-satteri": ^0.5.0

@@ -6,3 +6,4 @@ dist/
 .auth/
 .review/
 .wrangler/
+.check/

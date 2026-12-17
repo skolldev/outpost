@@ -1,0 +1,35 @@
+---
+import Logo from '../components/Logo.astro';
+---
+
+<div class="docs-title">
+  <a href="/" class="docs-title-home"><Logo class="docs-title-logo" />Outpost</a>
+  <a href="/docs/">Docs</a>
+</div>
+
+<style>
+  .docs-title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  a {
+    color: var(--muted-foreground);
+    text-decoration: none;
+  }
+  a:hover {
+    color: var(--foreground);
+  }
+  .docs-title-home {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--foreground);
+    font-weight: 600;
+  }
+  .docs-title :global(.docs-title-logo) {
+    width: 1.5rem;
+    height: 1.5rem;
+    color: var(--primary);
+  }
+</style>

@@ -1,0 +1,9 @@
+---
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+import { sinceLabel } from './version-blocks.mjs';
+
+const { since } = Astro.locals.starlightRoute.entry.data;
+---
+
+<Default />
+{since && <p class="since-label">{sinceLabel(since)}</p>}
