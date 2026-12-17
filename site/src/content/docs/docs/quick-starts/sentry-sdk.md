@@ -104,6 +104,9 @@ sentry:
 An exception a controller throws now becomes an Event, each request a Transaction, and each SLF4J log
 line at `INFO` or above a Log Record.
 
+A log line at `ERROR` also becomes an Event, so it opens or joins an Issue, even when it carries no
+exception. `sentry-logback` does this by default.
+
 ## Check it
 
 Make your app throw an error, then open **Issues** in Outpost. Log Records are under **Logs**, and
