@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.5.0 — 2026-12-17
+
+### Added
+
+- Traces from OpenTelemetry exporters sent over OTLP/HTTP now show up in Traces and Performance. See Settings → Projects for setup.
+- Outpost now has a terminal interface for triaging Issues and following live logs. Start it with `npx @skolldev/outpost` (requires Node 22.19 or newer).
+- The trace waterfall now has a time axis, collapsible spans and log markers that link to their log record in Logs.
+- Traces now link to their Releases and Logs, and the Traces list links to Performance.
+- Performance now shows when each Transaction Group was last seen, and a group's page links to its Traces with errors.
+- Pages can now use the full width of wide screens. Choose Full width under Page width in Preferences.
+
+### Changed
+
+- Traces with errors now open on the earliest error. Press `e` to jump to the next one.
+- Traces and Performance now work from the keyboard, such as j, k and Enter to open a row, and Traces works better with screen readers.
+- Outpost's MCP tools now use much less of a coding agent's context. Several have new names, so update any prompts or permissions that use the old ones.
+
+### Fixed
+
+- A trace's page now shows the same duration and span count as the Traces list.
+- Error markers now appear at the correct time, and errors without a matching span have their own lane.
+- Fixed overlapping log markers, layout issues in narrow windows and stale data when switching between traces.
+
 ## 0.4.0 — 2026-12-10
 
 ### Added
