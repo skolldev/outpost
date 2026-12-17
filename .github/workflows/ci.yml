@@ -24,7 +24,8 @@ env:
 
 jobs:
   # A PR that only touches site/ skips the product's jobs, and one that leaves
-  # site/ alone skips the site's. The same goes for tui/ and its job. A skipped
+  # site/ alone skips the site's, unless it touches server/, which the Reference
+  # pages are checked against. The same goes for tui/ and its job. A skipped
   # required check counts as passed, so the jobs below compare with 'false': they
   # run on main, on workflow_dispatch and when this job fails.
   changes:
@@ -49,15 +50,16 @@ jobs:
           if ! grep -qv '^site/' <<< "$files"; then
             echo "product=false" >> "$GITHUB_OUTPUT"
           fi
-          if ! grep -Eq '^(site/|\.github/workflows/ci\.yml$)' <<< "$files"; then
+          if ! grep -Eq '^(site/|server/|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "site=false" >> "$GITHUB_OUTPUT"
           fi
           if ! grep -Eq '^(tui/|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "tui=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # Cloudflare deploys the site (site/README.md); this proves it builds and that
-  # no docs link is broken (ADR-0059).
+  # Cloudflare deploys the site (site/README.md); this proves it builds, that no
+  # docs link is broken, and that the Reference pages cover the server's settings,
+  # Tools and Scopes (ADR-0059).
   site:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.site != 'false' }}

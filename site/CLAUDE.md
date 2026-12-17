@@ -22,7 +22,9 @@ triage Issues. Most of them know Sentry. Contributor material stays in the repo.
   concepts that earlier pages taught.
 - **Quick starts and guides teach nothing.** They give steps and link to the rest.
 - **A guide is one task**, titled the way someone would search for it.
-- **Reference is written by hand**, one heading per setting, Tool or Scope.
+- **Reference is written by hand**, one heading per setting, Tool or Scope. That
+  heading is only the name, as inline code: `pnpm check:docs` compares those
+  headings with the server and fails when either side has one the other lacks.
 - Order pages within a section with `sidebar.order`.
 
 ## Writing
