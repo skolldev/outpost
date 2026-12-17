@@ -27,7 +27,9 @@ jobs:
   # site/ and server/ alone skips the site's, because the docs are checked against
   # the server. One that leaves tui/ alone skips the TUI's. A skipped
   # required check counts as passed, so the jobs below compare with 'false': they
-  # run on main, on workflow_dispatch and when this job fails.
+  # run on main, on workflow_dispatch and when this job fails. `compose` is the
+  # exception: main does not run it, and a PR only when it changes the Compose
+  # example or its check.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -35,6 +37,7 @@ jobs:
       product: ${{ steps.diff.outputs.product }}
       site: ${{ steps.diff.outputs.site }}
       tui: ${{ steps.diff.outputs.tui }}
+      compose: ${{ steps.diff.outputs.compose }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'pull_request'
@@ -55,6 +58,9 @@ jobs:
           fi
           if ! grep -Eq '^(tui/|\.github/workflows/ci\.yml$)' <<< "$files"; then
             echo "tui=false" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(site/src/examples/compose\.yml|site/scripts/check-compose\.sh|\.github/workflows/ci\.yml)$' <<< "$files"; then
+            echo "compose=true" >> "$GITHUB_OUTPUT"
           fi
 
   # Cloudflare deploys the site (site/README.md); this proves it builds, that no
@@ -86,6 +92,20 @@ jobs:
       - run: pnpm run build
       - run: pnpm run test
       - run: pnpm run check:docs
+
+  # Starts the Compose example in the docs with the image it pins, so a PR cannot
+  # break the documented install. Main runs `start-image` instead, with its own
+  # image. workflow_dispatch always runs it: that is how `release-docs` checks the
+  # PR that pins a new image.
+  compose:
+    needs: changes
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || needs.changes.result != 'success' || needs.changes.outputs.compose == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: site/scripts/check-compose.sh
 
   # Runs on the oldest Node the TUI supports (ADR-0057). The package it uploads is
   # the one `tui-package` installs and `release-tui` hands to npm.

@@ -37,7 +37,8 @@ it; `pnpm check:docs --update` adds the new ones.
 
 `src/examples/compose.yml` is the Compose file for the landing page and the docs.
 Import it with `?raw` instead of copying it. CI starts each build of `main` with it before a
-release. To do the same locally, with the image it pins or another one:
+release, and starts the image it pins on a PR that changes the file or `scripts/check-compose.sh`.
+To do the same locally, with the image it pins or another one:
 
 ```bash
 scripts/check-compose.sh [image]

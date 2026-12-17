@@ -1,0 +1,51 @@
+---
+title: Run Outpost
+description: Start Outpost and its PostgreSQL database with Docker Compose, and sign in.
+sidebar:
+  order: 1
+---
+
+import { Code } from '@astrojs/starlight/components';
+import compose from '../../../../examples/compose.yml?raw';
+
+You need Docker with Compose. Outpost runs as one container next to one PostgreSQL database, as
+[How Outpost runs](/docs/learn/what-outpost-is/#how-outpost-runs) explains.
+
+## Start it
+
+Save this file as `compose.yml`:
+
+<Code code={compose} lang="yaml" title="compose.yml" />
+
+Then edit it:
+
+- Replace the `<strong-password>` of `OUTPOST_DB_PASSWORD` and `POSTGRES_PASSWORD` with one database
+  password. The two must be the same.
+- Set [`OUTPOST_ADMIN_EMAIL`](/docs/reference/configuration/#outpost_admin_email) to your email address,
+  and [`OUTPOST_ADMIN_PASSWORD`](/docs/reference/configuration/#outpost_admin_password) to the password
+  you will sign in with.
+- Set [`OUTPOST_PUBLIC_URL`](/docs/reference/configuration/#outpost_public_url) to the address you will
+  open Outpost at. To try Outpost on your own computer, use `http://localhost:8080`.
+
+Start it:
+
+```bash
+docker compose up -d
+```
+
+Outpost is ready once `/readyz` answers `200`:
+
+```bash
+curl http://localhost:8080/readyz
+```
+
+## Sign in
+
+Open the address from `OUTPOST_PUBLIC_URL` and sign in with `OUTPOST_ADMIN_EMAIL` and
+`OUTPOST_ADMIN_PASSWORD`. You are the first [Admin](/docs/learn/access/#roles).
+
+## Next
+
+- [Send telemetry from a Sentry SDK](/docs/quick-starts/sentry-sdk/)
+- [Send telemetry over OpenTelemetry](/docs/quick-starts/opentelemetry/)
+- [Configuration](/docs/reference/configuration/) lists every setting
