@@ -1,0 +1,94 @@
+---
+/** One captured TUI screen (scripts/capture-tui.mjs), scaled to fill its container. */
+export interface Run {
+  text: string;
+  color?: string;
+  bold?: boolean;
+  inverse?: boolean;
+}
+
+interface Props {
+  lines: Run[][];
+  cols: number;
+  rows: number;
+  alt: string;
+  class?: string;
+}
+
+const { lines, cols, rows, alt, class: className = '' } = Astro.props;
+
+const classesOf = ({ color, bold, inverse }: Run) =>
+  [color, bold && 'bold', inverse && 'inverse'].filter(Boolean).join(' ');
+
+const escape = (text: string) =>
+  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+const html = lines
+  .map((runs) =>
+    runs
+      .map((run) => {
+        const classes = classesOf(run);
+        const text = escape(run.text);
+        return classes ? `<span class="${classes}">${text}</span>` : text;
+      })
+      .join(''),
+  )
+  .join('\n');
+---
+
+<div class={`screen ${className}`} style={`--cols: ${cols}; --rows: ${rows}`}>
+  <pre role="img" aria-label={alt} set:html={html} />
+</div>
+
+<style>
+  .screen {
+    container-type: inline-size;
+    --cyan: oklch(0.5 0.09 210);
+    --magenta: oklch(0.52 0.2 330);
+  }
+
+  :global(.dark) .screen {
+    --cyan: oklch(0.8 0.1 210);
+    --magenta: oklch(0.76 0.16 330);
+  }
+
+  /* A monospace character is at most 0.61em wide, so `cols` of them always fit.
+     The TUI leaves the last row empty. */
+  pre {
+    font-family: var(--font-mono);
+    font-size: min(0.8125rem, calc(100cqw / var(--cols) / 0.61));
+    line-height: 1.5;
+    min-height: calc((var(--rows) - 1) * 1.5em);
+    font-variant-ligatures: none;
+    color: var(--foreground);
+  }
+
+  pre :global(.red) {
+    color: var(--level-error);
+  }
+  pre :global(.yellow) {
+    color: var(--level-warn);
+  }
+  pre :global(.green) {
+    color: var(--level-success);
+  }
+  pre :global(.blue) {
+    color: var(--level-info);
+  }
+  pre :global(.cyan) {
+    color: var(--cyan);
+  }
+  pre :global(.magenta) {
+    color: var(--magenta);
+  }
+  pre :global(.gray) {
+    color: var(--muted-foreground);
+  }
+  pre :global(.bold) {
+    font-weight: 600;
+  }
+  pre :global(.inverse) {
+    background: var(--foreground);
+    color: var(--card);
+  }
+</style>

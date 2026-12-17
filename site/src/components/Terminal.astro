@@ -1,0 +1,116 @@
+---
+import CodeBlock from './CodeBlock.astro';
+import TerminalScreen from './TerminalScreen.astro';
+import wide from '../assets/tui/wide.json';
+import narrow from '../assets/tui/narrow.json';
+
+const screens = [
+  {
+    id: 'watch',
+    label: 'Watch',
+    keys: [],
+    alt: 'The Outpost TUI: a list of unresolved issues with level, project, event count and last seen, above a live tail of log records.',
+  },
+  {
+    id: 'peek',
+    label: 'Peek',
+    keys: ['Enter'],
+    alt: 'A peek at a TypeError in the Outpost TUI: events and users affected, first and last seen, environments, release and the in-app frames as file and line.',
+  },
+  {
+    id: 'resolve',
+    label: 'Resolve',
+    keys: ['r'],
+    alt: 'The Outpost TUI after resolving the TypeError: it is gone from the issue list, and a message says that u undoes it.',
+  },
+  {
+    id: 'logs',
+    label: 'Logs only',
+    keys: ['Tab', 'z'],
+    alt: 'The Outpost TUI with live log records from several projects filling the screen.',
+  },
+] as const;
+---
+
+<section id="terminal" class="mx-auto max-w-6xl px-5 py-20">
+  <div class="mx-auto max-w-2xl text-center">
+    <p class="text-sm font-semibold uppercase tracking-wide text-primary">Terminal</p>
+    <h2 class="mt-3 text-3xl font-semibold sm:text-4xl">Hate browsers? We got you.</h2>
+    <p class="mt-4 text-muted-foreground">
+      The Outpost TUI keeps unresolved issues and live logs in a terminal beside your work.
+      Resolve or mute an issue with one key, and undo it with another. For the full trace, one
+      more key opens the browser. Sorry.
+    </p>
+  </div>
+
+  <div class="mx-auto mt-12 max-w-4xl" data-tabs>
+    <div
+      class="flex flex-wrap justify-center gap-2"
+      role="tablist"
+      aria-label="Outpost TUI screens"
+    >
+      {
+        screens.map(({ id, label, keys }, index) => (
+          <button
+            type="button"
+            role="tab"
+            id={`tab-tui-${id}`}
+            aria-controls={`panel-tui-${id}`}
+            aria-selected={index === 0 ? 'true' : 'false'}
+            class="flex items-center gap-2 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-selected:border-border aria-selected:bg-card aria-selected:text-foreground"
+          >
+            {label}
+            {keys.map((key) => (
+              <kbd class="rounded border border-border bg-muted px-1.5 font-mono text-xs text-muted-foreground">
+                {key}
+              </kbd>
+            ))}
+          </button>
+        ))
+      }
+    </div>
+
+    <div
+      class="mt-5 overflow-hidden rounded-(--radius) border border-border bg-card shadow-[0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-8px_rgba(0,0,0,0.12)]"
+    >
+      <div class="flex items-center gap-1.5 border-b border-border px-3 py-2.5">
+        <span class="size-2.5 rounded-full bg-border"></span>
+        <span class="size-2.5 rounded-full bg-border"></span>
+        <span class="size-2.5 rounded-full bg-border"></span>
+      </div>
+      {
+        screens.map(({ id, alt }, index) => (
+          <div
+            id={`panel-tui-${id}`}
+            role="tabpanel"
+            aria-labelledby={`tab-tui-${id}`}
+            class="p-3 sm:p-4"
+            hidden={index !== 0}
+          >
+            <TerminalScreen
+              lines={wide.frames[id]}
+              cols={wide.cols}
+              rows={wide.rows}
+              alt={alt}
+              class="hidden md:block"
+            />
+            <TerminalScreen
+              lines={narrow.frames[id]}
+              cols={narrow.cols}
+              rows={narrow.rows}
+              alt={alt}
+              class="md:hidden"
+            />
+          </div>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="mx-auto mt-8 max-w-md">
+    <CodeBlock code="npx @skolldev/outpost" />
+    <p class="mt-3 text-center text-sm text-muted-foreground">
+      Needs Node 22.19 and Outpost 0.5.0, or newer.
+    </p>
+  </div>
+</section>

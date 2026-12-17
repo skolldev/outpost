@@ -4,7 +4,7 @@ import CodeBlock from './CodeBlock.astro';
 const compose = `
 services:
   outpost:
-    image: ghcr.io/skolldev/outpost:0.4   # follows 0.4.x patch releases
+    image: ghcr.io/skolldev/outpost:0.5   # follows 0.5.x patch releases
     restart: unless-stopped
     ports: ["8080:8080"]
     environment:
@@ -37,7 +37,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: outpost
-          image: ghcr.io/skolldev/outpost:0.4
+          image: ghcr.io/skolldev/outpost:0.5
           ports: [{ containerPort: 8080 }]
           env:
             - { name: OUTPOST_DB_URL, value: "jdbc:postgresql://<host>:5432/outpost" }
@@ -111,27 +111,5 @@ spec:
 </section>
 
 <script>
-  document.querySelectorAll<HTMLElement>('[data-tabs]').forEach((group) => {
-    const tabs = [...group.querySelectorAll<HTMLButtonElement>('[role=tab]')];
-
-    const select = (tab: HTMLButtonElement) => {
-      tabs.forEach((candidate) => {
-        const selected = candidate === tab;
-        candidate.setAttribute('aria-selected', String(selected));
-        const panel = document.getElementById(candidate.getAttribute('aria-controls') ?? '');
-        if (panel) panel.hidden = !selected;
-      });
-      tab.focus();
-    };
-
-    tabs.forEach((tab, index) => {
-      tab.addEventListener('click', () => select(tab));
-      tab.addEventListener('keydown', (event) => {
-        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-        event.preventDefault();
-        const step = event.key === 'ArrowRight' ? 1 : -1;
-        select(tabs[(index + step + tabs.length) % tabs.length]);
-      });
-    });
-  });
+  import '../scripts/tabs';
 </script>
