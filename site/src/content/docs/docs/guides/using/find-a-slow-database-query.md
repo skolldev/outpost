@@ -7,7 +7,7 @@ sidebar:
 
 Suppose an order page usually loads in 200 ms but sometimes takes two seconds. Start with a
 [trace](/docs/features/traces/) from the service that loads the order. Its database client needs
-to record a span for each call.
+to record a span for each call, such as a SQL query.
 
 ## Locate the database calls
 

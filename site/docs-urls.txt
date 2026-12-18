@@ -180,6 +180,7 @@
 /docs/learn/issue-lifecycle/#muting-and-dropping-events
 /docs/learn/issue-lifecycle/#next
 /docs/learn/issue-lifecycle/#when-history-expires
+/docs/learn/issue-lifecycle/#why-did-my-issue-reopen
 /docs/learn/issues/
 /docs/learn/issues/#application-users
 /docs/learn/issues/#artifact-bundles
