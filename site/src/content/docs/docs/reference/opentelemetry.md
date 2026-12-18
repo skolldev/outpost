@@ -1,5 +1,5 @@
 ---
-title: OpenTelemetry
+title: OpenTelemetry support
 description: The OTLP endpoints, how Outpost maps OpenTelemetry data onto its own, and what is not implemented.
 sidebar:
   order: 5

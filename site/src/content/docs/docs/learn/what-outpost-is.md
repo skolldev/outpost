@@ -35,7 +35,7 @@ lists what is accepted.
 An OpenTelemetry exporter sends logs and traces to Outpost over OTLP/HTTP, instead of a Sentry SDK. It may
 be an SDK's exporter or an OpenTelemetry Collector.
 
-[OpenTelemetry](/docs/reference/opentelemetry/) lists what Outpost accepts this way, and what it does
+[OpenTelemetry support](/docs/reference/opentelemetry/) lists what Outpost accepts this way, and what it does
 not.
 
 ## How Outpost runs

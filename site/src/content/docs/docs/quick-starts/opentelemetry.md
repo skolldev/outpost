@@ -76,5 +76,5 @@ Nothing there? Check that the exporter uses OTLP/HTTP, and compare the endpoint 
 
 ## Next
 
-- [OpenTelemetry](/docs/reference/opentelemetry/) lists the endpoints and how attributes are mapped
+- [OpenTelemetry support](/docs/reference/opentelemetry/) lists the endpoints and how attributes are mapped
 - [Traces and logs](/docs/learn/traces-and-logs/)

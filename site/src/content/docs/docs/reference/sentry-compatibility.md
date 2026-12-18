@@ -7,7 +7,7 @@ sidebar:
 
 Outpost accepts telemetry from Sentry SDKs and source maps from `sentry-cli`. It is not a replacement for
 the rest of Sentry's API or features, as [Sentry Compatibility](/docs/learn/what-outpost-is/#sentry-compatibility)
-explains. [OpenTelemetry](/docs/reference/opentelemetry/) has a page of its
+explains. [OpenTelemetry support](/docs/reference/opentelemetry/) has a page of its
 own.
 
 `<project-id>` below is the number at the end of a Project's DSN.
