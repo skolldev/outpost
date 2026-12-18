@@ -185,16 +185,97 @@ class ReleaseIssueCountIntegrationTest {
 		assertThat(release(projectId, RELEASE).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 	}
 
-	private ResponseEntity<Map> release(long project, String version) {
+	@Test
+	void theCountEqualsTheIssuesTheReleaseFilterListsWhateverTheirStatusOrEnvironment() {
+		store(projectId, "boom", RELEASE, "production");
+		store(projectId, "boom", OTHER_RELEASE, "staging");
+		store(projectId, "crash", RELEASE, "production");
+		store(projectId, "wedged", RELEASE, "staging");
+		store(projectId, "stuck", OTHER_RELEASE, "production");
+		store(otherProjectId, "elsewhere", RELEASE, "production");
+		setStatus("crash", "resolved");
+		setStatus("wedged", "muted");
+
+		List<String> listed = issueTitlesOn(projectId, RELEASE);
+
+		assertThat(listed).hasSize(3)
+			.anySatisfy(title -> assertThat(title).contains("boom"))
+			.anySatisfy(title -> assertThat(title).contains("crash"))
+			.anySatisfy(title -> assertThat(title).contains("wedged"));
+		assertThat(issueCounts(projectId)).contains(Map.entry(RELEASE, 3L));
+		assertThat(release(projectId, RELEASE).getBody()).containsEntry("issue_count", 3);
+	}
+
+	@Test
+	void theArtifactsOfAReleaseWhoseVersionHoldsASlashAreListed() {
+		String version = "shop/web@1.0.0+build.7";
+		store(projectId, "boom", version);
+		long bundle = jdbc.sql("INSERT INTO artifact_bundle (checksum, raw) VALUES (?, ?) RETURNING id")
+			.param(UUID.randomUUID().toString())
+			.param(new byte[0])
+			.query(Long.class)
+			.single();
+		jdbc.sql("INSERT INTO artifact_bundle_release (bundle_id, project_id, release) VALUES (?, ?, ?)")
+			.param(bundle)
+			.param(projectId)
+			.param(version)
+			.update();
+		jdbc.sql("""
+				INSERT INTO artifact (bundle_id, debug_id, artifact_type, file_path, content)
+				VALUES (?, ?, 'source_map', '~/main.js.map', ?)
+				""").param(bundle).param(UUID.randomUUID().toString()).param(new byte[] { 1, 2, 3 }).update();
+
+		ResponseEntity<List> response = rest.exchange(releaseUri("/api/internal/releases/release/artifacts", projectId, version),
+				HttpMethod.GET, new HttpEntity<>(sessionHeaders()), List.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		List<Map<String, Object>> artifacts = cast(response.getBody());
+		assertThat(artifacts).singleElement()
+			.satisfies(artifact -> assertThat(artifact).containsEntry("file_path", "~/main.js.map")
+				.containsEntry("size_bytes", 3));
+	}
+
+	private List<String> issueTitlesOn(long project, String version) {
+		URI uri = UriComponentsBuilder.fromUriString(url("/api/internal/issues"))
+			.queryParam("project", project)
+			.queryParam("status", "")
+			.queryParam("release", "{version}")
+			.encode()
+			.buildAndExpand(version)
+			.toUri();
+		ResponseEntity<Map> response = rest.exchange(uri, HttpMethod.GET, new HttpEntity<>(sessionHeaders()), Map.class);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		List<Map<String, Object>> issues = cast(response.getBody().get("issues"));
+		return issues.stream().map(issue -> (String) issue.get("title")).toList();
+	}
+
+	private void setStatus(String exceptionType, String status) {
+		int updated = jdbc.sql("UPDATE issue SET status = ? WHERE project_id = ? AND title LIKE ?")
+			.param(status)
+			.param(projectId)
+			.param(exceptionType + "%")
+			.update();
+		assertThat(updated).isEqualTo(1);
+	}
+
+	private HttpHeaders sessionHeaders() {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set(HttpHeaders.COOKIE, sessionCookie);
-		URI uri = UriComponentsBuilder.fromUriString(url("/api/internal/releases/release"))
+		return headers;
+	}
+
+	private URI releaseUri(String path, long project, String version) {
+		return UriComponentsBuilder.fromUriString(url(path))
 			.queryParam("project", project)
 			.queryParam("version", "{version}")
 			.encode()
 			.buildAndExpand(version)
 			.toUri();
-		return rest.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), Map.class);
+	}
+
+	private ResponseEntity<Map> release(long project, String version) {
+		return rest.exchange(releaseUri("/api/internal/releases/release", project, version), HttpMethod.GET,
+				new HttpEntity<>(sessionHeaders()), Map.class);
 	}
 
 	private List<Map.Entry<String, Long>> issueCounts(long project) {
@@ -210,16 +291,26 @@ class ReleaseIssueCountIntegrationTest {
 	}
 
 	private void store(long project, String exceptionType, String release) {
-		store.store(List.of(process(project, exceptionType, release, Instant.now().minusSeconds(60))));
+		store(project, exceptionType, release, "production");
+	}
+
+	private void store(long project, String exceptionType, String release, String environment) {
+		store.store(List.of(process(project, exceptionType, release, Instant.now().minusSeconds(60), environment)));
 	}
 
 	private ProcessedEvent process(long project, String exceptionType, String release, Instant timestamp) {
+		return process(project, exceptionType, release, timestamp, "production");
+	}
+
+	private ProcessedEvent process(long project, String exceptionType, String release, Instant timestamp,
+			String environment) {
 		String json = """
 				{"event_id":"%s","timestamp":"%s","platform":"javascript","level":"error",\
-				"environment":"production","release":"%s",\
+				"environment":"%s","release":"%s",\
 				"exception":{"values":[{"type":"%s","value":"boom","stacktrace":{"frames":[\
 				{"filename":"http://localhost:4200/main.js","function":"handleClick","in_app":true,"lineno":13}\
-				]}}]}}""".formatted(UUID.randomUUID().toString().replace("-", ""), timestamp, release, exceptionType);
+				]}}]}}""".formatted(UUID.randomUUID().toString().replace("-", ""), timestamp, environment, release,
+						exceptionType);
 		return pipeline.process(new IngestItem.ErrorEvent(project, Instant.now(), mapper.readTree(json), List.of()));
 	}
 

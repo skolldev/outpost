@@ -36,6 +36,8 @@
       </p>
     </div>
   </div>
+} @else if (loading()) {
+  <p role="status" class="py-12 text-center text-sm text-muted-foreground">Loading Release…</p>
 } @else if (release(); as release) {
   <header class="mb-6">
     <p class="text-xs text-muted-foreground">{{ projectName() }}</p>
@@ -94,6 +96,10 @@
         >sentry-cli sourcemaps inject && sentry-cli sourcemaps upload</code
       >
       in CI (SENTRY_URL = this Outpost, auth token from Settings → tokens).
+    </p>
+  } @else if (artifactsFailed()) {
+    <p role="alert" class="text-xs text-muted-foreground">
+      Could not load the artifacts of this Release. Try loading the page again.
     </p>
   } @else {
     <div class="overflow-x-auto rounded-lg border border-border">

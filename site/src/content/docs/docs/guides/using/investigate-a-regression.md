@@ -39,9 +39,9 @@ after the deploy started could still come from the old version.
    **Breadcrumbs**, if available.
 
 :::since{version="next"}
-To list only the issues seen on one version, choose it in **Filter by Release**, or select the
-**Issues** number beside the version in **Releases**. The list shows every issue with at least one
-event on that version. The totals in each row still cover all versions.
+To list only the issues seen on one version, choose it in the **All releases** menu, or select the
+[**Issues** number](/docs/features/releases/#what-to-look-for) beside the version in **Releases**.
+The totals in each row still cover all versions.
 :::
 
 If the release is missing, [set it in the SDK](/docs/features/releases/#get-data-into-outpost)

@@ -127,8 +127,8 @@ class SourceMapUploadIntegrationTest {
 			assertThat(((Number) release.get("bundle_count")).intValue()).isEqualTo(1);
 			assertThat(((Number) release.get("artifact_count")).intValue()).isEqualTo(2);
 		});
-		List<Map<String, Object>> artifacts = cast(getJson("/api/internal/releases/"
-				+ java.net.URLEncoder.encode(RELEASE, StandardCharsets.UTF_8) + "/artifacts?project=" + projectId));
+		List<Map<String, Object>> artifacts = cast(getJson("/api/internal/releases/release/artifacts?project="
+				+ projectId + "&version=" + java.net.URLEncoder.encode(RELEASE, StandardCharsets.UTF_8)));
 		assertThat(artifacts).hasSize(2);
 		assertThat(artifacts).allSatisfy(artifact -> assertThat(artifact.get("debug_id")).isEqualTo(DEBUG_ID));
 	}

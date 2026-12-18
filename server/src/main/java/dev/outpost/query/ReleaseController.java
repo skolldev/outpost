@@ -6,7 +6,6 @@ import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -134,8 +133,8 @@ public class ReleaseController {
 				""", List.of(start, limit));
 	}
 
-	@GetMapping("/{version}/artifacts")
-	public List<Artifact> artifacts(@PathVariable String version, @RequestParam long project) {
+	@GetMapping("/release/artifacts")
+	public List<Artifact> artifacts(@RequestParam long project, @RequestParam String version) {
 		return jdbc.sql("""
 				SELECT a.id, a.debug_id, a.artifact_type, a.file_path, octet_length(a.content) AS size_bytes,
 				       b.checksum, b.created_at

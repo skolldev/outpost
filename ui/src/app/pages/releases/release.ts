@@ -13,7 +13,7 @@ import {
 
 import { API_BASE } from '../../core/api-base';
 import { GLOBAL_FILTERS, GlobalFilters } from '../../core/filters';
-import { releaseIssuesParams } from '../../core/issue-list';
+import { releaseIssuesLabel, releaseIssuesParams } from '../../core/issue-list';
 import { Release, ReleaseArtifact } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { param, urlState } from '../../core/url-state';
@@ -69,6 +69,7 @@ export class ReleasePage {
     return error instanceof HttpErrorResponse && error.status === 404;
   });
   readonly failed = computed(() => this.releaseResource.error() != null && !this.notFound());
+  readonly loading = computed(() => this.releaseResource.isLoading() && this.release() == null);
 
   private readonly artifactsResource = httpResource<ReleaseArtifact[]>(
     () => {
@@ -77,21 +78,21 @@ export class ReleasePage {
       return release == null || project == null
         ? undefined
         : {
-            url: `${API_BASE}/releases/${encodeURIComponent(release.version)}/artifacts`,
-            params: { project },
+            url: `${API_BASE}/releases/release/artifacts`,
+            params: { project, version: release.version },
           };
     },
     { defaultValue: [] },
   );
   readonly artifacts = valueOr(this.artifactsResource, []);
+  readonly artifactsFailed = computed(() => this.artifactsResource.error() != null);
 
   readonly issuesParams = computed<Params>(() =>
     releaseIssuesParams(this.project()!, this.version()),
   );
-  readonly issuesLabel = computed(() => {
-    const count = this.release()?.issue_count ?? 0;
-    return `${count} ${count === 1 ? 'Issue' : 'Issues'} on ${this.version()}`;
-  });
+  readonly issuesLabel = computed(() =>
+    releaseIssuesLabel(this.release()?.issue_count ?? 0, this.version()),
+  );
   readonly sectionParams = computed<Params>(() =>
     this.filters.linkParams({ project: [this.project()!], release: this.version() }),
   );

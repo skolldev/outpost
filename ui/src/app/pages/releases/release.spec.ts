@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/angular';
 import { http, HttpResponse } from 'msw/http';
 
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
+import { held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
 import { Project, Release, ReleaseArtifact } from '../../core/models';
@@ -46,7 +47,10 @@ function serve(release: Release | null, artifacts: ReleaseArtifact[] = [ARTIFACT
       asked.push(new URL(request.url));
       return release ? HttpResponse.json(release) : new HttpResponse(null, { status: 404 });
     }),
-    http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json(artifacts)),
+    http.get(`${BASE}/releases/release/artifacts`, ({ request }) => {
+      asked.push(new URL(request.url));
+      return HttpResponse.json(artifacts);
+    }),
   );
   return asked;
 }
@@ -143,5 +147,50 @@ describe('ReleasePage', () => {
     expect(
       await screen.findByRole('heading', { name: 'This link is missing its Release.' }),
     ).toBeInTheDocument();
+  });
+
+  it('asks for the artifacts of a version that holds a slash by Project and version', async () => {
+    const version = 'shop/web@1.0.0+build.7';
+    const asked = serve({ ...RELEASE, version });
+    await renderRelease({ project: 1, release: version });
+
+    await within(await screen.findByRole('table', { name: 'Artifacts' })).findByText(
+      'dist/main.js.map',
+    );
+    const artifacts = asked.find((url) => url.pathname.endsWith('/releases/release/artifacts'))!;
+    expect(artifacts.searchParams.get('project')).toBe('1');
+    expect(artifacts.searchParams.get('version')).toBe(version);
+  });
+
+  it('says it is loading until the Release arrives', async () => {
+    const release = held();
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/releases/release`, () => release.answer(() => HttpResponse.json(RELEASE))),
+      http.get(`${BASE}/releases/release/artifacts`, () => HttpResponse.json([ARTIFACT])),
+    );
+    await renderRelease();
+    await release.requested;
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading Release…');
+
+    release.release();
+    await release.answered;
+
+    expect(await screen.findByRole('heading', { name: 'shop@1.0.0' })).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('says so when the artifacts cannot be loaded, instead of showing an empty table', async () => {
+    serve(RELEASE);
+    server.use(
+      http.get(`${BASE}/releases/release/artifacts`, () => new HttpResponse(null, { status: 500 })),
+    );
+    await renderRelease();
+
+    expect(
+      await screen.findByText(/Could not load the artifacts of this Release\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Artifacts' })).not.toBeInTheDocument();
   });
 });

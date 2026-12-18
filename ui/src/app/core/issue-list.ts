@@ -58,6 +58,10 @@ export function releaseIssuesParams(project: number, release: string): Params {
   return { project: [project], release, status: '', range: 'all' };
 }
 
+export function releaseIssuesLabel(count: number, release: string): string {
+  return `${count} ${count === 1 ? 'Issue' : 'Issues'} on ${release}`;
+}
+
 export function viewHolding(issue: IssueDetail, view: IssueListView, now: number): IssueListView {
   const status = view.status && view.status !== issue.status ? issue.status : view.status;
   const from = rangeStart(view.range, now);

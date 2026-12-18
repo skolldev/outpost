@@ -1683,6 +1683,7 @@ describe('IssuesPage list triage', () => {
     await screen.findByText(ISSUE.title);
 
     expect(seen.at(-1)!.get('release')).toBe('shop@9.9.9');
+    expect(currentUrl()).toContain('release=shop@9.9.9');
     const select = screen.getByLabelText('Filter by Release');
     expect(select).toHaveValue('shop@9.9.9');
     expect(select).toBeEnabled();

@@ -5,7 +5,7 @@ import { Params, RouterLink } from '@angular/router';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 
 import { API_BASE } from '../../core/api-base';
-import { releaseIssuesParams } from '../../core/issue-list';
+import { releaseIssuesLabel, releaseIssuesParams } from '../../core/issue-list';
 import { GLOBAL_FILTERS } from '../../core/filters';
 import { ProjectsStore } from '../../core/projects';
 import { valueOr } from '../../core/value-or';
@@ -51,7 +51,6 @@ export class ReleasesPage {
   }
 
   issuesLabel(release: Release): string {
-    const noun = release.issue_count === 1 ? 'Issue' : 'Issues';
-    return `${release.issue_count} ${noun} on ${release.version}`;
+    return releaseIssuesLabel(release.issue_count, release.version);
   }
 }

@@ -14,8 +14,17 @@ build output from that deploy so you can compare it with what the browser loaded
    release and event ID. An issue can contain events from several releases.
 2. In **Stacktrace**, find a minified frame from your app. Check the warning above the stack for
    **Missing debug IDs**. Note the entry for that file and its URL.
-3. Open **Releases**, select the same project and open the matching **Version**. Compare
-   **File**, **Type** and **Debug ID** with the warning.
+3. Open **Releases** and select the same project.
+
+   :::until{version="next"}
+   Expand the matching **Version**.
+   :::
+
+   :::since{version="next"}
+   Select the matching **Version** to open its page.
+   :::
+
+   Compare **File**, **Type** and **Debug ID** with the warning.
 
 ## Match the symptom to the fix
 

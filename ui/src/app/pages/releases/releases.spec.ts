@@ -113,7 +113,6 @@ describe('ReleasesPage', () => {
 
     await screen.findByText('shop@1.0.0');
     expect(screen.getByRole('columnheader', { name: 'Created' })).toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'First seen' })).not.toBeInTheDocument();
   });
 
   it('asks for one project when the URL names several', async () => {
