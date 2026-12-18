@@ -53,3 +53,9 @@ reading telemetry.
 | `403`  | The token is valid but lacks the scope the request needs. |
 
 The MCP server answers `401` in both cases.
+
+## Next
+
+- [Connect a coding agent](/docs/quick-starts/coding-agent/)
+- [Use the Outpost TUI](/docs/quick-starts/outpost-tui/)
+- [Upload source maps](/docs/guides/using/upload-source-maps/)

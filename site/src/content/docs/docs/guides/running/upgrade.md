@@ -74,3 +74,8 @@ are not listed need none.
 
 After the upgrade, several [Tools](/docs/reference/agent-tools/) have new names. Update coding agents'
 permissions and prompts that name the old ones.
+
+## Next
+
+- [Health and metrics](/docs/reference/health-and-metrics/)
+- [Troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/)

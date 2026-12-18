@@ -94,7 +94,9 @@ export function sidebarSections(html) {
       const group = item.children.find((child) => child.tagName === 'details');
       if (!group) continue;
       const label = [...labels, text(select('.group-label', group)).trim()];
-      const pages = selectAll(':scope > ul > li > a', group).map((link) => link.properties.href);
+      const pages = selectAll(':scope > ul > li > a', group)
+        .map((link) => link.properties.href)
+        .filter((href) => !href.includes('#'));
       if (pages.length > 0) sections.push({ label: label.join(': '), pages });
       for (const nested of group.children.filter((child) => child.tagName === 'ul')) visit(nested, label);
     }
@@ -108,6 +110,13 @@ const inOrder = (sections) => ['/docs/', ...sections.flatMap(({ pages }) => page
 
 /** `llms.txt`: what Outpost is, and a link to each page's Markdown in sidebar order. */
 export function llmsTxt({ summary, sections, pages, site }) {
+  const remaining = new Set(pages.keys());
+  for (const path of inOrder(sections)) {
+    if (!pages.has(path)) throw new Error(`Unknown docs page in sidebar: ${path}`);
+    if (!remaining.delete(path)) throw new Error(`Duplicate docs page in sidebar: ${path}`);
+  }
+  if (remaining.size) throw new Error(`Missing docs pages in sidebar: ${[...remaining].join(', ')}`);
+
   const line = (path) => {
     const { title, description } = pages.get(path);
     const url = new URL(markdownPath(path), site).href;

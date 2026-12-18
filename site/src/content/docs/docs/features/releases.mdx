@@ -1,0 +1,42 @@
+---
+title: Releases
+description: Check which version reported an error and whether its browser source maps reached Outpost.
+sidebar:
+  order: 5
+---
+
+import GuideScreenshot from '../../../../docs/GuideScreenshot.astro';
+import light from '../../../../assets/screens/releases-light.png';
+import dark from '../../../../assets/screens/releases-dark.png';
+
+Open **Releases** and choose a project to see its versions. Expand a version to check the files
+uploaded for that build. This is a good place to start when stack traces become unreadable after a deploy.
+
+<GuideScreenshot light={light} dark={dark} alt="The Storefront Web release list with version 4.18.2 expanded to show a JavaScript file and its source map.">
+  Version 4.18.2 has two artifacts with the same Debug ID. The newer release candidate has none.
+</GuideScreenshot>
+
+## What to look for
+
+- **First seen** tells you when Outpost first learned about a version. Check your deployment history
+  for the actual rollout time.
+- **Issues** counts the issues reported for each version. To check for a regression, open the
+  [issue](/docs/features/issues/) and [compare events across releases](/docs/guides/using/investigate-an-error/#check-whos-affected).
+  An issue can span more than one release.
+- If a stack trace still points to a minified file, compare the [Debug IDs](/docs/learn/issues/#debug-ids)
+  on the uploaded files with the build you deployed.
+
+## Get data into Outpost
+
+Set the release in your [Sentry SDK](/docs/quick-starts/sentry-sdk/) or send
+`service.version` with [OpenTelemetry](/docs/quick-starts/opentelemetry/#configure-the-exporter).
+[Release names belong to a project](/docs/learn/projects-environments-releases/#releases), so check
+the selected project if a version is missing.
+
+For browser apps, [upload source maps](/docs/guides/using/upload-source-maps/) from your build
+before deploying it. Use the same release name in the upload and the SDK.
+
+## Next
+
+- [Investigate a regression](/docs/guides/using/investigate-a-regression/)
+- [Troubleshoot source maps](/docs/guides/using/troubleshoot-source-maps/)

@@ -131,3 +131,9 @@ agents, not scripts, and may change in any Outpost version.
 [Run the Outpost TUI](/docs/quick-starts/outpost-tui/) alongside your editor to watch unresolved
 issues and follow live logs. On first launch, the TUI opens a browser so you can create a personal
 token. Include `issues:write` if you want to resolve or mute issues from the terminal.
+
+## Next
+
+- [Invite users and reset passwords](/docs/guides/running/invite-users-and-reset-passwords/)
+- [Connect a coding agent](/docs/quick-starts/coding-agent/)
+- [Use the Outpost TUI](/docs/quick-starts/outpost-tui/)

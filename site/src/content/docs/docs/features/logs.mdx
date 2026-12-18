@@ -1,0 +1,45 @@
+---
+title: Logs
+description: Search application logs by message, level or attribute and follow new records as they arrive.
+sidebar:
+  order: 2
+---
+
+import GuideScreenshot from '../../../../docs/GuideScreenshot.astro';
+import light from '../../../../assets/screens/logs-light.png';
+import dark from '../../../../assets/screens/logs-dark.png';
+
+Use **Logs** to see what your services reported before a request failed or slowed down.
+Narrow the time range to the incident, then expand a row to inspect the record’s attributes.
+
+<GuideScreenshot light={light} dark={dark} alt="Log volume by level above records from several services, including warnings about slow carriers and a growing queue.">
+  The **Fulfillment Worker** reports 2,683 queued jobs. Search for `Queue fulfillment`
+  to compare queue depth before and after the warning.
+</GuideScreenshot>
+
+## What to look for
+
+- Check **Log volume by level** for a spike. Select **warn** or **error** to see which
+  services reported trouble.
+- Use **Search log body** for text in the message. Choose **Add filter** for a structured
+  field. A [filter that excludes a value](/docs/learn/traces-and-logs/#attribute-filters) also
+  matches records that lack the field.
+- Turn on **Live tail** while you reproduce the problem to watch new records arrive.
+
+## Get data into Outpost
+
+Send log records from a [Sentry SDK](/docs/quick-starts/sentry-sdk/) or an
+[OpenTelemetry exporter](/docs/quick-starts/opentelemetry/). If the list stays empty,
+[check the destination and filters](/docs/guides/using/troubleshoot-missing-telemetry/).
+
+## Follow a request
+
+Open a record’s [trace](/docs/features/traces/) to see which operation produced it.
+That link needs a trace ID. When you start from [Issues](/docs/features/issues/) and an
+event has no trace ID, [nearby logs](/docs/learn/traces-and-logs/#how-they-link) can include
+other requests from the same project.
+
+## Next
+
+- [Search and filter logs](/docs/guides/using/search-and-filter-logs/)
+- [Debug a production incident](/docs/guides/using/debug-a-production-incident/)

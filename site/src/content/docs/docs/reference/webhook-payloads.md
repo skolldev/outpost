@@ -219,3 +219,8 @@ The card is wrapped in a message, as Teams expects:
   ]
 }
 ```
+
+## Next
+
+- [Set up notifications](/docs/guides/using/set-up-notifications/)
+- [Reduce alert noise](/docs/guides/using/reduce-alert-noise/)

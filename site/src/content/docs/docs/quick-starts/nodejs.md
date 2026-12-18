@@ -50,10 +50,11 @@ Open **Error: Hello from Node.js** and look for `check-outpost.mjs` in **Stacktr
 If the issue is missing, compare the DSN in your command with the one in **Settings → Projects**,
 then [troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/).
 
-## Next
-
 In your app, set `SENTRY_DSN` in the environment and call `Sentry.init` at startup. Keep
 `Sentry.close` in the test script. It shuts down the SDK.
 
+## Next
+
 - [Investigate an error](/docs/guides/using/investigate-an-error/)
+- [Configure distributed tracing](/docs/guides/using/configure-distributed-tracing/)
 - [Set up notifications](/docs/guides/using/set-up-notifications/)

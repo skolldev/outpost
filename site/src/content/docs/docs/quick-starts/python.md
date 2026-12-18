@@ -53,9 +53,10 @@ Open `RuntimeError: Hello from Python` and look for `check_outpost.py` in **Stac
 
 If the issue is missing, [check the DSN and filters](/docs/guides/using/troubleshoot-missing-telemetry/).
 
-## Next
-
 In your app, set `SENTRY_DSN` and call `sentry_sdk.init` at startup. Set `environment` to match
 the deployment. Leave the test exception in the script.
 
-[Investigate an error](/docs/guides/using/investigate-an-error/) to follow an event from its stack trace to a fix.
+## Next
+
+- [Investigate an error](/docs/guides/using/investigate-an-error/)
+- [Set up notifications](/docs/guides/using/set-up-notifications/)

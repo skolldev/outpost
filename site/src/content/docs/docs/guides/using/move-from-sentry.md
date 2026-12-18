@@ -2,7 +2,7 @@
 title: Move from Sentry
 description: Switch apps that report to Sentry over to Outpost by changing their DSN, and what to check first.
 sidebar:
-  order: 4
+  hidden: true
 ---
 
 Your apps keep their Sentry SDKs. Moving them to Outpost means changing the DSN each one sends to.
@@ -47,3 +47,9 @@ projects that need them.
 
 Keep your Sentry account as long as you need the history it holds. Outpost starts with the first event
 each app sends to it, so an error that was already a Sentry issue arrives in Outpost as a new issue.
+
+## Next
+
+- [Connect your app](/docs/quick-starts/connect-your-app/)
+- [Troubleshoot source maps](/docs/guides/using/troubleshoot-source-maps/)
+- [Reduce alert noise](/docs/guides/using/reduce-alert-noise/)

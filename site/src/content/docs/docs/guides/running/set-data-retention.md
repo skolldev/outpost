@@ -21,3 +21,9 @@ may need it.
 To stop future cleanups of telemetry, uncheck **Automatically delete old data** and save.
 
 [Limits](/docs/reference/limits/#history) lists how long each kind of data is kept.
+
+## Next
+
+- [Estimate storage requirements](/docs/guides/running/estimate-storage/)
+- [Back up and restore](/docs/guides/running/back-up-and-restore/)
+- [Check retention limits](/docs/reference/limits/#history)

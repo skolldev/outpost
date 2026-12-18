@@ -113,6 +113,12 @@ test('the sidebar gives the sections and their pages in order, nested groups nam
   assert.deepEqual(sidebarSections(sidebar), sections);
 });
 
+test('sidebar shortcuts to headings do not duplicate pages in the Markdown index', () => {
+  const withShortcut = sidebar.replace('Run Outpost</a></li>',
+    'Run Outpost</a></li><li><a href="/docs/quick-starts/run-outpost/#start-it">Start it</a></li>');
+  assert.deepEqual(sidebarSections(withShortcut), sections);
+});
+
 const pages = new Map([
   ['/docs/', { title: 'Outpost documentation', description: 'Start here.', markdown: '# Home\n' }],
   ['/docs/quick-starts/run-outpost/', { title: 'Run Outpost', description: 'Start it.', markdown: '# Run\n' }],
@@ -143,6 +149,13 @@ Each page below is the Markdown of a page at https://getoutpost.dev/docs/. https
 - [Back up](https://getoutpost.dev/docs/guides/running/back-up.md): Save it.
 `,
   );
+});
+
+test('the Markdown index requires exactly one sidebar entry per article', () => {
+  const index = (groups) => llmsTxt({ summary: '', sections: groups, pages, site: SITE });
+  assert.throws(() => index(sections.slice(1)), /Missing docs pages in sidebar: .*run-outpost/);
+  assert.throws(() => index([...sections, sections[0]]), /Duplicate docs page in sidebar: .*run-outpost/);
+  assert.throws(() => index([{ label: 'Old', pages: ['/docs/gone/'] }]), /Unknown docs page in sidebar/);
 });
 
 test('llms-full.txt has every page in reading order', () => {

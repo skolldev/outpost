@@ -128,3 +128,9 @@ Each channel has a destination URL, a message format and filters for projects an
 Outpost sends a Teams message or a JSON payload to your webhook. If all three delivery attempts fail,
 you can see the failure in the channel’s history. See [Webhook payloads](/docs/reference/webhook-payloads/)
 for message formats and retry details.
+
+## Next
+
+- [How traces and logs connect](/docs/learn/traces-and-logs/)
+- [Investigate an error](/docs/guides/using/investigate-an-error/)
+- [Reduce alert noise](/docs/guides/using/reduce-alert-noise/)

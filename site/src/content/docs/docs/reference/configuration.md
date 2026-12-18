@@ -164,3 +164,9 @@ Default: `30`
 
 How many seconds one step of the daily deletion of expired telemetry may take. A step that takes longer is left for the next
 daily run.
+
+## Next
+
+- [Deploy with Docker Compose](/docs/guides/running/deploy-docker-compose/)
+- [Deploy on Kubernetes](/docs/guides/running/deploy-kubernetes/)
+- [Health and metrics](/docs/reference/health-and-metrics/)

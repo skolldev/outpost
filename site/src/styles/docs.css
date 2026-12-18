@@ -91,3 +91,43 @@ h3 {
 .sl-markdown-content .since-label + * {
   margin-top: 0.5rem;
 }
+
+.sl-markdown-content .sl-heading-wrapper:has(> #next) + ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  padding: 0;
+  gap: 0.75rem;
+  list-style: none;
+}
+
+.sl-markdown-content .sl-heading-wrapper:has(> #next) + ul li {
+  margin: 0;
+}
+
+.sl-markdown-content .sl-heading-wrapper:has(> #next) + ul a {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  color: var(--foreground);
+  font-size: var(--sl-text-sm);
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: none;
+}
+
+.sl-markdown-content .sl-heading-wrapper:has(> #next) + ul a::after {
+  content: '→';
+  color: var(--primary);
+  font-size: 1.125rem;
+}
+
+.sl-markdown-content .sl-heading-wrapper:has(> #next) + ul a:is(:hover, :focus-visible) {
+  border-color: var(--primary);
+  color: var(--primary);
+}

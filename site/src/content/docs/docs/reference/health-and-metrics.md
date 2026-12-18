@@ -75,3 +75,9 @@ the capacity, senders are told to back off.
 
 An OpenTelemetry request that turns out to be unreadable after the `200` was sent counts as `accepted`
 and again as `malformed`.
+
+## Next
+
+- [Monitor uptime](/docs/guides/using/monitor-uptime/)
+- [Troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/)
+- [Estimate storage requirements](/docs/guides/running/estimate-storage/)

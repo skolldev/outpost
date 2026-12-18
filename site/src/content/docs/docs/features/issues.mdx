@@ -1,0 +1,47 @@
+---
+title: Issues
+description: See which errors keep happening, how many people they affect and where to start investigating.
+sidebar:
+  order: 1
+---
+
+import GuideScreenshot from '../../../../docs/GuideScreenshot.astro';
+import light from '../../../../assets/screens/issues-light.png';
+import dark from '../../../../assets/screens/issues-dark.png';
+
+**Issues** groups repeated errors in a project so you can decide which failure to investigate
+first. Open an issue to compare individual events, their stack traces and the actions that led
+up to them.
+
+<GuideScreenshot light={light} dark={dark} alt="Unresolved issues sorted by last seen, with event and user totals beside each issue’s activity chart.">
+  The cart error affected 61 users across 116 events. The shipping timeout has more events,
+  but **not reported** means you can’t tell how many people it affected.
+</GuideScreenshot>
+
+## What to look for
+
+- **Last seen** tells you whether a failure is still happening. Check the chart beside it for a
+  sudden spike or a steady stream of errors.
+- Compare **Total events** with **Total users**. Events without a
+  [user identifier](/docs/learn/issues/#application-users) don’t count toward the user total.
+- Search for a route or function in **Search title or culprit**. If two messages appear in
+  the same issue, check [how Outpost groups events](/docs/learn/issues/#fingerprints).
+
+## Get data into Outpost
+
+[Connect a Sentry SDK](/docs/quick-starts/connect-your-app/) and send a test error.
+OpenTelemetry sends [traces](/docs/features/traces/), but even a span that records an
+exception [doesn’t create an issue](/docs/reference/opentelemetry/).
+
+## Investigate and follow up
+
+[Investigate an error](/docs/guides/using/investigate-an-error/) and check
+[Logs](/docs/features/logs/) for messages around the failure. Once you’ve verified a fix,
+choose **Resolve**. Another occurrence reopens the issue, but
+[new issue notifications](/docs/learn/issues/#notification-channels) only fire the first time.
+
+## Next
+
+- [Investigate an error](/docs/guides/using/investigate-an-error/)
+- [Investigate a regression](/docs/guides/using/investigate-a-regression/)
+- [Reduce alert noise](/docs/guides/using/reduce-alert-noise/)

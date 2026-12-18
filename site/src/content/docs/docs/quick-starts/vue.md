@@ -68,5 +68,6 @@ then [troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-te
 
 ## Next
 
-- [Upload source maps](/docs/guides/using/upload-source-maps/) to see the original source in browser stack traces.
-- [Investigate an error](/docs/guides/using/investigate-an-error/) from the stack trace to the fix.
+- [Upload source maps](/docs/guides/using/upload-source-maps/)
+- [Investigate an error](/docs/guides/using/investigate-an-error/)
+- [Set up notifications](/docs/guides/using/set-up-notifications/)

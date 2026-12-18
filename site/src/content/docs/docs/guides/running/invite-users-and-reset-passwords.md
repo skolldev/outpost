@@ -45,3 +45,8 @@ Anyone already signed in can keep using Outpost until their session expires,
 
 1. Open **Settings → Users** and choose **Delete** next to the account, then **Confirm**.
 2. Open **Settings → API tokens** and revoke any installation token they knew.
+
+## Next
+
+- [Access and credentials](/docs/learn/access/)
+- [Scopes](/docs/reference/scopes/)

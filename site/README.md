@@ -32,6 +32,15 @@ on a PR that only changes `server/`. It also fails when a URL in `docs-urls.txt`
 stops working, or when a new one is missing from it; `pnpm check:docs --update`
 adds the new ones.
 
+The sidebar in `astro.config.mjs` groups quick starts by task and platform. Add new quick starts to
+that list. Feature pages, concepts, guides and reference pages use their directory and
+`sidebar.order`. The Markdown index follows the sidebar, with one entry per page. Links to
+headings are shortcuts and do not add another entry.
+
+End an article with `## Next` and a list of links to related tasks. Use one link per item,
+with the whole label inside the link. The site styles these as cards and the Markdown export
+keeps the list.
+
 The build also writes each page as Markdown, at its URL with `.md` instead of the
 trailing slash (`/docs/learn/issues.md`), and lists them in `/llms.txt`, with all
 of them in `/llms-full.txt`. `src/docs/markdown-pages.mjs` converts the built

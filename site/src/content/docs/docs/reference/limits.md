@@ -90,3 +90,9 @@ A response has a [maximum size](/docs/reference/agent-tools/#response-size), and
 | Expiry of an API token | 7, 30, 90 or 365 days, or never               |
 | project slug           | 64 characters: `a` to `z`, `0` to `9` and `-` |
 | project name           | 64 characters                                 |
+
+## Next
+
+- [Estimate storage requirements](/docs/guides/running/estimate-storage/)
+- [Set data retention](/docs/guides/running/set-data-retention/)
+- [Troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/)

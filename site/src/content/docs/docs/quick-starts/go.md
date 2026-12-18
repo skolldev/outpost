@@ -71,9 +71,10 @@ Open `Hello from Go` and check that the event time matches your test. The event 
 
 If the issue is missing, [check the DSN and filters](/docs/guides/using/troubleshoot-missing-telemetry/).
 
-## Next
-
 In your app, call `sentry.Init` at startup and `sentry.Flush` before shutdown.
 Set `Environment` to match the deployment.
 
-[Set up notifications](/docs/guides/using/set-up-notifications/) for new issues.
+## Next
+
+- [Set up notifications](/docs/guides/using/set-up-notifications/)
+- [Sentry compatibility](/docs/reference/sentry-compatibility/)
