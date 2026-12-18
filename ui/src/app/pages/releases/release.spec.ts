@@ -27,6 +27,8 @@ const RELEASE: Release = {
   bundle_count: 2,
   artifact_count: 3,
   issue_count: 5,
+  first_seen_by_environment: {},
+  first_seen_not_retained: false,
 };
 
 const ARTIFACT: ReleaseArtifact = {
@@ -78,6 +80,57 @@ describe('ReleasePage', () => {
     expect(await artifacts.findByText('dist/main.js.map')).toBeInTheDocument();
     expect(artifacts.getByText('abc-123')).toBeInTheDocument();
     expect(artifacts.getByText('2.0 KB')).toBeInTheDocument();
+  });
+
+  it('lists when the Release was first seen in each Environment, earliest first', async () => {
+    serve({
+      ...RELEASE,
+      first_seen_by_environment: {
+        production: '2026-07-03T10:00:00Z',
+        staging: '2026-07-02T08:30:00.5Z',
+        canary: '2026-07-02T08:30:00Z',
+        beta: '2026-07-02T08:30:00Z',
+      },
+    });
+    await renderRelease();
+
+    const firstSeen = within(await screen.findByRole('table', { name: 'First seen' }));
+    const rows = firstSeen.getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).getByRole('rowheader').textContent.trim())).toEqual([
+      'beta',
+      'canary',
+      'staging',
+      'production',
+    ]);
+    expect(within(rows[3]).getByText('Jul 3, 2026, 15:30:00')).toHaveAttribute(
+      'datetime',
+      '2026-07-03T10:00:00Z',
+    );
+    expect(
+      screen.getByText(/when Outpost first received telemetry from this Release/),
+    ).toHaveTextContent('not when it was deployed');
+  });
+
+  it('says so when Outpost has received no telemetry from the Release', async () => {
+    serve(RELEASE);
+    await renderRelease();
+
+    expect(
+      await screen.findByText('Outpost has received no telemetry from this Release yet.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'First seen' })).not.toBeInTheDocument();
+  });
+
+  it('says First seen is not known for a Release whose earliest telemetry was already deleted', async () => {
+    serve({ ...RELEASE, first_seen_not_retained: true });
+    await renderRelease();
+
+    expect(await screen.findByText(/First seen is not known for this Release/)).toHaveTextContent(
+      'its earliest telemetry may already have been deleted',
+    );
+    expect(
+      screen.queryByText('Outpost has received no telemetry from this Release yet.'),
+    ).not.toBeInTheDocument();
   });
 
   it('links the Issue count to exactly the Issues it counts', async () => {

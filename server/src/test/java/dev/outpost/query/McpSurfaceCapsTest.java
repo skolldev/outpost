@@ -353,6 +353,13 @@ class McpSurfaceCapsTest {
 		jdbc.sql("INSERT INTO release (project_id, version) SELECT p.id, 'app@2.0.' || g FROM project p, generate_series(1, ?) g")
 			.param(ProjectListTool.MAX_RECENT_RELEASES)
 			.update();
+		jdbc.sql("""
+				INSERT INTO release_first_seen (project_id, release, environment, first_seen)
+				SELECT r.project_id, r.version, e.name, now()
+				FROM release r JOIN environment e ON e.project_id = r.project_id
+				WHERE starts_with(r.version, 'app@2.0.') AND r.version <> 'app@2.0.1'
+				""").update();
+		jdbc.sql("UPDATE release SET first_seen_not_retained = true WHERE version = 'app@2.0.1'").update();
 	}
 
 	private static int jsonBytes(Object value) throws IOException {

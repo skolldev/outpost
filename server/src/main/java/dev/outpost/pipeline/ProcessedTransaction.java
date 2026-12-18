@@ -9,6 +9,11 @@ public record ProcessedTransaction(UUID id, long projectId, String environment, 
 		String spanId, String parentSpanId, String name, String op, Instant startTs, Instant endTs, double durationMs,
 		String status, JsonNode data, List<ProcessedSpan> spans) implements ProcessedTelemetry {
 
+	@Override
+	public Instant timestamp() {
+		return startTs;
+	}
+
 	public ProcessedTransaction withSpans(List<ProcessedSpan> spans) {
 		return new ProcessedTransaction(id, projectId, environment, release, traceId, spanId, parentSpanId, name, op,
 				startTs, endTs, durationMs, status, data, spans);

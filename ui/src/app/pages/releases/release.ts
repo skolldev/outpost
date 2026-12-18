@@ -87,6 +87,14 @@ export class ReleasePage {
   readonly artifacts = valueOr(this.artifactsResource, []);
   readonly artifactsFailed = computed(() => this.artifactsResource.error() != null);
 
+  readonly firstSeen = computed(() =>
+    Object.entries(this.release()?.first_seen_by_environment ?? {})
+      .map(([environment, at]) => ({ environment, at }))
+      .sort(
+        (a, b) => Date.parse(a.at) - Date.parse(b.at) || a.environment.localeCompare(b.environment),
+      ),
+  );
+
   readonly issuesParams = computed<Params>(() =>
     releaseIssuesParams(this.project()!, this.version()),
   );

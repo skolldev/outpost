@@ -18,7 +18,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   | instructions | 1024 |
   | one Tool response | 20000 |
 
-  The approved wording measured 11,903 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The response cap is about half the 10,000-token size at which Claude Code warns.
+  The approved wording measured 11,903 B for `tools/list`, 1,395 B for its largest Tool and 688 B for `instructions`. The First seen sentence on `list_projects` (ADR-0060) later added 114 B to `tools/list`. The response cap is about half the 10,000-token size at which Claude Code warns.
 
   `ApprovedMcpSurfaceTest` compares the live `instructions` and `tools/list` result with `server/src/test/resources/approved-mcp-surface.json`, so a wording change shows up in review as a diff of exactly what agents receive.
 
@@ -65,7 +65,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   - The window is always `window: {from, to}`. `list_log_attribute_keys` returns `window: {from}`, because it reads a catalogue that only a start can narrow. A muted list of Issues has no `window`, because none is applied.
   - Ids appear only where a Tool takes them (ADR-0027).
   - Uptime lists only days with failed Checks. Issue frequency includes every bucket, including zero stored Events, so quiet periods between bursts are visible. Counts cover only the requested window, including partial edge buckets.
-  - `list_projects` returns Release versions without creation dates. Outpost can create a Release before production deployment, for example when it receives a source map. Agents in the comparison mistook those dates for deployments.
+  - `list_projects` returns Release versions without creation dates. Outpost can create a Release before production deployment, for example when it receives a source map. Agents in the comparison mistook those dates for deployments. It does return when each Release was [[First seen]] in each Environment (ADR-0060): that time comes from telemetry, so an upload cannot set it, and the description says it is not a deployment time. Over the response cap, it keeps fewer Environments per Release, earliest first, before it lists fewer Releases. A Release the upgrade could not backfill is marked `first_seen_not_retained`, so its missing times are not read as "no telemetry".
   - `caveats` carry only facts about that answer: what was cut, clamped or left out, and why a result is empty. Defaults are not narrated there.
 
 - **An error says what was wrong and what to pass instead.**
@@ -85,7 +85,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
 
 ## Consequences
 
-- **Adding a sentence means removing one.** At the approved wording, the largest Tool has 5 bytes of headroom and `tools/list` has 385. That is deliberate: the next fact must go where a result or error can carry it, or replace a weaker sentence.
+- **Adding a sentence means removing one.** At the approved wording, the largest Tool has 5 bytes of headroom and `tools/list` has 385, less the 114 that `list_projects` later spent on explaining First seen. That is deliberate: the next fact must go where a result or error can carry it, or replace a weaker sentence.
 - **Tools are registered as hand-built tool specifications, not `@McpTool`**, because Spring AI's generator emits `$schema` and `format` and cannot put `default`, `minimum` or `maximum` on a method parameter.
 - **Users who allowlisted the old Tool names are asked for permission again once.** There are no aliases; an unknown Tool's error lists the current names.
 - **The surface was checked against v0.4.0** before it shipped: twelve questions with known answers, ten runs each. It scored 219 of 240 points against 202, with 33% fewer input tokens and no refused calls on either side. One question got worse by more than the 0.5 points allowed, and that was accepted: asked which error spikes after each Release, 3 of 10 agents never opened the Issue that does (#506).

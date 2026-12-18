@@ -1,5 +1,6 @@
 package dev.outpost.pipeline;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -9,6 +10,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -17,7 +20,14 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class TelemetryOriginsTest {
 
-	private record Origin(long projectId, String environment, String release) implements ProcessedTelemetry {
+	private static final Instant AT = Instant.parse("2026-12-15T10:00:00Z");
+
+	private record Origin(long projectId, String environment, String release,
+			Instant timestamp) implements ProcessedTelemetry {
+
+		Origin(long projectId, String environment, String release) {
+			this(projectId, environment, release, AT);
+		}
 	}
 
 	private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
@@ -32,7 +42,32 @@ class TelemetryOriginsTest {
 
 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
+		verifyFirstSeen(1L, "shop@1.0.0", "prod", AT);
 		verifyNoMoreInteractions(jdbc);
+	}
+
+	@Test
+	void recordsTheEarliestTimestampOfABatchForEachReleaseAndEnvironment() {
+		origins.ensure(List.of(new Origin(1L, "prod", "shop@1.0.0", AT.plusSeconds(60)),
+				new Origin(1L, "prod", "shop@1.0.0", AT.minusSeconds(60)), new Origin(1L, "prod", "shop@1.0.0", AT),
+				new Origin(1L, "staging", "shop@1.0.0", AT.plusSeconds(5))));
+
+		verifyFirstSeen(1L, "shop@1.0.0", "prod", AT.minusSeconds(60));
+		verifyFirstSeen(1L, "shop@1.0.0", "staging", AT.plusSeconds(5));
+		verify(jdbc, times(2)).update(contains("INTO release_first_seen"), any(Object[].class));
+	}
+
+	@Test
+	void recordsFirstSeenInASortedOrderSoConcurrentBatchesCannotDeadlock() {
+		origins.ensure(List.of(new Origin(2L, "prod", "shop@1.0.0"), new Origin(1L, "staging", "shop@1.0.1"),
+				new Origin(1L, "staging", "shop@1.0.0"), new Origin(1L, "prod", "shop@1.0.0")));
+
+		InOrder order = inOrder(jdbc);
+		order.verify(jdbc).update(contains("INTO release"), eq(2L), eq("shop@1.0.0"));
+		verifyFirstSeen(order, 1L, "shop@1.0.0", "prod", AT);
+		verifyFirstSeen(order, 1L, "shop@1.0.0", "staging", AT);
+		verifyFirstSeen(order, 1L, "shop@1.0.1", "staging", AT);
+		verifyFirstSeen(order, 2L, "shop@1.0.0", "prod", AT);
 	}
 
 	@Test
@@ -46,6 +81,10 @@ class TelemetryOriginsTest {
 		verify(jdbc).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
 		verify(jdbc).update(contains("INTO release"), eq(1L), eq("shop@1.0.1"));
 		verify(jdbc).update(contains("INTO release"), eq(2L), eq("shop@1.0.0"));
+		verifyFirstSeen(1L, "shop@1.0.0", "prod", AT);
+		verifyFirstSeen(1L, "shop@1.0.1", "prod", AT);
+		verifyFirstSeen(1L, "shop@1.0.0", "staging", AT);
+		verifyFirstSeen(2L, "shop@1.0.0", "prod", AT);
 		verifyNoMoreInteractions(jdbc);
 	}
 
@@ -55,6 +94,7 @@ class TelemetryOriginsTest {
 
 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
+		verifyFirstSeen(1L, "shop@1.0.0", "prod", AT);
 		verifyNoMoreInteractions(jdbc);
 	}
 
@@ -65,6 +105,7 @@ class TelemetryOriginsTest {
 
 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
+		verifyFirstSeen(1L, "shop@1.0.0", "prod", AT);
 		verifyNoMoreInteractions(jdbc);
 	}
 
@@ -85,5 +126,15 @@ class TelemetryOriginsTest {
 
 		verify(jdbc, times(0)).update(anyString(), eq(1L), eq("prod"));
 		verifyNoMoreInteractions(jdbc);
+	}
+
+	private void verifyFirstSeen(long project, String release, String environment, Instant at) {
+		verify(jdbc).update(contains("INTO release_first_seen"), eq(project), eq(release), eq(environment),
+				eq(Timestamp.from(at)));
+	}
+
+	private void verifyFirstSeen(InOrder order, long project, String release, String environment, Instant at) {
+		order.verify(jdbc).update(contains("INTO release_first_seen"), eq(project), eq(release), eq(environment),
+				eq(Timestamp.from(at)));
 	}
 }

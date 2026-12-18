@@ -1056,6 +1056,52 @@ class ToolPagingIntegrationTest {
 	}
 
 	@Test
+	void firstSeenIsCutToTheEarliestEnvironmentsBeforeAnyReleaseVersionIsLeftOut() {
+		jdbc.sql("INSERT INTO project (slug, name) SELECT 'p-' || g, 'P ' || g FROM generate_series(1, 20) g").update();
+		jdbc.sql("INSERT INTO release (project_id, version) SELECT p.id, 'v' || g FROM project p, generate_series(1, 10) g")
+			.update();
+		jdbc.sql("""
+				INSERT INTO release_first_seen (project_id, release, environment, first_seen)
+				SELECT r.project_id, r.version, 'environment-' || e, timestamptz '2026-12-01T00:00:00Z' + make_interval(hours => e)
+				FROM release r, generate_series(1, 6) e
+				""").update();
+
+		JsonNode result = call("list_projects", Map.of());
+
+		List<JsonNode> releases = result.path("projects")
+			.valueStream()
+			.filter(project -> project.path("slug").asString().startsWith("p-"))
+			.flatMap(project -> project.path("recent_releases").valueStream())
+			.toList();
+		assertThat(releases).hasSize(200);
+		int kept = releases.get(0).path("first_seen_by_environment").size();
+		assertThat(kept).isBetween(1, 5);
+		assertThat(releases).allSatisfy(release -> assertThat(release.path("first_seen_by_environment").propertyNames())
+			.containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, kept).mapToObj(e -> "environment-" + e).toList()));
+		assertThat(caveats(result)).contains("first_seen_by_environment lists only the first " + kept
+				+ " of the Environments each Release was seen in, earliest first.");
+	}
+
+	@Test
+	void firstSeenIsLeftOutEntirelyWhenTheReleaseVersionsAloneFillTheAnswer() {
+		jdbc.sql("INSERT INTO project (slug, name) SELECT 'p-' || g, 'P ' || g FROM generate_series(1, 60) g").update();
+		jdbc.sql("INSERT INTO release (project_id, version) SELECT p.id, p.slug || '@1.0.' || repeat('0', 40) || g "
+				+ "FROM project p, generate_series(1, 10) g").update();
+		jdbc.sql("""
+				INSERT INTO release_first_seen (project_id, release, environment, first_seen)
+				SELECT r.project_id, r.version, 'production', now() FROM release r
+				""").update();
+
+		JsonNode result = call("list_projects", Map.of());
+
+		assertThat(result.path("projects").valueStream().flatMap(project -> project.path("recent_releases").valueStream()))
+			.isNotEmpty()
+			.allSatisfy(release -> assertThat(release.propertyNames()).containsExactly("version"));
+		assertThat(caveats(result))
+			.contains("first_seen_by_environment is left out of every Release: this answer has no room for it.");
+	}
+
+	@Test
 	void aProjectWithExactlyTheReleasesListedHasNoneLeftOut() {
 		jdbc.sql("INSERT INTO environment (project_id, name) VALUES (?, 'production')").param(shop).update();
 		jdbc.sql("INSERT INTO release (project_id, version) SELECT ?, 'shop@' || g FROM generate_series(1, 10) g")
@@ -1066,7 +1112,7 @@ class ToolPagingIntegrationTest {
 
 		JsonNode releases = result.path("projects").get(0).path("recent_releases");
 		assertThat(releases).hasSize(10);
-		assertThat(releases.get(0).asString()).isEqualTo("shop@10");
+		assertThat(releases.get(0).path("version").asString()).isEqualTo("shop@10");
 		assertThat(caveats(result)).isEmpty();
 	}
 

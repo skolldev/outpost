@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "list_projects",
-      "description": "List every Project with its Environment Names and most recent Release versions. The other Tools filter by these exact values, which cannot be guessed.",
+      "description": "List every Project with its Environment Names and most recent Release versions. The other Tools filter by these exact values, which cannot be guessed. first_seen_by_environment is when Outpost first received telemetry for a Release there, not when it was deployed.",
       "inputSchema": {
         "type": "object",
         "properties": {},

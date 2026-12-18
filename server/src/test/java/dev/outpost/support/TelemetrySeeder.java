@@ -163,6 +163,18 @@ public final class TelemetrySeeder {
 					.param(release(i))
 					.param(scale.releases() - i)
 					.update();
+				for (int e = 0; e < ENVIRONMENTS.size(); e++) {
+					jdbc.sql("""
+							INSERT INTO release_first_seen (project_id, release, environment, first_seen)
+							VALUES (?, ?, ?, now() - make_interval(days => ?, hours => ?))
+							""")
+						.param(project)
+						.param(release(i))
+						.param(ENVIRONMENTS.get(e))
+						.param(scale.releases() - i)
+						.param(e)
+						.update();
+				}
 			}
 		}
 	}

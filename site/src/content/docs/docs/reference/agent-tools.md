@@ -57,11 +57,27 @@ Lists with pages, except `get_trace`, also return `returned`, the number of rows
 
 ### `list_projects`
 
+:::until{version="next"}
 Lists every project with its environment names and up to 10 recent release versions. The other tools
 filter by these values. It takes no inputs.
 
 It does not report when a release was created or deployed. Outpost often creates a release before it is
 deployed, for example when source maps are uploaded.
+:::
+
+:::since{version="next"}
+Lists every project with its environment names and up to 10 recent releases. The other tools
+filter by these values. It takes no inputs.
+
+Each release has its `version` and, in `first_seen_by_environment`, when it was
+[first seen](/docs/learn/releases-and-symbolication/#first-seen) in each environment. A release
+that has sent no telemetry has no such times. Neither has a release marked `first_seen_not_retained`,
+whose earliest telemetry was deleted before Outpost recorded it. When the answer has no room for them all, the earliest
+environments are kept and a caveat says so.
+
+It does not report when a release was created or deployed. Outpost often creates a release before it is
+deployed, for example when source maps are uploaded.
+:::
 
 ### `list_issues`
 

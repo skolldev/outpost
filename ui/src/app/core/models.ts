@@ -227,6 +227,8 @@ export interface Release {
   bundle_count: number;
   artifact_count: number;
   issue_count: number;
+  first_seen_by_environment: Record<string, string>;
+  first_seen_not_retained: boolean;
 }
 
 export interface ReleaseArtifact {

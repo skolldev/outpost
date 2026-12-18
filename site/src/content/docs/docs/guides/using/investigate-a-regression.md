@@ -21,7 +21,9 @@ before the rollout.
 
 :::since{version="next"}
 **Created** can reflect a [source map upload](/docs/learn/releases-and-symbolication/#releases)
-before the rollout.
+before the rollout. Select the version to see when it was
+[first seen](/docs/learn/releases-and-symbolication/#first-seen) in `production`. That is when
+Outpost first received telemetry from it there, not when it was deployed.
 :::
 
 During a gradual rollout, both versions can serve requests at the same time. An error

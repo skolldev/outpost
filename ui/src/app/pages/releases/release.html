@@ -88,6 +88,46 @@
     </a>
   </nav>
 
+  <h2 id="release-first-seen" class="mb-2 text-sm font-semibold text-foreground">First seen</h2>
+  @if (release.first_seen_not_retained) {
+    <p class="mb-8 text-xs text-muted-foreground">
+      First seen is not known for this Release. It is older than the telemetry Outpost kept when it
+      began recording First seen, so its earliest telemetry may already have been deleted.
+    </p>
+  } @else if (firstSeen().length === 0) {
+    <p class="mb-8 text-xs text-muted-foreground">
+      Outpost has received no telemetry from this Release yet.
+    </p>
+  } @else {
+    <div class="mb-2 overflow-x-auto rounded-lg border border-border">
+      <table aria-labelledby="release-first-seen" class="w-full text-xs">
+        <thead class="border-b border-border bg-muted text-left text-muted-foreground">
+          <tr>
+            <th scope="col" class="px-4 py-2 font-medium">Environment</th>
+            <th scope="col" class="px-4 py-2 font-medium">First telemetry received</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (seen of firstSeen(); track seen.environment) {
+            <tr class="border-b border-border/60 last:border-0">
+              <th scope="row" class="px-4 py-2 text-left font-normal text-foreground">
+                {{ seen.environment }}
+              </th>
+              <td class="px-4 py-2 text-muted-foreground tabular-nums">
+                <time [attr.datetime]="seen.at">{{ seen.at | date: FULL_TIMESTAMP }}</time>
+                <span class="ml-2">({{ timeAgo(seen.at) }})</span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="mb-8 text-xs text-muted-foreground">
+      First seen is when Outpost first received telemetry from this Release in an Environment, not
+      when it was deployed.
+    </p>
+  }
+
   <h2 id="release-artifacts" class="mb-2 text-sm font-semibold text-foreground">Artifacts</h2>
   @if (release.artifact_count === 0) {
     <p class="text-xs text-muted-foreground">

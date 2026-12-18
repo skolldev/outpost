@@ -28,6 +28,8 @@ const RELEASE: Release = {
   bundle_count: 2,
   artifact_count: 3,
   issue_count: 1,
+  first_seen_by_environment: {},
+  first_seen_not_retained: false,
 };
 
 async function renderReleases(queryParams: Params = {}, projects: Project[] = [PROJECT]) {
