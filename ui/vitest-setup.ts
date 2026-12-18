@@ -8,6 +8,7 @@ import { beforeAll, afterEach, afterAll, chai } from 'vitest';
 chai.config.truncateThreshold = 0;
 
 const doNothingWithoutALayoutEngine = (): void => undefined;
+const doNothingForSyntheticPointers = (): void => undefined;
 Element.prototype.scrollIntoView ??= doNothingWithoutALayoutEngine;
 
 class ResizeObserverWithoutALayoutEngine {
@@ -17,7 +18,9 @@ class ResizeObserverWithoutALayoutEngine {
 }
 globalThis.ResizeObserver ??= ResizeObserverWithoutALayoutEngine;
 
-window.matchMedia ??= (media: string): MediaQueryList =>
+Element.prototype.setPointerCapture = doNothingForSyntheticPointers;
+
+window.matchMedia = (media: string): MediaQueryList =>
   Object.assign(new EventTarget(), {
     media,
     matches: false,
