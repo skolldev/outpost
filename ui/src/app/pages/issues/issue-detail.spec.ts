@@ -991,6 +991,25 @@ describe('IssueDetailPage', () => {
     expect(screen.getByText('checkout()')).toBeInTheDocument();
   });
 
+  it('opens the in-app frame of a bare exception array over a newer vendor frame', async () => {
+    const frames = [
+      frame('checkout', true, { context_line: 'checkout()' }),
+      frame('invokeTask', false, { context_line: 'invoke()' }),
+    ];
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      data: { exception: [{ type: 'TypeError', value: 'x', stacktrace: { frames } }] },
+    });
+    await renderDetail();
+
+    expect(await screen.findByText('checkout()')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1 vendor frame' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByText('invoke()')).not.toBeInTheDocument();
+  });
+
   it('shows an event whose exception lists no values', async () => {
     seedHandlers(ISSUE, { ...EVENT, data: { exception: {} } });
     await renderDetail();
