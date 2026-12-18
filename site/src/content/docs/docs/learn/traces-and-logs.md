@@ -108,3 +108,9 @@ to automatically delete older events, logs, transactions and spans.
 - A muted issue stays, even with no events left, so its next event does not arrive as a new issue.
 
 [Limits](/docs/reference/limits/#history) lists how long each kind of data is kept.
+
+## Next
+
+- [Access and credentials](/docs/learn/access/)
+- [Configure distributed tracing](/docs/guides/using/configure-distributed-tracing/)
+- [Search and filter logs](/docs/guides/using/search-and-filter-logs/)

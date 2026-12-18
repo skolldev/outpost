@@ -92,3 +92,9 @@ Outpost also does not have:
 - uploads of debug files for native, iOS or Android apps
 - session replay, profiling, cron monitoring, release health, code owners and issue tracker integrations
 - Sentry's web API, beyond the `sentry-cli` requests above
+
+## Next
+
+- [Move from Sentry](/docs/guides/using/move-from-sentry/)
+- [Connect your app](/docs/quick-starts/connect-your-app/)
+- [Troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/)

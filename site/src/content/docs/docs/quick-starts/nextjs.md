@@ -69,5 +69,6 @@ server after changing `NEXT_PUBLIC_SENTRY_DSN`. Then [troubleshoot missing telem
 
 ## Next
 
-- [Upload source maps](/docs/guides/using/upload-source-maps/) for readable browser stack traces.
-- [Investigate an error](/docs/guides/using/investigate-an-error/) from the stack trace to the fix.
+- [Upload source maps](/docs/guides/using/upload-source-maps/)
+- [Investigate an error](/docs/guides/using/investigate-an-error/)
+- [Set up notifications](/docs/guides/using/set-up-notifications/)

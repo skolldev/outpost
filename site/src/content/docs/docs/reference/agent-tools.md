@@ -275,3 +275,9 @@ that says what to change, except for `401`, `403` and `415`.
 | `415`        | The request has no `Content-Type: application/json`.                                                                             |
 | `500`        | Outpost failed. The sentence has a reference that also appears in Outpost's log.                                                 |
 | `503`        | A query ran longer than [`OUTPOST_MCP_QUERY_TIMEOUT_SECONDS`](/docs/reference/configuration/#outpost_mcp_query_timeout_seconds). |
+
+## Next
+
+- [Connect a coding agent](/docs/quick-starts/coding-agent/)
+- [Scopes](/docs/reference/scopes/)
+- [Debug a production incident](/docs/guides/using/debug-a-production-incident/)

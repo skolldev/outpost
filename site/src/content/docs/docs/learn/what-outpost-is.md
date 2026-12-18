@@ -53,3 +53,9 @@ Check the [ingest limits](/docs/reference/limits/#ingest) before sizing your dep
 
 You read telemetry in the browser, in a terminal, or through a coding agent.
 [Access](/docs/learn/access/) explains how each of them signs in.
+
+## Next
+
+- [Projects, environments and releases](/docs/learn/projects-environments-releases/)
+- [Run Outpost](/docs/quick-starts/run-outpost/)
+- [Move from Sentry](/docs/guides/using/move-from-sentry/)

@@ -42,3 +42,9 @@ shows **Test delivered** or **Test failed**. Hover over **Test failed** to see w
 suppressed. A channel gets at most [10 Notifications a minute](/docs/reference/webhook-payloads/#delivery).
 
 To pause a channel, choose **Disable**. **Edit** changes its triggers and filters.
+
+## Next
+
+- [Reduce alert noise](/docs/guides/using/reduce-alert-noise/)
+- [Webhook payloads](/docs/reference/webhook-payloads/)
+- [Monitor uptime](/docs/guides/using/monitor-uptime/)

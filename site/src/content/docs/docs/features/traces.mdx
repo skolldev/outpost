@@ -1,0 +1,40 @@
+---
+title: Traces
+description: Follow one request across services, inspect the time spent in each operation and find related errors and logs.
+sidebar:
+  order: 3
+---
+
+import GuideScreenshot from '../../../../docs/GuideScreenshot.astro';
+import light from '../../../../assets/screens/trace-detail-light.png';
+import dark from '../../../../assets/screens/trace-detail-dark.png';
+
+Open **Traces** to follow a single request across services. Search by part of the root transaction
+name, such as `checkout`, then open a trace to see its [waterfall](/docs/learn/traces-and-logs/#trace-waterfall).
+
+<GuideScreenshot light={light} dark={dark} alt="Checkout waterfall showing nested requests across Storefront Web, Commerce API and Payments Service.">
+  The checkout took 10.8 seconds. The nested bars for the payment call cover the same 10.2 seconds.
+  Adding their durations would count that wait several times.
+</GuideScreenshot>
+
+## What to look for
+
+- Follow a long bar down through its nested spans. Select a span to inspect the operation and its duration.
+- Check the error markers and expand **Logs** to see what happened around a failure.
+  [Investigate an error](/docs/guides/using/investigate-an-error/) shows how to follow a failed checkout.
+- To see whether other requests were as slow, open [Performance](/docs/features/performance/)
+  and [compare two traces](/docs/guides/using/find-a-slow-request/#compare-two-traces).
+
+## Get data into Outpost
+
+Enable tracing in a [Sentry SDK](/docs/quick-starts/sentry-sdk/) or send spans with
+[OpenTelemetry](/docs/quick-starts/opentelemetry/). Make a request to a service you instrumented.
+
+If a service is missing from the waterfall, check that it received the same
+[trace ID](/docs/learn/traces-and-logs/#how-they-link). Without it, the service's work can appear
+in a separate trace. If no traces arrive, [check the exporter and filters](/docs/guides/using/troubleshoot-missing-telemetry/).
+
+## Next
+
+- [Configure distributed tracing](/docs/guides/using/configure-distributed-tracing/)
+- [Find a slow database query](/docs/guides/using/find-a-slow-database-query/)

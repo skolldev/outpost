@@ -99,5 +99,6 @@ Ask the agent which projects Outpost has. It calls `list_projects` and answers w
 
 ## Next
 
-- [Agent Tools](/docs/reference/agent-tools/) lists every tool, and what tools do not report
-- [`telemetry:read`](/docs/reference/scopes/#telemetryread) says what the token can read
+- [Agent Tools](/docs/reference/agent-tools/)
+- [Check read permissions](/docs/reference/scopes/#telemetryread)
+- [Debug a production incident](/docs/guides/using/debug-a-production-incident/)

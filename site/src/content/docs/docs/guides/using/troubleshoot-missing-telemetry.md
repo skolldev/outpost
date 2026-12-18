@@ -43,3 +43,9 @@ For OTLP, a decoding failure can count as both accepted and malformed.
 If you operate Outpost, compare [ingest metrics](/docs/reference/health-and-metrics/#ingest-metrics)
 before and after another request. A rising queue suggests a delay. An increase in
 `outpost_ingest_dropped_total` means data was lost during processing or storage.
+
+## Next
+
+- [Inspect ingest metrics](/docs/reference/health-and-metrics/#ingest-metrics)
+- [Configure distributed tracing](/docs/guides/using/configure-distributed-tracing/)
+- [Check ingest limits](/docs/reference/limits/#ingest)

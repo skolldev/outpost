@@ -1,0 +1,48 @@
+---
+title: Investigate a regression
+description: Compare errors across releases to check whether a deployment brought back a failure.
+sidebar:
+  order: 9
+---
+
+Suppose customers see an invalid date in their invoice again after you deploy
+`billing@2.8.0`. The same problem appeared in `billing@2.6.0` and seemed fixed in
+`billing@2.7.0`. Find out which versions actually produced the error.
+
+## Establish the rollout window
+
+Check your deployment history for when the rollout started and finished. In **Releases**,
+select the billing project and check the exact version names. **First seen** can reflect
+a [source map upload](/docs/learn/projects-environments-releases/#releases) before the rollout.
+
+During a gradual rollout, both versions can serve requests at the same time. An error
+after the deploy started could still come from the old version.
+
+## Compare individual events
+
+1. In **Issues**, select the billing project and `production`. Choose a time range
+   covering the rollout and select **All** so you also see resolved issues.
+2. In **Search title or culprit**, enter `Invalid time value` or the invoice route.
+   Open the issue and check the **Release** link for the displayed event. Record the
+   version, timestamp and first application frame in **Stacktrace**.
+3. Choose **Older** to find an occurrence before the rollout. Check the environment
+   beside each timestamp. Compare the release, failing function and input recorded in
+   **Breadcrumbs**, if available.
+
+If the release is missing, [set it in the SDK](/docs/features/releases/#get-data-into-outpost)
+before reproducing the error. A timestamp alone can’t identify the build.
+
+## Test the suspected change
+
+Try the same invoice with the same date and locale on both builds in a test environment.
+If only `2.8.0` fails, check what changed in date parsing since `2.7.0`. If both fail,
+look for a change in the invoice data that exposes an older bug.
+
+A changed stack can put the same symptom in [a different issue](/docs/learn/issues/#fingerprints).
+Search the route again after deploying the fix, then [verify the fix](/docs/guides/using/investigate-an-error/#verify-the-fix)
+before resolving the issue.
+
+## Next
+
+- [Troubleshoot source maps](/docs/guides/using/troubleshoot-source-maps/)
+- [Search and filter logs](/docs/guides/using/search-and-filter-logs/)

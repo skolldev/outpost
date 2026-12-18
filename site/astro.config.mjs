@@ -14,9 +14,12 @@ const section = (label, directory) => ({
   items: [{ autogenerate: { directory: `docs/${directory}` } }],
 });
 
+const quickStart = (name) => ({ slug: `docs/quick-starts/${name}` });
+
 const docs = starlight({
   title: "Outpost Docs",
   disable404Route: true,
+  pagination: false,
   favicon: "/favicon.ico",
   customCss: ["./src/styles/docs.css"],
   components: {
@@ -46,16 +49,57 @@ const docs = starlight({
     },
   ],
   sidebar: [
-    section("Quick starts", "quick-starts"),
-    section("Learn", "learn"),
+    {
+      label: "Getting started",
+      items: [
+        quickStart("run-outpost"),
+        quickStart("connect-your-app"),
+        { slug: "docs/guides/using/move-from-sentry" },
+      ],
+    },
+    {
+      label: "Integrations",
+      items: [
+        { ...quickStart("sentry-sdk"), label: "Sentry SDK setup" },
+        quickStart("opentelemetry"),
+        {
+          label: "Frontend",
+          collapsed: true,
+          items: [
+            { label: "Angular", link: "/docs/quick-starts/sentry-sdk/#angular" },
+            quickStart("react"),
+            quickStart("nextjs"),
+            quickStart("vue"),
+          ],
+        },
+        {
+          label: "Backend",
+          collapsed: true,
+          items: [
+            { label: "Spring Boot", link: "/docs/quick-starts/sentry-sdk/#spring-boot" },
+            quickStart("go"),
+            quickStart("nodejs"),
+            quickStart("python"),
+          ],
+        },
+        {
+          label: "Developer tools",
+          collapsed: true,
+          items: [quickStart("coding-agent"), quickStart("outpost-tui")],
+        },
+      ],
+    },
+    section("Features", "features"),
+    { ...section("Learn", "learn"), collapsed: true },
     {
       label: "Guides",
+      collapsed: true,
       items: [
         section("Running Outpost", "guides/running"),
         section("Using Outpost", "guides/using"),
       ],
     },
-    section("Reference", "reference"),
+    { ...section("Reference", "reference"), collapsed: true },
   ],
 });
 

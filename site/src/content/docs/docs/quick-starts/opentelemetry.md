@@ -81,5 +81,6 @@ Nothing there? Check that the exporter uses OTLP/HTTP, and compare the endpoint 
 
 ## Next
 
-- [OpenTelemetry support](/docs/reference/opentelemetry/) lists the endpoints and how attributes are mapped
-- [Traces and logs](/docs/learn/traces-and-logs/)
+- [Configure distributed tracing](/docs/guides/using/configure-distributed-tracing/)
+- [Search and filter logs](/docs/guides/using/search-and-filter-logs/)
+- [OpenTelemetry support](/docs/reference/opentelemetry/)

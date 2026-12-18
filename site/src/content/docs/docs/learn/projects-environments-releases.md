@@ -80,3 +80,9 @@ error status, or other.
 ### Incidents
 
 Three failed uptime checks in a row open an incident. The next successful uptime check closes it.
+
+## Next
+
+- [How Outpost groups errors](/docs/learn/issues/)
+- [Investigate a regression](/docs/guides/using/investigate-a-regression/)
+- [Monitor uptime](/docs/guides/using/monitor-uptime/)

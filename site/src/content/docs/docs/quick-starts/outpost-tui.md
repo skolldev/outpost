@@ -55,5 +55,6 @@ and `q` quits.
 
 ## Next
 
-- [Issue status](/docs/learn/issues/#issue-status) explains resolving and muting
+- [Resolve and mute issues](/docs/learn/issues/#issue-status)
 - [Scopes](/docs/reference/scopes/)
+- [Search and filter logs](/docs/guides/using/search-and-filter-logs/)

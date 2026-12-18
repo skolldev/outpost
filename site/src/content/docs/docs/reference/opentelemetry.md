@@ -60,3 +60,9 @@ A span becomes a [Transaction](/docs/learn/traces-and-logs/#transactions) when i
 
 - `/api/<project-id>/integration/otlp/v1/metrics` answers `404`, so set `OTEL_METRICS_EXPORTER=none`.
 - OTLP over gRPC.
+
+## Next
+
+- [Send data with OpenTelemetry](/docs/quick-starts/opentelemetry/)
+- [Configure distributed tracing](/docs/guides/using/configure-distributed-tracing/)
+- [Troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/)

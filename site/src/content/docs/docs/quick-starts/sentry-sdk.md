@@ -146,6 +146,6 @@ ignores.
 
 ## Next
 
-- [Issues](/docs/learn/issues/) explains how events are grouped, and how source maps work
-- [Upload source maps](/docs/guides/using/upload-source-maps/) for readable browser stacks
-- [Traces and logs](/docs/learn/traces-and-logs/)
+- [Investigate an error](/docs/guides/using/investigate-an-error/)
+- [Upload source maps](/docs/guides/using/upload-source-maps/)
+- [Configure distributed tracing](/docs/guides/using/configure-distributed-tracing/)

@@ -63,3 +63,8 @@ See [Roll back an upgrade](/docs/guides/running/upgrade/#roll-back-an-upgrade).
 
 Run the [Outpost Version](/docs/learn/projects-environments-releases/#outpost-version) that made the
 backup, or a newer one. A newer one upgrades the restored tables when it starts.
+
+## Next
+
+- [Upgrade Outpost](/docs/guides/running/upgrade/)
+- [Estimate storage requirements](/docs/guides/running/estimate-storage/)

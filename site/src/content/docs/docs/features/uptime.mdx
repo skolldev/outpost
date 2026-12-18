@@ -1,0 +1,44 @@
+---
+title: Uptime
+description: Check which endpoints are down, inspect failed requests and follow an incident through recovery.
+sidebar:
+  order: 6
+---
+
+import GuideScreenshot from '../../../../docs/GuideScreenshot.astro';
+import light from '../../../../assets/screens/uptime-monitor-light.png';
+import dark from '../../../../assets/screens/uptime-monitor-dark.png';
+
+Open **Uptime** to see which endpoints are down. Outpost lists them first. Select a monitor
+to see when the trouble started and what happened on each failed check.
+
+<GuideScreenshot light={light} dark={dark} alt="A carrier gateway monitor with an ongoing timeout and an earlier incident that returned HTTP 502.">
+  The same URL failed in two different ways. The gateway returned a 502 during the earlier incident.
+  In the current incident, the request timed out.
+</GuideScreenshot>
+
+## What to look for
+
+- Expand the failed checks in an incident. An HTTP status means a server answered.
+  A DNS, connection or TLS failure points to a problem reaching the endpoint.
+- Compare the first failure with the incident start time. It takes
+  [three consecutive failed checks](/docs/learn/projects-environments-releases/#incidents)
+  to open an incident. The next successful check closes it.
+- If the service received the requests, check its [logs](/docs/features/logs/) for the same
+  environment and time range.
+
+## Set up monitoring
+
+An admin can [create a monitor](/docs/guides/using/monitor-uptime/) for a URL that the Outpost
+server can reach. No SDK is required. A successful check tells you the URL works from that server's
+network. Users on other networks may see a different result.
+
+Choose an [interval and timeout](/docs/reference/limits/#uptime), then
+[set up notifications](/docs/guides/using/set-up-notifications/) for **Incident started** and
+**Incident resolved**.
+
+## Next
+
+- [Monitor uptime](/docs/guides/using/monitor-uptime/)
+- [Debug a production incident](/docs/guides/using/debug-a-production-incident/)
+- [Reduce alert noise](/docs/guides/using/reduce-alert-noise/)
