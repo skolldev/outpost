@@ -1,0 +1,44 @@
+---
+import Default from '@astrojs/starlight/components/Search.astro';
+---
+
+<Default {...Astro.props} />
+
+<!-- Starlight's search, with a way forward when a query has no results. -->
+<template id="search-help">
+  <div class="search-help">
+    <p>Search finds pages that contain every word. Try fewer words, or start here:</p>
+    <ul>
+      <li><a href="/docs/guides/using/troubleshoot-missing-telemetry/">Troubleshoot missing telemetry</a></li>
+      <li><a href="/docs/guides/using/troubleshoot-source-maps/">Troubleshoot source maps</a></li>
+      <li><a href="/docs/">Browse the documentation</a></li>
+    </ul>
+  </div>
+</template>
+
+<script>
+  const help = document.querySelector<HTMLTemplateElement>('#search-help');
+  const container = document.querySelector('site-search .search-container');
+  if (help && container) container.append(help.content);
+</script>
+
+<style is:global>
+  .search-help {
+    display: none;
+    padding-top: 1rem;
+    color: var(--sl-color-gray-2);
+  }
+  .search-container:has(.pagefind-ui__results:empty) .search-help {
+    display: block;
+  }
+  .search-help ul {
+    margin: 0.5rem 0 0;
+    padding-inline-start: 1.25rem;
+  }
+  .search-help li + li {
+    margin-top: 0.25rem;
+  }
+  .search-help a {
+    color: var(--sl-color-text-accent);
+  }
+</style>

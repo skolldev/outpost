@@ -17,12 +17,15 @@ determines what happens when the error comes back.
 | Resolved | Outpost stores the event and reopens the issue. |
 | Muted | The issue stays muted. Outpost stores the event unless dropping is enabled. |
 
-Suppose you resolve a checkout error after deploying a fix. An older client still running the
-previous build reports it again. The issue reopens even though the new build may be working.
-[Compare the releases](/docs/guides/using/investigate-a-regression/) before deciding the fix failed.
-
 **Unresolve** and **Unmute** both return an issue to the unresolved list. Outpost does not record
 who changed a status.
+
+### Why did my issue reopen?
+
+A resolved issue reopens when any event with its fingerprint arrives. Suppose you resolve a
+checkout error after deploying a fix. An older client still running the previous build reports
+it again. The issue reopens even though the new build may be working.
+[Compare the releases](/docs/guides/using/investigate-a-regression/) before deciding the fix failed.
 
 ## Muting and dropping events
 

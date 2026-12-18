@@ -26,6 +26,7 @@ const docs = starlight({
     Head: "./src/docs/Head.astro",
     EditLink: "./src/docs/EditLink.astro",
     PageTitle: "./src/docs/PageTitle.astro",
+    Search: "./src/docs/Search.astro",
     SiteTitle: "./src/docs/SiteTitle.astro",
     ThemeSelect: "./src/docs/ThemeSelect.astro",
   },
