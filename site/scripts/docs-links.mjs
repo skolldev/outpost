@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { parse } from 'node-html-parser';
+import { markdownPath } from '../src/docs/markdown-path.mjs';
 
 const ORIGIN = 'https://getoutpost.dev';
 
@@ -24,6 +25,9 @@ export function readPage(html) {
   const root = parse(html);
   const content = root.querySelector('.sl-markdown-content');
   return {
+    markdown: root.querySelector('head link[rel="alternate"][type="text/markdown"]')?.getAttribute('href'),
+    index: root.querySelector('head link[rel="describedby"]')?.getAttribute('href'),
+    markdownLink: root.querySelector('footer a[type="text/markdown"]')?.getAttribute('href'),
     ids: new Set(root.querySelectorAll('[id]').map((element) => element.getAttribute('id'))),
     links: root.querySelectorAll('a[href]').map((element) => element.getAttribute('href')),
     headings: (content?.querySelectorAll('h2[id], h3[id], h4[id], h5[id], h6[id], a[id]') ?? []).map(
@@ -73,6 +77,20 @@ export function brokenLinks(site, redirects) {
     for (const href of new Set(page.links)) {
       const problem = problemWith(href, site, redirects, path);
       if (problem) problems.push(`${path} links to ${href}: ${problem}`);
+    }
+  }
+  return problems;
+}
+
+/** Check discovery on the rendered pages, including the docs home at /docs.md. */
+export function markdownProblems(site) {
+  const problems = [];
+  if (!site.files.has('/llms.txt')) problems.push('Missing /llms.txt');
+  for (const [path, page] of site.pages) {
+    if (!path.startsWith('/docs/')) continue;
+    const expected = markdownPath(path);
+    if (page.markdown !== expected || page.markdownLink !== expected || page.index !== '/llms.txt') {
+      problems.push(`${path} should advertise ${expected} and /llms.txt and link to ${expected} in the footer`);
     }
   }
   return problems;

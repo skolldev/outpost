@@ -36,6 +36,7 @@ The build also writes each page as Markdown, at its URL with `.md` instead of th
 trailing slash (`/docs/learn/issues.md`), and lists them in `/llms.txt`, with all
 of them in `/llms-full.txt`. `src/docs/markdown-pages.mjs` converts the built
 pages, so they match what readers see. Only `pnpm build` writes them, not `pnpm dev`.
+Use `pnpm build && pnpm preview` to try the Markdown links and copy button locally.
 
 ## Examples
 

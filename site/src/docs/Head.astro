@@ -1,0 +1,12 @@
+---
+import Default from '@astrojs/starlight/components/Head.astro';
+import { markdownPath } from './markdown-path.mjs';
+---
+
+<Default />
+{import.meta.env.PROD && (
+  <>
+    <link rel="alternate" type="text/markdown" href={markdownPath(Astro.url.pathname)} />
+    <link rel="describedby" href="/llms.txt" />
+  </>
+)}

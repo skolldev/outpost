@@ -1,4 +1,5 @@
 ---
+import CopyMarkdown from './CopyMarkdown.astro';
 import Default from '@astrojs/starlight/components/PageTitle.astro';
 import { sinceLabel } from './version-blocks.mjs';
 
@@ -6,4 +7,5 @@ const { since } = Astro.locals.starlightRoute.entry.data;
 ---
 
 <Default />
+{import.meta.env.PROD && <CopyMarkdown />}
 {since && <p class="since-label">{sinceLabel(since)}</p>}
