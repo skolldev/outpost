@@ -1,20 +1,20 @@
 ---
-title: "Issues: grouping, status, muting and dropping"
-description: How Outpost groups errors into issues, what each issue status means, and the difference between muting an issue and dropping its new events.
+title: Error grouping and fingerprints
+description: How Outpost decides whether two events belong to the same issue and what changes when a build or message changes.
 sidebar:
-  label: Issues
   order: 3
 ---
 
-If the same error happens a thousand times, you see one issue with a thousand events.
-To work through a real example, see [Investigate an error](/docs/guides/using/investigate-an-error/).
+Two checkout errors mention different orders. If both have the same exception type and the same
+application frames, Outpost usually puts them in one issue. The order number in the exception
+message can change without changing the fingerprint.
 
 ## Events
 
 An event is one error, or error-like message, that a Sentry SDK captured. It belongs to one project and
 one issue. It keeps everything the SDK sent, such as the stack trace, breadcrumbs, request and tags.
 
-### Application Users
+### Application users
 
 Outpost counts the people affected by each issue. It looks at the event’s `user` fields in this order:
 `id`, `email`, `username`, then `ip_address`. Events with the same first available value count as one
@@ -33,8 +33,8 @@ happened. It is kept with that event, up to a [size limit](/docs/reference/limit
 An issue is a group of events in one project that Outpost considers the same failure. The same error in
 two projects is two issues.
 
-The issue list shows how many events each issue has, how many application users they affected, and when
-the first and the last arrived.
+The project sets the boundary. An environment or release change alone does not split an issue.
+A failure in staging and another in production can belong to the same issue.
 
 ### Fingerprints
 
@@ -45,92 +45,53 @@ belong to the same issue. Outpost takes the first of these that the event has:
    otherwise compute.
 2. The exception type and the in-app stack frames. The exception message is left out, so an error
    whose message contains an id still groups as one issue. With no in-app frames, all frames are used.
-3. The message, with IDs, numbers and hex values masked.
+3. For an event without a recognized exception, the message with numbers, UUIDs and long
+   hexadecimal values masked. For example, `Order 42 missing` and `Order 87 missing` match.
 
-Frames are compared in a form that survives a rebuild. Content hashes in bundle file names and
-generated Java lambda and proxy class names are left out.
+Outpost compares the module or file name and the function name of each frame in order.
+Line numbers, content hashes in bundle names and generated Java lambda and proxy suffixes
+do not affect the comparison. A different call path can separate two otherwise identical errors.
 
 An event stays in the issue it was grouped into. Changing how a project groups, for example by sending
 a `fingerprint`, affects only events that arrive afterwards.
 
 ### Culprit
 
-The culprit is the label under an issue's title. It is the `transaction` the SDK named, such as a
-route. Without one, it is the newest in-app stack frame, which is where the error was thrown. It is
-taken from the latest event, and it is a location, not a cause.
+The culprit is the location shown under an issue's title. Outpost uses the latest event's
+`transaction`, such as a route. Without one it uses the newest in-app frame, falling back to
+the newest available frame. The label can change when a new event joins the issue.
 
 ### Symbolication
 
-A browser bundle is minified, so its stack frames point into generated code. Symbolication turns them
-back into your source files, lines and function names, using source maps uploaded for the
-[Release](/docs/learn/projects-environments-releases/#releases).
+Outpost applies available source maps before grouping browser errors. Uploading a map later can
+improve the stack trace without moving the event to another issue.
+[How symbolication affects grouping](/docs/learn/releases-and-symbolication/#when-the-map-arrives)
+explains why upload timing matters.
 
-#### Artifact Bundles
+<a id="artifact-bundles"></a>
+<a id="debug-ids"></a>
 
-`sentry-cli` uploads the source maps and minified files of a release as an artifact bundle. Each file
-in it is an **Artifact**.
-
-#### Debug IDs
-
-`sentry-cli sourcemaps inject` gives each minified file and its source map a shared Debug ID. Outpost
-matches frames to artifacts by Debug ID, so file names do not matter.
-
-Outpost symbolicates an event when it arrives, before it computes the fingerprint. When source maps
-arrive later, it symbolicates the release's stored events again, but they stay in their issues. Upload
-source maps before the release sends errors, or its first events may group differently from the rest.
-
-For a browser build, [upload source maps from CI](/docs/guides/using/upload-source-maps/) before deployment.
-Readable server stack traces need no source maps.
+[Artifact bundles](/docs/learn/releases-and-symbolication/#artifact-bundles) contain the build files.
+[Debug IDs](/docs/learn/releases-and-symbolication/#debug-ids) pair the files with their maps.
 
 ## Issue status
 
-Every issue has one of three statuses:
+A matching event reopens a resolved issue. The [issue lifecycle](/docs/learn/issue-lifecycle/)
+explains how status affects future occurrences.
 
-| Status         | Means                                      | When an event arrives                   |
-| -------------- | ------------------------------------------ | --------------------------------------- |
-| **unresolved** | it needs attention                         | it is stored                            |
-| **resolved**   | someone believes it is fixed               | it is stored and reopens the issue      |
-| **muted**      | it is known noise that is not worth fixing | it is stored, and the issue stays muted |
+<a id="muting"></a>
+<a id="dropping-new-events"></a>
 
-You change the status with **Resolve**, **Unresolve**, **Mute** and **Unmute** on an issue. Unmuting
-makes an issue unresolved. Outpost does not record who changed
-a status.
+[Muting and dropping events](/docs/learn/issue-lifecycle/#muting-and-dropping-events) affect what
+Outpost keeps for a known fingerprint.
 
-### Muting
+## Notification channels
 
-A muted issue leaves the unresolved list, and new events never reopen it. Its events are still stored
-and counted, so you can still see how often it happens.
-
-The **Muted** list shows every muted issue, whatever time range is selected.
-
-### Dropping new Events
-
-When you drop new events, Outpost keeps a count and the time of the last occurrence.
-You can’t recover the discarded events.
-
-In the browser, choose **Drop new events…** and confirm. This also mutes the issue.
-Unmute it to start saving events again.
-
-If you only want to hide a noisy issue, mute it. Drop new events only when you’re sure you won’t need
-their stack traces, breadcrumbs or other details later.
-
-## Notification Channels
-
-You can [set up notifications](/docs/guides/using/set-up-notifications/) for new issues and uptime incidents.
-Each channel has a destination URL, a message format and filters for projects and environments.
-
-- **[New issue](/docs/reference/webhook-payloads/#new_issue)** fires only for the first event.
-  A repeated error won’t trigger another notification, even if it reopens a resolved issue.
-- **[Incident started](/docs/reference/webhook-payloads/#incident_started)** and
-  **[Incident resolved](/docs/reference/webhook-payloads/#incident_resolved)** let you know when a
-  [monitored service](/docs/guides/using/monitor-uptime/) goes down or recovers.
-
-Outpost sends a Teams message or a JSON payload to your webhook. If all three delivery attempts fail,
-you can see the failure in the channel’s history. See [Webhook payloads](/docs/reference/webhook-payloads/)
-for message formats and retry details.
+Only a newly created issue triggers **New issue**. [Notification delivery](/docs/learn/notification-delivery/)
+explains which channels receive it.
 
 ## Next
 
-- [How traces and logs connect](/docs/learn/traces-and-logs/)
+- [Issue lifecycle](/docs/learn/issue-lifecycle/)
 - [Investigate an error](/docs/guides/using/investigate-an-error/)
-- [Reduce alert noise](/docs/guides/using/reduce-alert-noise/)
+- [Releases and symbolication](/docs/learn/releases-and-symbolication/)

@@ -10,7 +10,7 @@ import light from '../../../../assets/screens/performance-light.png';
 import dark from '../../../../assets/screens/performance-dark.png';
 
 Open **Performance** to find which routes take the most time. Outpost groups transactions by
-project, name and operation. Open a [transaction group](/docs/learn/traces-and-logs/#transaction-groups)
+project, name and operation. Open a [transaction group](/docs/learn/distributed-tracing/#transaction-groups)
 to see how its durations changed over time.
 
 <GuideScreenshot light={light} dark={dark} alt="Duration over time for GET /api/v2/search, with spikes in p95 while p50 stays nearly flat.">
@@ -33,7 +33,7 @@ in [Traces](/docs/features/traces/).
 
 Enable tracing in a [Sentry SDK](/docs/quick-starts/sentry-sdk/) or send spans with
 [OpenTelemetry](/docs/quick-starts/opentelemetry/). Send several requests to the same route.
-Outpost counts only the [transactions it receives](/docs/learn/traces-and-logs/#sampling).
+Outpost counts only the [transactions it receives](/docs/learn/sampling-and-retention/#sampling).
 
 If a route is missing, check the [minimum sample count and time range](/docs/reference/limits/#performance).
 If each order ID has its own row, configure the SDK to report the route template.

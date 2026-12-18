@@ -24,7 +24,7 @@ build output from that deploy so you can compare it with what the browser loaded
   can be skipped without an error. If the upload failed, check the token's
   [`artifacts:write` scope](/docs/reference/scopes/#artifactswrite) and the [upload limits](/docs/reference/limits/#source-maps).
 - **The ID is missing from the release.** Look for a `source_map` with the same
-  [Debug ID](/docs/learn/issues/#debug-ids) as the deployed JavaScript. Check that CI uploaded
+  [Debug ID](/docs/learn/releases-and-symbolication/#debug-ids) as the deployed JavaScript. Check that CI uploaded
   the directory it deployed, including the map for this chunk. A rebuild can produce different files.
 - **The warning lists a file name instead of an ID.** Check that CI injected IDs before deployment
   and that the browser loaded the injected bundle. If the event has a release, Outpost can also

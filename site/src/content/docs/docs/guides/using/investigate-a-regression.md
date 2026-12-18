@@ -13,7 +13,7 @@ Suppose customers see an invalid date in their invoice again after you deploy
 
 Check your deployment history for when the rollout started and finished. In **Releases**,
 select the billing project and check the exact version names. **First seen** can reflect
-a [source map upload](/docs/learn/projects-environments-releases/#releases) before the rollout.
+a [source map upload](/docs/learn/releases-and-symbolication/#releases) before the rollout.
 
 During a gradual rollout, both versions can serve requests at the same time. An error
 after the deploy started could still come from the old version.

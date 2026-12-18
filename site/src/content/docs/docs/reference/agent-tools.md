@@ -18,7 +18,7 @@ Both need an API token with the [`telemetry:read`](/docs/reference/scopes/#telem
 Tools report the telemetry Outpost received. They do not infer a cause, and they do not estimate what is
 missing:
 
-- **Counts are of [received telemetry](/docs/learn/traces-and-logs/#sampling).** When an SDK samples traces, the number of transactions is lower
+- **Counts are of [received telemetry](/docs/learn/sampling-and-retention/#sampling).** When an SDK samples traces, the number of transactions is lower
   than the number of requests the project served.
 - **Stacks may not be symbolicated.** Without matching source maps, frames name generated files and
   lines. `get_issue` says so when that is the case.
@@ -65,7 +65,7 @@ deployed, for example when source maps are uploaded.
 
 ### `list_issues`
 
-Lists issues, each with its [status](/docs/learn/issues/#issue-status), culprit, first and last occurrence, number of events and number of
+Lists issues, each with its [status](/docs/learn/issue-lifecycle/#issue-status), culprit, first and last occurrence, number of events and number of
 application users affected. An issue is in the time window when it was first seen before the window ends
 and last seen after it starts.
 
@@ -175,7 +175,7 @@ and no other tool does. It counts log records but does not list them; use `list_
 
 ### `performance_overview`
 
-Ranks [Transaction Groups](/docs/learn/traces-and-logs/#transaction-groups) by the time spent in them, with the number of transactions and the average,
+Ranks [Transaction Groups](/docs/learn/distributed-tracing/#transaction-groups) by the time spent in them, with the number of transactions and the average,
 maximum, p50, p95 and p99 duration.
 
 | Input                                                              | Default    | Meaning                                                   |

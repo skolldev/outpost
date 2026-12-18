@@ -1,9 +1,8 @@
 ---
-title: "Access: Project Keys, DSNs, API Tokens, Scopes and roles"
-description: Who can sign in to Outpost and what each role can do, and the credentials that send telemetry and let tools read it.
+title: Authentication and permissions
+description: How browser sessions, project keys and API tokens control who can read, send or change data.
 sidebar:
-  label: Access
-  order: 5
+  order: 9
 ---
 
 Outpost has three kinds of access, and each has its own credential:
@@ -14,8 +13,9 @@ Outpost has three kinds of access, and each has its own credential:
 | an SDK or OpenTelemetry exporter           | a project key            | send telemetry to one project |
 | `sentry-cli`, a terminal or a coding agent | an API token             | do what its scopes allow      |
 
-No credential works where another is expected. An API token cannot sign in to the browser, and a
-project key cannot read anything.
+The distinction matters when a credential is exposed. A project key lets someone submit data to
+one project. A token with `telemetry:read` lets someone read data across the installation. Keep
+API tokens out of client code.
 
 See [credential lifetimes](/docs/reference/limits/#access) for expiration times.
 
@@ -134,6 +134,7 @@ token. Include `issues:write` if you want to resolve or mute issues from the ter
 
 ## Next
 
+- [Notification delivery](/docs/learn/notification-delivery/)
 - [Invite users and reset passwords](/docs/guides/running/invite-users-and-reset-passwords/)
 - [Connect a coding agent](/docs/quick-starts/coding-agent/)
 - [Use the Outpost TUI](/docs/quick-starts/outpost-tui/)

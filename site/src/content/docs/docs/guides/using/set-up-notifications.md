@@ -28,7 +28,7 @@ Outpost has to reach the URL. Treat it as a secret: anyone who knows it can post
    empty for all of them.
 6. Choose **Create channel**.
 
-These triggers take the place of Sentry's alert rules. [Notification Channels](/docs/learn/issues/#notification-channels)
+These triggers take the place of Sentry's alert rules. [Notification Channels](/docs/learn/notification-delivery/)
 explains when each one fires.
 
 ## Test it

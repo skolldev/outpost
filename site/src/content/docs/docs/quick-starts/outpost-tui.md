@@ -55,6 +55,6 @@ and `q` quits.
 
 ## Next
 
-- [Resolve and mute issues](/docs/learn/issues/#issue-status)
+- [Resolve and mute issues](/docs/learn/issue-lifecycle/#issue-status)
 - [Scopes](/docs/reference/scopes/)
 - [Search and filter logs](/docs/guides/using/search-and-filter-logs/)

@@ -48,5 +48,5 @@ Anyone already signed in can keep using Outpost until their session expires,
 
 ## Next
 
-- [Access and credentials](/docs/learn/access/)
+- [Authentication and permissions](/docs/learn/access/)
 - [Scopes](/docs/reference/scopes/)
