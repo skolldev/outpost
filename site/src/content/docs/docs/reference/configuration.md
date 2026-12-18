@@ -10,12 +10,12 @@ a change.
 
 Durations take a unit, such as `30s`, `5m` or `1h`. Sizes are in bytes.
 
-An Admin sets the [Data Retention Policy](/docs/learn/traces-and-logs/#data-retention-policy), Notification Channels and Uptime Monitors under **Settings**,
+An admin sets the [Data Retention Policy](/docs/learn/traces-and-logs/#data-retention-policy), notification channels and uptime monitors under **Settings**,
 not with variables.
 
 ## Essential settings
 
-Set these for every Installation that is more than a local trial.
+Set these for every installation that is more than a local trial.
 
 ### `OUTPOST_DB_URL`
 
@@ -42,9 +42,9 @@ Default: `http://localhost:8080`
 The URL people and SDKs reach Outpost at, such as `https://outpost.example.com`. Outpost puts it in:
 
 - DSNs and the OpenTelemetry endpoint
-- the MCP address shown with a new API Token
-- Invitation and Password Reset links
-- links in Notifications
+- the MCP address shown with a new API token
+- Invitation and password reset links
+- links in notifications
 
 Outpost has to be served from the root of a host. A path below it, such as
 `https://example.com/outpost`, is not supported.
@@ -53,21 +53,20 @@ Outpost has to be served from the root of a host. A path below it, such as
 
 Default: none
 
-The email address of the first [Admin](/docs/learn/access/#outpost-users). Outpost creates this account when it starts and has no Outpost
-Users yet. Later changes have no effect.
+The email address of the first [Admin](/docs/learn/access/#outpost-users). Outpost creates this account when it starts and has no accounts yet. Later changes have no effect.
 
-Without both this and [`OUTPOST_ADMIN_PASSWORD`](#outpost_admin_password), a new Installation has no
+Without both this and [`OUTPOST_ADMIN_PASSWORD`](#outpost_admin_password), a new installation has no
 account, so nobody can sign in.
 
 ### `OUTPOST_ADMIN_PASSWORD`
 
 Default: none
 
-The password of the first Admin. Like the email address, it is only used to create the account.
+The password of the first admin. Like the email address, it is only used to create the account.
 
 ## Tuning settings
 
-The defaults suit most Installations. Change one when a
+The defaults suit most installations. Change one when a
 [metric](/docs/reference/health-and-metrics/#ingest-metrics) or a rejected request points to it.
 
 ### `OUTPOST_MANAGEMENT_PORT`
@@ -115,7 +114,7 @@ How many requests a worker takes from the queue at once.
 
 Default: `5000`
 
-How many rows one database transaction writes at most. Each Event, Log Record, Transaction and Span is
+How many rows one database transaction writes at most. Each event, log record, transaction and span is
 one row.
 
 ### `OUTPOST_INGEST_SHUTDOWN_TIMEOUT`
@@ -157,7 +156,7 @@ cancels it. This keeps an agent's query from slowing down ingest.
 
 Default: `10000`
 
-How many expired Events the Data Retention Policy deletes in one database transaction.
+How many expired events the data retention policy deletes in one database transaction.
 
 ### `OUTPOST_RETENTION_CHUNK_TIMEOUT_SECONDS`
 

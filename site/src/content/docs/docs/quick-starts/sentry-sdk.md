@@ -6,13 +6,12 @@ sidebar:
   order: 2
 ---
 
-You need a running Outpost, and an Admin's account to create a Project. [Run Outpost](/docs/quick-starts/run-outpost/)
-starts one.
+[Start Outpost](/docs/quick-starts/run-outpost/) and sign in as an admin to create a project.
 
 ## Create a Project
 
 1. Open **Settings → Projects** and choose **New project**.
-2. Enter a Project Slug, choose the Platform, and choose **Create project**.
+2. Enter a project slug, choose the Platform, and choose **Create project**.
 3. Copy the [DSN](/docs/learn/access/#dsns) under **Project keys**. It looks like this:
 
    ```text
@@ -75,12 +74,12 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
-An uncaught error now becomes an Event, each page load a Transaction, and `Sentry.logger.info('…')` a
-Log Record.
+An uncaught error now becomes an event, each page load a transaction, and `Sentry.logger.info('…')` a
+log record.
 
 ## Spring Boot
 
-Add the starter, and `sentry-logback` to send Log Records:
+Add the starter, and `sentry-logback` to send log records:
 
 ```groovy title="build.gradle"
 dependencies {
@@ -101,18 +100,19 @@ sentry:
     enabled: true
 ```
 
-An exception a controller throws now becomes an Event, each request a Transaction, and each SLF4J log
-line at `INFO` or above a Log Record.
+An exception a controller throws now becomes an event, each request a transaction, and each SLF4J log
+line at `INFO` or above a log record.
 
-A log line at `ERROR` also becomes an Event, so it opens or joins an Issue, even when it carries no
+A log line at `ERROR` also becomes an event, so it opens or joins an issue, even when it carries no
 exception. `sentry-logback` does this by default.
 
 ## Check it
 
-Make your app throw an error, then open **Issues** in Outpost. Log Records are under **Logs**, and
-Transactions under **Traces** and **Performance**.
+Make your app throw an error, then open **Issues** in Outpost. Log records are under **Logs**, and
+transactions under **Traces** and **Performance**.
 
-Nothing there? Open **Settings → Projects** and compare the DSN with the one in your app.
+Nothing there? Compare the DSN in **Settings → Projects** with the one in your app, then
+[troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/).
 
 ## Other Sentry SDKs
 
@@ -122,6 +122,6 @@ ignores.
 
 ## Next
 
-- [Issues](/docs/learn/issues/) explains how Events are grouped, and
-  [Symbolication](/docs/learn/issues/#symbolication) how to get readable browser stacks
+- [Issues](/docs/learn/issues/) explains how events are grouped, and how source maps work
+- [Upload source maps](/docs/guides/using/upload-source-maps/) for readable browser stacks
 - [Traces and logs](/docs/learn/traces-and-logs/)

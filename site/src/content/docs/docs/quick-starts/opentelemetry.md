@@ -6,16 +6,15 @@ sidebar:
   order: 3
 ---
 
-You need a running Outpost, and an Admin's account to create a Project. [Run Outpost](/docs/quick-starts/run-outpost/)
-starts one.
+[Start Outpost](/docs/quick-starts/run-outpost/) and sign in as an admin to create a project.
 
-An [OpenTelemetry exporter](/docs/learn/what-outpost-is/#opentelemetry-exporters) sends Log Records and
-Spans. It does not create Issues, which come only from Sentry SDKs.
+An [OpenTelemetry exporter](/docs/learn/what-outpost-is/#opentelemetry-exporters) sends log records and
+spans. It does not create issues, which come only from Sentry SDKs.
 
 ## Create a Project
 
 1. Open **Settings → Projects** and choose **New project**.
-2. Enter a Project Slug, choose **OpenTelemetry** as the Platform, and choose **Create project**.
+2. Enter a project slug, choose **OpenTelemetry** as the Platform, and choose **Create project**.
 3. Copy the three variables under **OpenTelemetry**. They look like this:
 
    ```bash
@@ -26,7 +25,8 @@ Spans. It does not create Issues, which come only from Sentry SDKs.
 
 ## Configure the exporter
 
-Set the three variables where your app runs, and add these:
+Set those three variables in your app’s environment and add the following settings.
+If you’re using a shell, prefix each assignment with `export` so Node inherits all six variables.
 
 ```bash
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
@@ -35,13 +35,13 @@ OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production,service.version=
 ```
 
 The protocol has to be OTLP/HTTP, because some SDKs default to gRPC. The resource attributes name the
-Environment and the Release, as [How data is mapped](/docs/reference/opentelemetry/#how-data-is-mapped)
+environment and the release, as [How data is mapped](/docs/reference/opentelemetry/#how-data-is-mapped)
 explains.
 
 ## Example: Node.js
 
 This example was run against Outpost 0.5 with `@opentelemetry/auto-instrumentations-node` 0.85 on Node 24. It
-traces each HTTP request, and sends what `pino` logs as Log Records.
+traces each HTTP request, and sends what `pino` logs as log records.
 
 ```bash
 npm install @opentelemetry/api @opentelemetry/auto-instrumentations-node pino
@@ -59,20 +59,25 @@ http
   .listen(3000);
 ```
 
-With the variables above set, start it with the instrumentation loaded, and send it a request:
+Start the instrumented server in the shell where you set the variables.
 
 ```bash
 node --require @opentelemetry/auto-instrumentations-node/register app.js
+```
+
+Leave the server running. In a second terminal, send a request.
+
+```bash
 curl http://localhost:3000/
 ```
 
 ## Check it
 
-Open **Logs** in Outpost for the Log Records, and **Traces** for the Spans. A Log Record written inside
-a Span carries its Trace, so the two [link](/docs/learn/traces-and-logs/#how-they-link).
+Open **Logs** in Outpost for the log records, and **Traces** for the spans. A log record written inside
+a span carries its trace, so the two [link](/docs/learn/traces-and-logs/#how-they-link).
 
 Nothing there? Check that the exporter uses OTLP/HTTP, and compare the endpoint and header with
-**Settings → Projects**.
+**Settings → Projects**. If the settings match, [troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/).
 
 ## Next
 

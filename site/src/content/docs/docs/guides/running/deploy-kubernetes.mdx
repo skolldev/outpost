@@ -37,7 +37,7 @@ Then edit it:
   the database's host name.
 - Set [`OUTPOST_PUBLIC_URL`](/docs/reference/configuration/#outpost_public_url) to the HTTPS address
   of your host name, and [`OUTPOST_ADMIN_EMAIL`](/docs/reference/configuration/#outpost_admin_email)
-  to the first Admin's email address.
+  to the first admin's email address.
 - In the `Ingress`, replace `outpost.example.com` with your host name, and name the TLS `Secret` that
   holds its certificate. Add `ingressClassName` if the cluster has no default ingress class.
 
@@ -62,11 +62,14 @@ kubectl rollout status deployment/outpost
 
 Outpost stops when it cannot reach the database while it starts, and Kubernetes restarts it, so a few
 restarts while the database comes up are expected. The Pod is ready once
-[`/readyz`](/docs/reference/health-and-metrics/#health) answers `200`.
+[`/readyz`](/docs/reference/health-and-metrics/#health) returns `200 OK`.
 
-Open your host name and sign in as the first Admin.
+Open your host name and sign in as the first admin.
 
 ## Next
+
+- [Invite users](/docs/guides/running/invite-users-and-reset-passwords/)
+- [Upgrade Outpost](/docs/guides/running/upgrade/#upgrade-on-kubernetes)
 
 - [Back up and restore](/docs/guides/running/back-up-and-restore/) the database
 - [Health and metrics](/docs/reference/health-and-metrics/): metrics are on port `9090`, which the

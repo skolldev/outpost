@@ -1,21 +1,19 @@
 ---
 title: Upgrade Outpost
-description: Move an Installation to a newer Outpost Version, and the steps particular versions need first.
+description: Move an installation to a newer Outpost version, and the steps particular versions need first.
 sidebar:
   label: Upgrade
   order: 3
 ---
 
-Any [Outpost Version](/docs/learn/projects-environments-releases/#outpost-version) upgrades directly to
-any newer one, so you can skip versions. Only the latest version receives fixes.
+You can upgrade directly to any newer version. Only the latest version receives fixes.
 
-Downgrades are not supported. A new version changes the database tables when it starts, and these
-changes only go forward, so an older version cannot run on them again.
+Outpost updates the database on startup. Older versions can’t use the upgraded tables, so
+[rolling back](#roll-back-an-upgrade) requires a backup from before the upgrade.
 
 ## Before you upgrade
 
-1. Read the [version notes](#version-notes) for every version after the one you run. Do what they ask
-   before you upgrade.
+1. Read the [version notes](#version-notes) for every version after the one you run. Check which steps to take before and after the upgrade.
 2. [Back up the database](/docs/guides/running/back-up-and-restore/). The backup is the only way back.
 
 ## Upgrade with Docker Compose
@@ -54,11 +52,18 @@ on `/readyz`.
 
 ## After the upgrade
 
-Check that [`/readyz`](/docs/reference/health-and-metrics/#health) answers `200`. **What's new**, in the
-menu under your email address, lists what changed for Outpost Users.
+Check that [`/readyz`](/docs/reference/health-and-metrics/#health) returns `200 OK`. **What's new**, in the
+menu under your email address, lists what changed for Outpost users.
 
-To go back to the version you ran before, stop Outpost, [restore the backup](/docs/guides/running/back-up-and-restore/#restore),
-and start the older image.
+## Roll back an upgrade
+
+1. Stop Outpost. On Kubernetes, scale the deployment to zero and wait for the pod to stop.
+2. [Restore the pre-upgrade backup](/docs/guides/running/back-up-and-restore/#restore).
+   **Leave Outpost stopped.** You lose changes made since that backup.
+3. Set the image to the exact version you ran before the upgrade. A minor tag can now point to a newer patch.
+4. With Compose, run `docker compose up -d outpost` to recreate the container with that image.
+   On Kubernetes, apply the previous manifest with one replica.
+5. Check that `/readyz` returns `200 OK` before sending traffic again.
 
 ## Version notes
 

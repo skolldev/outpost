@@ -5,26 +5,22 @@ sidebar:
   order: 4
 ---
 
-You need a running Outpost that has received some telemetry. A coding agent reads it through
-[Tools](/docs/learn/access/#tools), which only read.
+Once Outpost has received telemetry, you can give a coding agent read-only access to **all projects**.
 
 ## Create an API Token
 
 1. Open **Settings → API tokens** and choose **New token**.
-2. Enter a name. Keep `telemetry:read`, which is already ticked, and leave the other Scopes off.
+2. Enter a name. Keep `telemetry:read`, which is already ticked, and leave the other scopes off.
 3. Choose the **Owner**:
-   - **Personal**: a [Personal Token](/docs/learn/access/#personal-tokens). It stops working when your
-     account is deleted.
-   - **Installation**: an [Installation Token](/docs/learn/access/#installation-tokens). It outlives
-     whoever created it, and only an Admin can create one.
+   - **Personal**: the token stops working when your account is deleted.
+   - **Installation**: the token survives account deletion. Only admins can create one.
 4. Choose **Create token**, and copy the token. It is shown only once.
 
-Outpost also shows the MCP configuration for this token, with your Outpost's address filled in.
+Outpost also shows the MCP configuration for this token, with your Outpost URL filled in.
 
 ## Connect over MCP
 
-The [MCP Surface](/docs/learn/access/#mcp-surface) is at `/mcp` on your Outpost's address, over
-streamable HTTP. It answers `401` to a request without a valid token.
+Connect to `/mcp` on your Outpost server over streamable HTTP. A missing or invalid token returns `401`.
 
 These clients have been checked against Outpost 0.5. Other MCP clients that support streamable HTTP
 and a request header may work, but have not been checked.
@@ -83,9 +79,9 @@ so the agent sees it.
 
 ## Connect over the Agent API
 
-The [Agent API](/docs/learn/access/#agent-api) offers the same Tools over plain HTTP, for agents without
+The [Agent API](/docs/learn/access/#agent-api) offers the same tools over plain HTTP, for agents without
 MCP. Outpost has an agent skill that tells the agent how to call it. Install the skill, then export
-your Outpost's address and the token where the agent runs:
+your Outpost URL and the token where the agent runs:
 
 ```bash
 npx skills add skolldev/outpost --skill outpost-agent-api
@@ -99,9 +95,9 @@ The Agent API is not a stable API for scripts. See [Agent API requests](/docs/re
 
 ## Check it
 
-Ask the agent which Projects Outpost has. It calls `list_projects` and answers with their Project Slugs.
+Ask the agent which projects Outpost has. It calls `list_projects` and answers with their project slugs.
 
 ## Next
 
-- [Agent Tools](/docs/reference/agent-tools/) lists every Tool, and what Tools do not report
+- [Agent Tools](/docs/reference/agent-tools/) lists every tool, and what tools do not report
 - [`telemetry:read`](/docs/reference/scopes/#telemetryread) says what the token can read

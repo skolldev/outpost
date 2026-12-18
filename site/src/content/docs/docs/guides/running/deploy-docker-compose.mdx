@@ -25,7 +25,7 @@ Then edit it:
   of your host name.
 - Set [`OUTPOST_ADMIN_EMAIL`](/docs/reference/configuration/#outpost_admin_email) and
   [`OUTPOST_ADMIN_PASSWORD`](/docs/reference/configuration/#outpost_admin_password) for the first
-  Admin.
+  admin.
 
 The image tag pins a minor version and follows its patch releases.
 [Upgrade Outpost](/docs/guides/running/upgrade/) moves it to a newer one.
@@ -50,14 +50,14 @@ as Caddy, Traefik or nginx, and forward your host name to that port.
 docker compose up -d
 ```
 
-Outpost creates its tables when it first starts. It is ready once `/readyz` answers `200`:
+Outpost creates its tables when it first starts. It is ready once `/readyz` returns `200 OK`:
 
 ```bash
 curl https://outpost.example.com/readyz
 ```
 
-Open your host name and sign in as the first Admin. `OUTPOST_ADMIN_PASSWORD` is only read while the
-Installation has no accounts, so you can remove it from `compose.yml` afterwards.
+Open your host name and sign in as the first admin. `OUTPOST_ADMIN_PASSWORD` is only read while the
+installation has no accounts, so you can remove it from `compose.yml` afterwards.
 
 ## Next
 

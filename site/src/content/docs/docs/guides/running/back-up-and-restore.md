@@ -1,13 +1,13 @@
 ---
 title: Back up and restore Outpost
-description: Back up the PostgreSQL database that holds an Installation, and restore it.
+description: Back up the PostgreSQL database that holds an installation, and restore it.
 sidebar:
   label: Back up and restore
   order: 4
 ---
 
-The PostgreSQL database holds the whole Installation: telemetry, Projects, accounts, API Tokens,
-settings and source maps. Back it up, and nothing else. The
+The PostgreSQL database holds the whole installation: telemetry, projects, accounts, API tokens,
+settings and source maps. Keep a separate copy of your deployment configuration and secrets. The
 [spool directory](/docs/reference/configuration/#outpost_ingest_spool_directory) only holds telemetry
 in transit, and Outpost does not read it again after a restart.
 
@@ -23,12 +23,18 @@ docker compose exec -T db pg_dump -U outpost --format=custom outpost > outpost.d
 
 Outpost keeps running meanwhile. The backup is consistent, and leaves out what arrives after it starts.
 
-Copy `outpost.dump` off the server, and keep it as safe as the database: it holds every Project Key and
+Copy `outpost.dump` off the server, and keep it as safe as the database: it holds every project key and
 the telemetry your apps sent.
 
 ## Restore
 
-A restore replaces the database, so telemetry received since the backup is lost.
+A restore replaces the database. You lose any changes made since the backup, including new telemetry.
+
+:::caution[Rolling back an upgrade?]
+Follow steps 1–3 only. Leave Outpost stopped until you’ve selected the previous image.
+Starting the newer image will upgrade the restored database again.
+See [Roll back an upgrade](/docs/guides/running/upgrade/#roll-back-an-upgrade).
+:::
 
 1. Stop Outpost:
 
@@ -49,7 +55,7 @@ A restore replaces the database, so telemetry received since the backup is lost.
    docker compose exec -T db pg_restore -U outpost --dbname=outpost --no-owner < outpost.dump
    ```
 
-4. Start Outpost:
+4. For a normal restore, start Outpost:
 
    ```bash
    docker compose start outpost

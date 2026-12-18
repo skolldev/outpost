@@ -6,20 +6,21 @@ sidebar:
 ---
 
 Outpost needs your source maps to turn minified stack frames back into your source, as
-[Symbolication](/docs/learn/issues/#symbolication) explains. Upload them for each Release, before you
+[Symbolication](/docs/learn/issues/#symbolication) explains. Upload them for each release, before you
 deploy it.
 
-You need a Project whose SDK sets `release`, as in the
+You need a project whose SDK sets `release`, as in the
 [Sentry SDK quick start](/docs/quick-starts/sentry-sdk/), and a build that writes source maps.
 
 These steps were run against Outpost 0.5 with `@sentry/cli` 4.8.
 
 ## Create an API Token
 
+Only an admin can grant `artifacts:write`. If you’re a member, ask an admin to create the token and store it in CI.
+
 1. Open **Settings → API tokens** and choose **New token**.
-2. Name it, and choose **Installation** as the **Owner** so that it outlives your account. Only an Admin
-   can. A Member chooses **Personal**.
-3. Check the [`artifacts:write`](/docs/reference/scopes/#artifactswrite) Scope, and nothing else.
+2. Give the token a name. Under **Owner**, choose **Installation** so uploads keep working if you leave the team.
+3. Check the [`artifacts:write`](/docs/reference/scopes/#artifactswrite) scope, and nothing else.
 4. Choose **Create token**, and store the token as a secret in your CI, such as `SENTRY_AUTH_TOKEN`.
 
 ## Upload in CI
@@ -30,7 +31,7 @@ Install the CLI in your project:
 npm install --save-dev @sentry/cli
 ```
 
-After the build, and before the deploy, upload the output directory with the same Release name that the
+After the build, and before the deploy, upload the output directory with the same release name that the
 SDK sends:
 
 ```bash
@@ -52,11 +53,11 @@ Pipelines that run `sentry-cli sourcemaps inject` and then `sentry-cli sourcemap
 
 ## Check it
 
-Open **Releases**, select the Project, and choose the Release. It lists each uploaded file with its
+Open **Releases**, select the project, and choose the release. It lists each uploaded file with its
 Debug ID.
 
-Errors of that Release now show your source files, lines and function names. Events stored before the
-upload are symbolicated again, but stay in the Issues they were grouped into.
+Errors of that release now show your source files, lines and function names. Events stored before the
+upload are symbolicated again, but stay in the issues they were grouped into.
 
 [Sentry compatibility](/docs/reference/sentry-compatibility/#sentry-cli-uploads) lists the requests
 Outpost accepts, and [Limits](/docs/reference/limits/#source-maps) the upload sizes.
