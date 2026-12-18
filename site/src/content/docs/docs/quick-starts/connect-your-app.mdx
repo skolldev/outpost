@@ -1,0 +1,33 @@
+---
+title: Connect your app
+description: Choose a Sentry SDK to send errors to Outpost or use OpenTelemetry to send logs and traces.
+sidebar:
+  order: 1
+tableOfContents: false
+---
+
+import HomeLinks from '../../../../docs/HomeLinks.astro';
+
+[Run Outpost](/docs/quick-starts/run-outpost/) first. If your app already sends errors to Sentry,
+[keep your SDK and switch the DSN](/docs/guides/using/move-from-sentry/).
+
+## Choose an integration
+
+Use a Sentry SDK to create issues from errors. OpenTelemetry sends logs and traces without creating issues.
+
+<HomeLinks group="frameworks" />
+
+## Set up the project
+
+In **Settings → Projects**, choose **New project**. Select the matching platform or **Other** if
+yours isn't listed. For a Sentry SDK, copy the DSN from **Project keys**. For OpenTelemetry,
+copy the exporter settings instead.
+
+If your SDK isn't listed above, check [Sentry compatibility](/docs/reference/sentry-compatibility/)
+before trying the project DSN.
+
+## Check the result
+
+- Open **Issues** to [investigate an error](/docs/guides/using/investigate-an-error/).
+- Open **Traces** to [find a slow request](/docs/guides/using/find-a-slow-request/).
+- If nothing arrived, [troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/).

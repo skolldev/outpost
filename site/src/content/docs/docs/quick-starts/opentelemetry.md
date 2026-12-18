@@ -3,7 +3,7 @@ title: Send telemetry over OpenTelemetry
 description: Send logs and traces to Outpost from an OpenTelemetry SDK over OTLP/HTTP.
 sidebar:
   label: OpenTelemetry
-  order: 3
+  order: 9
 ---
 
 [Start Outpost](/docs/quick-starts/run-outpost/) and sign in as an admin to create a project.

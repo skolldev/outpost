@@ -2,7 +2,7 @@
 title: Connect a coding agent
 description: Give a coding agent read access to Outpost's telemetry, over MCP or the Agent API.
 sidebar:
-  order: 4
+  order: 10
 ---
 
 Once Outpost has received telemetry, you can give a coding agent read-only access to **all projects**.

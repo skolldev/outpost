@@ -2,7 +2,7 @@
 title: Send telemetry from a Sentry SDK
 description: Point an Angular or Spring Boot app's Sentry SDK at Outpost, and see its errors, logs and traces.
 sidebar:
-  label: Sentry SDK
+  label: Angular and Spring Boot
   order: 2
 ---
 
@@ -108,15 +108,39 @@ exception. `sentry-logback` does this by default.
 
 ## Check it
 
-Make your app throw an error, then open **Issues** in Outpost. Log records are under **Logs**, and
-transactions under **Traces** and **Performance**.
+Run one of these checks locally with a test project. A first event can trigger a
+[new issue notification](/docs/learn/issues/#notification-channels).
+
+**Angular** — Add this line immediately after `Sentry.init(...)` in `src/main.ts`, then load the app once.
+
+```ts
+Sentry.captureException(new Error('Hello from Outpost'));
+```
+
+**Spring Boot** — Add this line inside an existing controller method, restart the app and call that
+endpoint once.
+
+```java
+io.sentry.Sentry.captureException(new RuntimeException("Hello from Outpost"));
+```
+
+Remove the test line so later page loads or requests don't send more events.
+
+1. Open **Issues** in Outpost, select your test project and include the last few minutes in the time range.
+2. Open the issue with `Hello from Outpost` in its title. Check that the event time matches your test.
+   If you ran the check twice, both events may be in the same issue.
+3. In **Stacktrace**, find the call you added. For minified browser code,
+   [upload source maps](/docs/guides/using/upload-source-maps/).
 
 Nothing there? Compare the DSN in **Settings → Projects** with the one in your app, then
 [troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/).
 
+Log records appear under **Logs** and transactions under **Traces** and **Performance**.
+
 ## Other Sentry SDKs
 
-Other Sentry SDKs take the same DSN in the same place. They have not been checked against Outpost.
+[Choose your SDK](/docs/quick-starts/connect-your-app/) for more tested examples.
+If your SDK isn’t listed, use the project DSN in its Sentry configuration.
 [Sentry compatibility](/docs/reference/sentry-compatibility/) lists what Outpost accepts, and what it
 ignores.
 

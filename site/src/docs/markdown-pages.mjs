@@ -59,7 +59,7 @@ export function pageToMarkdown(html, site) {
   const description = select('meta[name="description"]', page)?.properties.content;
   const content = select('.sl-markdown-content', page);
 
-  replaceAll(content, '.sl-anchor-link, link, script, style', () => undefined);
+  replaceAll(content, '.installer, .sl-anchor-link, a[id]:not([href]):empty, [data-copy-markdown], [data-screenshot=dark], link, script, style', () => undefined);
   replaceAll(content, '.expressive-code', (frame) => {
     const pre = select('pre', frame);
     return element('pre', [], {

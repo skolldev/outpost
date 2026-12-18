@@ -51,6 +51,11 @@ envelope itself.
 
 An envelope with items Outpost ignores still gets a `200`, so the SDK reports no error.
 
+Outpost reads exception details from `exception.values`. The Go SDK (`sentry-go` v0.50.1) sends
+`exception` as an array. Outpost 0.5 stores the event, but cannot use those exceptions for the issue
+title or [grouping](/docs/learn/issues/#fingerprints). Without a message or custom fingerprint,
+unrelated errors can end up in the same issue under `<unlabeled event: error>`.
+
 Telemetry without an environment is stored under `production`. Outpost creates
 [Environments](/docs/learn/projects-environments-releases/#environments) and
 [Releases](/docs/learn/projects-environments-releases/#releases) as telemetry names them.

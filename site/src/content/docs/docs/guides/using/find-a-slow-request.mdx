@@ -5,6 +5,10 @@ sidebar:
   order: 6
 ---
 
+import GuideScreenshot from '../../../../../docs/GuideScreenshot.astro';
+import light from '../../../../../assets/screens/performance-light.png';
+import dark from '../../../../../assets/screens/performance-dark.png';
+
 Suppose most orders load quickly, but some take several seconds. You’ll need
 [traces](/docs/learn/traces-and-logs/#traces) from the service that handles those requests.
 
@@ -19,6 +23,10 @@ A busy route can rank high by total time even when each request is fast.
 
 If the route is missing, check the [minimum sample count](/docs/reference/limits/#performance).
 If you see a separate row for every order ID, configure the SDK to report the route template.
+
+<GuideScreenshot light={light} dark={dark} alt="Duration chart for GET /api/v2/search with a flat median and spikes in p95.">
+  For this search route, p95 rises while p50 stays flat. Compare a request from a spike with a typical one.
+</GuideScreenshot>
 
 ## Compare two traces
 

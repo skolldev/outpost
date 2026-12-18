@@ -5,6 +5,10 @@ sidebar:
   order: 5
 ---
 
+import GuideScreenshot from '../../../../../docs/GuideScreenshot.astro';
+import light from '../../../../../assets/screens/trace-detail-light.png';
+import dark from '../../../../../assets/screens/trace-detail-dark.png';
+
 Suppose checkout starts failing after a deploy. Start with one failed checkout, then check whether
 other customers hit the same problem.
 
@@ -28,6 +32,10 @@ occurrence. Did the same error happen before the deploy?
    project. Those logs can include other customers’ requests.
 4. If the event has a **Trace →** link, follow it to see which services handled the request.
    A failed payment call might explain why the frontend received an empty response.
+
+<GuideScreenshot light={light} dark={dark} alt="Checkout waterfall with nested spans for three services and three error markers.">
+  The checkout took 10.8 seconds. The payment request alone took 10.2 seconds. Follow the nested bars to the failing call.
+</GuideScreenshot>
 
 ## Verify the fix
 

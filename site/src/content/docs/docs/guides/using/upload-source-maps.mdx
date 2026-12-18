@@ -5,6 +5,10 @@ sidebar:
   order: 1
 ---
 
+import GuideScreenshot from '../../../../../docs/GuideScreenshot.astro';
+import light from '../../../../../assets/screens/issue-detail-light.png';
+import dark from '../../../../../assets/screens/issue-detail-dark.png';
+
 Outpost needs your source maps to turn minified stack frames back into your source, as
 [Symbolication](/docs/learn/issues/#symbolication) explains. Upload them for each release, before you
 deploy it.
@@ -58,6 +62,10 @@ Debug ID.
 
 Errors of that release now show your source files, lines and function names. Events stored before the
 upload are symbolicated again, but stay in the issues they were grouped into.
+
+<GuideScreenshot light={light} dark={dark} alt="Stacktrace with the original TypeScript file open at line 22 in ProductDetailComponent.selectedVariant.">
+  Expand the first application frame in **Stacktrace**. Here the highlighted line shows where the code reads `product.variants`.
+</GuideScreenshot>
 
 [Sentry compatibility](/docs/reference/sentry-compatibility/#sentry-cli-uploads) lists the requests
 Outpost accepts, and [Limits](/docs/reference/limits/#source-maps) the upload sizes.

@@ -19,7 +19,8 @@ test('a page keeps its title, description and prose, without anchor links', () =
     page(
       `<p>Serve it from a host root.</p>
 <div class="sl-heading-wrapper level-h2"><h2 id="start-it">Start it</h2><a class="sl-anchor-link" href="#start-it"><span class="sr-only">Section titled “Start it”</span></a></div>
-<ul><li>One instance.</li></ul>`,
+<a id="old-section"></a><ul><li>One instance.</li></ul>
+<button data-copy-markdown>Copy as Markdown</button>`,
     ),
     SITE,
   );
@@ -70,6 +71,23 @@ test('links and images on the site become absolute, others stay as they are', ()
   assert.match(markdown, /\[setting\]\(https:\/\/getoutpost\.dev\/docs\/reference\/configuration\/#outpost_public_url\)/);
   assert.match(markdown, /\[Sentry\]\(https:\/\/sentry\.io\/\)/);
   assert.match(markdown, /!\[Issues\]\(https:\/\/getoutpost\.dev\/_astro\/screen\.png\)/);
+});
+
+test('the installation guide exports the manual steps without interactive controls', () => {
+  const { markdown } = pageToMarkdown(page(`<section class="installer" hidden>
+    <button>Copy YAML</button></section><div class="manual"><p>Save the file.</p></div>`), SITE);
+  assert.ok(markdown.includes('Save the file.'));
+  assert.ok(!markdown.includes('Copy YAML'));
+});
+
+test('a guide exports one screenshot with its caption', () => {
+  const { markdown } = pageToMarkdown(page(`<figure>
+    <a data-screenshot="light" href="/light.png"><img src="/light.png" alt="Trace"></a>
+    <a data-screenshot="dark" href="/dark.png"><img src="/dark.png" alt="Trace"></a>
+    <figcaption>Follow the spans.</figcaption></figure>`), SITE);
+  assert.ok(markdown.includes('![Trace](https://getoutpost.dev/light.png)'));
+  assert.ok(markdown.includes('Follow the spans.'));
+  assert.ok(!markdown.includes('dark.png'));
 });
 
 test('a page is served as Markdown at its path with .md', () => {

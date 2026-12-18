@@ -7,5 +7,7 @@ const { since } = Astro.locals.starlightRoute.entry.data;
 ---
 
 <Default />
-{import.meta.env.PROD && <CopyMarkdown />}
+{Astro.url.pathname === '/docs/' ? (
+  <p>Self-hosted error tracking and observability with one container and one PostgreSQL database.</p>
+) : import.meta.env.PROD && <CopyMarkdown />}
 {since && <p class="since-label">{sinceLabel(since)}</p>}

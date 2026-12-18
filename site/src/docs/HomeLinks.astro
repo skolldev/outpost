@@ -1,0 +1,142 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+
+const links = {
+  start: [
+    ['server', 'Run Outpost', 'Start locally with Docker Compose.', '/docs/quick-starts/run-outpost/'],
+    ['puzzle', 'Connect your app', 'Choose how to send errors, logs or traces.', '/docs/quick-starts/connect-your-app/'],
+    ['random', 'Move from Sentry', 'Keep your SDK and switch the DSN.', '/docs/guides/using/move-from-sentry/', 'switch-from-sentry'],
+  ],
+  integrations: [
+    ['error', 'Sentry SDK', 'Choose your framework and send your first error.', '/docs/quick-starts/connect-your-app/#choose-an-integration'],
+    ['code-branch', 'OpenTelemetry', 'Send logs and traces without creating issues.', '/docs/quick-starts/opentelemetry/'],
+  ],
+  frameworks: [
+    ['window', 'Angular', 'Capture browser errors, logs and traces.', '/docs/quick-starts/sentry-sdk/#angular'],
+    ['seti:react', 'React', 'Send a test error from a React 19 app.', '/docs/quick-starts/react/'],
+    ['seti:vue', 'Vue', 'Send a test error from a Vue 3 component.', '/docs/quick-starts/vue/'],
+    ['seti:javascript', 'Next.js', 'Send a browser error from the App Router.', '/docs/quick-starts/nextjs/'],
+    ['seti:spring', 'Spring Boot', 'Capture controller errors, logs and traces.', '/docs/quick-starts/sentry-sdk/#spring-boot'],
+    ['node', 'Node.js', 'Send an error from a Node.js script.', '/docs/quick-starts/nodejs/'],
+    ['seti:go', 'Go', 'Send a test message from a Go program.', '/docs/quick-starts/go/'],
+    ['seti:python', 'Python', 'Report a handled exception.', '/docs/quick-starts/python/'],
+    ['code-branch', 'OpenTelemetry', 'Send logs and traces over OTLP/HTTP.', '/docs/quick-starts/opentelemetry/'],
+  ],
+  features: [
+    ['warning', 'Issues', 'Follow an error from stack trace to fix.', '/docs/guides/using/investigate-an-error/'],
+    ['list-format', 'Logs', 'Filter log records by their attributes.', '/docs/learn/traces-and-logs/#log-records'],
+    ['code-branch', 'Traces', 'Follow a request across services.', '/docs/learn/traces-and-logs/#trace-waterfall'],
+    ['analytics', 'Performance', 'Compare slow and typical requests.', '/docs/guides/using/find-a-slow-request/'],
+    ['rocket', 'Releases', 'Link events to the version you deployed.', '/docs/learn/projects-environments-releases/#releases'],
+    ['clock', 'Uptime', 'Monitor a URL and investigate downtime.', '/docs/guides/using/monitor-uptime/'],
+  ],
+} as const;
+
+interface Props {
+  group: keyof typeof links;
+}
+
+const { group } = Astro.props;
+---
+
+<ul class:list={['home-links', group]} role="list">
+  {links[group].map(([icon, title, description, href, id]) => (
+    <li id={id}>
+      <a href={href}>
+        <Icon name={icon} size="1.25rem" />
+        <strong>{title}</strong>
+        <span>{description}</span>
+      </a>
+    </li>
+  ))}
+</ul>
+
+<style>
+  .home-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 0.875rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  .home-links li, .home-links a, .home-links span, .home-links strong {
+    margin: 0;
+  }
+
+  a {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 0.375rem 0.625rem;
+    height: 100%;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.625rem;
+    background: var(--card);
+    color: var(--foreground);
+    text-decoration: none;
+    line-height: 1.45;
+  }
+
+  a:hover, a:focus-visible {
+    border-color: var(--primary);
+    color: var(--primary);
+  }
+
+  a :global(svg) {
+    color: var(--primary);
+  }
+
+  span {
+    grid-column: 1 / -1;
+    color: var(--muted-foreground);
+    font-size: var(--sl-text-sm);
+  }
+
+  .start a {
+    grid-template-columns: 1fr auto;
+  }
+
+  .start a :global(svg) {
+    grid-column: 1 / -1;
+    margin-bottom: 0.5rem;
+  }
+
+  .start strong::after {
+    content: ' →';
+    color: var(--primary);
+  }
+
+  .features a {
+    background: transparent;
+    border-color: transparent;
+    padding: 0.5rem 0;
+  }
+
+  .features span {
+    grid-column: 2;
+  }
+
+  .start {
+    container-type: inline-size;
+  }
+
+  @container (width < 38rem) {
+    .start li {
+      grid-column: 1 / -1;
+    }
+
+    .start a {
+      grid-template-columns: auto 1fr;
+    }
+    .start a :global(svg) {
+      grid-column: 1;
+      margin: 0;
+    }
+    .start span {
+      grid-column: 2;
+    }
+  }
+</style>
