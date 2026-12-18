@@ -1,9 +1,5 @@
 ---
-/**
- * Starlight's theme select, for the landing page. Both share one stored choice
- * (`scripts/theme.ts`). On a phone it shows only the icon, and the picker the
- * phone opens names the choices.
- */
+/** Starlight's theme select, for the landing page. Both share one stored choice (`scripts/theme.ts`). */
 ---
 
 <label
@@ -30,14 +26,14 @@
   </span>
   <select
     autocomplete="off"
-    class="w-7 cursor-pointer appearance-none bg-transparent py-1.5 text-sm text-transparent sm:w-auto sm:pr-7 sm:pl-7 sm:text-inherit"
+    class="cursor-pointer appearance-none bg-transparent py-1.5 pl-7 pr-7 text-sm text-inherit"
   >
     <option value="dark">Dark</option>
     <option value="light">Light</option>
     <option value="auto" selected>Auto</option>
   </select>
   <svg
-    class="pointer-events-none absolute right-1.5 hidden size-4 sm:block"
+    class="pointer-events-none absolute right-1.5 size-4"
     viewBox="0 0 24 24"
     fill="currentColor"
     aria-hidden="true"
