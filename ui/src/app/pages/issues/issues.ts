@@ -47,6 +47,7 @@ import { IssueTrail } from '../../core/issue-trail';
 import { KeysetRequest, keysetList } from '../../core/keyset-list';
 import { Issue, IssueDetail, IssueFilters, IssuePage, IssueState } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
+import { releaseOptions } from '../../core/release-options';
 import { toQueryParams } from '../../core/query-params';
 import { urlSearch, urlState } from '../../core/url-state';
 import {
@@ -120,6 +121,8 @@ export class IssuesPage {
 
   readonly status = this.url.select('status');
   readonly sort = this.url.select('sort');
+  readonly release = this.url.select('release');
+  readonly releaseOptions = releaseOptions(this.release);
   readonly search = urlSearch();
 
   readonly timeAgo = timeAgo;
@@ -142,6 +145,7 @@ export class IssuesPage {
       environment: this.filters.environments(),
       from: this.filters.from(),
       status: this.status(),
+      release: this.release(),
       sort: this.sort(),
       query: this.search.query(),
     }),
@@ -209,7 +213,8 @@ export class IssuesPage {
     const inEnvironments = where ? ` ${where}` : '';
     const range = this.filters.rangePhrase();
     const within = range && this.status() !== 'muted' ? ` ${range}` : '';
-    return `No ${status}issues${matchPhrase}${inEnvironments}${within}.`;
+    const onRelease = this.release() ? ` on ${this.release()}` : '';
+    return `No ${status}issues${onRelease}${matchPhrase}${inEnvironments}${within}.`;
   });
 
   readonly outcomeTitle = computed(() => {
@@ -354,6 +359,10 @@ export class IssuesPage {
   private focusIndex(index: number): void {
     const links = this.rowLinks();
     if (links.length > 0) links[Math.min(Math.max(index, 0), links.length - 1)].focus();
+  }
+
+  onReleaseChange(event: Event): void {
+    this.url.set({ release: (event.target as HTMLSelectElement).value });
   }
 
   onSortChange(event: Event): void {

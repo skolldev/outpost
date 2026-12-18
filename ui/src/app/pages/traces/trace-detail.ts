@@ -26,6 +26,7 @@ import { HlmSwitch } from '@spartan-ng/helm/switch';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
+import { RELEASE_PAGE } from '../../core/release-link';
 import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
@@ -470,7 +471,7 @@ export class TraceDetailPage {
     switch (link.kind) {
       case 'release':
         return {
-          commands: ['/releases'],
+          commands: [RELEASE_PAGE],
           params: this.releaseParams(link.projectId, link.version),
         };
       case 'transaction':

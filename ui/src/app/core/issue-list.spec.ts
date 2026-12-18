@@ -1,5 +1,12 @@
 import { IssueDetail } from './models';
-import { IssueListView, issueListView, viewHolding, viewLabel, viewParams } from './issue-list';
+import {
+  IssueListView,
+  issueListView,
+  viewHolding,
+  viewLabel,
+  viewParams,
+  viewRequest,
+} from './issue-list';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 const DAY = 86_400_000;
@@ -35,6 +42,7 @@ describe('issueListView', () => {
       range: '14d',
       status: 'unresolved',
       sort: 'last_seen',
+      release: '',
       query: '',
     });
   });
@@ -147,6 +155,7 @@ describe('viewParams', () => {
       range: 'all',
       status: 'resolved',
       sort: null,
+      release: null,
       query: null,
     });
   });
@@ -165,5 +174,21 @@ describe('viewLabel', () => {
       'Unresolved, all time, filtered',
     );
     expect(viewLabel(view({ query: 'cart' }))).toBe('Unresolved, filtered');
+  });
+});
+
+describe('a list filtered by Release', () => {
+  it('asks the server for that Release', () => {
+    expect(viewRequest(view({ release: 'shop@2.0.0' }), NOW).params).toMatchObject({
+      release: 'shop@2.0.0',
+    });
+  });
+
+  it('is labelled as filtered', () => {
+    expect(viewLabel(view({ release: 'shop@2.0.0' }))).toBe('Unresolved, filtered');
+  });
+
+  it('keeps its Release while it holds an issue', () => {
+    expect(viewHolding(ISSUE, view({ release: 'shop@2.0.0' }), NOW).release).toBe('shop@2.0.0');
   });
 });

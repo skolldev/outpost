@@ -12,8 +12,17 @@ Suppose customers see an invalid date in their invoice again after you deploy
 ## Establish the rollout window
 
 Check your deployment history for when the rollout started and finished. In **Releases**,
-select the billing project and check the exact version names. **First seen** can reflect
-a [source map upload](/docs/learn/releases-and-symbolication/#releases) before the rollout.
+select the billing project and check the exact version names.
+
+:::until{version="next"}
+**First seen** can reflect a [source map upload](/docs/learn/releases-and-symbolication/#releases)
+before the rollout.
+:::
+
+:::since{version="next"}
+**Created** can reflect a [source map upload](/docs/learn/releases-and-symbolication/#releases)
+before the rollout.
+:::
 
 During a gradual rollout, both versions can serve requests at the same time. An error
 after the deploy started could still come from the old version.
@@ -28,6 +37,12 @@ after the deploy started could still come from the old version.
 3. Choose **Older** to find an occurrence before the rollout. Check the environment
    beside each timestamp. Compare the release, failing function and input recorded in
    **Breadcrumbs**, if available.
+
+:::since{version="next"}
+To list only the issues seen on one version, choose it in the **All releases** menu, or select the
+[**Issues** number](/docs/features/releases/#what-to-look-for) beside the version in **Releases**.
+The totals in each row still cover all versions.
+:::
 
 If the release is missing, [set it in the SDK](/docs/features/releases/#get-data-into-outpost)
 before reproducing the error. A timestamp alone can’t identify the build.

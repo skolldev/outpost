@@ -28,14 +28,13 @@ import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
 import { latestValue } from '../../core/latest-value';
 import {
-  Release,
   TransactionGroup,
   TransactionGroupFilters,
   TransactionGroupPage,
   TransactionGroupSort,
 } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
-import { valueOr } from '../../core/value-or';
+import { releaseOptions } from '../../core/release-options';
 import { toQueryParams } from '../../core/query-params';
 import { param, urlSearch, urlState } from '../../core/url-state';
 import {
@@ -131,33 +130,10 @@ export class PerformancePage {
   readonly release = this.url.select('release');
   readonly search = urlSearch();
 
-  readonly releaseProject = computed<number | undefined>(() => {
-    const selected = this.filters.project();
-    if (selected.length === 1) return selected[0];
-    if (selected.length > 1) return undefined;
-    const all = this.projects.projects();
-    return all.length === 1 ? all[0].id : undefined;
-  });
-
-  private readonly releaseList = httpResource<Release[]>(
-    () => {
-      const project = this.releaseProject();
-      return project == null ? undefined : { url: `${BASE}/releases`, params: { project } };
-    },
-    { defaultValue: [] },
-  );
-
-  private readonly releaseRows = valueOr(this.releaseList, []);
-
-  readonly releases = computed<string[]>(() => {
-    const versions = this.releaseRows().map((release) => release.version);
-    const chosen = this.release();
-    return chosen && !versions.includes(chosen) ? [chosen, ...versions] : versions;
-  });
-
-  readonly releaseFilterUnavailable = computed(
-    () => this.releases().length === 0 && this.releaseProject() === undefined,
-  );
+  private readonly releaseOptions = releaseOptions(this.release);
+  readonly releaseProject = this.releaseOptions.project;
+  readonly releases = this.releaseOptions.versions;
+  readonly releaseFilterUnavailable = this.releaseOptions.unavailable;
 
   private readonly page = httpResource<TransactionGroupPage>(() => ({
     url: `${BASE}/transaction-groups`,

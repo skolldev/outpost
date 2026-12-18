@@ -161,7 +161,7 @@ describe('LogsPage', () => {
 
       expect(within(related).getByRole('link', { name: 'Release shop@1.0.0 →' })).toHaveAttribute(
         'href',
-        '/releases?project=1&release=shop@1.0.0',
+        '/releases/release?project=1&release=shop@1.0.0',
       );
     });
 

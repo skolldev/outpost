@@ -41,6 +41,7 @@ import {
   HlmEmptyTitle,
 } from '@spartan-ng/helm/empty';
 
+import { RELEASE_PAGE } from '../../core/release-link';
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
@@ -612,7 +613,7 @@ export class IssueDetailPage {
       };
     }
     if (key === 'release') {
-      return { path: '/releases', params: this.releaseParams(event.project_id, value) };
+      return { path: RELEASE_PAGE, params: this.releaseParams(event.project_id, value) };
     }
     return null;
   }

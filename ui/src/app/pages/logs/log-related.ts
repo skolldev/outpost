@@ -3,6 +3,7 @@ import { HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 
+import { RELEASE_PAGE } from '../../core/release-link';
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
 import { CONTEXT_PADDINGS, logContextParams, traceLogsParams } from '../../core/log-context';
@@ -167,7 +168,7 @@ export class LogRelated {
         label: 'Release',
         code: record.release,
         link: {
-          commands: ['/releases'],
+          commands: [RELEASE_PAGE],
           params: this.filters.linkParams({
             project: [record.project_id],
             release: record.release,

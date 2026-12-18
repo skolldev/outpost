@@ -553,11 +553,11 @@ describe('TraceDetailPage', () => {
       const related = await screen.findByRole('navigation', { name: 'Related' });
       expect(within(related).getByRole('link', { name: /fe@1\.0\.0/ })).toHaveAttribute(
         'href',
-        '/releases?environment=prod&project=1&release=fe@1.0.0',
+        '/releases/release?environment=prod&project=1&release=fe@1.0.0',
       );
       expect(within(related).getByRole('link', { name: /be@1\.0\.0/ })).toHaveAttribute(
         'href',
-        '/releases?environment=prod&project=2&release=be@1.0.0',
+        '/releases/release?environment=prod&project=2&release=be@1.0.0',
       );
     });
 
@@ -1653,7 +1653,7 @@ describe('TraceDetailPage', () => {
 
       expect(panel.getByRole('link', { name: 'be@1.0.0' })).toHaveAttribute(
         'href',
-        '/releases?environment=prod&project=2&release=be@1.0.0',
+        '/releases/release?environment=prod&project=2&release=be@1.0.0',
       );
     });
 

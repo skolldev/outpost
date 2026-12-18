@@ -28,6 +28,7 @@ describe('the route table', () => {
       performance: 'Performance',
       'performance/group': 'Transaction group',
       releases: 'Releases',
+      'releases/release': 'Release',
       uptime: 'Uptime',
       'uptime/:id': 'Uptime monitor',
       account: 'Account',

@@ -76,6 +76,24 @@
         >{{ keyLabel(keys.search.keys[0]) }}</kbd
       >
     </div>
+    <label class="sr-only" for="issues-release">Filter by Release</label>
+    <hlm-native-select
+      size="sm"
+      selectId="issues-release"
+      [value]="release()"
+      [disabled]="releaseOptions.unavailable()"
+      (change)="onReleaseChange($event)"
+    >
+      <option hlmNativeSelectOption value="">All releases</option>
+      @for (version of releaseOptions.versions(); track version) {
+        <option hlmNativeSelectOption [value]="version">{{ version }}</option>
+      }
+    </hlm-native-select>
+    @if (releaseOptions.project() === undefined) {
+      <span class="text-xs text-muted-foreground">
+        Select a single Project to filter by Release
+      </span>
+    }
     @if (status() === 'muted') {
       <p class="text-xs text-muted-foreground">Every muted issue, whatever the time range.</p>
     }

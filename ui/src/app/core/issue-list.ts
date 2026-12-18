@@ -23,6 +23,7 @@ export const STATUS_TABS: readonly { value: IssueListStatus; label: string }[] =
 export const ISSUE_LIST_PARAMS = {
   status: param.oneOf(ISSUE_STATUSES, 'unresolved'),
   sort: param.oneOf(ISSUE_SORTS, 'last_seen'),
+  release: param.string(),
 };
 
 const LIST_URL = {
@@ -47,9 +48,18 @@ export function viewRequest(view: IssueListView, now: number): KeysetRequest {
     environment: view.environment,
     from: rangeStart(view.range, now),
     status: view.status,
+    release: view.release,
     sort: view.sort,
     query: view.query,
   });
+}
+
+export function releaseIssuesParams(project: number, release: string): Params {
+  return { project: [project], release, status: '', range: 'all' };
+}
+
+export function releaseIssuesLabel(count: number, release: string): string {
+  return `${count} ${count === 1 ? 'Issue' : 'Issues'} on ${release}`;
 }
 
 export function viewHolding(issue: IssueDetail, view: IssueListView, now: number): IssueListView {
@@ -82,7 +92,9 @@ export function viewLabel(view: IssueListView): string {
   if (view.range !== DEFAULT_RANGE) {
     parts.push(RANGES.find((r) => r.value === view.range)!.label.toLowerCase());
   }
-  if (view.project.length || view.environment.length || view.query) parts.push('filtered');
+  if (view.project.length || view.environment.length || view.release || view.query) {
+    parts.push('filtered');
+  }
   return parts.join(', ');
 }
 

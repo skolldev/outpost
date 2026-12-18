@@ -15,7 +15,7 @@ import { server } from '../../../mocks/node';
 import { startAt } from '../../../mocks/initial-route';
 import { Feedback } from '../../core/feedback';
 import { IssueTrail } from '../../core/issue-trail';
-import { Issue, IssuePage, IssueState, Project } from '../../core/models';
+import { Issue, IssuePage, IssueState, Project, Release } from '../../core/models';
 import { IssuesPage } from './issues';
 
 const BASE = '*/api/internal';
@@ -46,6 +46,15 @@ const SHOP: Project = {
   created_at: '2026-01-01T00:00:00Z',
 };
 const BILLING: Project = { ...SHOP, id: 2, slug: 'billing', name: 'Billing' };
+
+const SHOP_2: Release = {
+  id: 7,
+  version: 'shop@2.0.0',
+  created_at: '2026-06-20T00:00:00Z',
+  bundle_count: 1,
+  artifact_count: 4,
+  issue_count: 3,
+};
 
 function page(issues: Issue[], next: string | null = null): IssuePage {
   return { issues, next_cursor: next };
@@ -120,7 +129,10 @@ function recordRequests(body: IssuePage = page([ISSUE])): URLSearchParams[] {
 }
 
 beforeEach(() => {
-  server.use(http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])));
+  server.use(
+    http.get(`${BASE}/projects`, () => HttpResponse.json([SHOP])),
+    http.get(`${BASE}/releases`, () => HttpResponse.json([])),
+  );
 });
 
 describe('IssuesPage', () => {
@@ -1620,5 +1632,65 @@ describe('IssuesPage list triage', () => {
 
     expect(issueLink(ISSUE.title)).toHaveFocus();
     expect(screen.queryByRole('toolbar', { name: 'Selected issues' })).not.toBeInTheDocument();
+  });
+
+  it('narrows to a Release when one is chosen', async () => {
+    server.use(http.get(`${BASE}/releases`, () => HttpResponse.json([SHOP_2])));
+    const seen = recordRequests();
+    await renderIssues();
+    const user = userEvent.setup();
+    await screen.findByText(ISSUE.title);
+    expect(seen.at(-1)!.get('release')).toBeNull();
+
+    await screen.findByRole('option', { name: 'shop@2.0.0' });
+    await user.selectOptions(screen.getByLabelText('Filter by Release'), 'shop@2.0.0');
+
+    await waitFor(() => expect(seen.at(-1)!.get('release')).toBe('shop@2.0.0'));
+    expect(currentUrl()).toContain('release=shop@2.0.0');
+  });
+
+  it('names the Release when nothing on it matches', async () => {
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) =>
+        HttpResponse.json(page(new URL(request.url).searchParams.has('release') ? [] : [ISSUE])),
+      ),
+    );
+    await renderIssues({ release: 'shop@2.0.0' });
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'No unresolved issues on shop@2.0.0 in the last 14 days.',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('cannot list Releases while the view spans more than one Project', async () => {
+    recordRequests();
+    await renderIssues({}, fakeGlobalFilters({ project: [1, 2] }), [SHOP, BILLING]);
+
+    await screen.findByText(ISSUE.title);
+    expect(screen.getByLabelText('Filter by Release')).toBeDisabled();
+    expect(screen.getByText('Select a single Project to filter by Release')).toBeInTheDocument();
+  });
+
+  it('shows a Release it cannot list, so a shared link can still be cleared', async () => {
+    const seen = recordRequests();
+    await renderIssues({ release: 'shop@9.9.9' }, fakeGlobalFilters({ project: [1, 2] }), [
+      SHOP,
+      BILLING,
+    ]);
+    const user = userEvent.setup();
+    await screen.findByText(ISSUE.title);
+
+    expect(seen.at(-1)!.get('release')).toBe('shop@9.9.9');
+    expect(currentUrl()).toContain('release=shop@9.9.9');
+    const select = screen.getByLabelText('Filter by Release');
+    expect(select).toHaveValue('shop@9.9.9');
+    expect(select).toBeEnabled();
+
+    await user.selectOptions(select, '');
+
+    await waitFor(() => expect(seen.at(-1)!.get('release')).toBeNull());
+    expect(currentUrl()).not.toContain('release');
   });
 });

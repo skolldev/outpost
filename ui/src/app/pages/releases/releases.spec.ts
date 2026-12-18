@@ -1,14 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Params, Router, provideRouter } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
-import { deferred, held } from '../../../mocks/deferred';
+import { held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
-import { Project, Release, ReleaseArtifact } from '../../core/models';
+import { Project, Release } from '../../core/models';
 import { ReleasesPage } from './releases';
 
 const BASE = '*/api/internal';
@@ -28,16 +28,6 @@ const RELEASE: Release = {
   bundle_count: 2,
   artifact_count: 3,
   issue_count: 1,
-};
-
-const ARTIFACT: ReleaseArtifact = {
-  id: 1,
-  debug_id: 'abc-123',
-  artifact_type: 'source_map',
-  file_path: 'dist/main.js.map',
-  size_bytes: 2048,
-  bundle_checksum: 'sha-1',
-  uploaded_at: '2026-07-01T00:00:00Z',
 };
 
 async function renderReleases(queryParams: Params = {}, projects: Project[] = [PROJECT]) {
@@ -85,77 +75,44 @@ describe('ReleasesPage', () => {
     expect(await screen.findByText(/No releases yet/)).toBeInTheDocument();
   });
 
-  it('expands a release to reveal its artifact bundles', async () => {
-    server.use(
-      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])),
-      http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json([ARTIFACT])),
+  it('links the Issue count to exactly the Issues it counts', async () => {
+    server.use(http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])));
+    await renderReleases({ project: 1, environment: 'prod', range: '7d' });
+
+    const row = within(await screen.findByRole('row', { name: /shop@1\.0\.0/ }));
+    expect(row.getByRole('link', { name: '1 Issue on shop@1.0.0' })).toHaveAttribute(
+      'href',
+      '/issues?project=1&release=shop@1.0.0&status=&range=all',
     );
-    await renderReleases();
-    const user = userEvent.setup();
-
-    await selectProject(user);
-    await user.click(await screen.findByText('shop@1.0.0'));
-
-    expect(await screen.findByText('dist/main.js.map')).toBeInTheDocument();
-    expect(screen.getByText('abc-123')).toBeInTheDocument();
   });
 
-  it('notes when an expanded release has no artifact bundles', async () => {
+  it('shows a count of zero as plain text', async () => {
     server.use(
-      http.get(`${BASE}/releases`, () => HttpResponse.json([{ ...RELEASE, artifact_count: 0 }])),
-      http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json([])),
+      http.get(`${BASE}/releases`, () => HttpResponse.json([{ ...RELEASE, issue_count: 0 }])),
     );
-    await renderReleases();
-    const user = userEvent.setup();
+    await renderReleases({ project: 1 });
 
-    await selectProject(user);
-    await user.click(await screen.findByText('shop@1.0.0'));
-
-    expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
+    const row = within(await screen.findByRole('row', { name: /shop@1\.0\.0/ }));
+    expect(row.queryByRole('link', { name: /Issue/ })).not.toBeInTheDocument();
+    expect(row.getAllByRole('cell').at(-1)).toHaveTextContent(/^0$/);
   });
 
-  it("drops the previous release's bundles while the next release's load", async () => {
-    const NEXT: Release = { ...RELEASE, id: 2, version: 'shop@2.0.0' };
-    const NEXT_ARTIFACT: ReleaseArtifact = { ...ARTIFACT, id: 2, file_path: 'dist/next.js.map' };
-    const nextArtifacts = deferred();
-    server.use(
-      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE, NEXT])),
-      http.get(`${BASE}/releases/:version/artifacts`, async ({ params }) => {
-        if (params['version'] === NEXT.version) {
-          await nextArtifacts.promise;
-          return HttpResponse.json([NEXT_ARTIFACT]);
-        }
-        return HttpResponse.json([ARTIFACT]);
-      }),
+  it('opens a Release on its own page, keeping the header filters', async () => {
+    server.use(http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])));
+    await renderReleases({ project: 1, range: '7d' });
+
+    expect(await screen.findByRole('link', { name: 'shop@1.0.0' })).toHaveAttribute(
+      'href',
+      '/releases/release?project=1&range=7d&release=shop@1.0.0',
     );
-    await renderReleases();
-    const user = userEvent.setup();
-    await selectProject(user);
-    await user.click(await screen.findByText('shop@1.0.0'));
-    await screen.findByText('dist/main.js.map');
-
-    await user.click(screen.getByText('shop@2.0.0'));
-
-    expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
-    expect(screen.queryByText('dist/main.js.map')).not.toBeInTheDocument();
-
-    nextArtifacts.resolve();
-
-    expect(await screen.findByText('dist/next.js.map')).toBeInTheDocument();
   });
 
-  it('opens the project and release the URL names', async () => {
-    server.use(
-      http.get(`${BASE}/releases`, ({ request }) =>
-        new URL(request.url).searchParams.get('project') === '1'
-          ? HttpResponse.json([RELEASE])
-          : HttpResponse.json([]),
-      ),
-      http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json([ARTIFACT])),
-    );
-    await renderReleases({ project: 1, release: 'shop@1.0.0' });
+  it('dates a Release by when Outpost created it, not when it was first seen', async () => {
+    server.use(http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])));
+    await renderReleases({ project: 1 });
 
-    expect(await screen.findByText('dist/main.js.map')).toBeInTheDocument();
+    await screen.findByText('shop@1.0.0');
+    expect(screen.getByRole('columnheader', { name: 'Created' })).toBeInTheDocument();
   });
 
   it('asks for one project when the URL names several', async () => {
@@ -164,38 +121,14 @@ describe('ReleasesPage', () => {
     expect(screen.getByText(/Select a project to see its releases/)).toBeInTheDocument();
   });
 
-  it('keeps the project and the expanded release in the URL', async () => {
-    server.use(
-      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])),
-      http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json([ARTIFACT])),
-    );
+  it('keeps the project in the URL', async () => {
+    server.use(http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])));
     await renderReleases({ range: '7d' });
     const user = userEvent.setup();
 
     await selectProject(user);
+
     await waitFor(() => expect(query()).toEqual({ range: '7d', project: '1' }));
-    await user.click(await screen.findByText('shop@1.0.0'));
-    await waitFor(() => expect(query()['release']).toBe('shop@1.0.0'));
-    await user.click(screen.getByText('shop@1.0.0'));
-
-    await waitFor(() => expect(query()['release']).toBeUndefined());
-    expect(screen.queryByText('dist/main.js.map')).not.toBeInTheDocument();
-  });
-
-  it('closes the expanded release when the project changes', async () => {
-    const OTHER: Project = { ...PROJECT, id: 2, slug: 'admin', name: 'admin' };
-    server.use(
-      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])),
-      http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json([ARTIFACT])),
-    );
-    await renderReleases({ project: 1, release: 'shop@1.0.0' }, [PROJECT, OTHER]);
-    const user = userEvent.setup();
-    expect(await screen.findByText('dist/main.js.map')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('combobox'));
-    await user.click(await screen.findByRole('option', { name: 'admin' }));
-
-    await waitFor(() => expect(query()).toEqual({ project: '2' }));
   });
 
   it('keeps the project picker working after the release list fails to load', async () => {
@@ -214,25 +147,5 @@ describe('ReleasesPage', () => {
 
     expect(await screen.findByText(/No releases yet/)).toBeInTheDocument();
     expect(screen.getByRole('combobox')).toHaveTextContent('shop');
-  });
-
-  it('keeps the release list working after its bundles fail to load', async () => {
-    const failed = held();
-    failed.release();
-    server.use(
-      http.get(`${BASE}/releases`, () => HttpResponse.json([RELEASE])),
-      http.get(`${BASE}/releases/:version/artifacts`, () =>
-        failed.answer(() => new HttpResponse(null, { status: 500 })),
-      ),
-    );
-    await renderReleases();
-    const user = userEvent.setup();
-
-    await selectProject(user);
-    await user.click(await screen.findByText('shop@1.0.0'));
-    await failed.answered;
-
-    expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
-    expect(query()['release']).toBe('shop@1.0.0');
   });
 });
