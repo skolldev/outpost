@@ -5,6 +5,7 @@ Error events are grouped into Issues by a fingerprint computed at ingest. JavaSc
 ## Decisions
 
 - **Symbolicate before fingerprinting.** Symbolication runs synchronously in the ingest worker and mutates the event's stack traces in place, keeping the originals as `raw_stacktrace`. The gzipped pristine event is kept too, because re-symbolication reruns from it. Events with no sourcemap debug images (JVM events arrive already symbolic) come back `none`.
+- **Both `exception` shapes are read, and the stored event keeps the one the SDK sent.** The Go SDK sends a bare array where others send `{"values": [...]}`. `ExceptionChain` (server) and `exceptionsNewestFirst` (UI) accept either, so events stored before that support also show their exception; rewriting the payload at ingest would not have covered them.
 - **Fingerprint priority order**:
   1. The SDK's `fingerprint` array, with `{{ default }}` substituted.
   2. Exception type plus in-app frames, excluding the message.

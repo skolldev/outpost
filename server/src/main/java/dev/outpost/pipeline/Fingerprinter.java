@@ -1,5 +1,6 @@
 package dev.outpost.pipeline;
 
+import dev.outpost.symbolication.ExceptionChain;
 import tools.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -34,9 +35,9 @@ final class Fingerprinter {
 	}
 
 	private static List<String> defaultParts(JsonNode event) {
-		JsonNode values = event.path("exception").path("values");
-		if (values.isArray() && !values.isEmpty()) {
-			return exceptionParts(values);
+		JsonNode exceptions = ExceptionChain.of(event);
+		if (!exceptions.isEmpty()) {
+			return exceptionParts(exceptions);
 		}
 		return List.of("message", normalizeMessage(EventFields.message(event)));
 	}

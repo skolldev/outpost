@@ -3,6 +3,7 @@ package dev.outpost.query;
 import dev.outpost.auth.ApiTokenService;
 import dev.outpost.pipeline.LogTail;
 import dev.outpost.pipeline.ProcessedLog;
+import dev.outpost.symbolication.ExceptionChain;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -189,9 +190,8 @@ public class TuiController {
 
 	private TuiIssuePeek peek(ResultSet rs, List<String> environments) throws SQLException {
 		String data = rs.getString("data");
-		JsonNode exceptions = (data == null ? mapper.createObjectNode() : QuerySupport.parseJson(mapper, data))
-			.path("exception")
-			.path("values");
+		JsonNode exceptions = ExceptionChain
+			.of(data == null ? mapper.createObjectNode() : QuerySupport.parseJson(mapper, data));
 		return new TuiIssuePeek(rs.getLong("id"),
 				message(exceptions, rs.getString("message"), rs.getString("title")), rs.getString("culprit"),
 				rs.getLong("event_count"), rs.getLong("users_affected"), rs.getTimestamp("first_seen").toInstant(),

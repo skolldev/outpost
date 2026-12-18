@@ -252,6 +252,23 @@ class TuiApiIntegrationTest {
 	}
 
 	@Test
+	void peeksAtAnExceptionSentAsABareArray() {
+		long id = issue("<unlabeled event: error>", "unresolved", NOON);
+		event(id, NOON, null, null, """
+				{"exception": [
+				  {"type": "*errors.errorString", "value": "no stock"},
+				  {"type": "*fmt.wrapError", "value": "checkout: no stock", "stacktrace": {"frames": [
+				    {"module": "main", "function": "main", "abs_path": "/srv/shop/main.go", "lineno": 19, "in_app": true}]}}]}
+				""");
+
+		JsonNode peek = json("/api/tui/issues/" + id);
+
+		assertThat(peek.path("message").asString()).isEqualTo("*fmt.wrapError: checkout: no stock");
+		assertThat(peek.path("in_app_frames"))
+			.isEqualTo(mapper.readTree("[{\"file\": \"/srv/shop/main.go\", \"line\": 19}]"));
+	}
+
+	@Test
 	void peeksAtAnIssueWithoutAnException() {
 		long id = issue("Payment prov…", "unresolved", NOON);
 		event(id, NOON, " ", " ", "{}");

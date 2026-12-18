@@ -296,14 +296,14 @@ export class IssueDetailPage {
   }
 
   readonly exceptions = computed<SentryException[]>(() => {
-    const values = this.event()?.data.exception?.values ?? [];
-    return [...values].reverse();
+    const event = this.event();
+    return event ? exceptionsNewestFirst(event) : [];
   });
 
   readonly stacks = computed(() =>
     this.exceptions().map((exception) => ({
       exception,
-      rows: frameRows(newestFirst(exception)),
+      rows: frameRows(framesNewestFirst(exception)),
     })),
   );
 
@@ -544,8 +544,8 @@ export class IssueDetailPage {
   }
 
   private display(event: EventDetail): void {
-    const latest = event.data.exception?.values?.at(-1);
-    const frames = latest ? newestFirst(latest) : [];
+    const latest = exceptionsNewestFirst(event).at(0);
+    const frames = latest ? framesNewestFirst(latest) : [];
     const first =
       frames.find((f) => f.in_app && this.hasContext(f)) ?? frames.find((f) => this.hasContext(f));
     this.expandedFrames.set(first ? new Set([first]) : new Set());
@@ -748,7 +748,13 @@ function toggled<T>(set: ReadonlySet<T>, item: T): ReadonlySet<T> {
   return next;
 }
 
-function newestFirst(exception: SentryException): StackFrame[] {
+function exceptionsNewestFirst(event: EventDetail): SentryException[] {
+  const raw = event.data.exception;
+  const chain = Array.isArray(raw) ? raw : (raw?.values ?? []);
+  return [...chain].reverse();
+}
+
+function framesNewestFirst(exception: SentryException): StackFrame[] {
   return [...(exception.stacktrace?.frames ?? [])].reverse();
 }
 

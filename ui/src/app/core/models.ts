@@ -103,7 +103,7 @@ export interface EventDetail extends EventSummary {
 
 export interface SentryEventData {
   platform?: string;
-  exception?: { values?: SentryException[] };
+  exception?: { values?: SentryException[] } | SentryException[];
   breadcrumbs?: { values?: Breadcrumb[] } | Breadcrumb[];
   tags?: Record<string, string>;
   user?: Record<string, unknown>;

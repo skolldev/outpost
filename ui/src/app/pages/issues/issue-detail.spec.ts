@@ -957,6 +957,40 @@ describe('IssueDetailPage', () => {
     expect(within(stacktrace).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('shows a chain the SDK sent as a bare array, newest first with its frame open', async () => {
+    const main: StackFrame = {
+      abs_path: '/srv/shop/main.go',
+      module: 'main',
+      function: 'main',
+      lineno: 19,
+      in_app: true,
+      context_line: 'checkout()',
+    };
+    seedHandlers(ISSUE, {
+      ...EVENT,
+      data: {
+        exception: [
+          { type: '*errors.errorString', value: 'no stock' },
+          {
+            type: '*fmt.wrapError',
+            value: 'checkout: no stock',
+            stacktrace: { frames: [main] },
+          },
+        ],
+      },
+    });
+    await renderDetail();
+
+    const wrapper = await screen.findByText('*fmt.wrapError');
+    const cause = screen.getByText('*errors.errorString');
+    expect(wrapper.compareDocumentPosition(cause) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/checkout: no stock/)).toBeInTheDocument();
+    expect(screen.getAllByText('main')[0].closest('button')).toHaveTextContent(
+      'main in main at line 19',
+    );
+    expect(screen.getByText('checkout()')).toBeInTheDocument();
+  });
+
   it('shows an event whose exception lists no values', async () => {
     seedHandlers(ISSUE, { ...EVENT, data: { exception: {} } });
     await renderDetail();

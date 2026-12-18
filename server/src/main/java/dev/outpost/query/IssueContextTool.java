@@ -3,7 +3,7 @@ package dev.outpost.query;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.JsonNodeFactory;
+import dev.outpost.symbolication.ExceptionChain;
 import dev.outpost.symbolication.Symbolicator;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -338,23 +338,18 @@ class IssueContextTool implements Tool {
 
 	@Nullable
 	private static ExceptionPayload exception(JsonNode data, List<FramePayload> frames) {
-		JsonNode values = exceptionValues(data);
-		if (values.isEmpty()) {
+		JsonNode exceptions = ExceptionChain.of(data);
+		if (exceptions.isEmpty()) {
 			return null;
 		}
-		JsonNode primary = values.get(values.size() - 1);
+		JsonNode primary = exceptions.get(exceptions.size() - 1);
 		return new ExceptionPayload(text(primary, "type"), text(primary, "value"), text(primary, "module"),
-				values.size() - 1, primary.path("stacktrace").path("frames").size(), frames);
-	}
-
-	private static JsonNode exceptionValues(JsonNode data) {
-		JsonNode values = data.path("exception").path("values");
-		return values.isArray() ? values : JsonNodeFactory.instance.arrayNode();
+				exceptions.size() - 1, primary.path("stacktrace").path("frames").size(), frames);
 	}
 
 	private static Nearest<FramePayload> framesNearestTheThrowSite(Context context) {
-		JsonNode values = exceptionValues(context.data());
-		JsonNode frames = values.path(values.size() - 1).path("stacktrace").path("frames");
+		JsonNode exceptions = ExceptionChain.of(context.data());
+		JsonNode frames = exceptions.path(exceptions.size() - 1).path("stacktrace").path("frames");
 		List<FramePayload> nearest = new ArrayList<>();
 		int withSourceLines = 0;
 		for (int i = frames.size() - 1; i >= 0 && nearest.size() < MAX_STACK_FRAMES; i--) {
@@ -371,8 +366,8 @@ class IssueContextTool implements Tool {
 	}
 
 	private static boolean sourceLinesWereCut(Context context) {
-		JsonNode values = exceptionValues(context.data());
-		JsonNode frames = values.path(values.size() - 1).path("stacktrace").path("frames");
+		JsonNode exceptions = ExceptionChain.of(context.data());
+		JsonNode frames = exceptions.path(exceptions.size() - 1).path("stacktrace").path("frames");
 		int withSourceLines = 0;
 		for (int i = frames.size() - 1; i >= Math.max(0, frames.size() - MAX_STACK_FRAMES); i--) {
 			JsonNode frame = frames.get(i);

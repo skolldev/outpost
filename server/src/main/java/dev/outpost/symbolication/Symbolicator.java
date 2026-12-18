@@ -29,9 +29,9 @@ public class Symbolicator {
 
 	public String symbolicate(ObjectNode event, long projectId) {
 		Map<String, String> debugIdByFile = debugImages(event);
-		JsonNode exceptions = event.path("exception").path("values");
+		JsonNode exceptions = ExceptionChain.of(event);
 		String release = event.path("release").asString(null);
-		if (!exceptions.isArray() || exceptions.isEmpty()) {
+		if (exceptions.isEmpty()) {
 			return STATUS_NONE;
 		}
 
