@@ -89,6 +89,7 @@ describe('ReleasePage', () => {
         production: '2026-07-03T10:00:00Z',
         staging: '2026-07-02T08:30:00.5Z',
         canary: '2026-07-02T08:30:00Z',
+        beta: '2026-07-02T08:30:00Z',
       },
     });
     await renderRelease();
@@ -96,11 +97,12 @@ describe('ReleasePage', () => {
     const firstSeen = within(await screen.findByRole('table', { name: 'First seen' }));
     const rows = firstSeen.getAllByRole('row').slice(1);
     expect(rows.map((row) => within(row).getByRole('rowheader').textContent.trim())).toEqual([
+      'beta',
       'canary',
       'staging',
       'production',
     ]);
-    expect(within(rows[2]).getByText('Jul 3, 2026, 15:30:00')).toHaveAttribute(
+    expect(within(rows[3]).getByText('Jul 3, 2026, 15:30:00')).toHaveAttribute(
       'datetime',
       '2026-07-03T10:00:00Z',
     );
