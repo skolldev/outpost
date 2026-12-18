@@ -1,86 +1,82 @@
 ---
 title: Installation, Projects, Environments and Releases
-description: How Outpost organizes telemetry, from the Installation down to the Release that produced it.
+description: How Outpost organizes telemetry, from the installation down to the release that produced it.
 sidebar:
   label: Projects, Environments and Releases
   order: 2
 ---
 
-Telemetry is organized in three levels: the Installation holds Projects, and each Project has
-Environments and Releases.
+Imagine a shop with a web frontend and an API. Both send data to the same Outpost installation.
+Each has its own project, environments and releases.
 
 ## Installation
 
-An Installation is one deployed Outpost and its data. It owns every Project, account, credential and
-setting. There is no organization or team inside it, so everyone who can sign in can see every Project.
+An installation includes your Outpost server, its database and all your settings.
+Everyone who signs in can see every project. Use separate installations if teams need separate access.
 
-Paths that `sentry-cli` uses name an organization. Outpost does not use that part.
+Outpost ignores the organization name in `sentry-cli` requests.
 
 ## Outpost Version
 
-An Outpost Version is the version of Outpost that an Installation runs, such as `0.5.0`. You upgrade an
-Installation to a newer Outpost Version. Any version upgrades directly to the latest, and only the latest
-receives fixes. It has nothing to do with the [Releases](#releases) of your own code.
+You can [upgrade Outpost](/docs/guides/running/upgrade/) directly from any version to the latest.
+Only the latest version receives fixes. Your application’s [releases](#releases) have their own version numbers.
 
 ## Projects
 
-A Project is one application component that sends telemetry, such as a web frontend or an API. A
-product made of a frontend and a backend is two Projects. Telemetry always belongs to exactly one
-Project.
+Create a project for each component that sends telemetry. For the shop, create `shop-frontend`
+and `shop-api`. Each error, log record or span belongs to exactly one project.
 
-Projects are created under **Settings → Projects**. A Project has two names.
+Projects are created under **Settings → Projects**. A project has two names.
 
 ### Project Name
 
-The Project Name is the label Outpost shows. It is unique in the Installation, whatever its case, and it
-can be changed.
+You can change the display name at any time. Names must be unique, so `Shop` and `shop` count as the same name.
 
 ### Project Slug
 
-The Project Slug, such as `shop-frontend`, is how `sentry-cli` and coding agents name the Project. It is
-chosen when the Project is created and never changes.
+The project slug, such as `shop-frontend`, is how `sentry-cli` and coding agents name the project. It is
+chosen when the project is created and never changes.
 
 ## Environments
 
-An Environment is where telemetry came from within a Project, such as `production` or `staging`. The
-SDK or exporter names it with each item it sends. Outpost creates an Environment the first time
+An environment is where telemetry came from within a project, such as `production` or `staging`. The
+SDK or exporter names it with each item it sends. Outpost creates an environment the first time
 telemetry names it, so there is nothing to register.
 
 ### Environment Names
 
-Two Projects that each have a `production` Environment share the Environment Name `production`. The
-Environment filter at the top of the page selects Environment Names, so choosing `production` shows the
-`production` Environment of every Project at once.
+If your frontend and backend both report to `production`, choosing `production` in the environment filter
+shows data from both projects.
 
 ## Releases
 
-A Release is one version of one Project's code, such as `shop@1.4.0`. The SDK names it with the
-telemetry it sends, and `sentry-cli` can create one before anything is sent. Outpost creates a Release
-the first time either names it. Two Projects with the same version string have two separate Releases.
+A release is one version of one project's code, such as `shop@1.4.0`. The SDK names it with the
+telemetry it sends, and `sentry-cli` can create one before anything is sent. Outpost creates a release
+the first time either names it. Two projects with the same version string have two separate releases.
 
-A Release lets you filter telemetry by the code that produced it, and holds the source maps that turn
+A release lets you filter telemetry by the code that produced it, and holds the source maps that turn
 minified stack traces back into your source.
 [Issues](/docs/learn/issues/#symbolication) explains how they are used.
 
-**Releases** lists each Project's Releases, with when each was first seen and its source maps. It does
-not record when a Release was deployed.
+**Releases** lists each project's releases, with when each was first seen and its source maps. It does
+not record when a release was deployed.
 
 ## Uptime Monitors
 
-An Uptime Monitor fetches one URL on a schedule, to see whether it is up and how fast it answers. It
-is not telemetry: Outpost does the fetching itself. It belongs to one Project and one Environment, and
+An uptime monitor fetches one URL on a schedule, to see whether it is up and how fast it answers. It
+is not telemetry: Outpost does the fetching itself. It belongs to one project and one environment, and
 is created under **Settings → Uptime monitors**.
 
-[Limits](/docs/reference/limits/#uptime) has the intervals and timeouts.
+[Set up an uptime monitor](/docs/guides/using/monitor-uptime/) or check the [available intervals and timeouts](/docs/reference/limits/#uptime).
 
 ### Uptime Checks
 
-Each fetch is an Uptime Check. It records whether it succeeded, how long the response took to start,
-and any HTTP status. A failed fetch is tried once more before the Uptime Check is recorded as failed.
+Each fetch is an uptime check. It records whether it succeeded, how long the response took to start,
+and any HTTP status. A failed fetch is tried once more before the uptime check is recorded as failed.
 
-A failed Uptime Check has a **Failure Kind**: DNS resolution, connection refused, TLS, timeout, an HTTP
+A failed uptime check has a **Failure Kind**: DNS resolution, connection refused, TLS, timeout, an HTTP
 error status, or other.
 
 ### Incidents
 
-Three failed Uptime Checks in a row open an Incident. The next successful Uptime Check closes it.
+Three failed uptime checks in a row open an incident. The next successful uptime check closes it.

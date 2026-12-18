@@ -1,4 +1,5 @@
 /docs/
+/docs/#investigate-a-problem
 /docs/#learn-the-concepts
 /docs/#look-something-up
 /docs/#run-it-for-your-team
@@ -27,10 +28,18 @@
 /docs/guides/running/upgrade/#05
 /docs/guides/running/upgrade/#after-the-upgrade
 /docs/guides/running/upgrade/#before-you-upgrade
+/docs/guides/running/upgrade/#roll-back-an-upgrade
 /docs/guides/running/upgrade/#upgrade-on-kubernetes
 /docs/guides/running/upgrade/#upgrade-with-docker-compose
 /docs/guides/running/upgrade/#version-notes
 /docs/guides/running/upgrade/#while-it-upgrades
+/docs/guides/using/find-a-slow-request/
+/docs/guides/using/find-a-slow-request/#compare-two-traces
+/docs/guides/using/find-a-slow-request/#pick-a-transaction-group
+/docs/guides/using/investigate-an-error/
+/docs/guides/using/investigate-an-error/#check-whos-affected
+/docs/guides/using/investigate-an-error/#follow-one-failed-checkout
+/docs/guides/using/investigate-an-error/#verify-the-fix
 /docs/guides/using/monitor-uptime/
 /docs/guides/using/monitor-uptime/#create-the-monitor
 /docs/guides/using/monitor-uptime/#watch-it
@@ -45,6 +54,10 @@
 /docs/guides/using/set-up-notifications/#check-deliveries
 /docs/guides/using/set-up-notifications/#create-the-channel
 /docs/guides/using/set-up-notifications/#test-it
+/docs/guides/using/troubleshoot-missing-telemetry/
+/docs/guides/using/troubleshoot-missing-telemetry/#check-the-destination
+/docs/guides/using/troubleshoot-missing-telemetry/#check-the-http-response
+/docs/guides/using/troubleshoot-missing-telemetry/#if-the-request-returned-200
 /docs/guides/using/upload-source-maps/
 /docs/guides/using/upload-source-maps/#check-it
 /docs/guides/using/upload-source-maps/#create-an-api-token
@@ -56,6 +69,7 @@
 /docs/learn/access/#dsns
 /docs/learn/access/#installation-tokens
 /docs/learn/access/#invitations
+/docs/learn/access/#mcp-server
 /docs/learn/access/#mcp-surface
 /docs/learn/access/#outpost-tui
 /docs/learn/access/#outpost-users

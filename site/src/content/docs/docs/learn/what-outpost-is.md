@@ -9,31 +9,28 @@ sidebar:
 Outpost is error tracking and observability that you host yourself. It is built for individuals and
 small teams who want Sentry's SDKs without running Sentry.
 
-The Learn pages build on each other, so read them in order. They assume you know roughly what Sentry
-does, and cover what is particular to Outpost.
+If you already use Sentry, you can [switch your apps to Outpost](/docs/guides/using/move-from-sentry/)
+by changing their DSNs. Your existing history stays in Sentry.
 
 ## Telemetry
 
-Telemetry is the operational data your code sends to Outpost: errors, traces and logs. Outpost stores
-what it receives and reports it as it arrived. It does not guess what is missing, such as requests that
-an SDK left out of a sample.
-
-Your code sends telemetry to Outpost in one of two ways.
+Telemetry includes the errors, traces and logs your code sends to Outpost. If your SDK samples
+one in ten requests, Outpost counts only the requests it receives.
 
 ## Sentry Compatibility
 
 Outpost accepts telemetry from Sentry SDKs, and source maps from `sentry-cli`. You keep the Sentry SDK
 you already use and point it at Outpost instead.
 
-Sentry Compatibility covers the protocol those two tools speak, not the rest of Sentry. Outpost has no
+Outpost doesn’t support
 session replay, profiling, cron monitoring, release health, code owners or issue tracker integrations,
 and it does not implement Sentry's web API. [Sentry compatibility](/docs/reference/sentry-compatibility/)
 lists what is accepted.
 
 ## OpenTelemetry exporters
 
-An OpenTelemetry exporter sends logs and traces to Outpost over OTLP/HTTP, instead of a Sentry SDK. It may
-be an SDK's exporter or an OpenTelemetry Collector.
+You can send logs and traces over OTLP/HTTP from an OpenTelemetry SDK or Collector.
+For error tracking, use a Sentry SDK.
 
 [OpenTelemetry support](/docs/reference/opentelemetry/) lists what Outpost accepts this way, and what it does
 not.
@@ -50,7 +47,7 @@ store. That keeps it simple to run, and sets its limits:
 - **One tenant.** Everyone who can sign in sees everything. Teams that need to be kept apart run
   separate deployments.
 
-[Limits](/docs/reference/limits/) has the numbers.
+Check the [ingest limits](/docs/reference/limits/#ingest) before sizing your deployment.
 
 ## Where you read it
 

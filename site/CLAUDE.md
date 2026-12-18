@@ -13,7 +13,7 @@ triage Issues. Most of them know Sentry. Contributor material stays in the repo.
 | Section                                     | Owns                                                      | Links to         |
 | ------------------------------------------- | --------------------------------------------------------- | ---------------- |
 | Quick starts (`quick-starts/`)              | the shortest path to one working setup                    | Learn, Reference |
-| Learn (`learn/`)                            | what a concept is and why it exists                       | Reference        |
+| Learn (`learn/`)                            | what a concept is and why it exists                       | Reference, Guides |
 | Guides (`guides/running/`, `guides/using/`) | the steps of one task                                     | Learn, Reference |
 | Reference (`reference/`)                    | what each setting, Tool, Scope, endpoint and payload does | Learn            |
 
@@ -30,7 +30,11 @@ triage Issues. Most of them know Sentry. Contributor material stays in the repo.
 
 ## Writing
 
-- Use the terms in `CONTEXT.md`, spelled and cased as they are there.
+- Use the terms in `CONTEXT.md` consistently. In prose, lowercase common nouns
+  such as project, event, issue and API token. Preserve product names, acronyms
+  and the exact casing of UI labels.
+- Link to the next task where readers need it, including from Learn and
+  Reference to a guide or quick start. Avoid linking every term in a sentence.
 - Short sentences in the present tense, one idea each. State limits plainly. Do
   not sell; the landing page does that.
 - Claim only what the code or a manual check shows. Run SDK, OpenTelemetry and

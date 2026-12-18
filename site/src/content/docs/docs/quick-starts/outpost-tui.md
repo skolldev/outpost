@@ -1,12 +1,12 @@
 ---
 title: Use the Outpost TUI
-description: Install the Outpost TUI and sign it in, to watch Issues and Log Records from a terminal.
+description: Install the Outpost TUI and sign it in, to watch issues and log records from a terminal.
 sidebar:
   label: Outpost TUI
   order: 5
 ---
 
-The [Outpost TUI](/docs/learn/access/#outpost-tui) shows unresolved Issues and live Log Records in a
+The [Outpost TUI](/docs/learn/access/#outpost-tui) shows unresolved issues and live log records in a
 terminal. It needs Node 22.19 or newer.
 
 ## Start it
@@ -29,7 +29,7 @@ stops and prints the command that installs the matching one.
 
 ## Sign in
 
-On its first start the TUI asks for your Outpost's address and an API Token:
+On its first start the TUI asks for your Outpost URL and an API token:
 
 1. Enter the address you open Outpost at in your browser.
 2. Press Enter. The TUI opens **Settings → API tokens** with the **Outpost TUI** preset chosen. Choose
@@ -41,16 +41,16 @@ The TUI saves both in `outpost/tui.json` under `$XDG_CONFIG_HOME`, or `~/.config
 before you start it.
 
 The preset gives the token [`issues:write`](/docs/reference/scopes/#issueswrite) as well as
-`telemetry:read`, so the TUI can resolve and mute Issues.
+`telemetry:read`, so the TUI can resolve and mute issues.
 
 When `OUTPOST_URL` and `OUTPOST_TOKEN` are already set, for example for a
 [coding agent](/docs/quick-starts/coding-agent/), the TUI uses them and skips sign-in. A token made for
-an agent usually has only `telemetry:read`, so the TUI cannot resolve or mute Issues with it. To do
+an agent usually has only `telemetry:read`, so the TUI cannot resolve or mute issues with it. To do
 that, start the TUI where the two are unset, or point `OUTPOST_TOKEN` at a token made with the preset.
 
 ## Use it
 
-Unresolved Issues are at the top, and Log Records at `warn` and above below them. `?` lists every key,
+Unresolved issues are at the top, and log records at `warn` and above below them. `?` lists every key,
 and `q` quits.
 
 ## Next

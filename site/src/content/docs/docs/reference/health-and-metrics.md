@@ -14,7 +14,7 @@ Both endpoints are on the main port, `8080`, and need no sign-in.
 | `GET /healthz` | Outpost is running                                  | liveness probe  |
 | `GET /readyz`  | Outpost accepts requests and can reach the database | readiness probe |
 
-They answer `503` otherwise. An unreachable database fails `/readyz` but not `/healthz`, so it does not
+They return `503` otherwise. An unreachable database fails `/readyz` but not `/healthz`, so it does not
 make an orchestrator restart Outpost.
 
 The image has no shell or `curl`, so a health check that runs a command inside the container does not
@@ -57,7 +57,7 @@ the capacity, senders are told to back off.
 | `outpost_ingest_batch_size`               |                     | requests a worker took from the queue at once                                      |
 | `outpost_ingest_flush_rows`               |                     | rows written at once                                                               |
 | `outpost_ingest_dropped_total`            | `stage`             | items lost while processing (`pipeline`) or writing (`store`); should stay at zero |
-| `outpost_ingest_duplicates_total`         |                     | Events that were already stored, such as after an SDK retried                      |
+| `outpost_ingest_duplicates_total`         |                     | events that were already stored, such as after an SDK retried                      |
 | `outpost_ingest_spool_reaped_files_total` |                     | leftover spool files deleted; should stay at zero                                  |
 | `outpost_ingest_spool_reaped_bytes_total` |                     | size of those files                                                                |
 
@@ -69,7 +69,7 @@ the capacity, senders are told to back off.
 | ----------- | --------------------------------------- | ----------- |
 | `accepted`  | queued for processing                   | `200`       |
 | `rejected`  | the queue was full                      | `429`       |
-| `forbidden` | the Project Key is missing or not valid | `403`       |
+| `forbidden` | the project key is missing or not valid | `403`       |
 | `malformed` | the request could not be read           | `400`       |
 | `oversize`  | the request was too large               | `413`       |
 

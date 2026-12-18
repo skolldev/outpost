@@ -5,21 +5,21 @@ sidebar:
   order: 5
 ---
 
-Outpost accepts [Log Records](/docs/learn/traces-and-logs/#log-records) and [Spans](/docs/learn/traces-and-logs/#spans) from
-[OpenTelemetry exporters](/docs/learn/what-outpost-is/#opentelemetry-exporters) over OTLP/HTTP. Issues come only from
-[Sentry SDKs](/docs/reference/sentry-compatibility/): an exception recorded on a Span does not create one.
+Outpost accepts logs and traces over OTLP/HTTP. Only Sentry SDKs create issues, even when
+an OpenTelemetry span records an exception. To send your first request, follow the
+[OpenTelemetry quick start](/docs/quick-starts/opentelemetry/).
 
 ## Endpoints
 
-`<project-id>` is the number at the end of a Project's DSN.
+`<project-id>` is the number at the end of a project's DSN.
 
 | Endpoint                                            | Accepts     |
 | --------------------------------------------------- | ----------- |
-| `POST /api/<project-id>/integration/otlp/v1/logs`   | Log Records |
-| `POST /api/<project-id>/integration/otlp/v1/traces` | Spans       |
+| `POST /api/<project-id>/integration/otlp/v1/logs`   | log records |
+| `POST /api/<project-id>/integration/otlp/v1/traces` | spans       |
 
 - The body is protobuf (`application/x-protobuf`) or JSON (`application/json`), with or without gzip.
-- The Project Key goes in the `Authorization` header, as `Bearer <project-key>`. No other header or
+- The project key goes in the `Authorization` header, as `Bearer <project-key>`. No other header or
   parameter is read.
 - Requests from any web origin are accepted.
 
@@ -42,18 +42,18 @@ OTEL_METRICS_EXPORTER=none
 
 ## How data is mapped
 
-Outpost keeps all attributes. When a resource and its Span or Log Record have an attribute with the same
-name, the Span's or Log Record's value is kept. It also derives these fields:
+Outpost keeps all attributes. When a resource and its span or log record have an attribute with the same
+name, the span's or log record's value is kept. It also derives these fields:
 
 | Field       | Comes from                                                                                                        |
 | ----------- | ----------------------------------------------------------------------------------------------------------------- |
-| Environment | the resource attribute `deployment.environment.name`, or else `deployment.environment`                            |
-| Release     | the resource attribute `service.version`                                                                          |
+| environment | the resource attribute `deployment.environment.name`, or else `deployment.environment`                            |
+| release     | the resource attribute `service.version`                                                                          |
 | level       | `severity_number`, as `trace`, `debug`, `info`, `warn`, `error` or `fatal`; `severity_text` only without a number |
 | op          | the span kind in lower case, such as `server` or `client`                                                         |
-| Span status | the status code: `unset`, `ok` or `error`                                                                         |
+| span status | the status code: `unset`, `ok` or `error`                                                                         |
 
-A Span becomes a [Transaction](/docs/learn/traces-and-logs/#transactions) when it has no parent, its parent is in another process, or its kind is
+A span becomes a [Transaction](/docs/learn/traces-and-logs/#transactions) when it has no parent, its parent is in another process, or its kind is
 `SERVER` or `CONSUMER`.
 
 ## Not implemented

@@ -15,7 +15,7 @@ A limit can be changed where a table links to its setting. All others are fixed.
   before the new version starts.
 - Delivery of telemetry is not guaranteed. Outpost answers before it saves, so a crash, or a shutdown that
   takes too long, loses what was still queued.
-- An Installation is not divided into teams. Every Outpost User can see every Project.
+- An installation is not divided into teams. Every Outpost user can see every project.
 
 ## Ingest
 
@@ -28,7 +28,7 @@ A limit can be changed where a table links to its setting. All others are fixed.
 | Age of a timestamp when it arrives | 30 days | fixed                                                                                                                             |
 | Timestamp ahead of Outpost's clock | 1 hour  | fixed                                                                                                                             |
 
-An item over 1 MiB fails the whole envelope with a `413`. An Attachment over 1 MiB is only left out.
+An item over 1 MiB fails the whole envelope with a `413`. An attachment over 1 MiB is only left out.
 
 Telemetry with a timestamp outside these limits is stored with the time it arrived.
 
@@ -37,40 +37,40 @@ Telemetry with a timestamp outside these limits is stored with the time it arriv
 | Limit                                       | Value   |
 | ------------------------------------------- | ------- |
 | Upload size `sentry-cli` is told to keep to | 32 MiB  |
-| One file in an Artifact Bundle, unpacked    | 256 MiB |
+| One file in an artifact bundle, unpacked    | 256 MiB |
 
 ## History
 
 | What                                        | Kept for                                                        |
 | ------------------------------------------- | --------------------------------------------------------------- |
-| Events, Log Records, Transactions and Spans | forever, or 30, 60, 90 or 180 days with a Data Retention Policy |
-| Uptime Checks and closed Incidents          | 90 days, or the Data Retention Policy's period if one is set    |
-| Delivery history of Notification Channels   | 30 days                                                         |
+| events, log records, transactions and spans | forever, or 30, 60, 90 or 180 days with a data retention policy |
+| uptime checks and closed incidents          | 90 days, or the data retention policy's period if one is set    |
+| Delivery history of notification channels   | 30 days                                                         |
 
-Expired data is deleted once a day, at 02:00 UTC. See [Data Retention Policy](/docs/learn/traces-and-logs/#data-retention-policy).
+Expired data is deleted once a day, at 02:00 UTC. [Set data retention](/docs/guides/running/set-data-retention/) to change the cleanup period.
 
 ## Performance
 
 | Limit                                           | Value   |
 | ----------------------------------------------- | ------- |
-| Time range of Transaction Group statistics      | 30 days |
-| Transactions a group needs before it is ranked  | 5       |
-| Transaction Groups listed under **Performance** | 100     |
+| Time range of transaction group statistics      | 30 days |
+| transactions a group needs before it is ranked  | 5       |
+| transaction groups listed under **Performance** | 100     |
 
 ## Uptime
 
 | Limit                                      | Value                                 |
 | ------------------------------------------ | ------------------------------------- |
-| Time between Uptime Checks                 | 30 seconds, or 1, 5, 15 or 60 minutes |
+| Time between uptime checks                 | 30 seconds, or 1, 5, 15 or 60 minutes |
 | Timeout of a probe                         | 1 to 30 seconds, 10 by default        |
-| Failed Uptime Checks that open an Incident | 3 in a row                            |
-| Response kept from a failed Uptime Check   | the first 2 KiB of a text response    |
+| Failed uptime checks that open an incident | 3 in a row                            |
+| Response kept from a failed uptime check   | the first 2 KiB of a text response    |
 
 ## Notifications
 
 | Limit                                     | Value       |
 | ----------------------------------------- | ----------- |
-| Notifications to one Notification Channel | 10 a minute |
+| notifications to one notification channel | 10 a minute |
 
 [Webhook payloads](/docs/reference/webhook-payloads/#delivery) describes what happens above that.
 
@@ -84,9 +84,9 @@ A response has a [maximum size](/docs/reference/agent-tools/#response-size), and
 
 | Limit                  | Value                                         |
 | ---------------------- | --------------------------------------------- |
-| Session                | 14 days                                       |
-| Invitation             | 7 days, one use                               |
-| Password Reset         | 24 hours, one use                             |
-| Expiry of an API Token | 7, 30, 90 or 365 days, or never               |
-| Project Slug           | 64 characters: `a` to `z`, `0` to `9` and `-` |
-| Project Name           | 64 characters                                 |
+| session                | 14 days                                       |
+| invitation             | 7 days, one use                               |
+| password reset         | 24 hours, one use                             |
+| Expiry of an API token | 7, 30, 90 or 365 days, or never               |
+| project slug           | 64 characters: `a` to `z`, `0` to `9` and `-` |
+| project name           | 64 characters                                 |
