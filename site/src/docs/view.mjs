@@ -1,5 +1,5 @@
 /** Flip to true to put the docs on the live site. */
-export const LAUNCHED = false;
+export const LAUNCHED = true;
 
 const VIEWS = ['published', 'upcoming'];
 

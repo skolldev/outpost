@@ -1,6 +1,6 @@
 ---
 import Logo from './Logo.astro';
-import { GITHUB_URL } from '../consts';
+import { DOCS_URL, GITHUB_URL } from '../consts';
 ---
 
 <header
@@ -40,6 +40,11 @@ import { GITHUB_URL } from '../consts';
         href="#deploy"
         class="hidden rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground sm:block"
         >Deploy</a
+      >
+      <a
+        href={DOCS_URL}
+        class="rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground"
+        >Docs</a
       >
       <a
         href={GITHUB_URL}

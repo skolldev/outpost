@@ -3,6 +3,7 @@ import { satteri } from "@astrojs/markdown-satteri";
 import starlight from "@astrojs/starlight";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import { markdownPages } from "./src/docs/markdown-pages.mjs";
 import { versionBlocks } from "./src/docs/version-blocks.mjs";
 import { docsView } from "./src/docs/view.mjs";
 
@@ -65,7 +66,17 @@ export default defineConfig({
   markdown: {
     processor: satteri({ mdastPlugins: view ? [versionBlocks(view)] : [] }),
   },
-  integrations: view ? [docs] : [],
+  integrations: view
+    ? [
+        docs,
+        markdownPages({
+          summary:
+            "Outpost is self-hosted error tracking and observability. It receives telemetry from " +
+            "Sentry SDKs and OpenTelemetry exporters, and runs as one container next to one " +
+            "PostgreSQL database.",
+        }),
+      ]
+    : [],
   vite: {
     plugins: [tailwindcss()],
   },

@@ -1,7 +1,7 @@
 ---
 import CodeBlock from './CodeBlock.astro';
 import Logo from './Logo.astro';
-import { GITHUB_URL, LICENSE, LICENSE_URL } from '../consts';
+import { DOCS_URL, GITHUB_URL, LICENSE, LICENSE_URL } from '../consts';
 ---
 
 <section class="border-t border-border bg-card/50">
@@ -11,6 +11,11 @@ import { GITHUB_URL, LICENSE, LICENSE_URL } from '../consts';
       Copy the compose file, fill in the placeholders, and run docker compose up.
     </p>
     <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+      <a
+        href={DOCS_URL}
+        class="inline-flex w-full items-center justify-center rounded-[var(--radius)] bg-primary px-5 py-3 text-sm font-medium text-primary-foreground transition hover:opacity-90 sm:w-auto"
+        >Read the docs</a
+      >
       <a
         href={GITHUB_URL}
         class="inline-flex w-full items-center justify-center rounded-[var(--radius)] border border-border bg-card px-5 py-3 text-sm font-medium text-foreground transition hover:bg-accent sm:w-auto"
@@ -29,6 +34,7 @@ import { GITHUB_URL, LICENSE, LICENSE_URL } from '../consts';
       Outpost
     </span>
     <span class="sm:ml-auto">Built with Spring Boot 4 and Angular 22.</span>
+    <a href={DOCS_URL} class="transition hover:text-foreground">Docs</a>
     <a href={GITHUB_URL} class="transition hover:text-foreground">GitHub</a>
     <a href={LICENSE_URL} class="transition hover:text-foreground">{LICENSE}</a>
   </div>

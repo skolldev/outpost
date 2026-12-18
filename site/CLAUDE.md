@@ -70,5 +70,4 @@ Remove a `since` label once nobody is likely to run an older version.
 
 A published URL works for good. A page that moves gets a line in
 `public/_redirects`. A heading that is renamed gets `<a id="old-name"></a>` above
-it, because a server never sees the anchor. `pnpm check:docs` enforces both once
-the docs are launched.
+it, because a server never sees the anchor. `pnpm check:docs` enforces both.

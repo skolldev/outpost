@@ -19,9 +19,8 @@ pnpm check:docs
 Pages live in `src/content/docs/docs/` and are served at `/docs/`. `CLAUDE.md`
 has the rules for writing them, and ADR-0059 the reasons.
 
-The live site has no docs until `LAUNCHED` in `src/docs/view.mjs` is true.
-`pnpm dev` always shows them, including what the next version adds. To see them
-as readers will:
+`pnpm dev` shows the docs with what the next version adds. To see them as
+readers will:
 
 ```bash
 DOCS=published pnpm exec astro dev
@@ -29,9 +28,14 @@ DOCS=published pnpm exec astro dev
 
 `pnpm check:docs` fails on a broken link or anchor, and when the Reference pages
 and the server disagree on which settings, Tools and Scopes exist. CI also runs it
-on a PR that only changes `server/`. After launch it also fails
-when a URL in `docs-urls.txt` stops working, or when a new one is missing from
-it; `pnpm check:docs --update` adds the new ones.
+on a PR that only changes `server/`. It also fails when a URL in `docs-urls.txt`
+stops working, or when a new one is missing from it; `pnpm check:docs --update`
+adds the new ones.
+
+The build also writes each page as Markdown, at its URL with `.md` instead of the
+trailing slash (`/docs/learn/issues.md`), and lists them in `/llms.txt`, with all
+of them in `/llms-full.txt`. `src/docs/markdown-pages.mjs` converts the built
+pages, so they match what readers see. Only `pnpm build` writes them, not `pnpm dev`.
 
 ## Examples
 

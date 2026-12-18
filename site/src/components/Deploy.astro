@@ -2,92 +2,21 @@
 import CodeBlock from './CodeBlock.astro';
 import compose from '../examples/compose.yml?raw';
 
-const kubernetes = `apiVersion: apps/v1
-kind: Deployment
-metadata: { name: outpost }
-spec:
-  replicas: 1                    # single instance: do not scale up
-  strategy: { type: Recreate }   # avoid two instances running during rollout
-  selector: { matchLabels: { app: outpost } }
-  template:
-    metadata: { labels: { app: outpost } }
-    spec:
-      terminationGracePeriodSeconds: 60
-      containers:
-        - name: outpost
-          image: ghcr.io/skolldev/outpost:0.5
-          ports: [{ containerPort: 8080 }]
-          env:
-            - { name: OUTPOST_DB_URL, value: "jdbc:postgresql://<host>:5432/outpost" }
-            - { name: OUTPOST_DB_USER, value: outpost }
-            - { name: OUTPOST_PUBLIC_URL, value: "https://outpost.example.com" }
-            - { name: OUTPOST_ADMIN_EMAIL, value: "you@example.com" }
-            - name: OUTPOST_DB_PASSWORD
-              valueFrom: { secretKeyRef: { name: outpost, key: db-password } }
-            - name: OUTPOST_ADMIN_PASSWORD
-              valueFrom: { secretKeyRef: { name: outpost, key: admin-password } }
-          livenessProbe: { httpGet: { path: /healthz, port: 8080 } }
-          readinessProbe: { httpGet: { path: /readyz, port: 8080 } }`;
+const link = 'text-primary underline underline-offset-4';
 ---
 
 <section id="deploy" class="mx-auto max-w-6xl px-5 py-20">
   <div class="max-w-2xl">
-    <h2 class="text-3xl font-semibold sm:text-4xl">Deploy</h2>
+    <h2 class="text-3xl font-semibold sm:text-4xl">Two services. One file.</h2>
   </div>
 
-  <div class="mt-8" data-tabs>
-    <div class="flex gap-1 border-b border-border" role="tablist" aria-label="Deployment target">
-      <button
-        type="button"
-        role="tab"
-        id="tab-compose"
-        aria-controls="panel-compose"
-        aria-selected="true"
-        class="rounded-t-md px-4 py-2 text-sm font-medium text-foreground aria-selected:border-b-2 aria-selected:border-primary"
-      >
-        Docker Compose
-      </button>
-      <button
-        type="button"
-        role="tab"
-        id="tab-k8s"
-        aria-controls="panel-k8s"
-        aria-selected="false"
-        class="rounded-t-md px-4 py-2 text-sm font-medium text-muted-foreground aria-selected:border-b-2 aria-selected:border-primary aria-selected:text-foreground"
-      >
-        Kubernetes
-      </button>
-    </div>
-
-    <div id="panel-compose" role="tabpanel" aria-labelledby="tab-compose" class="pt-5">
-      <CodeBlock code={compose.trimEnd()} label="compose.yml" />
-    </div>
-
-    <div id="panel-k8s" role="tabpanel" aria-labelledby="tab-k8s" class="pt-5" hidden>
-      <CodeBlock code={kubernetes} label="Deployment (condensed)" />
-      <p class="mt-3 text-sm text-muted-foreground">
-        Provision Postgres however you normally do, such as a managed database or
-        CloudNativePG. Add a Secret holding the two passwords, a Service on 8080 and an
-        Ingress with TLS; the README has the details.
-      </p>
-    </div>
-  </div>
+  <CodeBlock class="mt-8" code={compose.trimEnd()} label="compose.yml" />
 
   <p class="mt-6 text-sm text-muted-foreground">
-    Images are published to
-    <span class="font-mono text-[13px] text-foreground">ghcr.io/skolldev/outpost</span>. Pin a
-    minor version in production: before 1.0 a new minor version may change behaviour. Any
-    version upgrades directly to any newer one, but migrations only go forward, so back up
-    Postgres first.
-  </p>
-
-  <p class="mt-4 text-sm text-muted-foreground">
-    Serve Outpost on its own subdomain behind a TLS proxy, and back up the
-    <span class="font-mono text-[13px] text-foreground">outpost-pg</span> volume. That volume
-    is the entire installation.
+    Fill in the placeholders and run
+    <span class="font-mono text-[13px] text-foreground">docker compose up -d</span>.
+    <a href="/docs/guides/running/deploy-docker-compose/" class={link}>Deploy with Docker Compose</a
+    > covers HTTPS, backups and upgrades. Running Kubernetes?
+    <a href="/docs/guides/running/deploy-kubernetes/" class={link}>Deploy on Kubernetes</a>.
   </p>
 </section>
-
-<script>
-  import '../scripts/tabs';
-</script>
