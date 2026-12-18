@@ -144,7 +144,7 @@
         <span aria-hidden="true" class="text-muted-foreground">·</span>
       }
       @for (release of releases(); track release.projectId + ':' + release.version) {
-        <a routerLink="/releases" [queryParams]="release.params"
+        <a routerLink="/releases/release" [queryParams]="release.params"
           >Release <span class="font-mono text-xs">{{ release.version }}</span>{{ ' →' }}</a
         >
         <span aria-hidden="true" class="text-muted-foreground">·</span>

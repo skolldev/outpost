@@ -1,0 +1,124 @@
+<div class="mb-4 flex flex-wrap items-center gap-3">
+  <a
+    hlmBtn
+    variant="outline"
+    size="sm"
+    routerLink="/releases"
+    [queryParams]="backToListParams"
+    queryParamsHandling="merge"
+  >
+    ← Releases
+  </a>
+</div>
+
+@if (incompleteLink()) {
+  <div hlmEmpty class="flex-none rounded-lg border border-border">
+    <div hlmEmptyHeader>
+      <h1 hlmEmptyTitle>This link is missing its Release.</h1>
+      <p hlmEmptyDescription>
+        A Release is identified by its Project and version. Open one from the Releases list to get a
+        link that carries both.
+      </p>
+    </div>
+  </div>
+} @else if (failed()) {
+  <div hlmAlert variant="destructive" role="alert" class="mx-auto w-full max-w-xl">
+    <p hlmAlertTitle>Release unavailable</p>
+    <p hlmAlertDescription>Could not load this Release. Try loading the page again.</p>
+  </div>
+} @else if (notFound()) {
+  <div hlmEmpty class="flex-none rounded-lg border border-border">
+    <div hlmEmptyHeader>
+      <h1 hlmEmptyTitle>No Release {{ version() }} in this Project.</h1>
+      <p hlmEmptyDescription>
+        {{ projectName() }} has received no telemetry and no source map upload for this version.
+        Release versions are per Project, so check that the right Project is selected.
+      </p>
+    </div>
+  </div>
+} @else if (release(); as release) {
+  <header class="mb-6">
+    <p class="text-xs text-muted-foreground">{{ projectName() }}</p>
+    <h1 class="font-mono text-lg font-semibold break-all text-foreground">{{ release.version }}</h1>
+    <p class="mt-1 text-xs text-muted-foreground">
+      Created
+      <time
+        [attr.datetime]="release.created_at"
+        [title]="release.created_at | date: FULL_TIMESTAMP"
+        >{{ timeAgo(release.created_at) }}</time>. A source map upload can create a Release before
+      it is deployed.
+    </p>
+  </header>
+
+  <dl class="mb-6 flex flex-wrap gap-x-10 gap-y-3 text-sm">
+    <div>
+      <dt class="text-xs text-muted-foreground">Issues</dt>
+      <dd class="text-foreground tabular-nums">
+        @if (release.issue_count > 0) {
+          <a
+            routerLink="/issues"
+            [queryParams]="issuesParams()"
+            [attr.aria-label]="issuesLabel()"
+            class="underline underline-offset-2"
+            >{{ release.issue_count }}</a
+          >
+        } @else {
+          0
+        }
+      </dd>
+    </div>
+    <div>
+      <dt class="text-xs text-muted-foreground">Bundles</dt>
+      <dd class="text-foreground tabular-nums">{{ release.bundle_count }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs text-muted-foreground">Artifacts</dt>
+      <dd class="text-foreground tabular-nums">{{ release.artifact_count }}</dd>
+    </div>
+  </dl>
+
+  <nav aria-label="This Release elsewhere" class="mb-8 flex flex-wrap gap-2">
+    <a hlmBtn variant="outline" size="sm" routerLink="/logs" [queryParams]="sectionParams()">
+      Logs from this Release
+    </a>
+    <a hlmBtn variant="outline" size="sm" routerLink="/performance" [queryParams]="sectionParams()">
+      Performance on this Release
+    </a>
+  </nav>
+
+  <h2 id="release-artifacts" class="mb-2 text-sm font-semibold text-foreground">Artifacts</h2>
+  @if (release.artifact_count === 0) {
+    <p class="text-xs text-muted-foreground">
+      No artifact bundles uploaded for this release — run
+      <code class="rounded bg-muted px-1"
+        >sentry-cli sourcemaps inject && sentry-cli sourcemaps upload</code
+      >
+      in CI (SENTRY_URL = this Outpost, auth token from Settings → tokens).
+    </p>
+  } @else {
+    <div class="overflow-x-auto rounded-lg border border-border">
+      <table aria-labelledby="release-artifacts" class="w-full font-mono text-xs">
+        <thead class="border-b border-border bg-muted text-left text-muted-foreground">
+          <tr>
+            <th class="px-4 py-2 font-medium">File</th>
+            <th class="px-4 py-2 font-medium">Type</th>
+            <th class="px-4 py-2 font-medium">Debug ID</th>
+            <th class="px-4 py-2 text-right font-medium">Stored size</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (artifact of artifacts(); track artifact.id) {
+            <tr class="border-b border-border/60 last:border-0">
+              <td class="px-4 py-2 text-foreground">{{ artifact.file_path }}</td>
+              <td class="px-4 py-2 text-muted-foreground">{{ artifact.artifact_type }}</td>
+              <td class="px-4 py-2 text-muted-foreground">{{ artifact.debug_id }}</td>
+              <td class="px-4 py-2 text-right text-muted-foreground">
+                {{ size(artifact.size_bytes) }}
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

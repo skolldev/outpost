@@ -353,11 +353,11 @@ describe('IssueDetailPage', () => {
     const timing = await screen.findByLabelText('Timing');
     expect(within(timing).getByRole('link', { name: 'shop@0.9.0' })).toHaveAttribute(
       'href',
-      '/releases?project=3&range=7d&release=shop@0.9.0',
+      '/releases/release?project=3&range=7d&release=shop@0.9.0',
     );
     expect(within(timing).getByRole('link', { name: 'shop@1.1.0' })).toHaveAttribute(
       'href',
-      '/releases?project=3&range=7d&release=shop@1.1.0',
+      '/releases/release?project=3&range=7d&release=shop@1.1.0',
     );
     expect(within(timing).getByText(/^First seen/)).toHaveTextContent(/in shop@0\.9\.0$/);
   });
@@ -755,7 +755,7 @@ describe('IssueDetailPage', () => {
       expect(environment).toHaveAttribute('href', '/issues?project=3&environment=staging&range=7d');
       expect(screen.getByRole('link', { name: /release:\s*shop@2\.0\.0/ })).toHaveAttribute(
         'href',
-        '/releases?project=3&range=7d&release=shop@2.0.0',
+        '/releases/release?project=3&range=7d&release=shop@2.0.0',
       );
       expect(screen.queryByRole('link', { name: /browser/ })).not.toBeInTheDocument();
     });
@@ -1204,7 +1204,7 @@ describe('IssueDetailPage', () => {
 
     expect(await screen.findByRole('link', { name: 'Release shop@1.0.0 →' })).toHaveAttribute(
       'href',
-      '/releases?project=3&range=7d&release=shop@1.0.0',
+      '/releases/release?project=3&range=7d&release=shop@1.0.0',
     );
   });
 

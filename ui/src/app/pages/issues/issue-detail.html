@@ -204,7 +204,7 @@
             }
             @if (event.release) {
               <span aria-hidden="true" class="text-muted-foreground">·</span>
-              <a routerLink="/releases" [queryParams]="releaseLink()"
+              <a routerLink="/releases/release" [queryParams]="releaseLink()"
                 >Release <span class="font-mono text-xs">{{ event.release }}</span> →</a
               >
             }
@@ -850,7 +850,9 @@
     <span [title]="at | date: FULL_TIMESTAMP">{{ timeAgo(at) }}</span>
     @if (release) {
       in
-      <a routerLink="/releases" [queryParams]="releaseParams(projectId, release)">{{ release }}</a>
+      <a routerLink="/releases/release" [queryParams]="releaseParams(projectId, release)">{{
+        release
+      }}</a>
     }
   </span>
 </ng-template>

@@ -1,0 +1,147 @@
+import { provideHttpClient } from '@angular/common/http';
+import { Params, provideRouter } from '@angular/router';
+import { render, screen, within } from '@testing-library/angular';
+import { http, HttpResponse } from 'msw/http';
+
+import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
+import { startAt } from '../../../mocks/initial-route';
+import { server } from '../../../mocks/node';
+import { Project, Release, ReleaseArtifact } from '../../core/models';
+import { ReleasePage } from './release';
+
+const BASE = '*/api/internal';
+
+const PROJECT: Project = {
+  id: 1,
+  slug: 'shop',
+  name: 'Shop',
+  platform: 'javascript',
+  created_at: '2026-01-01T00:00:00Z',
+};
+
+const RELEASE: Release = {
+  id: 1,
+  version: 'shop@1.0.0',
+  created_at: '2026-07-01T00:00:00Z',
+  bundle_count: 2,
+  artifact_count: 3,
+  issue_count: 5,
+};
+
+const ARTIFACT: ReleaseArtifact = {
+  id: 1,
+  debug_id: 'abc-123',
+  artifact_type: 'source_map',
+  file_path: 'dist/main.js.map',
+  size_bytes: 2048,
+  bundle_checksum: 'sha-1',
+  uploaded_at: '2026-07-01T00:00:00Z',
+};
+
+function serve(release: Release | null, artifacts: ReleaseArtifact[] = [ARTIFACT]): URL[] {
+  const asked: URL[] = [];
+  server.use(
+    http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+    http.get(`${BASE}/releases/release`, ({ request }) => {
+      asked.push(new URL(request.url));
+      return release ? HttpResponse.json(release) : new HttpResponse(null, { status: 404 });
+    }),
+    http.get(`${BASE}/releases/:version/artifacts`, () => HttpResponse.json(artifacts)),
+  );
+  return asked;
+}
+
+async function renderRelease(
+  queryParams: Params = { project: 1, release: 'shop@1.0.0' },
+  filters = fakeGlobalFilters({ project: [1], environments: ['prod'], range: '7d' }),
+) {
+  return render(ReleasePage, {
+    providers: [provideHttpClient(), provideRouter([]), provideGlobalFilters(filters)],
+    ...startAt(queryParams, [{ path: '', children: [] }]),
+  });
+}
+
+describe('ReleasePage', () => {
+  it('shows the Release the URL names, with its Project and artifacts', async () => {
+    const asked = serve(RELEASE);
+    await renderRelease();
+
+    expect(await screen.findByRole('heading', { name: 'shop@1.0.0' })).toBeInTheDocument();
+    expect(asked[0].searchParams.get('project')).toBe('1');
+    expect(asked[0].searchParams.get('version')).toBe('shop@1.0.0');
+    expect(screen.getByText('Shop')).toBeInTheDocument();
+    const artifacts = within(await screen.findByRole('table', { name: 'Artifacts' }));
+    expect(await artifacts.findByText('dist/main.js.map')).toBeInTheDocument();
+    expect(artifacts.getByText('abc-123')).toBeInTheDocument();
+    expect(artifacts.getByText('2.0 KB')).toBeInTheDocument();
+  });
+
+  it('links the Issue count to exactly the Issues it counts', async () => {
+    serve(RELEASE);
+    await renderRelease();
+
+    expect(await screen.findByRole('link', { name: '5 Issues on shop@1.0.0' })).toHaveAttribute(
+      'href',
+      '/issues?project=1&release=shop@1.0.0&status=&range=all',
+    );
+  });
+
+  it('shows a count of zero Issues without a link', async () => {
+    serve({ ...RELEASE, issue_count: 0 });
+    await renderRelease();
+
+    await screen.findByRole('heading', { name: 'shop@1.0.0' });
+    expect(screen.queryByRole('link', { name: /Issues? on/ })).not.toBeInTheDocument();
+  });
+
+  it('opens Logs and Performance for the Release, keeping the header filters', async () => {
+    serve(RELEASE);
+    await renderRelease();
+
+    expect(await screen.findByRole('link', { name: 'Logs from this Release' })).toHaveAttribute(
+      'href',
+      '/logs?project=1&environment=prod&range=7d&release=shop@1.0.0',
+    );
+    expect(screen.getByRole('link', { name: 'Performance on this Release' })).toHaveAttribute(
+      'href',
+      '/performance?project=1&environment=prod&range=7d&release=shop@1.0.0',
+    );
+  });
+
+  it('returns to the Releases list without the Release', async () => {
+    serve(RELEASE);
+    await renderRelease({ project: 1, release: 'shop@1.0.0', range: '7d' });
+
+    expect(await screen.findByRole('link', { name: '← Releases' })).toHaveAttribute(
+      'href',
+      '/releases?project=1&range=7d',
+    );
+  });
+
+  it('explains how to upload when the Release has no artifacts', async () => {
+    serve({ ...RELEASE, bundle_count: 0, artifact_count: 0 }, []);
+    await renderRelease();
+
+    expect(await screen.findByText(/No artifact bundles uploaded/)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Artifacts' })).not.toBeInTheDocument();
+  });
+
+  it('says so when the Project has no such Release', async () => {
+    serve(null, []);
+    await renderRelease({ project: 1, release: 'shop@9.9.9' });
+
+    expect(
+      await screen.findByRole('heading', { name: 'No Release shop@9.9.9 in this Project.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No artifact bundles uploaded/)).not.toBeInTheDocument();
+  });
+
+  it('asks for a Project and a Release when the link names neither', async () => {
+    serve(RELEASE);
+    await renderRelease({});
+
+    expect(
+      await screen.findByRole('heading', { name: 'This link is missing its Release.' }),
+    ).toBeInTheDocument();
+  });
+});

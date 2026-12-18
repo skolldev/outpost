@@ -1,7 +1,9 @@
 package dev.outpost.query;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,7 +37,18 @@ public class ReleaseController {
 
 	@GetMapping
 	public List<Release> list(@RequestParam long project) {
-		SearchQuery search = buildReleaseListQuery(project);
+		return releases(buildReleaseListQuery(project));
+	}
+
+	@GetMapping("/release")
+	public ResponseEntity<Release> release(@RequestParam long project, @RequestParam String version) {
+		return releases(buildReleaseQuery(project, version)).stream()
+			.findFirst()
+			.map(ResponseEntity::ok)
+			.orElseGet(() -> ResponseEntity.notFound().build());
+	}
+
+	private List<Release> releases(SearchQuery search) {
 		return jdbc.sql(search.sql())
 			.params(search.params())
 			.query((rs, i) -> new Release(rs.getLong("id"), rs.getString("version"),
@@ -45,13 +58,29 @@ public class ReleaseController {
 	}
 
 	static SearchQuery buildReleaseListQuery(long project) {
+		return withCounts("""
+				SELECT r.id, r.project_id, r.version, r.created_at
+				FROM release r
+				WHERE r.project_id = ?
+				ORDER BY r.created_at DESC, r.id DESC
+				LIMIT %d
+				""".formatted(PAGE_SIZE), List.of(project), project);
+	}
+
+	static SearchQuery buildReleaseQuery(long project, String version) {
+		return withCounts("""
+				SELECT r.id, r.project_id, r.version, r.created_at
+				FROM release r
+				WHERE r.project_id = ? AND r.version = ?
+				""", List.of(project, version), project);
+	}
+
+	private static SearchQuery withCounts(String page, List<Object> pageParams, long project) {
+		List<Object> params = new ArrayList<>(pageParams);
+		params.addAll(List.of(project, project, project));
 		return new SearchQuery("""
 				WITH page AS (
-				    SELECT r.id, r.project_id, r.version, r.created_at
-				    FROM release r
-				    WHERE r.project_id = ?
-				    ORDER BY r.created_at DESC, r.id DESC
-				    LIMIT %d
+				%s
 				), bundles AS (
 				    SELECT abr.release, count(*) AS bundle_count
 				    FROM artifact_bundle_release abr
@@ -78,7 +107,7 @@ public class ReleaseController {
 				LEFT JOIN artifacts a ON a.release = p.version
 				LEFT JOIN issue_counts c ON c.release = p.version
 				ORDER BY p.created_at DESC, p.id DESC
-				""".formatted(PAGE_SIZE), List.of(project, project, project, project));
+				""".formatted(page), params);
 	}
 
 	static SearchQuery buildRecentReleasesQuery(int perProject) {

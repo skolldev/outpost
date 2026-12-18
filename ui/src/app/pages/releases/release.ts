@@ -1,0 +1,108 @@
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { Params, RouterLink } from '@angular/router';
+import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
+import { HlmButton } from '@spartan-ng/helm/button';
+import {
+  HlmEmpty,
+  HlmEmptyDescription,
+  HlmEmptyHeader,
+  HlmEmptyTitle,
+} from '@spartan-ng/helm/empty';
+
+import { API_BASE } from '../../core/api-base';
+import { GLOBAL_FILTERS, GlobalFilters } from '../../core/filters';
+import { releaseIssuesParams } from '../../core/issue-list';
+import { Release, ReleaseArtifact } from '../../core/models';
+import { ProjectsStore } from '../../core/projects';
+import { param, urlState } from '../../core/url-state';
+import { valueOr } from '../../core/value-or';
+import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
+
+@Component({
+  selector: 'app-release',
+  imports: [
+    DatePipe,
+    RouterLink,
+    HlmAlert,
+    HlmAlertDescription,
+    HlmAlertTitle,
+    HlmButton,
+    HlmEmpty,
+    HlmEmptyDescription,
+    HlmEmptyHeader,
+    HlmEmptyTitle,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './release.html',
+})
+export class ReleasePage {
+  private readonly filters = inject(GlobalFilters);
+  private readonly projects = inject(ProjectsStore);
+
+  private readonly url = urlState({ project: GLOBAL_FILTERS.project, release: param.string() });
+
+  readonly version = this.url.select('release');
+  readonly project = computed(() => {
+    const projects = this.url.select('project')();
+    return projects.length === 1 ? projects[0] : undefined;
+  });
+  readonly projectName = computed(() => {
+    const project = this.project();
+    return project == null ? '' : this.projects.name(project);
+  });
+
+  readonly incompleteLink = computed(() => this.project() == null || !this.version());
+
+  private readonly releaseResource = httpResource<Release>(() => {
+    const project = this.project();
+    const version = this.version();
+    return project == null || !version
+      ? undefined
+      : { url: `${API_BASE}/releases/release`, params: { project, version } };
+  });
+  readonly release = valueOr<Release | undefined>(this.releaseResource, undefined);
+
+  readonly notFound = computed(() => {
+    const error = this.releaseResource.error();
+    return error instanceof HttpErrorResponse && error.status === 404;
+  });
+  readonly failed = computed(() => this.releaseResource.error() != null && !this.notFound());
+
+  private readonly artifactsResource = httpResource<ReleaseArtifact[]>(
+    () => {
+      const release = this.release();
+      const project = this.project();
+      return release == null || project == null
+        ? undefined
+        : {
+            url: `${API_BASE}/releases/${encodeURIComponent(release.version)}/artifacts`,
+            params: { project },
+          };
+    },
+    { defaultValue: [] },
+  );
+  readonly artifacts = valueOr(this.artifactsResource, []);
+
+  readonly issuesParams = computed<Params>(() =>
+    releaseIssuesParams(this.project()!, this.version()),
+  );
+  readonly issuesLabel = computed(() => {
+    const count = this.release()?.issue_count ?? 0;
+    return `${count} ${count === 1 ? 'Issue' : 'Issues'} on ${this.version()}`;
+  });
+  readonly sectionParams = computed<Params>(() =>
+    this.filters.linkParams({ project: [this.project()!], release: this.version() }),
+  );
+
+  readonly backToListParams: Params = { release: null };
+  readonly timeAgo = timeAgo;
+  readonly FULL_TIMESTAMP = FULL_TIMESTAMP;
+
+  size(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  }
+}

@@ -12,8 +12,15 @@ to a function and line in your original source. Outpost calls this translation *
 
 A release identifies one version of one project's code. Outpost creates the release when telemetry
 first names it or when `sentry-cli` creates it. A source map upload can arrive before any customer
-runs that version. This is why **First seen** in [Releases](/docs/features/releases/) can precede
-the deployment.
+runs that version.
+
+:::until{version="next"}
+This is why **First seen** in [Releases](/docs/features/releases/) can precede the deployment.
+:::
+
+:::since{version="next"}
+This is why **Created** in [Releases](/docs/features/releases/) can precede the deployment.
+:::
 
 ## Artifact bundles
 

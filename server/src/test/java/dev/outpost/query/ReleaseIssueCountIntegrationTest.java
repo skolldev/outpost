@@ -10,6 +10,7 @@ import dev.outpost.pipeline.ProcessedEvent;
 import dev.outpost.retention.DataRetentionService;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
+import java.net.URI;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -145,6 +147,54 @@ class ReleaseIssueCountIntegrationTest {
 
 		assertThat(eventRows()).isEqualTo(2);
 		assertThat(issueCounts(projectId)).containsExactly(Map.entry(RELEASE, 1L));
+	}
+
+	@Test
+	void oneReleaseIsReadWithItsOwnProjectsIssueCount() {
+		store(projectId, "boom", RELEASE);
+		store(projectId, "crash", RELEASE);
+		store(projectId, "wedged", OTHER_RELEASE);
+		store(otherProjectId, "stuck", RELEASE);
+
+		ResponseEntity<Map> response = release(projectId, RELEASE);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		Map<String, Object> body = cast(response.getBody());
+		assertThat(body).containsEntry("version", RELEASE)
+			.containsEntry("issue_count", 2)
+			.containsEntry("bundle_count", 0)
+			.containsEntry("artifact_count", 0)
+			.containsKeys("id", "created_at");
+	}
+
+	@Test
+	void aReleaseWhoseVersionHoldsASlashIsRead() {
+		store(projectId, "boom", "shop/web@1.0.0+build.7");
+
+		ResponseEntity<Map> response = release(projectId, "shop/web@1.0.0+build.7");
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		Map<String, Object> body = cast(response.getBody());
+		assertThat(body).containsEntry("version", "shop/web@1.0.0+build.7").containsEntry("issue_count", 1);
+	}
+
+	@Test
+	void aReleaseAnotherProjectHasIsNotFoundInThisOne() {
+		store(otherProjectId, "stuck", RELEASE);
+
+		assertThat(release(projectId, RELEASE).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+	}
+
+	private ResponseEntity<Map> release(long project, String version) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.set(HttpHeaders.COOKIE, sessionCookie);
+		URI uri = UriComponentsBuilder.fromUriString(url("/api/internal/releases/release"))
+			.queryParam("project", project)
+			.queryParam("version", "{version}")
+			.encode()
+			.buildAndExpand(version)
+			.toUri();
+		return rest.exchange(uri, HttpMethod.GET, new HttpEntity<>(headers), Map.class);
 	}
 
 	private List<Map.Entry<String, Long>> issueCounts(long project) {

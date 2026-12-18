@@ -275,6 +275,7 @@ export interface IssueFilters {
   project?: number[];
   environment?: string[];
   status?: string;
+  release?: string;
   query?: string;
   sort?: string;
   from?: string;

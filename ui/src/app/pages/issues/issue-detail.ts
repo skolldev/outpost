@@ -612,7 +612,7 @@ export class IssueDetailPage {
       };
     }
     if (key === 'release') {
-      return { path: '/releases', params: this.releaseParams(event.project_id, value) };
+      return { path: '/releases/release', params: this.releaseParams(event.project_id, value) };
     }
     return null;
   }

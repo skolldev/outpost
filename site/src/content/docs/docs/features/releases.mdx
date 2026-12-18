@@ -9,8 +9,16 @@ import GuideScreenshot from '../../../../docs/GuideScreenshot.astro';
 import light from '../../../../assets/screens/releases-light.png';
 import dark from '../../../../assets/screens/releases-dark.png';
 
+:::until{version="next"}
 Open **Releases** and choose a project to see its versions. Expand a version to check the files
 uploaded for that build. This is a good place to start when stack traces become unreadable after a deploy.
+:::
+
+:::since{version="next"}
+Open **Releases** and choose a project to see its versions. Select a version to open its own page,
+which lists the files uploaded for that build and links to the issues, logs and performance data
+of that version. This is a good place to start when stack traces become unreadable after a deploy.
+:::
 
 <GuideScreenshot light={light} dark={dark} alt="The Storefront Web release list with version 4.18.2 expanded to show a JavaScript file and its source map.">
   Version 4.18.2 has two artifacts with the same Debug ID. The newer release candidate has none.
@@ -18,11 +26,23 @@ uploaded for that build. This is a good place to start when stack traces become 
 
 ## What to look for
 
+:::until{version="next"}
 - **First seen** tells you when Outpost first learned about a version. Check your deployment history
   for the actual rollout time.
 - **Issues** counts the issues reported for each version. To check for a regression, open the
   [issue](/docs/features/issues/) and [compare events across releases](/docs/guides/using/investigate-an-error/#check-whos-affected).
   An issue can span more than one release.
+:::
+
+:::since{version="next"}
+- **Created** tells you when Outpost first learned about a version, which can be a source map
+  upload. Check your deployment history for the actual rollout time.
+- **Issues** counts the issues that have at least one stored event on each version, whatever their
+  status, environment or age. Select the number to open exactly those issues in
+  [Issues](/docs/features/issues/). An issue can span more than one release, so
+  [compare its events across releases](/docs/guides/using/investigate-an-error/#check-whos-affected)
+  to check for a regression.
+:::
 - If a stack trace still points to a minified file, compare the [Debug IDs](/docs/learn/releases-and-symbolication/#debug-ids)
   on the uploaded files with the build you deployed.
 

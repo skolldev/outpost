@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 
 import { authGuard } from './core/auth.guard';
+import { RELEASES_ROUTES } from './pages/releases/releases.routes';
 
 export const routes: Routes = [
   {
@@ -64,11 +65,7 @@ export const routes: Routes = [
             (m) => m.TransactionGroupDetailPage,
           ),
       },
-      {
-        path: 'releases',
-        title: 'Releases',
-        loadComponent: () => import('./pages/releases/releases').then((m) => m.ReleasesPage),
-      },
+      ...RELEASES_ROUTES,
       {
         path: 'uptime',
         title: 'Uptime',

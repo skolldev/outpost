@@ -167,7 +167,7 @@ export class LogRelated {
         label: 'Release',
         code: record.release,
         link: {
-          commands: ['/releases'],
+          commands: ['/releases/release'],
           params: this.filters.linkParams({
             project: [record.project_id],
             release: record.release,

@@ -470,7 +470,7 @@ export class TraceDetailPage {
     switch (link.kind) {
       case 'release':
         return {
-          commands: ['/releases'],
+          commands: ['/releases/release'],
           params: this.releaseParams(link.projectId, link.version),
         };
       case 'transaction':
