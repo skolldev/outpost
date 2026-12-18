@@ -50,6 +50,12 @@ Outpost runs as [one instance](/docs/reference/limits/#installation), so it stop
 starts, and does not receive telemetry in between. The new version changes the tables before it answers
 on `/readyz`.
 
+:::since{version="next"}
+The upgrade to this version reads every stored event, transaction and log record once, to record when
+each release was [first seen](/docs/learn/releases-and-symbolication/#first-seen). On an installation
+with a lot of telemetry, expect a longer start than usual.
+:::
+
 ## After the upgrade
 
 Check that [`/readyz`](/docs/reference/health-and-metrics/#health) returns `200 OK`. **What's new**, in the

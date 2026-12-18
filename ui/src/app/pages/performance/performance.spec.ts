@@ -44,6 +44,8 @@ const RELEASES: Release[] = [
     bundle_count: 0,
     artifact_count: 0,
     issue_count: 0,
+    first_seen_by_environment: {},
+    first_seen_not_retained: false,
   },
   {
     id: 2,
@@ -52,6 +54,8 @@ const RELEASES: Release[] = [
     bundle_count: 0,
     artifact_count: 0,
     issue_count: 0,
+    first_seen_by_environment: {},
+    first_seen_not_retained: false,
   },
 ];
 

@@ -159,7 +159,7 @@ class McpToolsIntegrationTest {
 	void listProjectsNamesEachProjectsRecentReleases() {
 		JsonNode result = call("list_projects", Map.of());
 
-		assertThat(project(result, "shop").path("recent_releases").valueStream().map(JsonNode::asString).toList())
+		assertThat(project(result, "shop").path("recent_releases").valueStream().map(release -> release.path("version").asString()).toList())
 			.contains("shop@1.0.0");
 		assertThat(project(result, "billing").path("recent_releases")).isEmpty();
 	}

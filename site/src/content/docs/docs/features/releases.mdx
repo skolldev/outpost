@@ -37,6 +37,9 @@ of that version. This is a good place to start when stack traces become unreadab
 :::since{version="next"}
 - **Created** tells you when Outpost first learned about a version, which can be a source map
   upload. Check your deployment history for the actual rollout time.
+- **First seen**, on a version's own page, lists when Outpost first received telemetry from that
+  version in each environment. It shows that a version reached staging before production, but it
+  is [not a deployment time](/docs/learn/releases-and-symbolication/#first-seen).
 - **Issues** counts the issues that have at least one stored event on each version, whatever their
   status, environment or age. Select the number to open exactly those issues in
   [Issues](/docs/features/issues/). An issue can span more than one release, so

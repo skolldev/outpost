@@ -54,6 +54,8 @@ const SHOP_2: Release = {
   bundle_count: 1,
   artifact_count: 4,
   issue_count: 3,
+  first_seen_by_environment: {},
+  first_seen_not_retained: false,
 };
 
 function page(issues: Issue[], next: string | null = null): IssuePage {

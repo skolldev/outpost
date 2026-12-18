@@ -1,5 +1,7 @@
 package dev.outpost.pipeline;
 
+import java.time.Instant;
+
 public interface ProcessedTelemetry {
 
 	long projectId();
@@ -7,4 +9,6 @@ public interface ProcessedTelemetry {
 	String environment();
 
 	String release();
+
+	Instant timestamp();
 }

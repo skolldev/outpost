@@ -20,6 +20,19 @@ This is why **First seen** in [Releases](/docs/features/releases/) can precede t
 
 :::since{version="next"}
 This is why **Created** in [Releases](/docs/features/releases/) can precede the deployment.
+
+### First seen
+
+For each environment, Outpost records when a release was first seen: the time of the earliest event,
+transaction or log record it received from that release there. It is not a deployment time. It can
+be a little later than the rollout, because a version reports nothing until it handles traffic. It
+uses the time the telemetry carries, so a device with a wrong clock can move it earlier.
+
+First seen stays the same after the telemetry behind it is
+[deleted](/docs/learn/sampling-and-retention/#retention). A release known only from a source map upload has
+none. If retention was on when you upgraded to this version, a release created before the retention
+period began has none either, and never gets one: its earliest telemetry may already have been
+deleted. Its page says that first seen is not known.
 :::
 
 ## Artifact bundles
