@@ -126,6 +126,21 @@ class McpSurfaceIntegrationTest {
 	}
 
 	@Test
+	void getIssueReadsAnExceptionSentAsABareArray() {
+		postEnvelope(goErrorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+
+		JsonNode exception = callTool(Map.of("issue_id", issueId)).path("exception");
+
+		assertThat(exception.path("type").asString()).isEqualTo("*fmt.wrapError");
+		assertThat(exception.path("value").asString()).isEqualTo("checkout: no stock");
+		assertThat(exception.path("chained_exception_count").asInt(-1)).isEqualTo(1);
+		assertThat(exception.path("frames")).singleElement()
+			.satisfies(frame -> assertThat(frame.path("abs_path").asString()).isEqualTo("/srv/shop/main.go"));
+	}
+
+	@Test
 	void getIssueReturnsTheIssueItsEventStackLogsAndTrace() {
 		postEnvelope(errorEnvelope());
 		postEnvelope(logEnvelope());
@@ -544,6 +559,15 @@ class McpSurfaceIntegrationTest {
 			.param(Timestamp.from(timestamp))
 			.param(body)
 			.update();
+	}
+
+	private String goErrorEnvelope() {
+		return envelope("event", """
+				{"event_id":"%s","timestamp":"%s","platform":"go","level":"error","environment":"prod",\
+				"exception":[{"type":"*errors.errorString","value":"no stock"},\
+				{"type":"*fmt.wrapError","value":"checkout: no stock","stacktrace":{"frames":[\
+				{"module":"main","function":"main","abs_path":"/srv/shop/main.go","lineno":19,"in_app":true}]}}]}"""
+			.formatted(hexId(), base));
 	}
 
 	private void connect() {

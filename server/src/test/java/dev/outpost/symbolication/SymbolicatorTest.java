@@ -342,6 +342,19 @@ class SymbolicatorTest {
 			.formatted(source, sourcesContent, mappings)));
 	}
 
+	@Test
+	void bareExceptionArrayIsSymbolicatedLikeWrappedValues() {
+		artifacts.byRelease.put("chunk-X.js", map("webpack://shop/src/app/checkout.ts", "AAEA", null));
+		ObjectNode wrapped = event(RELEASE, frame(CHUNK_URL, 1, 1));
+		ObjectNode bare = wrapped.deepCopy();
+		bare.set("exception", wrapped.get("exception").get("values").deepCopy());
+
+		assertThat(symbolicator.symbolicate(wrapped, PROJECT_ID)).isEqualTo(Symbolicator.STATUS_SYMBOLICATED);
+		assertThat(symbolicator.symbolicate(bare, PROJECT_ID)).isEqualTo(Symbolicator.STATUS_SYMBOLICATED);
+
+		assertThat(bare.get("exception")).isEqualTo(wrapped.get("exception").get("values"));
+	}
+
 	private ObjectNode event(String release, String frames) {
 		return event(release, null, frames);
 	}

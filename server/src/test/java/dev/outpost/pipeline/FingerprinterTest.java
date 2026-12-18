@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class FingerprinterTest {
 
@@ -55,6 +56,42 @@ class FingerprinterTest {
 		assertThat(fp(messageEvent("Timeout after 5000ms for request 550e8400-e29b-41d4-a716-446655440000")))
 			.isEqualTo(fp(messageEvent("Timeout after 3000ms for request 123e4567-e89b-42d3-a456-426614174000")));
 		assertThat(fp(messageEvent("Timeout after 5000ms"))).isNotEqualTo(fp(messageEvent("Connection refused")));
+	}
+
+	@Test
+	void bareExceptionArrayGroupsLikeWrappedValues() {
+		String chain = """
+				[{"type":"*errors.errorString","value":"no stock","stacktrace":{"frames":[
+				{"module":"stock","function":"reserve","in_app":true}]}},
+				{"type":"*fmt.wrapError","value":"checkout: no stock","stacktrace":{"frames":[
+				{"module":"main","function":"main","in_app":true}]}}]""";
+
+		assertThat(fp(json("{\"exception\":" + chain + "}")))
+			.isEqualTo(fp(json("{\"exception\":{\"values\":" + chain + "}}")));
+	}
+
+	@Test
+	void bareExceptionArraysGroupByInAppFramesAndNotByMessage() {
+		String base = fp(bareExceptionEvent("order 1 has no stock", "reserve"));
+
+		assertThat(fp(bareExceptionEvent("order 2 has no stock", "reserve"))).isEqualTo(base);
+		assertThat(fp(bareExceptionEvent("order 1 has no stock", "refund"))).isNotEqualTo(base);
+	}
+
+	@Test
+	void sdkFingerprintWinsOverABareExceptionArray() {
+		ObjectNode reserve = bareExceptionEvent("no stock", "reserve");
+		ObjectNode refund = bareExceptionEvent("no stock", "refund");
+		reserve.putArray("fingerprint").add("my-group");
+		refund.putArray("fingerprint").add("my-group");
+
+		assertThat(fp(reserve)).isEqualTo(fp(refund));
+	}
+
+	private ObjectNode bareExceptionEvent(String value, String function) {
+		return (ObjectNode) json("""
+				{"exception":[{"type":"*errors.errorString","value":"%s","stacktrace":{"frames":[
+				{"module":"main","function":"%s","in_app":true}]}}]}""".formatted(value, function));
 	}
 
 	private String fp(JsonNode event) {

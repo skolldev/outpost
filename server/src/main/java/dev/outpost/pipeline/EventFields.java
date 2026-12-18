@@ -1,5 +1,6 @@
 package dev.outpost.pipeline;
 
+import dev.outpost.symbolication.ExceptionChain;
 import tools.jackson.databind.JsonNode;
 
 final class EventFields {
@@ -27,7 +28,7 @@ final class EventFields {
 	}
 
 	static JsonNode primaryException(JsonNode event) {
-		JsonNode values = event.path("exception").path("values");
-		return values.isArray() && !values.isEmpty() ? values.get(values.size() - 1) : null;
+		JsonNode exceptions = ExceptionChain.of(event);
+		return exceptions.isEmpty() ? null : exceptions.get(exceptions.size() - 1);
 	}
 }

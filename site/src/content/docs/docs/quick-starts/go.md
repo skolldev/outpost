@@ -12,7 +12,9 @@ sidebar:
 
 This example was tested with Go 1.26.0, `sentry-go` v0.50.1 and Outpost 0.5.
 
+:::until{version="next"}
 Use `CaptureMessage` for this check because [Go exceptions can produce unlabeled issues](/docs/reference/sentry-compatibility/#sentry-envelopes).
+:::
 
 ## Install the SDK
 

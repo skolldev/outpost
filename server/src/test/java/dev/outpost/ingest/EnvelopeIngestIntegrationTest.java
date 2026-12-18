@@ -17,6 +17,8 @@ import java.util.UUID;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -111,6 +113,28 @@ class EnvelopeIngestIntegrationTest {
 		awaitEventCount(issueId, 3);
 		Map<String, Object> regressed = getJson("/api/internal/issues/" + issueId);
 		assertThat(regressed.get("status")).isEqualTo("unresolved");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "%s", "{\"values\":%s}" })
+	void goExceptionsAreTitledAndGroupedInEitherPayloadShape(String shape) {
+		postGoExceptions(shape, "order 1: no stock", "reserve");
+		postGoExceptions(shape, "order 2: no stock", "reserve");
+		postGoExceptions(shape, "order 3: no stock", "refund");
+
+		awaitStoredEvents(3);
+		List<Map<String, Object>> issues = getIssues("");
+		assertThat(issues).hasSize(2);
+		assertThat(issues).anySatisfy(issue -> {
+			assertThat(issue.get("title")).isEqualTo("*fmt.wrapError: order 3: no stock");
+			assertThat(issue.get("culprit")).isEqualTo("main in refund");
+			assertThat(((Number) issue.get("event_count")).longValue()).isEqualTo(1);
+		});
+		assertThat(issues).anySatisfy(issue -> {
+			assertThat(issue.get("title")).asString().matches("\\*fmt\\.wrapError: order [12]: no stock");
+			assertThat(issue.get("culprit")).isEqualTo("main in reserve");
+			assertThat(((Number) issue.get("event_count")).longValue()).isEqualTo(2);
+		});
 	}
 
 	@Test
@@ -241,6 +265,27 @@ class EnvelopeIngestIntegrationTest {
 		return "{\"event_id\":\"" + hexId() + "\",\"sent_at\":\"" + Instant.now() + "\"}\n"
 				+ "{\"type\":\"event\",\"length\":" + event.getBytes(StandardCharsets.UTF_8).length + "}\n" + event
 				+ "\n";
+	}
+
+	private void postGoExceptions(String shape, String value, String function) {
+		String exceptions = """
+				[{"type":"*errors.errorString","value":"no stock",\
+				"mechanism":{"type":"chained","source":"unwrap","parent_id":0,"exception_id":1}},\
+				{"type":"*fmt.wrapError","value":"%s","stacktrace":{"frames":[\
+				{"function":"%s","module":"main","abs_path":"/srv/shop/main.go","lineno":19,"in_app":true}]},\
+				"mechanism":{"type":"generic","exception_id":0}}]""".formatted(value, function);
+		String event = """
+				{"event_id":"%s","timestamp":"%s","platform":"go","level":"error","environment":"development",\
+				"exception":%s}""".formatted(hexId(), Instant.now(), shape.formatted(exceptions));
+		postEnvelope("{}\n{\"type\":\"event\"}\n" + event + "\n", null, "?sentry_key=" + publicKey, false);
+	}
+
+	private void awaitStoredEvents(long expected) {
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		while (Instant.now().isBefore(deadline)
+				&& jdbc.sql("SELECT count(*) FROM event").query(Long.class).single() < expected) {
+			sleep();
+		}
 	}
 
 	private String javaEventEnvelope(String environment) {
