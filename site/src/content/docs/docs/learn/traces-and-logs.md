@@ -28,7 +28,7 @@ How Outpost recognizes a Transaction depends on the sender:
 - A Sentry SDK sends a `transaction` item, or streams a segment span. Both are a Transaction.
 - An OpenTelemetry exporter sends only spans. Outpost treats a span as a Transaction when it starts a
   process's part of the Trace, or handles an incoming request or message.
-  [OpenTelemetry](/docs/reference/opentelemetry/#how-data-is-mapped) gives the exact rule.
+  [OpenTelemetry support](/docs/reference/opentelemetry/#how-data-is-mapped) gives the exact rule.
 
 ### Spans
 

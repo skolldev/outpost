@@ -42,11 +42,40 @@
   --sl-color-hairline-shade: var(--border);
 }
 
+/* In Starlight's lowest layer, so its own inset offsets still win where a ring would be clipped. */
+@layer starlight.base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* A group inside a group, such as Guides > Running Outpost. */
+.sidebar-content details details .group-label .large {
+  color: var(--muted-foreground);
+  font-size: var(--sl-text-base);
+}
+
+@media (min-width: 50rem) {
+  .sidebar-content details details .group-label .large {
+    font-size: var(--sl-text-sm);
+  }
+}
+
 h1,
 h2,
 h3 {
   letter-spacing: -0.025em;
   text-wrap: balance;
+}
+
+/* The index, the one page without a table of contents: short lists need smaller headings. */
+:root:not([data-has-toc]) .sl-markdown-content {
+  --sl-text-h2: var(--sl-text-h4);
+}
+
+:root:not([data-has-toc]) .sl-markdown-content .sl-heading-wrapper:not(:first-child) {
+  margin-top: 2rem;
 }
 
 .since-label {

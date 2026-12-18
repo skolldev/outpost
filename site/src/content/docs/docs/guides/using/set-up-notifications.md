@@ -11,6 +11,9 @@ You need an Admin's account, and a URL that accepts the messages:
 - For **Generic JSON**, run a receiver of your own. [Webhook payloads](/docs/reference/webhook-payloads/#generic-json)
   describes what it receives.
 
+There is no type for Slack, and Slack does not accept Generic JSON as it is. To post there, run a receiver
+that translates it.
+
 Outpost has to reach the URL. Treat it as a secret: anyone who knows it can post to it.
 
 ## Create the channel
@@ -25,7 +28,8 @@ Outpost has to reach the URL. Treat it as a secret: anyone who knows it can post
    empty for all of them.
 6. Choose **Create channel**.
 
-[Notification Channels](/docs/learn/issues/#notification-channels) explains when each trigger fires.
+These triggers take the place of Sentry's alert rules. [Notification Channels](/docs/learn/issues/#notification-channels)
+explains when each one fires.
 
 ## Test it
 

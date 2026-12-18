@@ -1,4 +1,9 @@
 /docs/
+/docs/#learn-the-concepts
+/docs/#look-something-up
+/docs/#run-it-for-your-team
+/docs/#start-here
+/docs/#switch-from-sentry
 /docs/guides/running/back-up-and-restore/
 /docs/guides/running/back-up-and-restore/#back-up
 /docs/guides/running/back-up-and-restore/#restore
