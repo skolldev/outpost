@@ -42,6 +42,14 @@ _Avoid_: Environment (when referring to the cross-project name)
 A named version of one Project, used to associate telemetry and debugging artifacts with the code that produced them.
 _Avoid_: Deployment, Outpost Version
 
+**First seen**:
+For a Release in an Environment, the time of the earliest telemetry Outpost received for it. It says when Outpost first heard from that Release there, not when it was deployed, and it stays the same after that telemetry is no longer retained. A Release known only from an Artifact Bundle upload has none.
+_Avoid_: Deployed at, deploy time, released at
+
+**Release Comparison**:
+One Release set against a baseline Release of the same Project, sorting each Issue seen on either into New, Returning, Ongoing, or Not seen on this Release. An Issue is New when it has no earlier Events, Returning when it has earlier Events but none on the baseline, and Ongoing when the baseline had it too. It is judged from retained Events only, and says so when too few remain to tell New from Returning.
+_Avoid_: Regression report, fixed (for an Issue not seen on this Release)
+
 ### Ingestion and Access
 
 **Project Key**:
