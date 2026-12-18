@@ -31,10 +31,19 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:image" content={new URL('/og-image.png', Astro.site)} />
     <meta name="twitter:card" content="summary_large_image" />
 
+    <!-- Before first paint. The same rule as Starlight's, so the docs and this page agree (scripts/theme.ts). -->
     <script is:inline>
-      if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        document.documentElement.classList.add('dark');
-      }
+      (() => {
+        const stored = localStorage.getItem('starlight-theme');
+        const theme =
+          stored === 'dark' || stored === 'light'
+            ? stored
+            : matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark';
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+      })();
     </script>
   </head>
   <body class="min-h-screen antialiased">

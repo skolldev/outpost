@@ -1,5 +1,6 @@
 ---
 import Logo from './Logo.astro';
+import ThemeSelect from './ThemeSelect.astro';
 import { DOCS_URL, GITHUB_URL } from '../consts';
 ---
 
@@ -7,7 +8,7 @@ import { DOCS_URL, GITHUB_URL } from '../consts';
   class="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur supports-backdrop-filter:bg-background/70 translate-z-0 will-change-[transform,backdrop-filter]"
 >
   <nav
-    class="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3"
+    class="mx-auto flex max-w-6xl items-center gap-3 px-5 py-3 sm:gap-6"
     aria-label="Primary"
   >
     <a href="#top" class="flex items-center gap-2 text-base font-semibold text-foreground">
@@ -43,17 +44,18 @@ import { DOCS_URL, GITHUB_URL } from '../consts';
       >
       <a
         href={DOCS_URL}
-        class="rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground"
+        class="rounded-md px-2 py-1.5 text-muted-foreground transition hover:text-foreground sm:px-3"
         >Docs</a
       >
       <a
         href={GITHUB_URL}
-        class="rounded-md px-3 py-1.5 text-muted-foreground transition hover:text-foreground"
+        class="rounded-md px-2 py-1.5 text-muted-foreground transition hover:text-foreground sm:px-3"
         >GitHub</a
       >
+      <ThemeSelect />
       <a
         href="#deploy"
-        class="ml-1 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground transition hover:opacity-90"
+        class="whitespace-nowrap rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground transition hover:opacity-90 sm:ml-1"
         >Get started</a
       >
     </div>

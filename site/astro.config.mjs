@@ -22,6 +22,7 @@ const docs = starlight({
   components: {
     PageTitle: "./src/docs/PageTitle.astro",
     SiteTitle: "./src/docs/SiteTitle.astro",
+    ThemeSelect: "./src/docs/ThemeSelect.astro",
   },
   editLink: {
     baseUrl: "https://github.com/skolldev/outpost/edit/main/site/",
