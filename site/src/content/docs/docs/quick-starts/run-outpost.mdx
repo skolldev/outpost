@@ -1,17 +1,22 @@
 ---
 title: Run Outpost
-description: Start Outpost and its PostgreSQL database with Docker Compose, and sign in.
+description: Configure Outpost for Docker Compose or Kubernetes, start it and sign in.
 sidebar:
-  order: 1
+  order: 0
 ---
 
 import { Code } from '@astrojs/starlight/components';
+import Installer from '../../../../docs/Installer.astro';
 import compose from '../../../../examples/compose.yml?raw';
 
-You need Docker with Compose. Outpost runs as one container next to one PostgreSQL database, as
-[How Outpost runs](/docs/learn/what-outpost-is/#how-outpost-runs) explains.
+For a local trial, use Docker Compose with bundled PostgreSQL. For production, check the
+[Docker Compose](/docs/guides/running/deploy-docker-compose/) or
+[Kubernetes](/docs/guides/running/deploy-kubernetes/) prerequisites first.
+[How Outpost runs](/docs/learn/what-outpost-is/#how-outpost-runs) explains the single-instance setup.
 
 ## Start it
+
+<Installer>
 
 Save this file as `compose.yml`:
 
@@ -36,16 +41,18 @@ docker compose up -d
 Outpost is ready once `/readyz` returns `200 OK`:
 
 ```bash
-curl http://localhost:8080/readyz
+curl -i http://localhost:8080/readyz
 ```
+
+</Installer>
 
 ## Sign in
 
-Open the address from `OUTPOST_PUBLIC_URL` and sign in with `OUTPOST_ADMIN_EMAIL` and
+Once `/readyz` returns `200 OK`, open the public URL. Use the admin email and password from your
+saved file. Kubernetes stores the password under `admin-password` in the Secret. Compose uses
 `OUTPOST_ADMIN_PASSWORD`. You are the first [Admin](/docs/learn/access/#roles).
 
 ## Next
 
-- [Send telemetry from a Sentry SDK](/docs/quick-starts/sentry-sdk/)
-- [Send telemetry over OpenTelemetry](/docs/quick-starts/opentelemetry/)
+- [Connect your app](/docs/quick-starts/connect-your-app/) with a Sentry SDK or OpenTelemetry
 - [Configuration](/docs/reference/configuration/) lists every setting

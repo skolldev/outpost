@@ -1,0 +1,180 @@
+---
+import compose from '../examples/compose.yml?raw';
+import manifest from '../examples/kubernetes.yaml?raw';
+import { installTemplates } from './install-templates.mjs';
+---
+
+<section class="installer" hidden data-pagefind-ignore data-templates={JSON.stringify(installTemplates(compose, manifest))}>
+  <div class="settings">
+    <label>Platform
+      <select id="platform"><option value="compose">Docker Compose</option><option value="kubernetes">Kubernetes</option></select>
+    </label>
+    <label>Deployment
+      <select id="mode"><option value="local">Local</option><option value="production">Production</option></select>
+    </label>
+    <label>PostgreSQL
+      <select id="database"><option value="bundled">Bundled</option><option value="external">External</option></select>
+    </label>
+    <label id="host-field" hidden>PostgreSQL host
+      <input id="db-host" placeholder="db.example.com" spellcheck="false" />
+    </label>
+    <label>Public URL
+      <input id="address" placeholder="https://outpost.example.com" type="url" value="http://localhost:8080" spellcheck="false" />
+    </label>
+    <label>First admin email
+      <input id="email" type="email" value="you@example.com" autocomplete="off" />
+    </label>
+  </div>
+  <div class="notes">
+    <p id="external" hidden>Provide a database named <code>outpost</code> owned by <code>outpost</code> on port 5432.</p>
+    <p id="compose-db" hidden>Set <code>OUTPOST_DB_PASSWORD</code> in your shell before starting Compose.</p>
+    <p id="kube-db" hidden>Kubernetes uses external PostgreSQL. Replace <code>&lt;database-password&gt;</code> in the Secret with the database password before applying.</p>
+    <p id="proxy" hidden>Point a <a href="/docs/guides/running/deploy-docker-compose/#put-https-in-front">reverse proxy on this server</a> at <code>127.0.0.1:8080</code> and configure HTTPS.</p>
+    <p id="ingress" hidden>Use an <a href="/docs/guides/running/deploy-kubernetes/#write-the-manifest">ingress controller</a> with a default class and a TLS Secret named <code>outpost-tls</code>.</p>
+    <p>Passwords are generated in this browser and change on reload. Save the file privately before leaving this page. Keep it out of version control.</p>
+    <p id="error" role="status"></p>
+  </div>
+  <div id="result">
+    <div class="toolbar">
+      <strong id="filename"></strong>
+      <button id="copy" type="button" aria-live="polite">Copy YAML</button>
+      <button id="download" type="button">Download</button>
+    </div>
+    <details>
+      <summary>Preview YAML with passwords</summary>
+      <pre tabindex="0"><code id="yaml"></code></pre>
+    </details>
+    <p>Run from the directory where you saved the file.</p>
+    <pre tabindex="0"><code id="commands"></code></pre>
+    <p id="forward" hidden>Leave port forwarding running. Check readiness in a second terminal.</p>
+    <pre id="probe" hidden tabindex="0"><code></code></pre>
+  </div>
+</section>
+<div class="manual"><slot /></div>
+
+<script>
+  import { installation, password } from './install.mjs';
+
+  const root = document.querySelector<HTMLElement>('.installer')!;
+  const templates = JSON.parse(root.dataset.templates!);
+  const el = (id: string) => root.querySelector<HTMLElement>('#' + id)!;
+  const field = (id: string) => root.querySelector<HTMLInputElement | HTMLSelectElement>('#' + id)!;
+  const adminPassword = password();
+  const dbPassword = password();
+  const urls = { local: 'http://localhost:8080', production: '' };
+  let mode: keyof typeof urls = 'local';
+  let database = 'bundled';
+
+  function update() {
+    const platform = field('platform').value;
+    const kube = platform === 'kubernetes';
+    const local = mode === 'local';
+    field('database').disabled = kube;
+    field('database').value = kube ? 'external' : database;
+    const external = kube || database === 'external';
+    el('host-field').hidden = el('external').hidden = !external;
+    el('compose-db').hidden = kube || !external;
+    el('kube-db').hidden = !kube;
+    el('proxy').hidden = local || kube;
+    el('ingress').hidden = local || !kube;
+    el('forward').hidden = el('probe').hidden = !local || !kube;
+    el('copy').textContent = 'Copy YAML';
+    try {
+      const result = installation({
+        platform, mode, database, adminPassword, dbPassword,
+        url: field('address').value.trim(), email: field('email').value.trim(),
+        dbHost: field('db-host').value.trim(),
+      }, templates);
+      el('filename').textContent = result.filename;
+      el('yaml').textContent = result.yaml;
+      el('commands').textContent = result.commands;
+      el('probe').querySelector('code')!.textContent = 'curl -i ' + result.address + '/readyz';
+      el('error').textContent = '';
+      el('result').hidden = false;
+    } catch (error) {
+      el('result').hidden = true;
+      el('error').textContent = (error as Error).message;
+    }
+  }
+
+  root.addEventListener('input', event => {
+    if (event.target === field('mode')) {
+      urls[mode] = field('address').value;
+      mode = field('mode').value as keyof typeof urls;
+      field('address').value = urls[mode];
+    }
+    if (event.target === field('database')) database = field('database').value;
+    update();
+  });
+  el('copy').addEventListener('click', async () => {
+    const text = el('yaml').textContent!;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (el('yaml').textContent === text) el('copy').textContent = 'Copied!';
+    } catch {
+      root.querySelector('details')!.open = true;
+      el('error').textContent = 'Copy failed. Select the YAML below or download the file.';
+    }
+  });
+  el('download').addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([el('yaml').textContent!], { type: 'application/yaml' }));
+    link.download = el('filename').textContent!;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  mode = field('mode').value as keyof typeof urls;
+  database = field('database').value;
+  update();
+  root.hidden = false;
+  document.querySelector<HTMLElement>('.manual')!.hidden = true;
+</script>
+
+<style>
+  .installer {
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+    padding: clamp(0.875rem, 3vw, 1.5rem);
+    font-size: var(--sl-text-sm);
+  }
+  .installer [hidden] { display: none; }
+  .settings {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+  }
+  .settings label, .toolbar > *, .installer p { margin: 0; }
+  label, button, summary { font-weight: 600; }
+  input, select, button {
+    background: var(--background);
+    color: var(--foreground);
+    font: inherit;
+    border-radius: 0.4rem;
+    border: 1px solid var(--border);
+    padding: 0.45rem 0.65rem;
+    min-height: 2.6rem;
+  }
+  .settings :is(input, select) { display: block; width: 100%; margin-top: 0.3rem; font-weight: 400; }
+  button, select, summary { cursor: pointer; }
+  select:disabled { cursor: default; color: var(--muted-foreground); }
+  button:hover { border-color: var(--primary); }
+  #download { background: var(--primary); color: var(--primary-foreground); }
+  .notes { color: var(--muted-foreground); }
+  .notes p:not(:empty) { margin-top: 0.5rem; }
+  #error { color: var(--destructive); }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
+  .toolbar strong { margin-right: auto; }
+  .installer details + p { margin-top: 1rem; }
+  .installer details { border: none; padding: 0; }
+  .installer pre { border-radius: 0.4rem; margin-top: 0.5rem; max-height: 22rem; overflow: auto; background: var(--background); }
+  .installer pre code { background: none; padding: 0; }
+  .installer #forward { margin-top: 1rem; }
+</style>

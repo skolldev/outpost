@@ -5,6 +5,10 @@ sidebar:
   order: 3
 ---
 
+import GuideScreenshot from '../../../../../docs/GuideScreenshot.astro';
+import light from '../../../../../assets/screens/uptime-monitor-light.png';
+import dark from '../../../../../assets/screens/uptime-monitor-dark.png';
+
 Sign in as an admin. You’ll need a URL that answers while your service is healthy, such as a health
 endpoint. [Uptime Monitors](/docs/learn/projects-environments-releases/#uptime-monitors) explains how
 checks and incidents work.
@@ -28,6 +32,10 @@ Outpost's own server fetches the URL, so it has to be reachable from there. Inte
 
 **Uptime** lists each uptime monitor with its history, and shows the ones that are down at the top. Open
 one to see its failed uptime checks and its incidents.
+
+<GuideScreenshot light={light} dark={dark} alt="Uptime history with an ongoing timeout above a resolved HTTP 502 incident.">
+  The latest check timed out. Choose **Show 62 failed checks** in the ongoing incident to see individual attempts.
+</GuideScreenshot>
 
 To get alerts when a service goes down and recovers, [set up a Notification Channel](/docs/guides/using/set-up-notifications/)
 with the **Incident started** and **Incident resolved** triggers.

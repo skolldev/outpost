@@ -26,8 +26,8 @@ project, so that `sentry-cli` commands keep their project name.
 ## Switch the DSN
 
 Copy each project's DSN from **Settings → Projects**, and put it where the app sets its Sentry DSN.
-Nothing else in the SDK's setup changes. The [Sentry SDK quick start](/docs/quick-starts/sentry-sdk/)
-shows where the DSN goes in two SDKs.
+Nothing else in the SDK's setup changes. The [SDK quick starts](/docs/quick-starts/connect-your-app/)
+show where to set the DSN.
 
 Deploy the app, then open **Issues** to see its first errors arrive.
 

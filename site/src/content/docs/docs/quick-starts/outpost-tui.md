@@ -3,7 +3,7 @@ title: Use the Outpost TUI
 description: Install the Outpost TUI and sign it in, to watch issues and log records from a terminal.
 sidebar:
   label: Outpost TUI
-  order: 5
+  order: 11
 ---
 
 The [Outpost TUI](/docs/learn/access/#outpost-tui) shows unresolved issues and live log records in a
