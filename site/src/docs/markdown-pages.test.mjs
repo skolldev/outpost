@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { llmsFullTxt, llmsTxt, markdownPath, pageToMarkdown, sidebarSections } from './markdown-pages.mjs';
+
+const SITE = 'https://getoutpost.dev';
+
+// Shaped like the HTML Starlight builds, trimmed to what the conversion reads.
+const page = (content) => `<!doctype html><html><head>
+<meta name="description" content="Run it on one server.">
+</head><body>
+<h1 id="_top">Deploy with Docker Compose</h1>
+<div class="sl-markdown-content">${content}</div>
+<footer><a href="/docs/edit">Edit page</a></footer>
+</body></html>`;
+
+test('a page keeps its title, description and prose, without anchor links', () => {
+  const { title, description, markdown } = pageToMarkdown(
+    page(
+      `<p>Serve it from a host root.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="start-it">Start it</h2><a class="sl-anchor-link" href="#start-it"><span class="sr-only">Section titled “Start it”</span></a></div>
+<ul><li>One instance.</li></ul>`,
+    ),
+    SITE,
+  );
+  assert.equal(title, 'Deploy with Docker Compose');
+  assert.equal(description, 'Run it on one server.');
+  assert.equal(
+    markdown,
+    '# Deploy with Docker Compose\n\n> Run it on one server.\n\nServe it from a host root.\n\n## Start it\n\n- One instance.\n',
+  );
+});
+
+test('a code block keeps its language, title and line breaks', () => {
+  const { markdown } = pageToMarkdown(
+    page(`<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.css"><script src="/_astro/ec.js"></script>
+<figure class="frame has-title"><figcaption class="header"><span class="title">compose.yml</span></figcaption>
+<pre data-language="yaml"><code><div class="ec-line"><div class="code"><span>services:</span></div></div></code></pre>
+<div class="copy"><button data-code="services:\u007f  outpost: {}">Copy</button></div></figure></div>`),
+    SITE,
+  );
+  assert.match(markdown, /```yaml title="compose\.yml"\nservices:\n {2}outpost: \{\}\n```/);
+  assert.doesNotMatch(markdown, /_astro/);
+});
+
+test('an aside becomes a quote that starts with its title', () => {
+  const { markdown } = pageToMarkdown(
+    page(`<aside class="starlight-aside starlight-aside--caution"><p class="starlight-aside__title"><svg></svg>Caution</p>
+<div class="starlight-aside__content"><p>Not a stable API.</p></div></aside>`),
+    SITE,
+  );
+  assert.match(markdown, /> \*\*Caution\*\*\n>\n> Not a stable API\./);
+});
+
+test('a version label stays, in bold', () => {
+  const { markdown } = pageToMarkdown(
+    page('<div class="since"><p class="since-label">Since 0.6</p><p>Outpost deletes old telemetry.</p></div>'),
+    SITE,
+  );
+  assert.match(markdown, /\*\*Since 0\.6\*\*\n\nOutpost deletes old telemetry\./);
+});
+
+test('links and images on the site become absolute, others stay as they are', () => {
+  const { markdown } = pageToMarkdown(
+    page(
+      '<p><a href="/docs/reference/configuration/#outpost_public_url">setting</a> <a href="https://sentry.io/">Sentry</a> <img src="/_astro/screen.png" alt="Issues"></p>',
+    ),
+    SITE,
+  );
+  assert.match(markdown, /\[setting\]\(https:\/\/getoutpost\.dev\/docs\/reference\/configuration\/#outpost_public_url\)/);
+  assert.match(markdown, /\[Sentry\]\(https:\/\/sentry\.io\/\)/);
+  assert.match(markdown, /!\[Issues\]\(https:\/\/getoutpost\.dev\/_astro\/screen\.png\)/);
+});
+
+test('a page is served as Markdown at its path with .md', () => {
+  assert.equal(markdownPath('/docs/learn/issues/'), '/docs/learn/issues.md');
+  assert.equal(markdownPath('/docs/'), '/docs.md');
+});
+
+const sidebar = `<nav class="sidebar"><ul class="top-level">
+<li><details open><summary><span class="group-label"><span>Quick starts</span></span></summary>
+  <ul><li><a href="/docs/quick-starts/run-outpost/">Run Outpost</a></li></ul></details></li>
+<li><details open><summary><span class="group-label"><span>Guides</span></span></summary>
+  <ul><li><details open><summary><span class="group-label"><span>Running Outpost</span></span></summary>
+    <ul><li><a href="/docs/guides/running/upgrade/">Upgrade</a></li><li><a href="/docs/guides/running/back-up/">Back up</a></li></ul>
+  </details></li></ul></details></li>
+</ul></nav>`;
+
+const sections = [
+  { label: 'Quick starts', pages: ['/docs/quick-starts/run-outpost/'] },
+  { label: 'Guides: Running Outpost', pages: ['/docs/guides/running/upgrade/', '/docs/guides/running/back-up/'] },
+];
+
+test('the sidebar gives the sections and their pages in order, nested groups named after both', () => {
+  assert.deepEqual(sidebarSections(sidebar), sections);
+});
+
+const pages = new Map([
+  ['/docs/', { title: 'Outpost documentation', description: 'Start here.', markdown: '# Home\n' }],
+  ['/docs/quick-starts/run-outpost/', { title: 'Run Outpost', description: 'Start it.', markdown: '# Run\n' }],
+  ['/docs/guides/running/upgrade/', { title: 'Upgrade', description: undefined, markdown: '# Upgrade\n' }],
+  ['/docs/guides/running/back-up/', { title: 'Back up', description: 'Save it.', markdown: '# Back up\n' }],
+]);
+
+test('llms.txt links each page as Markdown, by section in sidebar order', () => {
+  assert.equal(
+    llmsTxt({ summary: 'Error tracking.', sections, pages, site: SITE }),
+    `# Outpost
+
+> Error tracking.
+
+Each page below is the Markdown of a page at https://getoutpost.dev/docs/. https://getoutpost.dev/llms-full.txt has all of them in one file.
+
+## Overview
+
+- [Outpost documentation](https://getoutpost.dev/docs.md): Start here.
+
+## Quick starts
+
+- [Run Outpost](https://getoutpost.dev/docs/quick-starts/run-outpost.md): Start it.
+
+## Guides: Running Outpost
+
+- [Upgrade](https://getoutpost.dev/docs/guides/running/upgrade.md)
+- [Back up](https://getoutpost.dev/docs/guides/running/back-up.md): Save it.
+`,
+  );
+});
+
+test('llms-full.txt has every page in reading order', () => {
+  assert.equal(llmsFullTxt(sections, pages), '# Home\n\n# Run\n\n# Upgrade\n\n# Back up\n');
+});

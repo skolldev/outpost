@@ -27,16 +27,6 @@ import { GITHUB_URL, VERIFIED_SDKS } from '../consts';
         >View on GitHub</a
       >
     </div>
-
-    <p class="mt-8 text-sm text-muted-foreground">
-      Verified against
-      {
-        VERIFIED_SDKS.map((sdk, index) => (
-          // One line: a line break here would render as a space before the punctuation.
-          <>{index > 0 && ' and '}<span class="font-mono text-[13px] text-foreground">{sdk.name}</span>{` (${sdk.detail})`}</>
-        ))
-      }. Source maps and distributed tracing included.
-    </p>
   </div>
 
   <Screenshot
