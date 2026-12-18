@@ -53,7 +53,7 @@ name, the span's or log record's value is kept. It also derives these fields:
 | op          | the span kind in lower case, such as `server` or `client`                                                         |
 | span status | the status code: `unset`, `ok` or `error`                                                                         |
 
-A span becomes a [Transaction](/docs/learn/traces-and-logs/#transactions) when it has no parent, its parent is in another process, or its kind is
+A span becomes a [Transaction](/docs/learn/distributed-tracing/#transactions) when it has no parent, its parent is in another process, or its kind is
 `SERVER` or `CONSUMER`.
 
 ## Not implemented

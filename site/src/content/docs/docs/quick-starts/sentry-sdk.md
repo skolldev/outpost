@@ -109,7 +109,7 @@ exception. `sentry-logback` does this by default.
 ## Check it
 
 Run one of these checks locally with a test project. A first event can trigger a
-[new issue notification](/docs/learn/issues/#notification-channels).
+[new issue notification](/docs/learn/notification-delivery/).
 
 **Angular** — Add this line immediately after `Sentry.init(...)` in `src/main.ts`, then load the app once.
 

@@ -38,7 +38,7 @@ Suppose a new installation starts at 2 GiB and reaches 9 GiB after seven days wi
 That adds 1 GiB per day. At that rate, starting from the same 2 GiB baseline, the database would
 reach about 32 GiB after 30 days or 92 GiB after 90 days.
 
-Use this as a first estimate. [Retention](/docs/learn/traces-and-logs/#data-retention-policy)
+Use this as a first estimate. [Retention](/docs/learn/sampling-and-retention/#retention)
 applies to telemetry. Project settings and uploaded source maps can keep growing. Expired rows
 can also leave space that PostgreSQL reuses later.
 

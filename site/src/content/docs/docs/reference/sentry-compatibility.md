@@ -58,11 +58,11 @@ unrelated errors can end up in the same issue under `<unlabeled event: error>`.
 
 Telemetry without an environment is stored under `production`. Outpost creates
 [Environments](/docs/learn/projects-environments-releases/#environments) and
-[Releases](/docs/learn/projects-environments-releases/#releases) as telemetry names them.
+[Releases](/docs/learn/releases-and-symbolication/#releases) as telemetry names them.
 
 ## `sentry-cli` uploads
 
-`sentry-cli` can upload source maps for [Symbolication](/docs/learn/issues/#symbolication) with an API token that has the
+`sentry-cli` can upload source maps for [Symbolication](/docs/learn/releases-and-symbolication/) with an API token that has the
 [`artifacts:write`](/docs/reference/scopes/#artifactswrite) scope. Outpost implements the requests behind
 `sourcemaps upload`, `releases new` and `releases finalize`:
 

@@ -6,7 +6,7 @@ sidebar:
 ---
 
 Sign in as an admin. By default Outpost keeps telemetry until you delete it.
-[Data Retention Policy](/docs/learn/traces-and-logs/#data-retention-policy) explains what is deleted
+[Data Retention Policy](/docs/learn/sampling-and-retention/#retention) explains what is deleted
 and what stays.
 
 1. Open **Settings → Data retention**.

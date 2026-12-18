@@ -10,7 +10,7 @@ a change.
 
 Durations take a unit, such as `30s`, `5m` or `1h`. Sizes are in bytes.
 
-An admin sets the [Data Retention Policy](/docs/learn/traces-and-logs/#data-retention-policy), notification channels and uptime monitors under **Settings**,
+An admin sets the [Data Retention Policy](/docs/learn/sampling-and-retention/#retention), notification channels and uptime monitors under **Settings**,
 not with variables.
 
 ## Essential settings

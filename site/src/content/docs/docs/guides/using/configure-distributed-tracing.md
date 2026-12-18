@@ -15,7 +15,7 @@ to send traces to the same Outpost installation. Use a separate project for each
 2. Enable tracing on both sides. Instrument the HTTP client in checkout and the HTTP server in
    payments. Initialize the instrumentation before either handles a request.
 3. In a test environment, configure the caller to sample the test requests and the receiver to
-   honor the caller's sampling decision. Restore your usual [sampling](/docs/learn/traces-and-logs/#sampling)
+   honor the caller's sampling decision. Restore your usual [sampling](/docs/learn/sampling-and-retention/#sampling)
    settings after the check.
 
 ## Pass the trace context

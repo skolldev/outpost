@@ -1,13 +1,12 @@
 ---
-title: Installation, Projects, Environments and Releases
-description: How Outpost organizes telemetry, from the installation down to the release that produced it.
+title: Projects and environments
+description: How projects separate applications, environments identify where they run and releases identify their builds.
 sidebar:
-  label: Projects, Environments and Releases
   order: 2
 ---
 
-Imagine a shop with a web frontend and an API. Both send data to the same Outpost installation.
-Each has its own project, environments and releases.
+A shop has a storefront and a payments API. Each runs in staging and production. Two projects
+keep their errors separate. A shared environment name lets you see production traffic from both.
 
 ## Installation
 
@@ -23,8 +22,8 @@ Only the latest version receives fixes. Your application’s [releases](#release
 
 ## Projects
 
-Create a project for each component that sends telemetry. For the shop, create `shop-frontend`
-and `shop-api`. Each error, log record or span belongs to exactly one project.
+The storefront reports to `shop-frontend` and the API to `shop-api`. Each error, log record or
+span belongs to one project. A single checkout can involve both projects.
 
 Projects are created under **Settings → Projects**. A project has two names.
 
@@ -46,20 +45,14 @@ telemetry names it, so there is nothing to register.
 ### Environment Names
 
 If your frontend and backend both report to `production`, choosing `production` in the environment filter
-shows data from both projects.
+shows data from both projects. If the API uses `prod` instead, the same filter leaves its data out.
+Environments label telemetry. They don’t restrict who can see it.
 
 ## Releases
 
-A release is one version of one project's code, such as `shop@1.4.0`. The SDK names it with the
-telemetry it sends, and `sentry-cli` can create one before anything is sent. Outpost creates a release
-the first time either names it. Two projects with the same version string have two separate releases.
-
-A release lets you filter telemetry by the code that produced it, and holds the source maps that turn
-minified stack traces back into your source.
-[Issues](/docs/learn/issues/#symbolication) explains how they are used.
-
-**Releases** lists each project's releases, with when each was first seen and its source maps. It does
-not record when a release was deployed.
+A project can run several versions in the same environment during a rollout. The release identifies
+the build that produced each event. Two projects that both report `1.4.0` have separate
+[releases and source maps](/docs/learn/releases-and-symbolication/).
 
 ## Uptime Monitors
 
@@ -83,6 +76,6 @@ Three failed uptime checks in a row open an incident. The next successful uptime
 
 ## Next
 
-- [How Outpost groups errors](/docs/learn/issues/)
+- [Error grouping and fingerprints](/docs/learn/issues/)
 - [Investigate a regression](/docs/guides/using/investigate-a-regression/)
 - [Monitor uptime](/docs/guides/using/monitor-uptime/)

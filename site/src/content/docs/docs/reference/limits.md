@@ -9,7 +9,7 @@ A limit can be changed where a table links to its setting. All others are fixed.
 
 ## Installation
 
-[How Outpost runs](/docs/learn/what-outpost-is/#how-outpost-runs) explains why these limits exist.
+[Architecture and deployment](/docs/learn/architecture/) explains why these limits exist.
 
 - Outpost runs as one instance. It has no replicas and no high availability, and an upgrade stops it
   before the new version starts.

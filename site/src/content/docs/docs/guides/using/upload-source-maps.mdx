@@ -10,7 +10,7 @@ import light from '../../../../../assets/screens/issue-detail-light.png';
 import dark from '../../../../../assets/screens/issue-detail-dark.png';
 
 Outpost needs your source maps to turn minified stack frames back into your source, as
-[Symbolication](/docs/learn/issues/#symbolication) explains. Upload them for each release, before you
+[Symbolication](/docs/learn/releases-and-symbolication/) explains. Upload them for each release, before you
 deploy it.
 
 You need a project whose SDK sets `release`, as in the
@@ -50,7 +50,7 @@ npx sentry sourcemap upload dist --release shop@1.4.0
 - `SENTRY_PROJECT` is the [Project Slug](/docs/learn/projects-environments-releases/#project-slug).
 - `SENTRY_AUTH_TOKEN` is the token you created.
 
-The command first adds a [Debug ID](/docs/learn/issues/#debug-ids) to each file in `dist`, so deploy
+The command first adds a [Debug ID](/docs/learn/releases-and-symbolication/#debug-ids) to each file in `dist`, so deploy
 those files and not an earlier copy.
 
 Pipelines that run `sentry-cli sourcemaps inject` and then `sentry-cli sourcemaps upload` work too.

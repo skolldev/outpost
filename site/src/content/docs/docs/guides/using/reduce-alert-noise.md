@@ -38,7 +38,7 @@ monitor's environment and incident time with the channel's **History**. A suppre
 the [channel limit](/docs/reference/webhook-payloads/#delivery).
 
 If only the unresolved list is noisy, open the known issue and choose **Mute**. Outpost keeps the
-events. Choose **Unmute** to return it to the list. [Muting](/docs/learn/issues/#muting) leaves
+events. Choose **Unmute** to return it to the list. [Muting](/docs/learn/issue-lifecycle/#muting-and-dropping-events) leaves
 the channel settings unchanged.
 
 ## Next

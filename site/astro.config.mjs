@@ -52,6 +52,7 @@ const docs = starlight({
     {
       label: "Getting started",
       items: [
+        { slug: "docs/learn/what-outpost-is" },
         quickStart("run-outpost"),
         quickStart("connect-your-app"),
         { slug: "docs/guides/using/move-from-sentry" },
@@ -90,7 +91,7 @@ const docs = starlight({
       ],
     },
     section("Features", "features"),
-    { ...section("Learn", "learn"), collapsed: true },
+    { ...section("Concepts", "learn"), collapsed: true },
     {
       label: "Guides",
       collapsed: true,
