@@ -20,6 +20,8 @@ const docs = starlight({
   favicon: "/favicon.ico",
   customCss: ["./src/styles/docs.css"],
   components: {
+    Head: "./src/docs/Head.astro",
+    EditLink: "./src/docs/EditLink.astro",
     PageTitle: "./src/docs/PageTitle.astro",
     SiteTitle: "./src/docs/SiteTitle.astro",
     ThemeSelect: "./src/docs/ThemeSelect.astro",

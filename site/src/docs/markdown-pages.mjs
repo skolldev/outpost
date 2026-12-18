@@ -1,3 +1,4 @@
+import { markdownPath } from './markdown-path.mjs';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,9 +84,6 @@ export function pageToMarkdown(html, site) {
   const head = [`# ${title}`, description && `> ${description}`].filter(Boolean);
   return { title, description, markdown: [...head, body].join('\n\n') + '\n' };
 }
-
-/** `/docs/learn/issues/` is served as Markdown at `/docs/learn/issues.md`. */
-export const markdownPath = (path) => `${path.replace(/\/$/, '')}.md`;
 
 /** The sections of the docs sidebar, in order, each with the paths of its pages. */
 export function sidebarSections(html) {

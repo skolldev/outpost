@@ -1,6 +1,7 @@
+import { markdownPath } from './markdown-path.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { llmsFullTxt, llmsTxt, markdownPath, pageToMarkdown, sidebarSections } from './markdown-pages.mjs';
+import { llmsFullTxt, llmsTxt, pageToMarkdown, sidebarSections } from './markdown-pages.mjs';
 
 const SITE = 'https://getoutpost.dev';
 

@@ -6,7 +6,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LAUNCHED } from '../src/docs/view.mjs';
 import { coverageProblems } from './docs-coverage.mjs';
-import { brokenLinks, docsUrls, readRedirects, readSite, urlProblems } from './docs-links.mjs';
+import { brokenLinks, docsUrls, markdownProblems, readRedirects, readSite, urlProblems } from './docs-links.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const URLS = at('docs-urls.txt');
@@ -58,8 +58,8 @@ if (uncovered.length > 0) {
 }
 
 const problems = [
-  ...brokenLinks(published, redirects).map((problem) => `published: ${problem}`),
-  ...brokenLinks(upcoming, redirects).map((problem) => `upcoming: ${problem}`),
+  ...[...brokenLinks(published, redirects), ...markdownProblems(published)].map((problem) => `published: ${problem}`),
+  ...[...brokenLinks(upcoming, redirects), ...markdownProblems(upcoming)].map((problem) => `upcoming: ${problem}`),
   ...(LAUNCHED ? urlProblems(listed, published, redirects) : []),
 ];
 
