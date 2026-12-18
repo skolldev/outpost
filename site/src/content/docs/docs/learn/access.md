@@ -41,7 +41,7 @@ Installation starts with no accounts. Outpost refuses to delete the last Admin.
 
 ### Invitations
 
-An Admin adds people with an Invitation, under **Settings → Outpost users**. The Admin chooses only
+An Admin adds people with an Invitation, under **Settings → Users**. The Admin chooses only
 the role, and Outpost shows a link once. Whoever opens the link picks their own email address and
 password. The link works once, and expires.
 

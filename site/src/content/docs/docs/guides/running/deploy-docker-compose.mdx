@@ -1,0 +1,62 @@
+---
+title: Deploy with Docker Compose
+description: Run Outpost and its PostgreSQL database on one server with Docker Compose, behind HTTPS.
+sidebar:
+  order: 1
+---
+
+import { Code } from '@astrojs/starlight/components';
+import compose from '../../../../../examples/compose.yml?raw';
+
+You need a server with Docker and Compose, and a host name for Outpost, such as
+`outpost.example.com`. Outpost has to be served from the root of that host, not from a path below it.
+
+## Write the Compose file
+
+Save this file as `compose.yml` on the server:
+
+<Code code={compose} lang="yaml" title="compose.yml" />
+
+Then edit it:
+
+- Replace the `<strong-password>` of `OUTPOST_DB_PASSWORD` and `POSTGRES_PASSWORD` with one database
+  password. The two must be the same.
+- Set [`OUTPOST_PUBLIC_URL`](/docs/reference/configuration/#outpost_public_url) to the HTTPS address
+  of your host name.
+- Set [`OUTPOST_ADMIN_EMAIL`](/docs/reference/configuration/#outpost_admin_email) and
+  [`OUTPOST_ADMIN_PASSWORD`](/docs/reference/configuration/#outpost_admin_password) for the first
+  Admin.
+
+The image tag pins a minor version and follows its patch releases.
+[Upgrade Outpost](/docs/guides/running/upgrade/) moves it to a newer one.
+
+## Put HTTPS in front
+
+Outpost serves plain HTTP on port `8080`. Put a reverse proxy that terminates TLS in front of it, such
+as Caddy, Traefik or nginx, and forward your host name to that port.
+
+- If the proxy runs on the same server, publish the port to that server only, so that nobody reaches
+  Outpost without TLS: `ports: ["127.0.0.1:8080:8080"]`.
+- If the proxy buffers responses, turn buffering off for Outpost. Otherwise the live view of **Logs**
+  stalls.
+
+## Start it
+
+```bash
+docker compose up -d
+```
+
+Outpost creates its tables when it first starts. It is ready once `/readyz` answers `200`:
+
+```bash
+curl https://outpost.example.com/readyz
+```
+
+Open your host name and sign in as the first Admin. `OUTPOST_ADMIN_PASSWORD` is only read while the
+Installation has no accounts, so you can remove it from `compose.yml` afterwards.
+
+## Next
+
+- [Back up and restore](/docs/guides/running/back-up-and-restore/) the database
+- [Invite users](/docs/guides/running/invite-users-and-reset-passwords/)
+- [Health and metrics](/docs/reference/health-and-metrics/) for monitoring Outpost itself

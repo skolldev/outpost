@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Secret
+metadata: { name: outpost }
+stringData:
+  db-password: <database-password>
+  admin-password: <strong-password>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: outpost }
+spec:
+  replicas: 1                     # one instance only: do not scale up
+  strategy: { type: Recreate }    # stop the old Pod before the new one starts
+  selector: { matchLabels: { app: outpost } }
+  template:
+    metadata: { labels: { app: outpost } }
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext: { runAsNonRoot: true }
+      containers:
+        - name: outpost
+          image: ghcr.io/skolldev/outpost:0.5   # follows 0.5.x patch releases
+          imagePullPolicy: Always
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: OUTPOST_DB_URL, value: "jdbc:postgresql://<postgres-host>:5432/outpost" }
+            - { name: OUTPOST_DB_USER, value: outpost }
+            - name: OUTPOST_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: outpost, key: db-password } }
+            - { name: OUTPOST_PUBLIC_URL, value: "https://outpost.example.com" }
+            - { name: OUTPOST_ADMIN_EMAIL, value: you@example.com }
+            - name: OUTPOST_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: outpost, key: admin-password } }
+          livenessProbe: { httpGet: { path: /healthz, port: http } }
+          readinessProbe: { httpGet: { path: /readyz, port: http } }
+          startupProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5, failureThreshold: 24 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true }
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+      volumes: [{ name: tmp, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: outpost }
+spec:
+  selector: { app: outpost }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: outpost }
+spec:
+  tls: [{ hosts: [outpost.example.com], secretName: outpost-tls }]
+  rules:
+    - host: outpost.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: outpost, port: { name: http } } }
