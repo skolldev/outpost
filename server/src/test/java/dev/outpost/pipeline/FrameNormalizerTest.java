@@ -1,7 +1,10 @@
 package dev.outpost.pipeline;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -53,5 +56,15 @@ class FrameNormalizerTest {
 	})
 	void nameThatIsNotAHashedChunkIsKept(String filename) {
 		assertThat(FrameNormalizer.normalizeModule(filename)).isEqualTo(filename);
+	}
+
+	@Test
+	void longFilenameRepeatingAChunkNameIsNormalizedQuickly() {
+		String filename = "chunk-".repeat(50_000) + "x";
+
+		String normalized = assertTimeoutPreemptively(Duration.ofSeconds(5),
+				() -> FrameNormalizer.normalizeModule(filename));
+
+		assertThat(normalized).isEqualTo(filename);
 	}
 }
