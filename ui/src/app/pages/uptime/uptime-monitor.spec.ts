@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
+import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
 import { Feedback } from '../../core/feedback';
 import { UptimeFailedCheck, UptimeIncidentEntry, UptimeMonitorOverview } from '../../core/models';
@@ -139,7 +140,159 @@ describe('UptimeMonitorPage', () => {
     const incident = within(timeline).getByRole('listitem');
     expect(within(incident).getByText('Resolved')).toBeInTheDocument();
     expect(within(incident).getByText(/down 10m/i)).toBeInTheDocument();
-    expect(within(incident).getByText(/first failure 2m earlier/i)).toBeInTheDocument();
+  });
+
+  describe('the times of an Incident', () => {
+    async function timesOf(incident: Partial<UptimeIncidentEntry>) {
+      seed({ incidents: [{ ...INCIDENT, ...incident }] });
+      await renderPage();
+      const list = await screen.findByRole('list', { name: 'Incidents' });
+      return [...within(list).getByRole('listitem').querySelectorAll('dt')].map((term) => [
+        term.textContent!.trim(),
+        term.nextElementSibling!.textContent!.replace(/\s+/g, ' ').trim(),
+      ]);
+    }
+
+    it('names the first failure, the opening and the recovery, each with its date', async () => {
+      expect(
+        await timesOf({
+          first_failed_at: '2026-11-30T18:25:00Z',
+          opened_at: '2026-11-30T18:35:00Z',
+          closed_at: '2026-11-30T18:45:00Z',
+        }),
+      ).toEqual([
+        ['First failure', 'Nov 30, 2026, 11:55:00 PM'],
+        ['Opened', 'Dec 1, 2026, 12:05:00 AM'],
+        ['Recovered', 'Dec 1, 2026, 12:15:00 AM'],
+      ]);
+    });
+
+    it('leaves the recovery out while the Incident is ongoing', async () => {
+      const times = await timesOf({ closed_at: null });
+
+      expect(times.map(([label]) => label)).toEqual(['First failure', 'Opened']);
+    });
+
+    it.each([
+      ['was not recorded', null],
+      ['is later than the opening, its early Checks gone', '2026-11-30T10:03:00Z'],
+    ])('says the first failure is not available when it %s', async (_, first_failed_at) => {
+      const times = await timesOf({ first_failed_at });
+
+      expect(times[0]).toEqual(['First failure', 'not available']);
+    });
+  });
+
+  describe('the links into an Incident’s time', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T12:00:00Z') });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const TEN_PAST: Partial<UptimeIncidentEntry> = {
+      first_failed_at: '2026-11-30T10:00:00Z',
+      opened_at: '2026-11-30T10:10:00Z',
+      closed_at: '2026-11-30T10:42:00Z',
+    };
+
+    async function linkParams(
+      name: string,
+      incident: Partial<UptimeIncidentEntry> = {},
+      intervalSeconds = 60,
+    ) {
+      seed({ incidents: [{ ...INCIDENT, ...TEN_PAST, ...incident }] });
+      server.use(
+        http.get(`${BASE}/uptime/monitors/:id/overview`, () =>
+          HttpResponse.json({ ...MONITOR, interval_seconds: intervalSeconds }),
+        ),
+      );
+      await renderPage();
+      const href = (await screen.findByRole('link', { name })).getAttribute('href')!;
+      const url = new URL(href, 'http://outpost.test');
+      return { path: url.pathname, params: Object.fromEntries(url.searchParams) };
+    }
+
+    const SCOPE = { project: '1', environment: 'prod', range: '24h' };
+    const WINDOW = '2026-11-30T09:55:00.000Z..2026-11-30T10:42:00.000Z';
+
+    it.each([
+      ['View logs', '/logs', {}],
+      ['View issues', '/issues', { status: '' }],
+      ['View traces', '/traces', {}],
+    ])('%s carries the Monitor’s scope and the Incident’s window', async (name, path, extra) => {
+      expect(await linkParams(name)).toEqual({
+        path,
+        params: { ...SCOPE, window: WINDOW, ...extra },
+      });
+    });
+
+    it('replaces the Project, Environment and range the header selects', async () => {
+      seed({ incidents: [{ ...INCIDENT, ...TEN_PAST }] });
+      await render(UptimeMonitorPage, {
+        providers: [
+          provideHttpClient(),
+          provideRouter([]),
+          provideGlobalFilters(
+            fakeGlobalFilters({ project: [9], environments: ['staging'], range: '30d' }),
+          ),
+        ],
+        inputs: { id: '7' },
+      });
+
+      const link = await screen.findByRole('link', { name: 'View logs' });
+      const params = new URL(link.getAttribute('href')!, 'http://outpost.test').searchParams;
+      expect(params.getAll('project')).toEqual(['1']);
+      expect(params.getAll('environment')).toEqual(['prod']);
+      expect(params.get('range')).toBe('24h');
+    });
+
+    it('reaches one check interval back when the Monitor checks rarely', async () => {
+      const { params } = await linkParams('View logs', {}, 3600);
+
+      expect(params['window']).toBe('2026-11-30T09:00:00.000Z..2026-11-30T10:42:00.000Z');
+    });
+
+    it('starts on the day before when the first failure follows midnight', async () => {
+      const { params } = await linkParams('View logs', {
+        first_failed_at: '2026-11-30T00:02:00Z',
+        opened_at: '2026-11-30T00:12:00Z',
+        closed_at: '2026-11-30T00:20:00Z',
+      });
+
+      expect(params['window']).toBe('2026-11-29T23:57:00.000Z..2026-11-30T00:20:00.000Z');
+    });
+
+    it('leaves the end open while the Incident is ongoing', async () => {
+      const { params } = await linkParams('View logs', { closed_at: null });
+
+      expect(params['window']).toBe('2026-11-30T09:55:00.000Z..');
+    });
+
+    it.each([
+      [null, 600, '2026-11-30T09:40:00.000Z'],
+      [null, 60, '2026-11-30T10:05:00.000Z'],
+      ['2026-11-30T10:20:00Z', 600, '2026-11-30T09:40:00.000Z'],
+    ])(
+      'starts three intervals before the opening when the first failure is %s (every %is)',
+      async (first_failed_at, interval, from) => {
+        const { params } = await linkParams('View logs', { first_failed_at }, interval);
+
+        expect(params['window']).toBe(`${from}..2026-11-30T10:42:00.000Z`);
+      },
+    );
+
+    it('picks a range that still holds an old Incident', async () => {
+      const { params } = await linkParams('View logs', {
+        first_failed_at: '2026-10-01T10:00:00Z',
+        opened_at: '2026-10-01T10:10:00Z',
+        closed_at: '2026-10-01T10:20:00Z',
+      });
+
+      expect(params['range']).toBe('all');
+    });
   });
 
   it('expands an Incident to list the failed Checks that make it up', async () => {

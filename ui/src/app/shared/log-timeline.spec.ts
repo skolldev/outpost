@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { LogTimeline, LogTimelineBucket } from '../core/models';
 import { LEVEL_COLOR } from './level-badge';
-import { LogTimelineChart, TimelineWindow } from './log-timeline';
+import { TimeWindow } from '../core/time-window';
+import { LogTimelineChart } from './log-timeline';
 
 const FROM = '2026-07-01T00:00:00.000Z';
 
@@ -45,8 +46,8 @@ function timeline(overrides: Partial<LogTimeline> = {}): LogTimeline {
   };
 }
 
-async function renderChart(data: LogTimeline = timeline(), window: TimelineWindow | null = null) {
-  const windowChange = vi.fn<(value: TimelineWindow | null) => void>();
+async function renderChart(data: LogTimeline = timeline(), window: TimeWindow | null = null) {
+  const windowChange = vi.fn<(value: TimeWindow | null) => void>();
   const view = await render(LogTimelineChart, {
     inputs: { data, window },
     on: { windowChange },
@@ -77,6 +78,12 @@ async function focusSlider() {
 }
 
 describe('LogTimelineChart', () => {
+  it('selects every bar from the start of a window with an open end', async () => {
+    const { container } = await renderChart(timeline(), { from: at(57), to: null });
+
+    expect(selectedBuckets(container)).toEqual([57, 58, 59]);
+  });
+
   describe('time axis', () => {
     it('labels clock-aligned boundaries and ends at now', async () => {
       const { container } = await renderChart();

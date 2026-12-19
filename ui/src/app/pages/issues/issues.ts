@@ -42,6 +42,7 @@ import {
   IssueListStatus,
   STATUS_TABS,
   issueListRequest,
+  issueTimeFilters,
 } from '../../core/issue-list';
 import { IssueTrail } from '../../core/issue-trail';
 import { KeysetRequest, keysetList } from '../../core/keyset-list';
@@ -59,6 +60,8 @@ import {
   keyLabel,
   matches,
 } from '../../shared/keyboard';
+import { FilterChips } from '../../shared/filter-chips';
+import { pageWindow } from '../../shared/page-window';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
 import { ProjectLabel } from '../../shared/project-label';
 import { Sparkline } from '../../shared/sparkline';
@@ -79,6 +82,7 @@ const NEW_ISSUE_MS = 3_600_000;
     DatePipe,
     DecimalPipe,
     FormsModule,
+    FilterChips,
     RouterLink,
     Sparkline,
     LevelBadge,
@@ -122,6 +126,11 @@ export class IssuesPage {
   readonly status = this.url.select('status');
   readonly sort = this.url.select('sort');
   readonly release = this.url.select('release');
+  readonly window = this.url.select('window');
+  readonly windowChips = pageWindow({
+    window: this.window,
+    clear: () => this.url.set({ window: null }, { replaceUrl: true }),
+  });
   readonly releaseOptions = releaseOptions(this.release);
   readonly search = urlSearch();
 
@@ -143,7 +152,7 @@ export class IssuesPage {
     issueListRequest({
       project: this.filters.project(),
       environment: this.filters.environments(),
-      from: this.filters.from(),
+      ...issueTimeFilters(this.window(), this.filters.from()),
       status: this.status(),
       release: this.release(),
       sort: this.sort(),
@@ -212,7 +221,8 @@ export class IssuesPage {
     const where = environmentPhrase(this.filters.environments());
     const inEnvironments = where ? ` ${where}` : '';
     const range = this.filters.rangePhrase();
-    const within = range && this.status() !== 'muted' ? ` ${range}` : '';
+    const inRange = range && this.status() !== 'muted' ? ` ${range}` : '';
+    const within = this.window() ? ' in the selected time window' : inRange;
     const onRelease = this.release() ? ` on ${this.release()}` : '';
     return `No ${status}issues${onRelease}${matchPhrase}${inEnvironments}${within}.`;
   });
@@ -261,6 +271,10 @@ export class IssuesPage {
 
   retry(): void {
     this.list.retry();
+  }
+
+  clearWindow(): void {
+    this.url.set({ window: null });
   }
 
   setStatus(status: Status): void {

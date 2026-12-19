@@ -5,6 +5,7 @@ import { DEFAULT_RANGE, GLOBAL_FILTERS, RANGES, rangeStart } from './filters';
 import { KeysetRequest } from './keyset-list';
 import { IssueDetail, IssueFilters } from './models';
 import { toQueryParams } from './query-params';
+import { TimeWindow, WINDOW_PARAM } from './time-window';
 import { UrlValues, formatParams, param, parseParams } from './url-state';
 
 export const ISSUE_STATUSES = ['unresolved', 'resolved', 'muted', ''] as const;
@@ -24,6 +25,7 @@ export const ISSUE_LIST_PARAMS = {
   status: param.oneOf(ISSUE_STATUSES, 'unresolved'),
   sort: param.oneOf(ISSUE_SORTS, 'last_seen'),
   release: param.string(),
+  window: WINDOW_PARAM,
 };
 
 const LIST_URL = {
@@ -42,11 +44,20 @@ export function issueListRequest(filters: IssueFilters): KeysetRequest {
   return { url: `${API_BASE}/issues`, params: toQueryParams<IssueFilters>(filters) };
 }
 
+export function issueTimeFilters(
+  window: TimeWindow | null,
+  rangeFrom: string | undefined,
+): Pick<IssueFilters, 'from' | 'event_from' | 'event_to'> {
+  return window
+    ? { event_from: window.from, event_to: window.to ?? undefined }
+    : { from: rangeFrom };
+}
+
 export function viewRequest(view: IssueListView, now: number): KeysetRequest {
   return issueListRequest({
     project: view.project,
     environment: view.environment,
-    from: rangeStart(view.range, now),
+    ...issueTimeFilters(view.window, rangeStart(view.range, now)),
     status: view.status,
     release: view.release,
     sort: view.sort,
@@ -64,12 +75,14 @@ export function releaseIssuesLabel(count: number, release: string): string {
 
 export function viewHolding(issue: IssueDetail, view: IssueListView, now: number): IssueListView {
   const status = view.status && view.status !== issue.status ? issue.status : view.status;
-  const from = rangeStart(view.range, now);
+  const window = view.window && mayHaveEventIn(issue, view.window) ? view.window : null;
+  const from = window ? undefined : rangeStart(view.range, now);
   const environments = issue.env_stats.map((stat) => stat.environment);
   const query = view.query.toLowerCase();
   return {
     ...view,
     status,
+    window,
     range: from && !seenSince(issue, status, from) ? 'all' : view.range,
     project: view.project.length && !view.project.includes(issue.project_id) ? [] : view.project,
     environment: view.environment.some((name) => environments.includes(name))
@@ -89,13 +102,22 @@ export function viewParams(view: IssueListView): Params {
 export function viewLabel(view: IssueListView): string {
   const tab = STATUS_TABS.find((t) => t.value === view.status)!;
   const parts = [view.status ? tab.label : 'All issues'];
-  if (view.range !== DEFAULT_RANGE) {
+  if (view.window) {
+    parts.push('selected time window');
+  } else if (view.range !== DEFAULT_RANGE) {
     parts.push(RANGES.find((r) => r.value === view.range)!.label.toLowerCase());
   }
   if (view.project.length || view.environment.length || view.release || view.query) {
     parts.push('filtered');
   }
   return parts.join(', ');
+}
+
+function mayHaveEventIn(issue: IssueDetail, window: TimeWindow): boolean {
+  return (
+    Date.parse(issue.last_seen) >= Date.parse(window.from) &&
+    (window.to === null || Date.parse(issue.first_seen) < Date.parse(window.to))
+  );
 }
 
 function seenSince(issue: IssueDetail, status: IssueListStatus, from: string): boolean {

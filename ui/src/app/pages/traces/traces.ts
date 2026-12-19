@@ -31,6 +31,7 @@ import { keysetList } from '../../core/keyset-list';
 import { TraceFilters, TracePage, TraceSummary } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { toQueryParams } from '../../core/query-params';
+import { WINDOW_PARAM } from '../../core/time-window';
 import { param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import {
@@ -42,6 +43,7 @@ import {
   isPageShortcut,
   matches,
 } from '../../shared/keyboard';
+import { pageWindow } from '../../shared/page-window';
 import { ProjectLegend } from '../../shared/project-legend';
 import { RowLinks } from '../../shared/row-links';
 import { HELP_SHORTCUT, ShortcutsHelp } from '../../shared/shortcuts-help';
@@ -102,6 +104,7 @@ export class TracesPage {
     name: param.string(),
     op: param.string(),
     no_op: param.flag(),
+    window: WINDOW_PARAM,
   });
 
   readonly hasErrors = this.url.select('has_errors');
@@ -111,6 +114,11 @@ export class TracesPage {
   readonly name = this.url.select('name');
   readonly op = this.url.select('op');
   readonly noOp = this.url.select('no_op');
+  readonly window = this.url.select('window');
+  readonly windowChips = pageWindow({
+    window: this.window,
+    clear: () => this.url.set({ window: null }, { replaceUrl: true }),
+  });
   readonly search = urlSearch();
 
   private readonly list = keysetList<TracePage, TraceSummary>({
@@ -120,7 +128,8 @@ export class TracesPage {
         project: this.filters.project(),
         environment: this.filters.environments(),
         release: this.release(),
-        from: this.filters.from(),
+        from: this.window()?.from ?? this.filters.from(),
+        to: this.window()?.to ?? undefined,
         has_errors: this.hasErrors(),
         min_duration: this.minDuration(),
         max_duration: this.maxDuration(),
@@ -162,7 +171,7 @@ export class TracesPage {
 
   readonly hasFilters = computed(() => this.hasErrors() || this.filterChips().length > 0);
 
-  readonly widenTo = computed(() => widerRange(this.filters.range()));
+  readonly widenTo = computed(() => (this.window() ? null : widerRange(this.filters.range())));
 
   readonly emptyTitle = computed(() => {
     if (this.neverReceived()) return 'No traces yet.';
@@ -173,7 +182,8 @@ export class TracesPage {
     ];
     const match = matched.length > 0 ? `match ${matched.join(' and ')}` : null;
     const where = environmentPhrase(this.filters.environments());
-    return `${[lead, match, where, this.filters.rangePhrase()].filter(Boolean).join(' ')}.`;
+    const when = this.window() ? 'in the selected time window' : this.filters.rangePhrase();
+    return `${[lead, match, where, when].filter(Boolean).join(' ')}.`;
   });
 
   readonly filterChips = computed<FilterChip[]>(() => {
@@ -237,6 +247,10 @@ export class TracesPage {
     } else if (key === 'no_op') {
       this.url.set({ no_op: false });
     }
+  }
+
+  clearWindow(): void {
+    this.url.set({ window: null });
   }
 
   clearFilters(): void {

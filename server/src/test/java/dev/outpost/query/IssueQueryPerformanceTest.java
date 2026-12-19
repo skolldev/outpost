@@ -190,6 +190,19 @@ class IssueQueryPerformanceTest {
 	}
 
 	@Test
+	void anEventWindowReadsOnlyThePartitionsItReaches() {
+		Instant from = Instant.now().minus(1, ChronoUnit.DAYS);
+		QueryPlans.Built list = QueryPlans.issueListWithEventIn("", from, from.plus(1, ChronoUnit.HOURS));
+		PlanFacts facts = list.explain(jdbc);
+		String what = "the issue list within an event window";
+
+		assertThat(list.rows(jdbc)).as("Issues with an Event in the window").isNotEmpty();
+		QueryGuard.assertPrunesFrom(jdbc, facts, "event", from, what);
+		QueryGuard.assertNoSequentialScanOfTelemetry(jdbc, facts, what);
+		QueryGuard.assertNoTempFiles(facts, what);
+	}
+
+	@Test
 	void environmentFilterStaysOffTheEventTable() {
 		PlanFacts facts = QueryPlans
 			.issueList(null, List.of(seeded.environment()), null, null, null, null, null, "last_seen", null)

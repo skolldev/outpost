@@ -94,7 +94,8 @@
         Select a single Project to filter by Release
       </span>
     }
-    @if (status() === 'muted') {
+    <app-filter-chips [chips]="windowChips()" (remove)="clearWindow()" />
+    @if (status() === 'muted' && !window()) {
       <p class="text-xs text-muted-foreground">Every muted issue, whatever the time range.</p>
     }
   }

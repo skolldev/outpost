@@ -7,8 +7,8 @@ import { environmentPhrase, GlobalFilters } from '../../core/filters';
 import { keysetList } from '../../core/keyset-list';
 import { LogFilters, LogPage, LogRecord } from '../../core/models';
 import { toQueryParams } from '../../core/query-params';
+import { TimeWindow } from '../../core/time-window';
 import { valueOr } from '../../core/value-or';
-import { TimelineWindow } from '../../shared/log-timeline';
 import { ContextHalf, LogContext } from './log-context-view';
 import { LogVolume } from './log-volume';
 
@@ -46,7 +46,7 @@ export function logResults(options: {
   volume: () => Pick<LogVolume, 'loading' | 'total'>;
   query: Signal<string>;
   filtered: Signal<boolean>;
-  window: Signal<TimelineWindow | null>;
+  window: Signal<TimeWindow | null>;
 }): LogResults {
   const { live, filters, traceId, context, volume, query, filtered, window } = options;
   const locale = inject(LOCALE_ID);

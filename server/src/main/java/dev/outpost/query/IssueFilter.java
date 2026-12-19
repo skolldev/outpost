@@ -6,7 +6,13 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environment, List<String> statuses,
-		@Nullable String release, @Nullable Instant from, @Nullable Instant to, @Nullable String text) {
+		@Nullable String release, @Nullable Instant from, @Nullable Instant to, @Nullable String text,
+		TimeWindow eventWindow) {
+
+	IssueFilter(@Nullable List<Long> project, @Nullable List<String> environment, List<String> statuses,
+			@Nullable String release, @Nullable Instant from, @Nullable Instant to, @Nullable String text) {
+		this(project, environment, statuses, release, from, to, text, TimeWindow.ALL_TIME);
+	}
 
 	IssueFilter(@Nullable List<Long> project, @Nullable List<String> environment, @Nullable String status,
 			@Nullable String release, @Nullable Instant from, @Nullable Instant to, @Nullable String text) {
@@ -14,11 +20,16 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 	}
 
 	IssueFilter until(@Nullable Instant to) {
-		return new IssueFilter(project, environment, statuses, release, from, to, text);
+		return new IssueFilter(project, environment, statuses, release, from, to, text, eventWindow);
 	}
 
 	IssueFilter withStatus(String status) {
-		return new IssueFilter(project, environment, status, release, from, to, text);
+		return new IssueFilter(project, environment, blank(status) ? List.of() : List.of(status), release, from, to,
+				text, eventWindow);
+	}
+
+	IssueFilter withEventIn(TimeWindow eventWindow) {
+		return new IssueFilter(project, environment, statuses, release, from, to, text, eventWindow);
 	}
 
 	void appendTo(StringBuilder sql, List<Object> params) {
@@ -31,7 +42,10 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 			QuerySupport.appendInClause(sql, "status", statuses, params);
 		}
 		boolean windowed = !statuses.contains(IssueController.MUTED);
-		if (!blank(release)) {
+		if (!eventWindow.isAllTime()) {
+			appendEventInWindow(sql, params);
+		}
+		else if (!blank(release)) {
 			appendSeenOnRelease(sql, params, windowed && from != null ? " AND s.last_seen >= ?" : "",
 					windowed ? from : null);
 			if (windowed && to != null) {
@@ -57,6 +71,17 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 			params.add(QuerySupport.containing(text));
 			params.add(QuerySupport.containing(text));
 		}
+	}
+
+	private void appendEventInWindow(StringBuilder sql, List<Object> params) {
+		sql.append(" AND EXISTS (SELECT 1 FROM event e WHERE e.issue_id = issue.id");
+		eventWindow.appendTo(sql, "e.\"timestamp\"", params);
+		QuerySupport.appendInClause(sql, "e.environment", environment, params);
+		if (!blank(release)) {
+			sql.append(" AND e.release = ?");
+			params.add(release);
+		}
+		sql.append(")");
 	}
 
 	private void appendSeenOnRelease(StringBuilder sql, List<Object> params, String bound, @Nullable Instant at) {

@@ -68,11 +68,15 @@ public class IssueController {
 			@RequestParam(required = false) String release,
 			@RequestParam(required = false) Instant from,
 			@RequestParam(required = false) Instant to,
+			@RequestParam(name = "event_from", required = false) Instant eventFrom,
+			@RequestParam(name = "event_to", required = false) Instant eventTo,
 			@RequestParam(required = false) String query,
 			@RequestParam(defaultValue = "last_seen") String sort,
 			@RequestParam(required = false) String cursor) {
 
-		SearchQuery search = buildIssueQuery(project, environment, status, release, from, to, query, sort, cursor);
+		IssueFilter filter = new IssueFilter(project, environment, status, release, from, to, query)
+			.withEventIn(TimeWindow.between(eventFrom, eventTo));
+		SearchQuery search = buildIssueQuery(filter, sort, cursor);
 		KeysetPage page = issuePage(sort);
 
 		List<Map<String, Object>> rows = jdbc.query(search.sql(), this::mapIssue, search.params().toArray());
@@ -107,14 +111,17 @@ public class IssueController {
 
 	static SearchQuery buildIssueQuery(List<Long> project, List<String> environment, String status, String release,
 			Instant from, Instant to, String query, String sort, String cursor) {
+		return buildIssueQuery(new IssueFilter(project, environment, status, release, from, to, query), sort, cursor);
+	}
 
+	static SearchQuery buildIssueQuery(IssueFilter filter, String sort, String cursor) {
 		StringBuilder sql = new StringBuilder("""
 				SELECT id, project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, event_count,
 				       users_affected, drops_new_events, dropped_event_count, last_dropped_at
 				FROM issue WHERE 1=1
 				""");
 		List<Object> params = new ArrayList<>();
-		new IssueFilter(project, environment, status, release, from, to, query).appendTo(sql, params);
+		filter.appendTo(sql, params);
 
 		KeysetPage.Tail tail = issuePage(sort).build(cursor);
 		sql.append(tail.sql());

@@ -50,6 +50,12 @@ public final class QueryPlans {
 				cursor));
 	}
 
+	public static Built issueListWithEventIn(String status, Instant from, Instant to) {
+		IssueFilter filter = new IssueFilter(null, null, status, null, null, null, null)
+			.withEventIn(TimeWindow.between(from, to));
+		return Built.of(IssueController.buildIssueQuery(filter, "last_seen", null));
+	}
+
 	public static Built sparkline(List<Long> issueIds, Instant since) {
 		return Built.of(IssueController.buildSparklineQuery(issueIds, since));
 	}

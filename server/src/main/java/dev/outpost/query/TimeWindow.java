@@ -24,6 +24,10 @@ record TimeWindow(@Nullable Instant from, @Nullable Instant to, boolean clamped)
 		return new TimeWindow(earliest, upper, true);
 	}
 
+	boolean isAllTime() {
+		return from == null && to == null;
+	}
+
 	boolean contains(Instant at) {
 		return (from == null || !at.isBefore(from)) && (to == null || at.isBefore(to));
 	}

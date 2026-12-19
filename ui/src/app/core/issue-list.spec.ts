@@ -44,7 +44,49 @@ describe('issueListView', () => {
       sort: 'last_seen',
       release: '',
       query: '',
+      window: null,
     });
+  });
+});
+
+describe('a list narrowed to a time window', () => {
+  const NARROWED = view({ window: '2026-12-05T10:00:00Z..2026-12-05T10:30:00Z', range: '7d' });
+
+  it('asks for Issues with an Event in the window, not for the range', () => {
+    const { params } = viewRequest(NARROWED, NOW);
+
+    expect(params).toMatchObject({
+      event_from: '2026-12-05T10:00:00Z',
+      event_to: '2026-12-05T10:30:00Z',
+    });
+    expect(params).not.toHaveProperty('from');
+  });
+
+  it('is named by the window instead of the range', () => {
+    expect(viewLabel(NARROWED)).toBe('Unresolved, selected time window');
+  });
+
+  it('keeps the window for an issue that may have an Event inside it', () => {
+    expect(viewHolding(ISSUE, NARROWED, NOW)).toEqual(NARROWED);
+  });
+
+  it('drops the window for an issue last seen before it', () => {
+    const earlier = { ...ISSUE, last_seen: '2026-12-05T09:59:59Z' };
+
+    expect(viewHolding(earlier, NARROWED, NOW)).toMatchObject({ window: null, range: '7d' });
+  });
+
+  it('drops the window for an issue first seen once it had ended', () => {
+    const later = { ...ISSUE, first_seen: '2026-12-05T10:30:00Z' };
+
+    expect(viewHolding(later, NARROWED, NOW).window).toBeNull();
+  });
+
+  it('keeps an open window for an issue first seen since it began', () => {
+    const open = view({ window: '2026-12-05T10:00:00Z..' });
+    const later = { ...ISSUE, first_seen: '2026-12-05T11:00:00Z' };
+
+    expect(viewHolding(later, open, NOW)).toEqual(open);
   });
 });
 
@@ -156,6 +198,7 @@ describe('viewParams', () => {
       status: 'resolved',
       sort: null,
       release: null,
+      window: null,
       query: null,
     });
   });
