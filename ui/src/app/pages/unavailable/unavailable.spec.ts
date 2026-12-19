@@ -1,8 +1,8 @@
 import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
-import { Component } from '@angular/core';
+import { Component, DOCUMENT } from '@angular/core';
 import { provideRouter, Router, RouterOutlet } from '@angular/router';
-import { render, screen } from '@testing-library/angular';
+import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
@@ -37,14 +37,31 @@ const signedOut = () => new HttpResponse(null, { status: 401 });
 const badGateway = () => new HttpResponse(null, { status: 502 });
 
 async function open(url: string) {
+  const assign = vi.fn();
   const { fixture } = await render(Host, {
     providers: [
+      {
+        provide: DOCUMENT,
+        useFactory: () =>
+          new Proxy(document, {
+            get(target, key) {
+              if (key === 'location') return { origin: 'https://outpost.test', assign };
+              const value = Reflect.get(target, key, target);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          }),
+      },
       provideHttpClient(),
       provideRouter([
         { path: 'login', component: LoginStub },
         { path: 'unavailable', component: UnavailablePage },
         { path: 'logs', canActivate: [authGuard], component: LogsStub },
         { path: 'issues', canActivate: [authGuard], component: IssuesStub },
+        {
+          path: 'replaced',
+          canActivate: [authGuard],
+          loadComponent: () => Promise.reject(new Error('chunk is gone')),
+        },
         { path: 'admin', canActivate: [adminGuard], component: AdminStub },
       ]),
     ],
@@ -53,7 +70,7 @@ async function open(url: string) {
   const location = fixture.debugElement.injector.get(Location);
   location.go(url);
   await router.navigateByUrl(url);
-  return { router, location };
+  return { router, location, assign };
 }
 
 const tryAgain = () => screen.findByRole('button', { name: 'Try again' });
@@ -102,7 +119,7 @@ describe('opening a page while the session check fails', () => {
 
   it('opens the requested page once the check succeeds', async () => {
     server.use(http.get(ME, badGateway));
-    const { location } = await open(REQUESTED);
+    const { location, assign } = await open(REQUESTED);
 
     const check = held();
     server.use(http.get(ME, () => check.answer(signedIn)));
@@ -113,6 +130,7 @@ describe('opening a page while the session check fails', () => {
     check.release();
     expect(await screen.findByText('logs page')).toBeInTheDocument();
     expect(location.path()).toBe(REQUESTED);
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('can be retried again after another failure', async () => {
@@ -126,6 +144,18 @@ describe('opening a page while the session check fails', () => {
     check.release();
 
     expect(await tryAgain()).toBeEnabled();
+  });
+
+  it('loads the page in full when an upgrade replaced its chunk', async () => {
+    server.use(http.get(ME, badGateway));
+    const { assign } = await open('/replaced?tab=1');
+
+    server.use(http.get(ME, signedIn));
+    await userEvent.click(await tryAgain());
+
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledExactlyOnceWith('https://outpost.test/replaced?tab=1'),
+    );
   });
 
   it('goes to sign-in when the retry finds the session gone', async () => {

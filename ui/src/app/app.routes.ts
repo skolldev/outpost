@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 
 import { authGuard } from './core/auth.guard';
 import { RELEASES_ROUTES } from './pages/releases/releases.routes';
+import { UnavailablePage } from './pages/unavailable/unavailable';
 
 export const routes: Routes = [
   {
@@ -23,7 +24,7 @@ export const routes: Routes = [
   {
     path: 'unavailable',
     title: 'Outpost unavailable',
-    loadComponent: () => import('./pages/unavailable/unavailable').then((m) => m.UnavailablePage),
+    component: UnavailablePage,
   },
   {
     path: '',

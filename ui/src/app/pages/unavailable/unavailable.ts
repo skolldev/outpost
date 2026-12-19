@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideTowerControl } from '@ng-icons/lucide';
@@ -16,16 +16,25 @@ export class UnavailablePage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  private readonly browserLocation = inject(DOCUMENT).location;
+
   readonly checking = signal(false);
 
   async retry(): Promise<void> {
     this.checking.set(true);
+    const requested = this.router.parseUrl(
+      this.route.snapshot.queryParamMap.get('returnUrl') ?? '/issues',
+    );
     try {
-      await this.router.navigateByUrl(
-        this.route.snapshot.queryParamMap.get('returnUrl') ?? '/issues',
-      );
+      await this.router.navigateByUrl(requested);
+    } catch {
+      this.loadInFull(this.router.serializeUrl(requested));
     } finally {
       this.checking.set(false);
     }
+  }
+
+  private loadInFull(path: string): void {
+    this.browserLocation.assign(`${this.browserLocation.origin}${path}`);
   }
 }
