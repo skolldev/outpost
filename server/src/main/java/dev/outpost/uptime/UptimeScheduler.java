@@ -1,5 +1,6 @@
 package dev.outpost.uptime;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -11,7 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +23,8 @@ public class UptimeScheduler implements SmartLifecycle {
 	}
 
 	private static final Logger log = LoggerFactory.getLogger(UptimeScheduler.class);
+	private static final String FOREIGN_KEY_VIOLATION = "23503";
+
 	private final JdbcClient jdbc;
 	private final UptimeProber prober;
 	private final UptimeCheckService checkService;
@@ -126,15 +129,22 @@ public class UptimeScheduler implements SmartLifecycle {
 			var result = probeWithRetry(monitor);
 			checkService.recordResult(monitor.id(), monitor.intervalSeconds(), result);
 		}
-		catch (DataIntegrityViolationException e) {
-			log.debug("monitor {} deleted mid-probe", monitor.id());
-		}
 		catch (RuntimeException e) {
-			log.warn("uptime check for monitor {} failed: {}", monitor.id(), e.toString());
+			logLostCheck(monitor.id(), NestedExceptionUtils.getMostSpecificCause(e));
 		}
 		finally {
 			inFlight.remove(monitor.id());
 		}
+	}
+
+	private static void logLostCheck(long monitorId, Throwable cause) {
+		String sqlState = cause instanceof SQLException sqlException ? sqlException.getSQLState() : null;
+		if (FOREIGN_KEY_VIOLATION.equals(sqlState)) {
+			log.debug("monitor {} deleted mid-probe", monitorId);
+			return;
+		}
+		log.error("uptime check for monitor {} was not recorded: {}, SQLState {}", monitorId,
+				cause.getClass().getName(), sqlState);
 	}
 
 	private UptimeProber.ProbeResult probeWithRetry(DueMonitor monitor) {
