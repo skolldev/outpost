@@ -1,5 +1,6 @@
 package dev.outpost.ingest;
 
+import dev.outpost.logging.LogThrottle;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -31,6 +32,8 @@ public class EnvelopeSpool {
 	private static final Set<PosixFilePermission> FILE_PERMISSIONS =
 			PosixFilePermissions.fromString("rw-------");
 	private static final String FILE_GLOB = "envelope-*.spool";
+
+	private final LogThrottle undeletable = new LogThrottle(Duration.ofMinutes(1));
 
 	private final Set<Path> live = ConcurrentHashMap.newKeySet();
 
@@ -101,6 +104,7 @@ public class EnvelopeSpool {
 			catch (UnsupportedOperationException nonPosixFilesystemKeepsPlatformAcls) {
 			}
 			directoryReady = true;
+			log.info("spooling ingest to {}", directory);
 		}
 	}
 
@@ -151,7 +155,10 @@ public class EnvelopeSpool {
 			Files.deleteIfExists(path);
 		}
 		catch (IOException e) {
-			log.warn("failed to remove ingest spool file {}: {}", path, e.toString());
+			undeletable.suppressedSinceLastLine("delete")
+				.ifPresent(suppressed -> log.warn(
+						"failed to remove ingest spool file {}: {} ({} similar lines suppressed)", path, e.toString(),
+						suppressed));
 		}
 	}
 
@@ -215,7 +222,7 @@ public class EnvelopeSpool {
 		byte[] buffer = new byte[8192];
 		int total = 0;
 		while (true) {
-			int read = in.read(buffer, 0, Math.min(buffer.length, limit - total + 1));
+			int read = readFromClient(in, buffer, Math.min(buffer.length, limit - total + 1));
 			if (read < 0) {
 				return;
 			}
@@ -227,6 +234,15 @@ public class EnvelopeSpool {
 		}
 	}
 
+	private static int readFromClient(InputStream in, byte[] buffer, int length) throws ClientReadException {
+		try {
+			return in.read(buffer, 0, length);
+		}
+		catch (IOException e) {
+			throw new ClientReadException(e);
+		}
+	}
+
 	private EnvelopeParser.OversizeException oversize(String limitName, int limit) {
 		return new EnvelopeParser.OversizeException(
 				"envelope exceeds " + limitName + " size limit of " + limit + " bytes");
@@ -234,6 +250,16 @@ public class EnvelopeSpool {
 
 	public static class SpoolWriteException extends RuntimeException {
 		SpoolWriteException(IOException cause) {
+			super(cause);
+		}
+
+		boolean clientStoppedSending() {
+			return getCause() instanceof ClientReadException;
+		}
+	}
+
+	private static final class ClientReadException extends IOException {
+		ClientReadException(IOException cause) {
 			super(cause);
 		}
 	}

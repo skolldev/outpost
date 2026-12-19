@@ -6,11 +6,15 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class IngestQueue {
+
+	private static final Logger log = LoggerFactory.getLogger(IngestQueue.class);
 
 	private final BlockingQueue<QueuedEnvelope> queue;
 
@@ -19,6 +23,12 @@ public class IngestQueue {
 	private final EnvelopeSpool spool;
 
 	private final AtomicInteger outstanding = new AtomicInteger();
+
+	private final AtomicInteger rejectedWhileFull = new AtomicInteger();
+
+	private volatile boolean full;
+
+	private long fullSince;
 
 	public IngestQueue(@Value("${outpost.ingest.queue-capacity:50000}") int capacity, IngestMetrics metrics,
 			EnvelopeSpool spool) {
@@ -36,7 +46,35 @@ public class IngestQueue {
 			return true;
 		}
 		outstanding.decrementAndGet();
+		noteRejection();
 		return false;
+	}
+
+	private void noteRejection() {
+		rejectedWhileFull.incrementAndGet();
+		if (full) {
+			return;
+		}
+		synchronized (rejectedWhileFull) {
+			if (!full) {
+				fullSince = System.nanoTime();
+				full = true;
+				log.warn("ingest queue full at {} envelopes, answering 429", capacity);
+			}
+		}
+	}
+
+	private void noteRecovery() {
+		if (!full || queue.size() * 5L > capacity * 4L) {
+			return;
+		}
+		synchronized (rejectedWhileFull) {
+			if (full) {
+				full = false;
+				log.info("ingest queue accepting again after {}s, {} requests rejected",
+						TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - fullSince), rejectedWhileFull.getAndSet(0));
+			}
+		}
 	}
 
 	public List<QueuedEnvelope> nextBatch(int maxBatch, long lingerMillis) throws InterruptedException {
@@ -47,6 +85,7 @@ public class IngestQueue {
 		}
 		batch.add(first);
 		queue.drainTo(batch, maxBatch - 1);
+		noteRecovery();
 		return batch;
 	}
 

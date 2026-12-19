@@ -54,6 +54,22 @@ outpost:
     password: ${OUTPOST_ADMIN_PASSWORD:}
   mcp:
     query-timeout-seconds: ${OUTPOST_MCP_QUERY_TIMEOUT_SECONDS:15}
+  self-monitoring:
+    server-dsn: ${OUTPOST_SELF_MONITORING_SERVER_DSN:}
+    ui-dsn: ${OUTPOST_SELF_MONITORING_UI_DSN:}
+    environment: ${OUTPOST_SELF_MONITORING_ENVIRONMENT:production}
+    traces-sample-rate: ${OUTPOST_SELF_MONITORING_TRACES_SAMPLE_RATE:1.0}
+
+sentry:
+  environment: ${outpost.self-monitoring.environment}
+  send-default-pii: false
+  max-request-body-size: none
+  logs:
+    enabled: true
+  logging:
+    minimum-level: debug
+    minimum-breadcrumb-level: info
+    minimum-event-level: error
 
 management:
   server:

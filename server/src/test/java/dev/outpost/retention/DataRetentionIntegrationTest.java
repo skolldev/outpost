@@ -27,8 +27,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -46,6 +49,7 @@ import tools.jackson.databind.ObjectMapper;
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.retention.event-chunk-size=2", "outpost.retention.chunk-timeout-seconds=1" })
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class DataRetentionIntegrationTest {
 
 	@LocalServerPort
@@ -168,6 +172,33 @@ class DataRetentionIntegrationTest {
 		assertThat(count("uptime_incident")).isEqualTo(2);
 		assertThat(jdbc.sql("SELECT count(*) FROM uptime_incident WHERE closed_at IS NULL")
 			.query(Long.class).single()).isEqualTo(1);
+	}
+
+	@Test
+	void everyRunLeavesOneSummaryLineEvenWithNothingToDelete(CapturedOutput output) {
+		settings.save(false, 90);
+		scheduler.runOnce(Instant.parse("2026-07-19T02:00:00Z"));
+		settings.save(true, 60);
+		scheduler.runOnce(Instant.parse("2026-07-20T02:00:00Z"));
+
+		assertThat(output.getAll().lines().filter(line -> line.contains("data retention run finished"))).hasSize(2)
+			.satisfiesExactly(off -> assertThat(off).contains("keeping all telemetry", "0 steps timed out"),
+					on -> assertThat(on).contains("keeping 60 days", "0 projects deferred", "0 steps timed out"));
+	}
+
+	@Test
+	void uploadChunksNobodyAssembledAreReported(CapturedOutput output) {
+		Instant run = Instant.parse("2026-07-19T02:00:00Z");
+		jdbc.sql("DELETE FROM upload_chunk").update();
+		jdbc.sql("INSERT INTO upload_chunk (sha1, content, created_at) VALUES ('stale', '', ?), ('fresh', '', ?)")
+			.param(timestamp(run.minus(Duration.ofHours(25))))
+			.param(timestamp(run.minus(Duration.ofHours(23))))
+			.update();
+
+		scheduler.runOnce(run);
+
+		assertThat(output.getAll()).contains("1 upload chunks were staged over 24 h ago");
+		jdbc.sql("DELETE FROM upload_chunk").update();
 	}
 
 	@Test

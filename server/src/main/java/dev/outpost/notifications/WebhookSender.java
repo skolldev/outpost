@@ -6,18 +6,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.concurrent.Executors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
 public class WebhookSender {
 
-	public record Result(boolean success, String errorDetail) {
+	public record Result(boolean success, String errorDetail, String loggableCause, int attempts) {
 	}
 
-	private static final Logger log = LoggerFactory.getLogger(WebhookSender.class);
 	private static final int MAX_ERROR_LENGTH = 1000;
 
 	private final HttpClient client = HttpClient.newBuilder()
@@ -49,28 +46,32 @@ public class WebhookSender {
 			.build();
 
 		String lastError = null;
+		String loggableCause = null;
+		int attempts = 0;
 		for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+			attempts = attempt;
 			try {
 				HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
 				int status = response.statusCode();
 				if (status >= 200 && status < 300) {
-					return new Result(true, null);
+					return new Result(true, null, null, attempt);
 				}
 				lastError = "HTTP " + status;
+				loggableCause = lastError;
 			}
 			catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
-				return new Result(false, "interrupted");
+				return new Result(false, "interrupted", "interrupted", attempt);
 			}
 			catch (Exception e) {
 				lastError = truncate(e.toString());
+				loggableCause = e.getClass().getSimpleName();
 			}
 			if (attempt < maxAttempts && !backoff(attempt)) {
 				break;
 			}
 		}
-		log.debug("webhook delivery to {} failed after {} attempts: {}", url, maxAttempts, lastError);
-		return new Result(false, lastError);
+		return new Result(false, lastError, loggableCause, attempts);
 	}
 
 	private boolean backoff(int attempt) {

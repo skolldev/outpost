@@ -27,14 +27,25 @@ public class ArtifactBundleService {
 
 	private static final long MAX_FILE_SIZE = 256L * 1024 * 1024;
 
+	private static final int LARGE_BUNDLE_BYTES = 64 * 1024 * 1024;
+
 	private static final Logger log = LoggerFactory.getLogger(ArtifactBundleService.class);
 
 	public sealed interface AssembleResult {
 		record MissingChunks(List<String> missing) implements AssembleResult {
 		}
-		record Error(String detail) implements AssembleResult {
+		record Error(String reason, String detail) implements AssembleResult {
 		}
-		record Ok() implements AssembleResult {
+		record AlreadyStored(long bundleId) implements AssembleResult {
+		}
+		record Stored(long bundleId, int bytes, ArtifactCounts artifacts, String release) implements AssembleResult {
+		}
+	}
+
+	public record ArtifactCounts(int stored, int alreadyKnown, int withoutDebugId, int missingFromZip) {
+
+		boolean incomplete() {
+			return withoutDebugId > 0 || missingFromZip > 0 || stored + alreadyKnown == 0;
 		}
 	}
 
@@ -64,7 +75,7 @@ public class ArtifactBundleService {
 			.optional();
 		if (existing.isPresent()) {
 			associateReleases(existing.get(), projectSlugs, release);
-			return new AssembleResult.Ok();
+			return new AssembleResult.AlreadyStored(existing.get());
 		}
 
 		Map<String, byte[]> staged = new LinkedHashMap<>();
@@ -84,19 +95,22 @@ public class ArtifactBundleService {
 		staged.values().forEach(bytes -> assembled.writeBytes(bytes));
 		byte[] bundle = assembled.toByteArray();
 		if (!ChunkUploadController.sha1(bundle).equals(checksum)) {
-			return new AssembleResult.Error("bundle checksum mismatch");
+			return new AssembleResult.Error("checksum_mismatch", "bundle checksum mismatch");
 		}
 
+		if (bundle.length > LARGE_BUNDLE_BYTES) {
+			log.info("unzipping a large artifact bundle in memory: {} bytes, {} chunks", bundle.length, staged.size());
+		}
 		Map<String, byte[]> files;
 		try {
 			files = unzip(bundle);
 		}
 		catch (IOException e) {
-			return new AssembleResult.Error("bundle is not a valid zip: " + e.getMessage());
+			return new AssembleResult.Error("invalid_zip", "bundle is not a valid zip: " + e.getMessage());
 		}
 		byte[] manifestBytes = files.get("manifest.json");
 		if (manifestBytes == null) {
-			return new AssembleResult.Error("bundle has no manifest.json");
+			return new AssembleResult.Error("no_manifest", "bundle has no manifest.json");
 		}
 		JsonNode manifest = mapper.readTree(manifestBytes);
 
@@ -105,7 +119,7 @@ public class ArtifactBundleService {
 			.param(bundle)
 			.query(Long.class)
 			.single();
-		int inserted = insertArtifacts(bundleId, manifest, files);
+		ArtifactCounts artifacts = insertArtifacts(bundleId, manifest, files);
 		if (release == null && manifest.hasNonNull("release")) {
 			release = manifest.get("release").asString();
 		}
@@ -113,13 +127,15 @@ public class ArtifactBundleService {
 		jdbc.sql("DELETE FROM upload_chunk WHERE sha1 = ANY(string_to_array(?, ','))")
 			.param(String.join(",", staged.keySet()))
 			.update();
-		log.info("assembled artifact bundle {} ({} artifacts, release {})", checksum, inserted, release);
 		events.publishEvent(new BundleAssembledEvent(bundleId, projectSlugs, release));
-		return new AssembleResult.Ok();
+		return new AssembleResult.Stored(bundleId, bundle.length, artifacts, release);
 	}
 
-	private int insertArtifacts(long bundleId, JsonNode manifest, Map<String, byte[]> files) {
+	private ArtifactCounts insertArtifacts(long bundleId, JsonNode manifest, Map<String, byte[]> files) {
 		int inserted = 0;
+		int alreadyKnown = 0;
+		int withoutDebugId = 0;
+		int missingFromZip = 0;
 		JsonNode manifestFiles = manifest.path("files");
 		for (Map.Entry<String, JsonNode> property : manifestFiles.properties()) {
 			JsonNode info = property.getValue();
@@ -129,11 +145,16 @@ public class ArtifactBundleService {
 			}
 			String debugId = header(info.path("headers"), "debug-id");
 			byte[] content = files.get(property.getKey());
-			if (debugId == null || content == null) {
+			if (debugId == null) {
+				withoutDebugId++;
+				continue;
+			}
+			if (content == null) {
+				missingFromZip++;
 				continue;
 			}
 			String filePath = info.hasNonNull("url") ? info.get("url").asString() : property.getKey();
-			inserted += jdbc.sql("""
+			int stored = jdbc.sql("""
 					INSERT INTO artifact (bundle_id, debug_id, artifact_type, file_path, headers, content)
 					VALUES (?, ?, ?, ?, ?::jsonb, ?)
 					ON CONFLICT (debug_id, artifact_type) DO NOTHING
@@ -145,8 +166,10 @@ public class ArtifactBundleService {
 				.param(mapper.writeValueAsString(info.path("headers")))
 				.param(gzip(content))
 				.update();
+			inserted += stored;
+			alreadyKnown += 1 - stored;
 		}
-		return inserted;
+		return new ArtifactCounts(inserted, alreadyKnown, withoutDebugId, missingFromZip);
 	}
 
 	private void associateReleases(long bundleId, List<String> projectSlugs, String release) {
@@ -159,7 +182,7 @@ public class ArtifactBundleService {
 				.query(Long.class)
 				.optional();
 			if (projectId.isEmpty()) {
-				log.warn("assemble: unknown project slug {}, skipping release association", slug);
+				log.warn("artifact bundle {} not linked to a release: unknown project slug {}", bundleId, slug);
 				continue;
 			}
 			jdbc.sql("INSERT INTO release (project_id, version) VALUES (?, ?) ON CONFLICT (project_id, version) DO NOTHING")

@@ -32,7 +32,7 @@ public class AdminBootstrap implements ApplicationRunner {
 					+ "the UI is unreachable until an admin is seeded");
 			return;
 		}
-		users.create(email, password, "admin");
-		log.info("seeded initial admin user {}", email);
+		long admin = users.create(email, password, "admin").id();
+		log.info("seeded initial admin user {}", admin);
 	}
 }

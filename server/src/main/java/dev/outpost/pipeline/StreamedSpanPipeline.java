@@ -3,6 +3,7 @@ package dev.outpost.pipeline;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import dev.outpost.ingest.IngestItem;
+import dev.outpost.ingest.IngestMetrics;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -10,14 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 public class StreamedSpanPipeline {
-
-	private static final Logger log = LoggerFactory.getLogger(StreamedSpanPipeline.class);
 
 	private static final List<String> MEASUREMENT_OP_PREFIXES = List.of("ui.interaction.", "ui.webvital.");
 
@@ -27,17 +24,20 @@ public class StreamedSpanPipeline {
 	public StreamedSpans process(IngestItem.SpanBatch batch) {
 		List<ProcessedTransaction> segments = new ArrayList<>();
 		List<ProcessedSpan> spans = new ArrayList<>();
+		SkippedRows skipped = new SkippedRows(batch.projectId(), IngestMetrics.Signal.SPAN);
 		for (JsonNode item : batch.payload().path("items")) {
 			if (!item.isObject()) {
+				skipped.notAnObject();
 				continue;
 			}
 			try {
 				process(item, batch, segments, spans);
 			}
 			catch (RuntimeException e) {
-				log.warn("dropping unprocessable streamed span for project {}: {}", batch.projectId(), e.toString());
+				skipped.failed(e);
 			}
 		}
+		skipped.report(segments.size() + spans.size());
 		return new StreamedSpans(segments, spans);
 	}
 

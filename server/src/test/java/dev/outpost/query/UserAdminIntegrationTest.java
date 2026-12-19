@@ -10,8 +10,11 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -25,6 +28,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class UserAdminIntegrationTest {
 
 	private static final String USERS = "/api/internal/users";
@@ -97,6 +101,34 @@ class UserAdminIntegrationTest {
 	@Test
 	void returnsNotFoundForAnUnknownId() {
 		assertThat(delete(USERS + "/999999", adminCookie).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void theLogNamesWhoDeletedWhomByIdAndNeverByEmail(CapturedOutput output) {
+		long memberId = createUser("logged-member@test.local", "member-password", "member");
+		long adminId = idOf(list(), "admin@test.local");
+
+		delete(USERS + "/" + memberId, adminCookie);
+
+		assertThat(output.getAll())
+			.contains("user " + memberId + " with role member deleted by user " + adminId)
+			.doesNotContain("logged-member@test.local");
+	}
+
+	@Test
+	void repeatedWrongPasswordsForAnAccountAreOneLineWithoutTheEmail(CapturedOutput output) {
+		long memberId = createUser("guessed@test.local", "member-password", "member");
+
+		for (int i = 0; i < 3; i++) {
+			ResponseEntity<Map> refused = rest.postForEntity(url("/api/internal/auth/login"),
+					Map.of("email", "guessed@test.local", "password", "private-guess"), Map.class);
+			assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+			assertThat(refused.getBody()).isEqualTo(Map.of("detail", "invalid credentials"));
+		}
+
+		assertThat(output.getAll()).containsOnlyOnce("sign-in refused for user " + memberId + ": wrong password")
+			.doesNotContain("guessed@test.local")
+			.doesNotContain("private-guess");
 	}
 
 	private long createUser(String email, String password, String role) {

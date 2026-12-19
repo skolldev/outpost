@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { Api } from './api';
 import { Feedback, Outcome, UNDO_WINDOW_MS } from './feedback';
 import { IssueDetail, IssueState } from './models';
+import { SelfMonitoring } from './self-monitoring';
 
 export const UNRESOLVED: IssueState = { status: 'unresolved', drops_new_events: false };
 export const RESOLVED: IssueState = { status: 'resolved', drops_new_events: false };
@@ -27,6 +28,7 @@ interface LastChange {
 export class IssueStatusChanges {
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
+  private readonly monitoring = inject(SelfMonitoring);
   private last: LastChange | null = null;
 
   readonly pending = signal(false);
@@ -80,6 +82,12 @@ export class IssueStatusChanges {
     const updated = results.flatMap((result) =>
       result.status === 'fulfilled' ? [result.value] : [],
     );
+    this.monitoring.log('info', 'Issue status changed', {
+      status: targets[0].status,
+      drops_new_events: targets[0].drops_new_events,
+      issues: updated.length,
+      failed: targets.length - updated.length,
+    });
     if (updated.length < targets.length) {
       this.feedback.error(
         targets.length === 1

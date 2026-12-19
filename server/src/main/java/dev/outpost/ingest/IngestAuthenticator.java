@@ -1,20 +1,26 @@
 package dev.outpost.ingest;
 
+import dev.outpost.logging.LogThrottle;
 import tools.jackson.databind.JsonNode;
 import java.net.URI;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
 public class IngestAuthenticator {
 
+	private static final Logger log = LoggerFactory.getLogger(IngestAuthenticator.class);
 	private static final Pattern SENTRY_KEY = Pattern.compile("sentry_key\\s*=\\s*([^,\\s]+)");
 	private static final int KEY_CACHE_SIZE = 1_024;
 
+	private final LogThrottle refusals = new LogThrottle(Duration.ofMinutes(10));
 	private final JdbcClient jdbc;
 	private final Map<ProjectKey, Boolean> keyValidityCache = new LinkedHashMap<>(KEY_CACHE_SIZE, 0.75f, true) {
 		@Override
@@ -52,6 +58,17 @@ public class IngestAuthenticator {
 	}
 
 	public boolean isValidKey(long projectId, String publicKey) {
+		boolean valid = isActiveKey(projectId, publicKey);
+		if (!valid) {
+			refusals.suppressedSinceLastLine("refused")
+				.ifPresent(suppressed -> log.info(
+						"refused ingest for project {}: no active Project Key ({} other refusals since the last line)",
+						projectId, suppressed));
+		}
+		return valid;
+	}
+
+	private boolean isActiveKey(long projectId, String publicKey) {
 		if (publicKey == null) {
 			return false;
 		}

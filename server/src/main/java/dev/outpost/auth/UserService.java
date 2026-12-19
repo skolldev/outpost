@@ -1,10 +1,14 @@
 package dev.outpost.auth;
 
+import dev.outpost.logging.LogThrottle;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -13,6 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
+
+	private static final Logger log = LoggerFactory.getLogger(UserService.class);
+
+	private static final String NO_SUCH_ACCOUNT = "no such account";
 
 	public static final int MIN_PASSWORD_LENGTH = 8;
 
@@ -28,6 +36,7 @@ public class UserService {
 		return password != null && password.codePointCount(0, password.length()) >= MIN_PASSWORD_LENGTH;
 	}
 
+	private final LogThrottle refusedSignIns = new LogThrottle(Duration.ofMinutes(5));
 	private final JdbcClient jdbc;
 	private final PasswordEncoder passwordEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
 
@@ -44,12 +53,26 @@ public class UserService {
 	}
 
 	public Optional<User> authenticate(String email, String password) {
-		return jdbc.sql("SELECT id, email, password_hash, role, created_at FROM app_user WHERE lower(email) = lower(?)")
+		Optional<UserWithHash> account = jdbc
+			.sql("SELECT id, email, password_hash, role, created_at FROM app_user WHERE lower(email) = lower(?)")
 			.param(email)
 			.query((rs, i) -> new UserWithHash(mapUser(rs, i), rs.getString("password_hash")))
-			.optional()
-			.filter(u -> passwordEncoder.matches(password, u.passwordHash()))
+			.optional();
+		Optional<User> signedIn = account.filter(u -> passwordEncoder.matches(password, u.passwordHash()))
 			.map(UserWithHash::user);
+		if (signedIn.isEmpty()) {
+			logRefusedSignIn(account.map(UserWithHash::user));
+		}
+		return signedIn;
+	}
+
+	private void logRefusedSignIn(Optional<User> account) {
+		Object key = account.<Object>map(User::id).orElse(NO_SUCH_ACCOUNT);
+		refusedSignIns.suppressedSinceLastLine(key)
+			.ifPresent(suppressed -> account.ifPresentOrElse(
+					user -> log.warn("sign-in refused for user {}: wrong password ({} more since the last line)", user.id(),
+							suppressed),
+					() -> log.warn("sign-in refused: no such account ({} more since the last line)", suppressed)));
 	}
 
 	public List<ListedUser> list() {

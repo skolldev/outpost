@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +51,7 @@ public class DataRetentionService {
 	private final EventIssueLock eventIssueLock;
 	private final int eventChunkSize;
 	private final int chunkTimeoutSeconds;
+	private final AtomicInteger timedOutSteps = new AtomicInteger();
 
 	public DataRetentionService(JdbcClient jdbc, PlatformTransactionManager transactionManager,
 			PartitionManager partitions, EventIssueLock eventIssueLock,
@@ -72,6 +74,10 @@ public class DataRetentionService {
 		this.chunkTimeoutSeconds = chunkTimeoutSeconds;
 	}
 
+	int timedOutStepsSinceStart() {
+		return timedOutSteps.get();
+	}
+
 	public CleanupResult cleanup(Instant cutoff) {
 		Timestamp timestamp = Timestamp.from(cutoff);
 		int events = 0;
@@ -80,6 +86,7 @@ public class DataRetentionService {
 		List<Long> projectIds = jdbc.sql("SELECT id FROM project ORDER BY id").query(Long.class).list();
 
 		for (long projectId : projectIds) {
+			int projectEvents = 0;
 			while (true) {
 				ProjectChunk chunk;
 				try {
@@ -88,10 +95,11 @@ public class DataRetentionService {
 				}
 				catch (RuntimeException e) {
 					if (!isTimeout(e)) {
-						throw e;
+						throw new IllegalStateException("retention failed for project " + projectId, e);
 					}
 					deferredProjects++;
-					log.warn("deferring retention for project {} after a cleanup chunk timed out", projectId);
+					log.warn("deferring retention for project {}: a cleanup chunk passed {} s, {} events deleted before it",
+							projectId, chunkTimeoutSeconds, projectEvents);
 					break;
 				}
 				if (!chunk.acquired()) {
@@ -100,6 +108,7 @@ public class DataRetentionService {
 					break;
 				}
 				events += chunk.events();
+				projectEvents += chunk.events();
 				issues += chunk.issues();
 				if (chunk.events() < eventChunkSize) {
 					break;
@@ -264,6 +273,13 @@ public class DataRetentionService {
 				() -> boundaryDelete("DELETE FROM notification_history WHERE created_at < ?", Timestamp.from(cutoff)));
 	}
 
+	long uploadChunksStagedBefore(Instant cutoff) {
+		return jdbc.sql("SELECT count(*) FROM upload_chunk WHERE created_at < ?")
+			.param(Timestamp.from(cutoff))
+			.query(Long.class)
+			.single();
+	}
+
 	private int dropExpiredPartitions(String table, Instant cutoff) {
 		return runStep(table + " partition drop", 0,
 				() -> partitions.dropExpiredPartitions(table, cutoff, chunkTimeoutSeconds));
@@ -295,9 +311,10 @@ public class DataRetentionService {
 		}
 		catch (RuntimeException e) {
 			if (!isTimeout(e)) {
-				throw e;
+				throw new IllegalStateException("retention step '" + description + "' failed", e);
 			}
-			log.warn("deferring retention step '{}' after it timed out", description);
+			timedOutSteps.incrementAndGet();
+			log.warn("deferring retention step '{}': it passed {} s", description, chunkTimeoutSeconds);
 			return timeoutFallback;
 		}
 	}

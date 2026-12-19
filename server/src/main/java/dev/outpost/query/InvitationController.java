@@ -1,6 +1,7 @@
 package dev.outpost.query;
 
 import dev.outpost.auth.InvitationService;
+import dev.outpost.auth.UserActions;
 import dev.outpost.auth.UserService;
 import dev.outpost.config.OutpostProperties;
 import java.time.Instant;
@@ -39,11 +40,14 @@ public class InvitationController {
 	private final InvitationService invitations;
 	private final UserService users;
 	private final OutpostProperties properties;
+	private final UserActions actions;
 
-	public InvitationController(InvitationService invitations, UserService users, OutpostProperties properties) {
+	public InvitationController(InvitationService invitations, UserService users, OutpostProperties properties,
+			UserActions actions) {
 		this.invitations = invitations;
 		this.users = users;
 		this.properties = properties;
+		this.actions = actions;
 	}
 
 	@GetMapping
@@ -67,6 +71,8 @@ public class InvitationController {
 		}
 		InvitationService.CreatedInvitation created = invitations.create(request.role(), note, creator.id());
 		InvitationService.Invitation invitation = created.invitation();
+		actions.completed(authentication, "invitation {} created with role {}, expiring {},", invitation.id(),
+				invitation.role(), invitation.expiresAt());
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(new CreatedInvitationResponse(invitation.id(), invitation.role(), invitation.note(),
 					invitation.createdAt(), invitation.expiresAt(),
@@ -74,7 +80,11 @@ public class InvitationController {
 	}
 
 	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> revoke(@PathVariable long id) {
-		return invitations.revoke(id) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+	public ResponseEntity<Void> revoke(@PathVariable long id, Authentication authentication) {
+		if (!invitations.revoke(id)) {
+			return ResponseEntity.notFound().build();
+		}
+		actions.completed(authentication, "invitation {} revoked", id);
+		return ResponseEntity.noContent().build();
 	}
 }

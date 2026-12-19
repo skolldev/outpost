@@ -2,6 +2,10 @@ package dev.outpost.uptime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.sun.net.httpserver.HttpServer;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.UserService;
@@ -9,19 +13,29 @@ import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
 import dev.outpost.support.UptimeDailyRollup;
 import dev.outpost.uptime.UptimeProber.ProbeResult;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -36,6 +50,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.uptime.tick-millis=100", "outpost.uptime.retry-delay-millis=200" })
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class UptimeIntegrationTest {
 
 	@LocalServerPort
@@ -62,8 +77,15 @@ class UptimeIntegrationTest {
 	final AtomicInteger stubRequests = new AtomicInteger();
 	final AtomicInteger flakyRequests = new AtomicInteger();
 
+	final Logger schedulerLogger = (Logger) LoggerFactory.getLogger(UptimeScheduler.class);
+	final ListAppender<ILoggingEvent> schedulerLog = new ListAppender<>();
+
 	@BeforeEach
 	void setUp() throws IOException {
+		schedulerLog.list = new CopyOnWriteArrayList<>();
+		schedulerLog.start();
+		schedulerLogger.setLevel(Level.DEBUG);
+		schedulerLogger.addAppender(schedulerLog);
 		jdbc.sql("DELETE FROM uptime_monitor").update();
 		jdbc.sql("DELETE FROM app_user WHERE email <> 'admin@test.local'").update();
 		jdbc.sql("DELETE FROM project").update();
@@ -98,6 +120,8 @@ class UptimeIntegrationTest {
 	@AfterEach
 	void tearDown() {
 		stub.stop(0);
+		schedulerLogger.detachAppender(schedulerLog);
+		schedulerLogger.setLevel(null);
 	}
 
 	@Test
@@ -234,7 +258,7 @@ class UptimeIntegrationTest {
 	}
 
 	@Test
-	void thirdConsecutiveFailureOpensIncidentAndSuccessClosesIt() {
+	void thirdConsecutiveFailureOpensIncidentAndSuccessClosesIt(CapturedOutput output) {
 		long id = insertMonitor(stubUrl("/health"), 3600);
 
 		checkService.recordResult(id, 3600, failure());
@@ -265,6 +289,9 @@ class UptimeIntegrationTest {
 			.param(id)
 			.query(Long.class)
 			.single()).isEqualTo(2);
+		assertThat(output.getAll().lines().filter(line -> line.contains(" opened for monitor " + id + ":"))).hasSize(2);
+		assertThat(output.getAll().lines().filter(line -> line.contains(" closed for monitor " + id + " after")))
+			.hasSize(1);
 	}
 
 	@Test
@@ -322,6 +349,78 @@ class UptimeIntegrationTest {
 	}
 
 	@Test
+	void aFailureWhoseBodyContainsNulIsRecordedAndOpensAnIncident() {
+		stub.createContext("/nul", exchange -> {
+			byte[] body = "before\0after".getBytes(StandardCharsets.UTF_8);
+			exchange.getResponseHeaders().add("Content-Type", "text/plain");
+			exchange.sendResponseHeaders(500, body.length);
+			exchange.getResponseBody().write(body);
+			exchange.close();
+		});
+		long id = insertMonitor(stubUrl("/nul"), 3600);
+		jdbc.sql("UPDATE uptime_monitor SET consecutive_failures = 2, next_check_at = now() WHERE id = ?")
+			.param(id)
+			.update();
+
+		awaitCheck(id);
+
+		assertThat(jdbc.sql("SELECT response_excerpt FROM uptime_check WHERE monitor_id = ? AND NOT success")
+			.param(id)
+			.query(String.class)
+			.list()).containsExactly("before\uFFFDafter");
+		assertThat(jdbc.sql("SELECT consecutive_failures FROM uptime_monitor WHERE id = ?")
+			.param(id)
+			.query(Integer.class)
+			.single()).isEqualTo(3);
+		assertThat(openIncidents(id)).isEqualTo(1);
+	}
+
+	@Test
+	void aFailureWhoseStatusLineContainsNulIsRecorded() throws IOException {
+		assertRawResponseIsRecordedAsAFailure("garbage\uFFFDline", "garbage\0line\r\n\r\n");
+	}
+
+	@Test
+	void aFailureWhoseHeaderContainsNulIsRecorded() throws IOException {
+		assertRawResponseIsRecordedAsAFailure("a\uFFFDb",
+				"HTTP/1.1 500 Oops\r\nServer: a\0b\r\nContent-Length: 0\r\n\r\n");
+	}
+
+	private void assertRawResponseIsRecordedAsAFailure(String storedError, String response) throws IOException {
+		try (ServerSocket server = new ServerSocket(0)) {
+			Thread.ofVirtual().start(() -> {
+				while (!server.isClosed()) {
+					try (Socket socket = server.accept()) {
+						new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII))
+							.lines()
+							.takeWhile(line -> !line.isEmpty())
+							.count();
+						socket.getOutputStream().write(response.getBytes(StandardCharsets.US_ASCII));
+					}
+					catch (IOException serverClosed) {
+					}
+				}
+			});
+			long id = insertMonitor("http://localhost:" + server.getLocalPort() + "/", 3600);
+			jdbc.sql("UPDATE uptime_monitor SET next_check_at = now() WHERE id = ?").param(id).update();
+
+			awaitCheck(id);
+
+			assertThat(jdbc.sql("SELECT error FROM uptime_check WHERE monitor_id = ? AND NOT success")
+				.param(id)
+				.query(String.class)
+				.list()).singleElement().asString().contains(storedError);
+		}
+	}
+
+	private void awaitCheck(long id) {
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		while (Instant.now().isBefore(deadline) && checkCount(id) == 0) {
+			sleep();
+		}
+	}
+
+	@Test
 	void schedulerDefersMonitorWhenRecordingResultFails() {
 		stubStatus = 500;
 		long id = insertMonitor(stubUrl("/health"), 30);
@@ -335,6 +434,11 @@ class UptimeIntegrationTest {
 		while (Instant.now().isBefore(deadline) && stubRequests.get() < 2) {
 			sleep();
 		}
+		ILoggingEvent lost = awaitSchedulerLog();
+		assertThat(lost.getLevel()).isEqualTo(Level.ERROR);
+		assertThat(lost.getFormattedMessage()).isEqualTo("uptime check for monitor " + id
+				+ " was not recorded: org.postgresql.util.PSQLException, SQLState 22003");
+		assertThat(lost.getThrowableProxy()).isNull();
 		assertThat(stubRequests.get()).isEqualTo(2);
 
 		for (int i = 0; i < 5; i++) {
@@ -347,6 +451,37 @@ class UptimeIntegrationTest {
 			.param(id)
 			.query(Boolean.class)
 			.single()).isTrue();
+	}
+
+	@Test
+	void aMonitorDeletedMidProbeIsNotLoggedAsAnError() {
+		stub.createContext("/deletes-its-monitor", exchange -> {
+			jdbc.sql("DELETE FROM uptime_monitor").update();
+			exchange.sendResponseHeaders(200, -1);
+			exchange.close();
+		});
+		long id = insertMonitor(stubUrl("/deletes-its-monitor"), 3600);
+		jdbc.sql("UPDATE uptime_monitor SET next_check_at = now() WHERE id = ?").param(id).update();
+
+		ILoggingEvent deleted = awaitSchedulerLog();
+
+		assertThat(deleted.getLevel()).isEqualTo(Level.DEBUG);
+		assertThat(deleted.getFormattedMessage()).isEqualTo("monitor " + id + " deleted mid-probe");
+	}
+
+	private ILoggingEvent awaitSchedulerLog() {
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
+		while (Instant.now().isBefore(deadline) && linesAboutChecks().isEmpty()) {
+			sleep();
+		}
+		assertThat(linesAboutChecks()).hasSize(1);
+		return linesAboutChecks().getFirst();
+	}
+
+	private List<ILoggingEvent> linesAboutChecks() {
+		return schedulerLog.list.stream()
+			.filter(line -> !line.getFormattedMessage().startsWith("uptime tick: "))
+			.toList();
 	}
 
 	@Test

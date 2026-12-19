@@ -1,11 +1,13 @@
 package dev.outpost.ingest;
 
+import dev.outpost.logging.LogThrottle;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PushbackInputStream;
+import java.time.Duration;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,6 +19,8 @@ public class EnvelopeParser {
 	private static final Logger log = LoggerFactory.getLogger(EnvelopeParser.class);
 
 	public static final int MAX_ITEM_BYTES = 1024 * 1024;
+
+	private final LogThrottle oversizedAttachments = new LogThrottle(Duration.ofMinutes(10));
 
 	private final ObjectMapper mapper;
 
@@ -51,6 +55,9 @@ public class EnvelopeParser {
 					if (!"attachment".equals(itemHeader.path("type").asString())) {
 						throw new OversizeException("item exceeds " + MAX_ITEM_BYTES + " bytes");
 					}
+					oversizedAttachments.suppressedSinceLastLine("attachment")
+						.ifPresent(suppressed -> log.debug("skipping an attachment of {} bytes, the limit is {}",
+								payloadLength, MAX_ITEM_BYTES));
 					skipExactly(in, payloadLength);
 					consumeOptionalNewline(in);
 					continue;
@@ -88,7 +95,6 @@ public class EnvelopeParser {
 			return node != null && node.isObject() ? node : null;
 		}
 		catch (tools.jackson.core.JacksonException e) {
-			log.debug("dropping item with malformed JSON payload: {}", e.getMessage());
 			return null;
 		}
 	}

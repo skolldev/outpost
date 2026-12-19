@@ -10,6 +10,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/internal/uptime")
 public class UptimeController {
+
+	private static final Logger log = LoggerFactory.getLogger(UptimeController.class);
 
 	private static final Set<Integer> ALLOWED_INTERVALS = Set.of(30, 60, 300, 900, 3600);
 
@@ -82,6 +86,8 @@ public class UptimeController {
 			.param(timeoutOrDefault(request))
 			.query(Long.class)
 			.single();
+		log.info("uptime monitor {} created for project {}: every {} s", id, request.projectId(),
+				request.intervalSeconds());
 		return ResponseEntity.status(HttpStatus.CREATED).body(get(id));
 	}
 
@@ -111,14 +117,23 @@ public class UptimeController {
 			.param(timeoutOrDefault(request))
 			.param(id)
 			.update();
-		return updated > 0 ? ResponseEntity.ok(get(id)) : ResponseEntity.notFound().build();
+		if (updated == 0) {
+			return ResponseEntity.notFound().build();
+		}
+		log.info("uptime monitor {} changed: project {}, every {} s", id, request.projectId(),
+				request.intervalSeconds());
+		return ResponseEntity.ok(get(id));
 	}
 
 	@DeleteMapping("/monitors/{id}")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<Void> delete(@PathVariable long id) {
 		int deleted = jdbc.sql("DELETE FROM uptime_monitor WHERE id = ?").param(id).update();
-		return deleted > 0 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+		if (deleted == 0) {
+			return ResponseEntity.notFound().build();
+		}
+		log.info("uptime monitor {} deleted", id);
+		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping("/monitors/test")

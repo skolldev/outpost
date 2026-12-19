@@ -6,6 +6,8 @@ import dev.outpost.uptime.UptimeProber.ProbeResult;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -16,6 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 public class UptimeCheckService {
 
 	static final int FAILURES_TO_OPEN_INCIDENT = 3;
+
+	private static final Logger log = LoggerFactory.getLogger(UptimeCheckService.class);
 
 	private final JdbcClient jdbc;
 	private final TransactionTemplate transaction;
@@ -32,7 +36,7 @@ public class UptimeCheckService {
 	}
 
 	public void recordResult(long monitorId, int intervalSeconds, ProbeResult result) {
-		AtomicReference<NotificationOccurrence> occurrence = new AtomicReference<>();
+		AtomicReference<IncidentChange> change = new AtomicReference<>();
 		transaction.executeWithoutResult(status -> {
 			long checkId = jdbc.sql("""
 					INSERT INTO uptime_check (monitor_id, success, status_code, latency_ms, error, failure_kind,
@@ -69,7 +73,7 @@ public class UptimeCheckService {
 							next_check_at = now() + make_interval(secs => ?)
 						WHERE id = ?
 						""").param(intervalSeconds).param(monitorId).update();
-				occurrence.set(closeIncident(monitorId));
+				change.set(closeIncident(monitorId));
 			}
 			else {
 				int failures = jdbc.sql("""
@@ -80,18 +84,46 @@ public class UptimeCheckService {
 				if (failures >= FAILURES_TO_OPEN_INCIDENT) {
 					OpenedIncident opened = openIncident(monitorId, result.error());
 					tagFailures(monitorId, checkId, opened, failures);
-					occurrence.set(opened.occurrence());
+					if (opened.inserted()) {
+						change.set(new IncidentChange(opened.id(), null, failures, opened.occurrence()));
+					}
 				}
 			}
 		});
-		NotificationOccurrence pending = occurrence.get();
-		if (pending != null) {
+		log.debug("uptime check for monitor {}: {}, HTTP status {}, {} ms", monitorId, outcome(result),
+				result.statusCode(), result.latencyMs());
+		IncidentChange committed = change.get();
+		if (committed == null) {
+			return;
+		}
+		logIncident(monitorId, committed, result);
+		if (committed.occurrence() != null) {
 			try {
-				notifications.publish(pending);
+				notifications.publish(committed.occurrence());
 			}
 			catch (RuntimeException notificationFailureMustNotFailTheCheck) {
+				log.error("could not publish the notification for incident {} of monitor {}", committed.incidentId(),
+						monitorId, notificationFailureMustNotFailTheCheck);
 			}
 		}
+	}
+
+	private static void logIncident(long monitorId, IncidentChange change, ProbeResult result) {
+		if (change.downtime() == null) {
+			log.info("incident {} opened for monitor {}: {}, HTTP status {}, {} consecutive failures",
+					change.incidentId(), monitorId, outcome(result), result.statusCode(), change.failures());
+		}
+		else {
+			log.info("incident {} closed for monitor {} after {} s", change.incidentId(), monitorId,
+					change.downtime().toSeconds());
+		}
+	}
+
+	private static String outcome(ProbeResult result) {
+		if (result.success()) {
+			return "success";
+		}
+		return result.failureKind() == null ? "failure" : result.failureKind().wire();
 	}
 
 	private void tagFailures(long monitorId, long checkId, OpenedIncident opened, int failures) {
@@ -129,7 +161,7 @@ public class UptimeCheckService {
 		return new OpenedIncident(incident.id(), true, occurrence);
 	}
 
-	private NotificationOccurrence closeIncident(long monitorId) {
+	private IncidentChange closeIncident(long monitorId) {
 		Incident incident = jdbc.sql("""
 				UPDATE uptime_incident SET closed_at = now()
 				WHERE monitor_id = ? AND closed_at IS NULL
@@ -143,13 +175,12 @@ public class UptimeCheckService {
 		if (incident == null) {
 			return null;
 		}
-		Monitor monitor = loadMonitor(monitorId);
-		if (monitor == null) {
-			return null;
-		}
 		Duration downtime = Duration.between(incident.openedAt(), incident.closedAt());
-		return new NotificationOccurrence.IncidentResolved(monitor.projectId(), monitorId, monitor.url(),
-				monitor.environment(), incident.openedAt(), incident.closedAt(), downtime);
+		Monitor monitor = loadMonitor(monitorId);
+		NotificationOccurrence occurrence = monitor == null ? null
+				: new NotificationOccurrence.IncidentResolved(monitor.projectId(), monitorId, monitor.url(),
+						monitor.environment(), incident.openedAt(), incident.closedAt(), downtime);
+		return new IncidentChange(incident.id(), downtime, 0, occurrence);
 	}
 
 	private Monitor loadMonitor(long monitorId) {
@@ -164,6 +195,9 @@ public class UptimeCheckService {
 	}
 
 	private record OpenedIncident(long id, boolean inserted, NotificationOccurrence occurrence) {
+	}
+
+	private record IncidentChange(long incidentId, Duration downtime, int failures, NotificationOccurrence occurrence) {
 	}
 
 	private record Monitor(long projectId, String url, String environment) {

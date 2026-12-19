@@ -1,6 +1,7 @@
 package dev.outpost.query;
 
 import dev.outpost.auth.PasswordResetService;
+import dev.outpost.auth.UserActions;
 import dev.outpost.auth.UserService;
 import dev.outpost.config.OutpostProperties;
 import java.time.Instant;
@@ -28,11 +29,14 @@ public class UserController {
 	private final UserService users;
 	private final PasswordResetService resets;
 	private final OutpostProperties properties;
+	private final UserActions actions;
 
-	public UserController(UserService users, PasswordResetService resets, OutpostProperties properties) {
+	public UserController(UserService users, PasswordResetService resets, OutpostProperties properties,
+			UserActions actions) {
 		this.users = users;
 		this.resets = resets;
 		this.properties = properties;
+		this.actions = actions;
 	}
 
 	@GetMapping
@@ -58,6 +62,7 @@ public class UserController {
 			return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(Map.of("detail", "You cannot delete the last remaining admin."));
 		}
+		actions.completed(authentication, "user {} with role {} deleted", id, user.role());
 		return ResponseEntity.noContent().build();
 	}
 
@@ -76,13 +81,18 @@ public class UserController {
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 		}
 		PasswordResetService.CreatedPasswordReset created = resets.create(id, creator.id());
+		actions.completed(authentication, "password reset for user {} created, expiring {},", id, created.expiresAt());
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(new CreatedPasswordResetResponse(created.expiresAt(),
 					properties.baseUrl() + "/reset/" + created.secret()));
 	}
 
 	@DeleteMapping("/{id}/password-reset")
-	public ResponseEntity<Void> revokePasswordReset(@PathVariable long id) {
-		return resets.revoke(id) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+	public ResponseEntity<Void> revokePasswordReset(@PathVariable long id, Authentication authentication) {
+		if (!resets.revoke(id)) {
+			return ResponseEntity.notFound().build();
+		}
+		actions.completed(authentication, "password reset for user {} revoked", id);
+		return ResponseEntity.noContent().build();
 	}
 }

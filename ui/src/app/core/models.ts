@@ -648,3 +648,10 @@ export interface PasswordResetNotice {
   reset_by: string;
   after_session_began: boolean;
 }
+
+export interface UiMonitoring {
+  dsn: string;
+  environment: string;
+  release: string;
+  traces_sample_rate: number;
+}

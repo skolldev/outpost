@@ -13,6 +13,7 @@ import { lucideListFilter, lucideMinus } from '@ng-icons/lucide';
 import { HlmButton, buttonVariants } from '@spartan-ng/helm/button';
 import { hlm } from '@spartan-ng/helm/utils';
 
+import { Clipboard } from '../../core/clipboard';
 import { LogRecord } from '../../core/models';
 import { FieldFilter } from './attribute-filters';
 import { LogRelated } from './log-related';
@@ -105,6 +106,7 @@ const COPY_ANNOUNCEMENTS: Record<CopyOutcome, string> = {
   `,
 })
 export class LogRecordDetail {
+  private readonly clipboard = inject(Clipboard);
   readonly record = input.required<LogRecord>();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -163,13 +165,9 @@ export class LogRecordDetail {
 
   copyJson(): void {
     const text = JSON.stringify(this.record(), null, 2);
-    const written = navigator.clipboard
-      ? navigator.clipboard.writeText(text)
-      : Promise.reject(new Error('Clipboard unavailable'));
-    void written.then(
-      () => this.reportCopy('copied'),
-      () => this.reportCopy('blocked'),
-    );
+    void this.clipboard
+      .copy(text, 'log record')
+      .then((copied) => this.reportCopy(copied ? 'copied' : 'blocked'));
   }
 
   private reportCopy(outcome: CopyOutcome): void {

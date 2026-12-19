@@ -14,6 +14,7 @@ import {
 } from './issue-list';
 import { KeysetRequest } from './keyset-list';
 import { IssueDetail, IssuePage } from './models';
+import { SelfMonitoring } from './self-monitoring';
 
 export interface IssuePosition {
   readonly index: number;
@@ -41,6 +42,7 @@ const PAGES_SEARCHED_FOR_AN_OPENED_ISSUE = 4;
 export class IssueTrail {
   private readonly router = inject(Router);
   private readonly http = inject(HttpClient);
+  private readonly monitoring = inject(SelfMonitoring);
   private readonly trail = signal<Trail | null>(null);
   private returnTo: number | null = null;
   private extending: Promise<void> | null = null;
@@ -72,7 +74,15 @@ export class IssueTrail {
     const now = Date.now();
     const asked = this.view();
     const view = viewHolding(issue, asked, now);
-    const found = await this.search(issue.id, viewRequest(view, now)).catch(() => null);
+    const found = await this.search(issue.id, viewRequest(view, now)).catch((error: unknown) => {
+      this.monitoring.capture(error);
+      return null;
+    });
+    this.monitoring.log('debug', 'Issue list rebuilt around an opened Issue', {
+      issue_id: issue.id,
+      found: found !== null,
+      issues_loaded: found?.ids.length ?? 0,
+    });
     if (!found || !stillShowing() || this.positionOf(issue.id)) return null;
     const params = viewParams(view);
     const widened = JSON.stringify(viewParams(asked)) !== JSON.stringify(params);

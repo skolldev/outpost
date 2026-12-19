@@ -13,9 +13,11 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.GZIPInputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -51,14 +53,17 @@ public class ResymbolicationJob {
 			try {
 				run(event.release());
 			}
-			catch (RuntimeException e) {
-				log.error("re-symbolication for release {} failed", event.release(), e);
+			catch (Throwable wouldVanishInTheDiscardedFuture) {
+				log.error("re-symbolication for release {} failed", event.release(), wouldVanishInTheDiscardedFuture);
 			}
 		});
 	}
 
 	void run(String release) {
+		long startedAt = System.nanoTime();
+		int scanned = 0;
 		int updated = 0;
+		int failed = 0;
 		Timestamp afterTimestamp = new Timestamp(0);
 		UUID afterId = new UUID(0, 0);
 		while (true) {
@@ -78,7 +83,16 @@ public class ResymbolicationJob {
 						rs.getTimestamp("timestamp"), rs.getBytes("raw"), rs.getString("attachments")))
 				.list();
 			for (FlaggedEvent flagged : batch) {
-				updated += resymbolicate(flagged) ? 1 : 0;
+				scanned++;
+				try {
+					updated += resymbolicate(flagged) ? 1 : 0;
+				}
+				catch (RuntimeException e) {
+					if (failed++ == 0) {
+						log.error("re-symbolication of event {} in project {} failed: {}; counting further failures only",
+								flagged.id(), flagged.projectId(), e.getClass().getSimpleName());
+					}
+				}
 			}
 			if (batch.size() < BATCH) {
 				break;
@@ -87,36 +101,30 @@ public class ResymbolicationJob {
 			afterTimestamp = last.timestamp();
 			afterId = last.id();
 		}
-		if (updated > 0) {
-			log.info("re-symbolicated {} events of release {}", updated, release);
-		}
+		log.atLevel(scanned > 0 ? Level.INFO : Level.DEBUG)
+			.log("re-symbolication of release {}: {} scanned, {} updated, {} failed, {} ms", release, scanned, updated,
+					failed, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
 	}
 
 	private boolean resymbolicate(FlaggedEvent flagged) {
-		try {
-			ObjectNode event = (ObjectNode) mapper.readTree(gunzip(flagged.rawGzip()));
-			String status = symbolicator.symbolicate(event, flagged.projectId());
-			if (status.equals(Symbolicator.STATUS_MISSING_SOURCEMAP)) {
-				return false;
-			}
-			if (flagged.attachmentsJson() != null) {
-				event.set("_outpost_attachments", mapper.readTree(flagged.attachmentsJson()));
-			}
-			jdbc.sql("""
-					UPDATE event SET data = ?::jsonb, symbolication_status = ?
-					WHERE id = ? AND "timestamp" = ?
-					""")
-				.param(mapper.writeValueAsString(event))
-				.param(status)
-				.param(flagged.id())
-				.param(flagged.timestamp())
-				.update();
-			return true;
-		}
-		catch (RuntimeException e) {
-			log.warn("re-symbolication of event {} failed: {}", flagged.id(), e.toString());
+		ObjectNode event = (ObjectNode) mapper.readTree(gunzip(flagged.rawGzip()));
+		String status = symbolicator.symbolicate(event, flagged.projectId());
+		if (status.equals(Symbolicator.STATUS_MISSING_SOURCEMAP)) {
 			return false;
 		}
+		if (flagged.attachmentsJson() != null) {
+			event.set("_outpost_attachments", mapper.readTree(flagged.attachmentsJson()));
+		}
+		jdbc.sql("""
+				UPDATE event SET data = ?::jsonb, symbolication_status = ?
+				WHERE id = ? AND "timestamp" = ?
+				""")
+			.param(mapper.writeValueAsString(event))
+			.param(status)
+			.param(flagged.id())
+			.param(flagged.timestamp())
+			.update();
+		return true;
 	}
 
 	private record FlaggedEvent(UUID id, long projectId, Timestamp timestamp, byte[] rawGzip, String attachmentsJson) {

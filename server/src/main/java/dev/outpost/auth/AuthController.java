@@ -1,10 +1,14 @@
 package dev.outpost.auth;
 
+import dev.outpost.logging.LogThrottle;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.security.Principal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/internal/auth")
 public class AuthController {
 
+	private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+
 	public record Credentials(String email, String password) {
 	}
 
@@ -28,10 +34,13 @@ public class AuthController {
 
 	private final UserService users;
 	private final SessionCookieService sessions;
+	private final UserActions actions;
+	private final LogThrottle refusedPasswordChanges = new LogThrottle(Duration.ofMinutes(5));
 
-	public AuthController(UserService users, SessionCookieService sessions) {
+	public AuthController(UserService users, SessionCookieService sessions, UserActions actions) {
 		this.users = users;
 		this.sessions = sessions;
+		this.actions = actions;
 	}
 
 	@PostMapping("/login")
@@ -42,14 +51,16 @@ public class AuthController {
 		}
 		return users.authenticate(credentials.email(), credentials.password()).map(user -> {
 			sessions.issue(response, user.email(), user.role());
+			log.info("user {} signed in", user.id());
 			return ResponseEntity.ok(Map.of("email", user.email(), "role", user.role()));
 		}).orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
 			.body(Map.of("detail", "invalid credentials")));
 	}
 
 	@PostMapping("/logout")
-	public ResponseEntity<Void> logout(HttpServletResponse response) {
+	public ResponseEntity<Void> logout(HttpServletResponse response, Principal principal) {
 		sessions.clear(response);
+		actions.completed(principal.getName(), "session ended");
 		return ResponseEntity.noContent().build();
 	}
 
@@ -65,9 +76,13 @@ public class AuthController {
 						+ " characters"));
 		}
 		if (!users.changePassword(principal.getName(), request.currentPassword(), request.newPassword())) {
+			refusedPasswordChanges.suppressedSinceLastLine(principal.getName())
+				.ifPresent(suppressed -> actions.completed(principal.getName(),
+						"password change refused, current password incorrect ({} more since the last line)", suppressed));
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
 				.body(Map.of("detail", "current password is incorrect"));
 		}
+		actions.completed(principal.getName(), "password changed");
 		return ResponseEntity.noContent().build();
 	}
 

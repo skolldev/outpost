@@ -1,6 +1,8 @@
 package dev.outpost.notifications;
 
 import dev.outpost.config.OutpostProperties;
+import dev.outpost.logging.LogThrottle;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -11,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
@@ -50,6 +53,8 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 	private final WebhookSender sender;
 	private final NotificationLinks links;
 	private final TransactionTemplate rateLimitTransaction;
+	private final LogThrottle suppressionLines = new LogThrottle(Duration.ofMinutes(1));
+	private final LogThrottle failureLines = new LogThrottle(Duration.ofMinutes(1));
 
 	private ExecutorService deliveries;
 	private volatile boolean running;
@@ -104,8 +109,24 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 			deliver(occurrence);
 		}
 		catch (RuntimeException e) {
-			log.warn("notification delivery for {} failed unexpectedly: {}", occurrence.triggerType(), e.toString());
+			if (!running) {
+				log.debug("notification {} cut short by shutdown", occurrence.triggerType());
+				return;
+			}
+			failureLines.suppressedSinceLastLine(occurrence.triggerType())
+				.ifPresent(suppressed -> log.error(
+						"notification {} for project {} failed; its remaining channels were skipped ({} more suppressed)",
+						occurrence.triggerType(), projectId(occurrence), suppressed, e));
 		}
+	}
+
+	private static Long projectId(NotificationOccurrence occurrence) {
+		return switch (occurrence) {
+			case NotificationOccurrence.NewIssue issue -> issue.projectId();
+			case NotificationOccurrence.IncidentStarted incident -> incident.projectId();
+			case NotificationOccurrence.IncidentResolved incident -> incident.projectId();
+			case NotificationOccurrence.Test test -> null;
+		};
 	}
 
 	private void deliver(NotificationOccurrence occurrence) {
@@ -141,6 +162,8 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 	private void deliverToMatches(NotificationOccurrence occurrence, NotificationContext context, long projectId,
 			String environment, String summary) {
 		List<MatchedChannel> matches = matchChannels(occurrence.triggerType(), projectId, environment);
+		log.debug("notification {} for project {} matched {} channels", occurrence.triggerType(), projectId,
+				matches.size());
 		if (matches.isEmpty()) {
 			return;
 		}
@@ -150,10 +173,33 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 					type -> formatters.format(type, occurrence, context));
 			OptionalLong reserved = reserveSlot(channel.id(), occurrence.triggerType(), summary);
 			if (reserved.isEmpty()) {
+				logSuppressed(channel.id(), occurrence.triggerType());
 				continue;
 			}
+			long sendingSince = System.nanoTime();
 			WebhookSender.Result result = sender.send(channel.url(), payload);
+			logDelivery(channel.id(), reserved.getAsLong(), occurrence.triggerType(), result, sendingSince);
 			recordOutcome(reserved.getAsLong(), result);
+		}
+	}
+
+	private void logSuppressed(long channelId, String triggerType) {
+		suppressionLines.suppressedSinceLastLine(channelId)
+			.ifPresent(unlogged -> log.warn(
+					"notifications suppressed for channel {}: over {} a minute, trigger {} ({} more since the last line)",
+					channelId, RATE_CAP_PER_MINUTE, triggerType, unlogged));
+	}
+
+	private static void logDelivery(long channelId, long historyId, String triggerType, WebhookSender.Result result,
+			long sendingSince) {
+		long tookMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - sendingSince);
+		if (result.success()) {
+			log.debug("notification delivered: channel {}, history {}, trigger {}, {} attempts, {} ms", channelId,
+					historyId, triggerType, result.attempts(), tookMillis);
+		}
+		else {
+			log.warn("notification given up: channel {}, history {}, trigger {}, {} attempts, {} ms, cause {}",
+					channelId, historyId, triggerType, result.attempts(), tookMillis, result.loggableCause());
 		}
 	}
 
@@ -203,6 +249,8 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		String summary = "test: " + channel.name();
 		long historyId = insertPending(channel.id(), occurrence.triggerType(), summary);
 		WebhookSender.Result result = sender.send(channel.url(), payload);
+		log.debug("test notification: channel {}, history {}, success {}, {} attempts, cause {}", channel.id(), historyId,
+				result.success(), result.attempts(), result.loggableCause());
 		recordOutcome(historyId, result);
 		return new TestSendResult(result.success() ? TestSendResult.Status.SENT : TestSendResult.Status.FAILED,
 				result.errorDetail());
@@ -230,7 +278,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 			return TestSendResult.of(TestSendResult.Status.UNAVAILABLE);
 		}
 		catch (ExecutionException e) {
-			log.warn("test-send to channel {} failed unexpectedly: {}", channelId, e.getCause().toString());
+			log.error("test notification to channel {} failed unexpectedly", channelId, e.getCause());
 			return new TestSendResult(TestSendResult.Status.FAILED, e.getCause().toString());
 		}
 		catch (InterruptedException e) {
