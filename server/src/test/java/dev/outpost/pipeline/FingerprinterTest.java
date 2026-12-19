@@ -36,6 +36,16 @@ class FingerprinterTest {
 	}
 
 	@Test
+	void sameErrorInARebuiltChunkGroupsTogether() {
+		String base = fp(exceptionEvent("TypeError", "x", "https://app.example.com/chunk-D-6wp3BR.js", "a"));
+
+		assertThat(fp(exceptionEvent("TypeError", "x", "https://app.example.com/chunk-DsadFN2-.js", "a")))
+			.isEqualTo(base);
+		assertThat(fp(exceptionEvent("TypeError", "x", "https://app.example.com/chunk-M5EMSANF.js", "a")))
+			.isEqualTo(base);
+	}
+
+	@Test
 	void sdkFingerprintWinsAndSupportsDefaultSubstitution() {
 		JsonNode custom = json("""
 				{"fingerprint":["my-group"],"exception":{"values":[{"type":"A","stacktrace":{"frames":[
