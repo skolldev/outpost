@@ -20,6 +20,7 @@ describe('the route table', () => {
       login: 'Sign in',
       'invite/:secret': 'Accept invitation',
       'reset/:secret': 'Reset password',
+      unavailable: 'Outpost unavailable',
       issues: 'Issues',
       'issues/:id': 'Issue',
       logs: 'Logs',

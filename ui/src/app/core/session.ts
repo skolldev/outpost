@@ -1,9 +1,14 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { Api } from './api';
 import { SessionUser } from './models';
+
+export function isUnauthorized(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && error.status === 401;
+}
 
 @Injectable({ providedIn: 'root' })
 export class Session {
@@ -17,7 +22,8 @@ export class Session {
     if (!this.loaded) {
       try {
         this.user.set(await firstValueFrom(this.api.me()));
-      } catch {
+      } catch (error) {
+        if (!isUnauthorized(error)) throw error;
         this.user.set(null);
       }
       this.loaded = true;

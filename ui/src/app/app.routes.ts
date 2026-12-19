@@ -21,6 +21,11 @@ export const routes: Routes = [
       import('./pages/reset-password/reset-password').then((m) => m.ResetPasswordPage),
   },
   {
+    path: 'unavailable',
+    title: 'Outpost unavailable',
+    loadComponent: () => import('./pages/unavailable/unavailable').then((m) => m.UnavailablePage),
+  },
+  {
     path: '',
     canActivate: [authGuard],
     loadComponent: () => import('./layout/shell').then((m) => m.Shell),
