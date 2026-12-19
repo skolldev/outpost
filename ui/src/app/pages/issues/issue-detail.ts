@@ -41,6 +41,8 @@ import {
   HlmEmptyTitle,
 } from '@spartan-ng/helm/empty';
 
+import { Clipboard } from '../../core/clipboard';
+import { SelfMonitoring } from '../../core/self-monitoring';
 import { RELEASE_PAGE } from '../../core/release-link';
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
@@ -134,6 +136,8 @@ import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
   templateUrl: './issue-detail.html',
 })
 export class IssueDetailPage {
+  private readonly clipboard = inject(Clipboard);
+  private readonly monitoring = inject(SelfMonitoring);
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   private readonly statusChanges = inject(IssueStatusChanges);
@@ -399,15 +403,16 @@ export class IssueDetailPage {
   }
 
   copyEventId(id: string): void {
-    navigator.clipboard.writeText(id).then(
-      () => {
-        this.copiedEventId.set(id);
-        setTimeout(() => {
-          if (this.copiedEventId() === id) this.copiedEventId.set(null);
-        }, 1500);
-      },
-      () => this.feedback.error('Couldn’t copy the event ID.'),
-    );
+    void this.clipboard.copy(id, 'event id').then((copied) => {
+      if (!copied) {
+        this.feedback.error('Couldn’t copy the event ID.');
+        return;
+      }
+      this.copiedEventId.set(id);
+      setTimeout(() => {
+        if (this.copiedEventId() === id) this.copiedEventId.set(null);
+      }, 1500);
+    });
   }
 
   crumbExpandable(crumb: Breadcrumb): boolean {
@@ -541,7 +546,12 @@ export class IssueDetailPage {
       return this.eventFailed(ticket, isNotFound(error) ? 'missing' : 'failed');
     }
     if (!this.isCurrent(ticket)) return null;
-    return event.issue_id === ticket.issueId ? event : this.eventFailed(ticket, 'missing');
+    if (event.issue_id === ticket.issueId) return event;
+    this.monitoring.log('warn', 'Event belongs to another Issue', {
+      issue_id: ticket.issueId,
+      event_issue_id: event.issue_id,
+    });
+    return this.eventFailed(ticket, 'missing');
   }
 
   private display(event: EventDetail): void {

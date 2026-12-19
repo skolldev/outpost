@@ -1,20 +1,24 @@
 package dev.outpost.query;
 
+import dev.outpost.auth.UserActions;
 import dev.outpost.config.OutpostProperties;
 import dev.outpost.ingest.IngestAuthenticator;
 import dev.outpost.pipeline.EventIssueLock;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -54,15 +58,17 @@ public class ProjectController {
 	private final TransactionTemplate transaction;
 	private final EventIssueLock eventIssueLock;
 	private final IngestAuthenticator ingestAuthenticator;
+	private final UserActions actions;
 
 	public ProjectController(JdbcClient jdbc, OutpostProperties properties,
 			PlatformTransactionManager transactionManager, EventIssueLock eventIssueLock,
-			IngestAuthenticator ingestAuthenticator) {
+			IngestAuthenticator ingestAuthenticator, UserActions actions) {
 		this.jdbc = jdbc;
 		this.properties = properties;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.eventIssueLock = eventIssueLock;
 		this.ingestAuthenticator = ingestAuthenticator;
+		this.actions = actions;
 	}
 
 	@GetMapping
@@ -82,7 +88,7 @@ public class ProjectController {
 
 	@PostMapping
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<?> create(@RequestBody ProjectRequest request) {
+	public ResponseEntity<?> create(@RequestBody ProjectRequest request, Authentication authentication) {
 		if (request.slug() == null || !request.slug().matches("[a-z0-9][a-z0-9-]{0,63}")) {
 			return ResponseEntity.badRequest()
 				.body(Map.of("detail", "slug must be lowercase alphanumeric with dashes"));
@@ -106,13 +112,15 @@ public class ProjectController {
 		catch (DuplicateKeyException e) {
 			return conflict(e);
 		}
-		createKey(project.id());
+		Key key = createKey(project.id());
+		actions.completed(authentication, "project {} created with project key {}", project.id(), key.id());
 		return ResponseEntity.status(HttpStatus.CREATED).body(project);
 	}
 
 	@PatchMapping("/{id}")
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<?> update(@PathVariable long id, @RequestBody ProjectRequest request) {
+	public ResponseEntity<?> update(@PathVariable long id, @RequestBody ProjectRequest request,
+			Authentication authentication) {
 		String name = request.name() == null ? null : request.name().strip();
 		if (name != null && name.isEmpty()) {
 			return ResponseEntity.badRequest().body(Map.of("detail", "Name must not be blank.", "field", "name"));
@@ -121,7 +129,7 @@ public class ProjectController {
 			return nameTooLong();
 		}
 		try {
-			return jdbc.sql("""
+			Optional<Project> updated = jdbc.sql("""
 					UPDATE project SET name = COALESCE(?, name), platform = COALESCE(?, platform)
 					WHERE id = ? RETURNING id, slug, name, platform, created_at
 					""")
@@ -129,9 +137,10 @@ public class ProjectController {
 				.param(request.platform())
 				.param(id)
 				.query(this::mapProject)
-				.optional()
-				.<ResponseEntity<?>>map(ResponseEntity::ok)
-				.orElse(ResponseEntity.notFound().build());
+				.optional();
+			updated.ifPresent(project -> actions.completed(authentication,
+					"project {} updated (name sent: {}, platform sent: {})", id, name != null, request.platform() != null));
+			return updated.<ResponseEntity<?>>map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());
 		}
 		catch (DuplicateKeyException e) {
 			return conflict(e);
@@ -162,18 +171,24 @@ public class ProjectController {
 
 	@DeleteMapping("/{id}")
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<Void> delete(@PathVariable long id) {
-		int deleted = Objects.requireNonNull(transaction.execute(status -> deleteProject(id)));
-		if (deleted > 0) {
+	public ResponseEntity<Void> delete(@PathVariable long id, Authentication authentication) {
+		long started = System.nanoTime();
+		DeletedRows deleted = Objects.requireNonNull(transaction.execute(status -> deleteProject(id)));
+		if (deleted.projects() > 0) {
 			ingestAuthenticator.invalidateProjectKeys(id);
+			actions.completed(authentication, "project {} deleted with {} events in {} ms", id, deleted.events(),
+					Duration.ofNanos(System.nanoTime() - started).toMillis());
 		}
-		return deleted > 0 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+		return deleted.projects() > 0 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
 	}
 
-	private int deleteProject(long id) {
+	private record DeletedRows(int events, int projects) {
+	}
+
+	private DeletedRows deleteProject(long id) {
 		eventIssueLock.acquire(id);
-		jdbc.sql("DELETE FROM event WHERE project_id = ?").param(id).update();
-		return jdbc.sql("DELETE FROM project WHERE id = ?").param(id).update();
+		int events = jdbc.sql("DELETE FROM event WHERE project_id = ?").param(id).update();
+		return new DeletedRows(events, jdbc.sql("DELETE FROM project WHERE id = ?").param(id).update());
 	}
 
 	@GetMapping("/{id}/environments")
@@ -225,14 +240,16 @@ public class ProjectController {
 
 	@PostMapping("/{id}/keys")
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<Key> addKey(@PathVariable long id) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(createKey(id));
+	public ResponseEntity<Key> addKey(@PathVariable long id, Authentication authentication) {
+		Key key = createKey(id);
+		actions.completed(authentication, "project key {} created for project {}", key.id(), id);
+		return ResponseEntity.status(HttpStatus.CREATED).body(key);
 	}
 
 	@PatchMapping("/{id}/keys/{keyId}")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<Key> setKeyActive(@PathVariable long id, @PathVariable long keyId,
-			@RequestBody Map<String, Boolean> body) {
+			@RequestBody Map<String, Boolean> body, Authentication authentication) {
 		Boolean active = body.get("is_active");
 		if (active == null) {
 			return ResponseEntity.badRequest().build();
@@ -248,6 +265,7 @@ public class ProjectController {
 			.optional();
 		if (updated.isPresent()) {
 			ingestAuthenticator.invalidateProjectKeys(id);
+			actions.completed(authentication, "project key {} of project {} set to active={}", keyId, id, active);
 		}
 		return updated
 			.map(ResponseEntity::ok)

@@ -1,11 +1,13 @@
 package dev.outpost.ingest;
 
 import dev.outpost.config.OutpostProperties;
+import dev.outpost.logging.LogThrottle;
 import tools.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
@@ -29,6 +31,8 @@ public class EnvelopeController {
 	private static final Logger log = LoggerFactory.getLogger(EnvelopeController.class);
 	private static final int RETRY_AFTER_SECONDS = 30;
 
+	private final LogThrottle spoolFailures = new LogThrottle(Duration.ofMinutes(1));
+	private final LogThrottle unreadableItems = new LogThrottle(Duration.ofMinutes(10));
 	private final EnvelopeParser parser;
 	private final EnvelopeSpool spool;
 	private final IngestAuthenticator authenticator;
@@ -58,7 +62,15 @@ public class EnvelopeController {
 			spoolFile = spool.write(request);
 		}
 		catch (EnvelopeSpool.SpoolWriteException e) {
-			log.error("failed to spool envelope for project {}", projectId, e.getCause());
+			if (e.clientStoppedSending()) {
+				log.debug("client stopped sending an envelope for project {}", projectId);
+			}
+			else {
+				spoolFailures.suppressedSinceLastLine("spool")
+					.ifPresent(suppressed -> log.error(
+							"failed to spool envelope for project {} ({} similar lines suppressed)", projectId,
+							suppressed, e.getCause()));
+			}
 			throw e;
 		}
 
@@ -73,6 +85,7 @@ public class EnvelopeController {
 					.body(Map.of("detail", "invalid or inactive DSN key", "dsn", properties.dsn(key, projectId)));
 			}
 
+			reportUnreadableItems(projectId, inspection.unreadableItems());
 			if (inspection.itemCounts().isEmpty()) {
 				if (inspection.hasClientReport()) {
 					recordClientReports(projectId, spoolFile);
@@ -119,6 +132,15 @@ public class EnvelopeController {
 	@PostMapping({ "/security/", "/minidump/" })
 	public ResponseEntity<Void> notImplemented() {
 		return ResponseEntity.notFound().build();
+	}
+
+	private void reportUnreadableItems(long projectId, int count) {
+		if (count > 0) {
+			unreadableItems.suppressedSinceLastLine(projectId)
+				.ifPresent(suppressed -> log.info(
+						"accepted an envelope for project {} but skipped {} unreadable items ({} similar lines suppressed)",
+						projectId, count, suppressed));
+		}
 	}
 
 	private Inspection inspect(SpoolFile spoolFile) throws IOException {
@@ -197,6 +219,7 @@ public class EnvelopeController {
 				new EnumMap<>(IngestMetrics.Signal.class);
 		private String itemEventId;
 		private boolean hasClientReport;
+		private int unreadableItems;
 
 		void accept(Envelope.Item item) {
 			if (item.kind() == Envelope.ItemKind.CLIENT_REPORT) {
@@ -205,6 +228,9 @@ public class EnvelopeController {
 			}
 			Envelope.SignalItem signalItem = parser.signalItem(item);
 			if (signalItem == null) {
+				if (item.signal() != null) {
+					unreadableItems++;
+				}
 				return;
 			}
 			itemCounts.merge(signalItem.signal(), 1, Integer::sum);
@@ -216,11 +242,11 @@ public class EnvelopeController {
 		}
 
 		Inspection build(JsonNode header) {
-			return new Inspection(header, itemEventId, Map.copyOf(itemCounts), hasClientReport);
+			return new Inspection(header, itemEventId, Map.copyOf(itemCounts), hasClientReport, unreadableItems);
 		}
 	}
 
 	private record Inspection(JsonNode header, String itemEventId,
-			Map<IngestMetrics.Signal, Integer> itemCounts, boolean hasClientReport) {
+			Map<IngestMetrics.Signal, Integer> itemCounts, boolean hasClientReport, int unreadableItems) {
 	}
 }

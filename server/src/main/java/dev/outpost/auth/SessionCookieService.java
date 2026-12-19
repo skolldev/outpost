@@ -13,11 +13,15 @@ import java.util.Base64;
 import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 @Service
 public class SessionCookieService {
+
+	private static final Logger log = LoggerFactory.getLogger(SessionCookieService.class);
 
 	public static final String COOKIE_NAME = "outpost_session";
 	private static final Duration SESSION_TTL = Duration.ofDays(14);
@@ -32,11 +36,15 @@ public class SessionCookieService {
 	private static byte[] loadOrCreateSecret(JdbcClient jdbc) {
 		byte[] fresh = new byte[32];
 		new SecureRandom().nextBytes(fresh);
+		String created = HexFormat.of().formatHex(fresh);
 		String stored = jdbc.sql("""
 				INSERT INTO setting (key, value) VALUES (?, ?)
 				ON CONFLICT (key) DO UPDATE SET value = setting.value
 				RETURNING value
-				""").param(SECRET_SETTING).param(HexFormat.of().formatHex(fresh)).query(String.class).single();
+				""").param(SECRET_SETTING).param(created).query(String.class).single();
+		if (stored.equals(created)) {
+			log.info("created a new session signing secret; earlier sessions are no longer valid");
+		}
 		return HexFormat.of().parseHex(stored);
 	}
 

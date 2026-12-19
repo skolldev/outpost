@@ -1,5 +1,6 @@
 package dev.outpost.auth;
 
+import dev.outpost.selfmonitoring.UiMonitoringController;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,6 +33,7 @@ public class SecurityConfig {
 	@Bean
 	SecurityFilterChain filterChain(HttpSecurity http, SessionCookieService sessions, ApiTokenService apiTokens)
 			throws Exception {
+		RefusedRequests refused = new RefusedRequests(apiTokens);
 		return http
 			.csrf(csrf -> csrf.disable())
 			.cors(cors -> cors.configurationSource(ingestCorsSource()))
@@ -41,7 +43,7 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/api/internal/auth/login", InvitationRedemptionController.PATH,
 						InvitationRedemptionController.PATH + "/redeem", PasswordResetRedemptionController.PATH,
-						PasswordResetRedemptionController.PATH + "/redeem")
+						PasswordResetRedemptionController.PATH + "/redeem", UiMonitoringController.PATH)
 				.permitAll()
 				.requestMatchers("/api/internal/**").authenticated()
 				.requestMatchers("/api/0/**").hasAuthority("SCOPE_" + ApiTokenService.SCOPE_ARTIFACTS_WRITE)
@@ -53,15 +55,21 @@ public class SecurityConfig {
 				.hasAuthority("SCOPE_" + ApiTokenService.SCOPE_TELEMETRY_READ)
 				.anyRequest().permitAll())
 			.exceptionHandling(handling -> handling
-				.authenticationEntryPoint((request, response, e) -> refuseAnonymous(request, response, apiTokens))
-				.accessDeniedHandler(SecurityConfig::denyAccess))
+				.authenticationEntryPoint((request, response, e) -> refuseAnonymous(request, response, apiTokens, refused))
+				.accessDeniedHandler((request, response, e) -> denyAccess(request, response, refused)))
 			.addFilterBefore(new SessionCookieFilter(sessions), UsernamePasswordAuthenticationFilter.class)
 			.addFilterBefore(new ApiTokenFilter(apiTokens), UsernamePasswordAuthenticationFilter.class)
 			.build();
 	}
 
+	record TokenId(long value) {
+	}
+
 	private static void refuseAnonymous(HttpServletRequest request, HttpServletResponse response,
-			ApiTokenService apiTokens) throws IOException {
+			ApiTokenService apiTokens, RefusedRequests refused) throws IOException {
+		ApiTokenFilter.surface(request.getRequestURI())
+			.ifPresent(surface -> ApiTokenFilter.bearerToken(request)
+				.ifPresent(token -> refused.bearerTokenRefused(token, surface)));
 		if (ApiTokenFilter.tuiSurface(request.getRequestURI())) {
 			response.setHeader("WWW-Authenticate", ApiTokenFilter.bearerToken(request)
 				.map(token -> apiTokens.expired(token)
@@ -73,7 +81,9 @@ public class SecurityConfig {
 	}
 
 	private static void denyAccess(HttpServletRequest request, HttpServletResponse response,
-			org.springframework.security.access.AccessDeniedException e) throws IOException {
+			RefusedRequests refused) throws IOException {
+		refused.accessDenied(SecurityContextHolder.getContext().getAuthentication(),
+				ApiTokenFilter.surface(request.getRequestURI()).orElse(null));
 		boolean mcpSurface = ApiTokenFilter.mcpSurface(request.getRequestURI());
 		boolean tuiSurface = ApiTokenFilter.tuiSurface(request.getRequestURI());
 		if (mcpSurface || tuiSurface) {
@@ -117,14 +127,16 @@ public class SecurityConfig {
 		@Override
 		protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 				throws ServletException, IOException {
-			if (bearerSurface(request.getRequestURI())
+			if (surface(request.getRequestURI()).isPresent()
 					&& SecurityContextHolder.getContext().getAuthentication() == null) {
 				bearerToken(request).flatMap(apiTokens::authenticate).ifPresent(token -> {
 					var authorities = token.scopes().stream()
 						.map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope))
 						.toList();
-					SecurityContextHolder.getContext().setAuthentication(
-							UsernamePasswordAuthenticationToken.authenticated("token:" + token.name(), null, authorities));
+					var authentication = UsernamePasswordAuthenticationToken.authenticated("token:" + token.name(), null,
+							authorities);
+					authentication.setDetails(new TokenId(token.id()));
+					SecurityContextHolder.getContext().setAuthentication(authentication);
 				});
 			}
 			try {
@@ -140,13 +152,8 @@ public class SecurityConfig {
 			return false;
 		}
 
-		private static boolean bearerSurface(String uri) {
-			for (String surface : BEARER_SURFACES) {
-				if (below(uri, surface)) {
-					return true;
-				}
-			}
-			return false;
+		static Optional<String> surface(String uri) {
+			return BEARER_SURFACES.stream().filter(surface -> below(uri, surface)).findFirst();
 		}
 
 		static Optional<String> bearerToken(HttpServletRequest request) {

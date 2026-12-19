@@ -45,6 +45,14 @@ class OutpostVersionIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
 	}
 
+	@Test
+	void theUiIsToldNothingWhenSelfMonitoringIsOff() {
+		ResponseEntity<Map> response = rest.getForEntity("http://localhost:" + port + "/api/internal/self-monitoring",
+				Map.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+	}
+
 	private String url() {
 		return "http://localhost:" + port + "/api/internal/outpost-version";
 	}

@@ -1,7 +1,9 @@
 package dev.outpost.ingest;
 
+import dev.outpost.logging.LogThrottle;
 import dev.outpost.pipeline.Events;
 import dev.outpost.pipeline.Logs;
+import dev.outpost.pipeline.PayloadSafeFailure;
 import dev.outpost.pipeline.RowBudget;
 import dev.outpost.pipeline.Transactions;
 import tools.jackson.databind.JsonNode;
@@ -11,6 +13,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +28,9 @@ public class IngestWorkers implements SmartLifecycle {
 	private static final int LIFECYCLE_PHASE = 2_147_481_598;
 	static final String DEFAULT_SHUTDOWN_TIMEOUT = "25s";
 
+	private final LogThrottle undecodable = new LogThrottle(Duration.ofMinutes(1));
+	private final LogThrottle unprocessable = new LogThrottle(Duration.ofMinutes(1));
+	private final AtomicLong progress = new AtomicLong();
 	private final IngestQueue queue;
 	private final EnvelopeSpool spool;
 	private final EnvelopeParser parser;
@@ -82,6 +89,20 @@ public class IngestWorkers implements SmartLifecycle {
 			worker.start();
 			workers.add(worker);
 		}
+		log.info("ingest started: {} workers, queue of {} envelopes, batches of up to {} envelopes or {} rows",
+				workerCount, queue.capacity(), maxBatch, maxBatchRows);
+	}
+
+	long progress() {
+		return progress.get();
+	}
+
+	int workerCount() {
+		return workerCount;
+	}
+
+	synchronized int aliveWorkers() {
+		return (int) workers.stream().filter(Thread::isAlive).count();
 	}
 
 	private void drainLoop() {
@@ -98,13 +119,18 @@ public class IngestWorkers implements SmartLifecycle {
 				return;
 			}
 			catch (RuntimeException e) {
-				log.error("ingest worker iteration failed", e);
+				log.error("ingest worker iteration failed", PayloadSafeFailure.of(e));
+			}
+			catch (Error e) {
+				log.error("{} died and is not restarted", Thread.currentThread().getName(), e);
+				throw e;
 			}
 		}
 	}
 
 	void digest(List<QueuedEnvelope> batch) {
 		Progress progress = new Progress(batch);
+		long startedAt = System.nanoTime();
 		try {
 			metrics.batchDrained(batch.size());
 			Drain drain = new Drain(progress);
@@ -119,17 +145,23 @@ public class IngestWorkers implements SmartLifecycle {
 				}
 				catch (MalformedOtlpException e) {
 					metrics.otlpRequest(envelope.format().signal(), IngestMetrics.Outcome.MALFORMED);
-					log.warn("dropping undecodable OTLP {} request for project {} from {}: {}", envelope.format().signal().tag(),
-							envelope.projectId(), envelope.spoolFile().path(), e.getMessage());
+					undecodable.suppressedSinceLastLine(envelope.projectId())
+						.ifPresent(suppressed -> log.warn(
+								"dropping undecodable OTLP {} {} request for project {} ({} similar lines suppressed)",
+								envelope.format().signal().tag(), envelope.format().encoding(), envelope.projectId(),
+								suppressed));
 				}
 				catch (IOException | RuntimeException e) {
 					metrics.dropped(IngestMetrics.DropStage.PIPELINE);
-					log.warn("dropping unprocessable envelope for project {} from {}: {}", envelope.projectId(),
-							envelope.spoolFile().path(), e.toString());
+					unprocessable.suppressedSinceLastLine(envelope.projectId())
+						.ifPresent(suppressed -> log.error(
+								"dropping unprocessable envelope for project {} ({} similar lines suppressed)",
+								envelope.projectId(), suppressed, PayloadSafeFailure.of(e)));
 				}
 				progress.digested++;
 			}
 			drain.finish();
+			drain.report(batch, dequeuedAt, startedAt);
 		}
 		finally {
 			progress.releaseRest();
@@ -151,17 +183,25 @@ public class IngestWorkers implements SmartLifecycle {
 		void releaseDigested() {
 			queue.release(batch.subList(released, digested));
 			released = digested;
+			IngestWorkers.this.progress.incrementAndGet();
 		}
 
 		void releaseRest() {
 			queue.release(batch.subList(released, batch.size()));
 			released = batch.size();
+			IngestWorkers.this.progress.incrementAndGet();
 		}
 	}
 
 	private final class Drain {
 
 		private final Progress progress;
+
+		private final int[] items = new int[IngestMetrics.Signal.values().length];
+
+		private int rows;
+
+		private int flushes;
 
 		private final RowBudget budget = new RowBudget(maxBatchRows, this::store);
 
@@ -179,8 +219,28 @@ public class IngestWorkers implements SmartLifecycle {
 			budget.flush();
 		}
 
-		private void store(int rows) {
-			metrics.flushed(rows);
+		void report(List<QueuedEnvelope> batch, Instant dequeuedAt, long startedAt) {
+			if (!log.isDebugEnabled()) {
+				return;
+			}
+			Instant oldest = dequeuedAt;
+			for (QueuedEnvelope envelope : batch) {
+				if (envelope.receivedAt().isBefore(oldest)) {
+					oldest = envelope.receivedAt();
+				}
+			}
+			log.debug(
+					"digested {} envelopes in {} ms: {} error, {} log, {} transaction and {} span items, {} rows in {} flushes, longest queue wait {} ms",
+					batch.size(), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt),
+					items[IngestMetrics.Signal.ERROR.ordinal()], items[IngestMetrics.Signal.LOG.ordinal()],
+					items[IngestMetrics.Signal.TRANSACTION.ordinal()], items[IngestMetrics.Signal.SPAN.ordinal()], rows,
+					flushes, Duration.between(oldest, dequeuedAt).toMillis());
+		}
+
+		private void store(int flushedRows) {
+			metrics.flushed(flushedRows);
+			rows += flushedRows;
+			flushes++;
 			events.store();
 			logs.store();
 			transactions.store();
@@ -242,6 +302,7 @@ public class IngestWorkers implements SmartLifecycle {
 
 	private void process(IngestMetrics.Signal signal, IngestItem item, Instant dequeuedAt, Drain drain) {
 		metrics.queueWait(signal, item.receivedAt(), dequeuedAt);
+		drain.items[signal.ordinal()]++;
 		switch (item) {
 			case IngestItem.ErrorEvent event -> drain.events.add(event);
 			case IngestItem.LogBatch logBatch -> drain.logs.add(logBatch);
@@ -253,7 +314,8 @@ public class IngestWorkers implements SmartLifecycle {
 	@Override
 	public synchronized void stop() {
 		running = false;
-		long deadline = System.nanoTime() + shutdownTimeout.toNanos();
+		long stoppingAt = System.nanoTime();
+		long deadline = stoppingAt + shutdownTimeout.toNanos();
 		boolean interrupted = false;
 		for (Thread worker : workers) {
 			long remaining = deadline - System.nanoTime();
@@ -270,8 +332,11 @@ public class IngestWorkers implements SmartLifecycle {
 		}
 		int residual = queue.outstanding();
 		if (residual > 0) {
-			log.warn("ingest shutdown timed out with {} item{} still queued or in flight", residual,
+			log.warn("ingest shutdown timed out, discarding {} envelope{} still queued or in flight", residual,
 					residual == 1 ? "" : "s");
+		}
+		else {
+			log.info("ingest drained in {} ms", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - stoppingAt));
 		}
 		for (Thread worker : workers) {
 			if (worker.isAlive()) {

@@ -6,8 +6,6 @@ import dev.outpost.db.PartitionManager;
 import dev.outpost.ingest.IngestMetrics;
 import java.sql.Timestamp;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -15,8 +13,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class LogStore {
-
-	private static final Logger log = LoggerFactory.getLogger(LogStore.class);
 
 	private static final String LOG_INSERT = """
 			INSERT INTO log_record (id, project_id, environment, "timestamp", trace_id, span_id, level,
@@ -57,14 +53,11 @@ public class LogStore {
 	}
 
 	private void storeWithPreparedPartitions(List<ProcessedLog> batch) {
-		PoisonIsolation.run(log, batch, records -> {
+		PoisonIsolation.run(IngestMetrics.Signal.LOG, batch, ProcessedLog::projectId, records -> {
 			transaction.executeWithoutResult(status -> storeAll(records));
 			tail.publish(records);
 			keyCatalog.record(records);
-		}, (record, failure) -> {
-			metrics.dropped(IngestMetrics.DropStage.STORE);
-			log.warn("dropping unstorable log record {}: {}", record.id(), failure.toString());
-		});
+		}, (record, failure) -> metrics.dropped(IngestMetrics.DropStage.STORE));
 	}
 
 	private void storeAll(List<ProcessedLog> batch) {

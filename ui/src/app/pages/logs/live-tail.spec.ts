@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { FakeEventSource, LOG, latestSource, many } from '../../../mocks/logs-page';
 import { LogFilters, LogRecord } from '../../core/models';
 import { RangeHold } from '../../core/range-hold';
+import { SelfMonitoring } from '../../core/self-monitoring';
 import { LIVE_TAIL_HOLD, LivePause, liveTail } from './live-tail';
 
 const realEventSource = globalThis.EventSource;
@@ -83,6 +84,29 @@ describe('liveTail', () => {
       'Disconnected',
       'var(--level-error)',
     ]);
+  });
+
+  it('logs trouble once it lasts, then the recovery', () => {
+    setup();
+    const log = vi.spyOn(TestBed.inject(SelfMonitoring), 'log');
+    const source = latestSource();
+    const lines = () => log.mock.calls.map(([level, message]) => `${level} ${message}`);
+
+    source.open();
+    source.fail(FakeEventSource.CONNECTING);
+    source.fail(FakeEventSource.CONNECTING);
+    expect(lines()).toEqual(['debug Live tail connected']);
+
+    source.fail(FakeEventSource.CONNECTING);
+    source.fail(FakeEventSource.CONNECTING);
+    source.open();
+    source.fail(FakeEventSource.CLOSED);
+    expect(lines().slice(1)).toEqual([
+      'warn Live tail keeps reconnecting',
+      'info Live tail recovered',
+      'warn Live tail closed',
+    ]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('level=error');
   });
 
   it('says why an open stream is held', () => {

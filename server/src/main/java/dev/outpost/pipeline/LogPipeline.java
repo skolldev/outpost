@@ -3,18 +3,15 @@ package dev.outpost.pipeline;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import dev.outpost.ingest.IngestItem;
+import dev.outpost.ingest.IngestMetrics;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 public class LogPipeline {
-
-	private static final Logger log = LoggerFactory.getLogger(LogPipeline.class);
 
 	public List<ProcessedLog> process(IngestItem.LogBatch batch) {
 		JsonNode items = batch.payload().path("items");
@@ -22,17 +19,20 @@ public class LogPipeline {
 		if (!items.isArray()) {
 			return records;
 		}
+		SkippedRows skipped = new SkippedRows(batch.projectId(), IngestMetrics.Signal.LOG);
 		for (JsonNode item : items) {
 			if (!item.isObject()) {
+				skipped.notAnObject();
 				continue;
 			}
 			try {
 				records.add(record(item, batch));
 			}
 			catch (RuntimeException e) {
-				log.warn("dropping unprocessable log record for project {}: {}", batch.projectId(), e.toString());
+				skipped.failed(e);
 			}
 		}
+		skipped.report(records.size());
 		return records;
 	}
 

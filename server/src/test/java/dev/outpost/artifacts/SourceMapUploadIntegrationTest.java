@@ -1,6 +1,7 @@
 package dev.outpost.artifacts;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
@@ -8,6 +9,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.ApiTokenService;
+import dev.outpost.symbolication.ArtifactRepository;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,8 +28,11 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ByteArrayResource;
@@ -44,6 +49,7 @@ import org.springframework.util.MultiValueMap;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class SourceMapUploadIntegrationTest {
 
 	static final String DEBUG_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -55,6 +61,9 @@ class SourceMapUploadIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	ArtifactRepository artifacts;
 
 	final HttpTestClient rest = new HttpTestClient();
 	final ObjectMapper mapper = new ObjectMapper();
@@ -85,7 +94,27 @@ class SourceMapUploadIntegrationTest {
 	}
 
 	@Test
-	void uploadAssembleSymbolicateEndToEnd() {
+	void anUnreadableSourceMapIsReportedOnceHoweverManyEventsNeedIt(CapturedOutput output) {
+		String debugId = UUID.randomUUID().toString();
+		long bundleId = jdbc.sql("INSERT INTO artifact_bundle (checksum, raw) VALUES (?, '') RETURNING id")
+			.param(debugId)
+			.query(Long.class)
+			.single();
+		long artifactId = jdbc.sql("""
+				INSERT INTO artifact (bundle_id, debug_id, artifact_type, file_path, headers, content)
+				VALUES (?, ?, 'source_map', '~/private-name.js.map', '{}'::jsonb, 'not gzip'::bytea) RETURNING id
+				""").param(bundleId).param(debugId).query(Long.class).single();
+
+		assertThatThrownBy(() -> artifacts.findByDebugId(debugId)).isInstanceOf(UncheckedIOException.class);
+		assertThatThrownBy(() -> artifacts.findByDebugId(debugId)).isInstanceOf(UncheckedIOException.class);
+
+		assertThat(output.getAll().lines().filter(line -> line.contains("source map unreadable: artifact " + artifactId)))
+			.hasSize(1)
+			.noneMatch(line -> line.contains("private-name"));
+	}
+
+	@Test
+	void uploadAssembleSymbolicateEndToEnd(CapturedOutput output) {
 		Map<String, Object> capabilities = getWithBearer("/api/0/organizations/outpost/chunk-upload/");
 		assertThat(this.<List<String>>cast(capabilities.get("accept"))).contains("artifact_bundles");
 		assertThat(capabilities.get("hashAlgorithm")).isEqualTo("sha1");
@@ -101,6 +130,7 @@ class SourceMapUploadIntegrationTest {
 		Map<String, Object> assembled = assemble(checksum, RELEASE);
 		assertThat(assembled.get("state")).isEqualTo("ok");
 		assertThat(assemble(checksum, RELEASE).get("state")).isEqualTo("ok");
+		assertThat(output.getAll().lines().filter(line -> line.contains(" stored for release " + RELEASE + ":"))).hasSize(1);
 
 		JsonNode probe = namedProbe();
 		postEnvelope(jsEventEnvelope(DEBUG_ID, probe.get("generatedLine").asInt() + 1,

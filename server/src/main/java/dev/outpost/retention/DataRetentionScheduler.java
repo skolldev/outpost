@@ -10,6 +10,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,8 @@ public class DataRetentionScheduler implements SmartLifecycle {
 	private static final LocalTime RUN_TIME = LocalTime.of(2, 0);
 
 	private static final Duration NOTIFICATION_HISTORY_RETENTION = Duration.ofDays(30);
+
+	private static final Duration UPLOAD_STAGING = Duration.ofHours(24);
 
 	private final DataRetentionSettings settings;
 	private final DataRetentionService cleanup;
@@ -46,6 +49,7 @@ public class DataRetentionScheduler implements SmartLifecycle {
 		long initialDelay = Math.max(0, Duration.between(now, nextRunAfter(now)).toMillis());
 		executor.scheduleAtFixedRate(this::runSafely, initialDelay, Duration.ofDays(1).toMillis(),
 				TimeUnit.MILLISECONDS);
+		log.info("data retention scheduler started: runs daily at {} UTC, next at {}", RUN_TIME, nextRunAfter(now));
 	}
 
 	@Override
@@ -62,36 +66,50 @@ public class DataRetentionScheduler implements SmartLifecycle {
 	}
 
 	void runOnce(Instant runInstant) {
-		pruneNotificationHistory(runInstant);
+		long startedAt = System.nanoTime();
+		int timedOutBefore = cleanup.timedOutStepsSinceStart();
+		int notifications = cleanup.cleanupNotificationHistory(runInstant.minus(NOTIFICATION_HISTORY_RETENTION));
 		DataRetentionSettings.Policy policy = settings.get();
-		if (!policy.enabled()) {
-			sweepUptime(runInstant);
-			return;
+		if (policy.enabled()) {
+			DataRetentionService.CleanupResult result = cleanup
+				.cleanup(runInstant.minus(Duration.ofDays(policy.retentionDays())));
+			int timedOut = cleanup.timedOutStepsSinceStart() - timedOutBefore;
+			log.atLevel(finishedLevel(result.deferredProjects() + timedOut))
+				.log("data retention run finished in {} ms, keeping {} days: deleted {} events, {} issues; "
+						+ "dropped {} telemetry partitions; boundary-deleted {} logs, {} transactions, {} spans; "
+						+ "{} uptime checks, {} closed incidents, {} notifications; "
+						+ "{} projects deferred, {} steps timed out", millisSince(startedAt), policy.retentionDays(),
+						result.events(), result.issues(), result.droppedPartitions(), result.logs(),
+						result.transactions(), result.spans(), result.uptimeChecks(), result.uptimeIncidents(),
+						notifications, result.deferredProjects(), timedOut);
 		}
-		Instant cutoff = runInstant.minus(Duration.ofDays(policy.retentionDays()));
-		DataRetentionService.CleanupResult result = cleanup.cleanup(cutoff);
-		log.info("data retention ({} days): deleted {} events, {} issues; dropped {} telemetry partitions; "
-				+ "boundary-deleted {} logs, {} transactions, {} spans; {} uptime checks, {} closed incidents; "
-				+ "{} projects deferred", policy.retentionDays(), result.events(), result.issues(),
-				result.droppedPartitions(), result.logs(), result.transactions(), result.spans(),
-				result.uptimeChecks(), result.uptimeIncidents(), result.deferredProjects());
+		else {
+			int uptimeDays = DataRetentionSettings.DEFAULT.retentionDays();
+			DataRetentionService.UptimeCleanup result = cleanup
+				.cleanupUptime(runInstant.minus(Duration.ofDays(uptimeDays)));
+			int timedOut = cleanup.timedOutStepsSinceStart() - timedOutBefore;
+			log.atLevel(finishedLevel(timedOut))
+				.log("data retention run finished in {} ms, keeping all telemetry: deleted {} uptime checks, "
+						+ "{} closed incidents, {} notifications; {} steps timed out", millisSince(startedAt),
+						result.checks(), result.incidents(), notifications, timedOut);
+		}
+		warnAboutAbandonedUploads(runInstant);
 	}
 
-	private void pruneNotificationHistory(Instant runInstant) {
-		int deleted = cleanup.cleanupNotificationHistory(runInstant.minus(NOTIFICATION_HISTORY_RETENTION));
-		if (deleted > 0) {
-			log.info("notification history retention ({} days): deleted {} rows",
-					NOTIFICATION_HISTORY_RETENTION.toDays(), deleted);
+	private void warnAboutAbandonedUploads(Instant runInstant) {
+		long abandoned = cleanup.uploadChunksStagedBefore(runInstant.minus(UPLOAD_STAGING));
+		if (abandoned > 0) {
+			log.warn("{} upload chunks were staged over {} h ago and never assembled; nothing deletes them", abandoned,
+					UPLOAD_STAGING.toHours());
 		}
 	}
 
-	private void sweepUptime(Instant runInstant) {
-		Instant cutoff = runInstant.minus(Duration.ofDays(DataRetentionSettings.DEFAULT.retentionDays()));
-		DataRetentionService.UptimeCleanup result = cleanup.cleanupUptime(cutoff);
-		if (result.checks() > 0 || result.incidents() > 0) {
-			log.info("uptime retention ({} days): deleted {} checks, {} closed incidents",
-					DataRetentionSettings.DEFAULT.retentionDays(), result.checks(), result.incidents());
-		}
+	private static Level finishedLevel(int unfinishedWork) {
+		return unfinishedWork > 0 ? Level.WARN : Level.INFO;
+	}
+
+	private static long millisSince(long nanoTime) {
+		return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - nanoTime);
 	}
 
 	static Instant nextRunAfter(Instant instant) {
@@ -104,11 +122,17 @@ public class DataRetentionScheduler implements SmartLifecycle {
 	}
 
 	private void runSafely() {
+		long startedAt = System.nanoTime();
 		try {
 			runOnce(Instant.now());
 		}
-		catch (RuntimeException e) {
-			log.warn("data retention cleanup failed; will retry at the next daily run: {}", e.toString());
+		catch (Throwable wouldCancelEveryLaterRun) {
+			if (!running) {
+				log.info("data retention run cut short by shutdown after {} ms", millisSince(startedAt));
+				return;
+			}
+			log.error("data retention run failed after {} ms; will retry at the next daily run", millisSince(startedAt),
+					wouldCancelEveryLaterRun);
 		}
 	}
 }

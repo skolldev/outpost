@@ -59,3 +59,8 @@ test('a missing Reference page is reported', () => {
   built.pages.delete('/docs/reference/scopes/');
   assert.deepEqual(coverageProblems(server, built), ['There is no page /docs/reference/scopes/']);
 });
+
+test('the internal self-monitoring settings need no heading (ADR-0061)', () => {
+  const internal = { ...server, applicationYaml: server.applicationYaml + '\ndsn: ${OUTPOST_SELF_MONITORING_UI_DSN:}' };
+  assert.deepEqual(coverageProblems(internal, pages(documented)), []);
+});

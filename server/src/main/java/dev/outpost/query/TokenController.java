@@ -2,6 +2,7 @@ package dev.outpost.query;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import dev.outpost.auth.ApiTokenService;
+import dev.outpost.auth.UserActions;
 import dev.outpost.auth.UserService;
 import dev.outpost.config.OutpostProperties;
 import java.util.LinkedHashSet;
@@ -46,10 +47,14 @@ public class TokenController {
 
 	private final OutpostProperties properties;
 
-	public TokenController(ApiTokenService tokens, UserService users, OutpostProperties properties) {
+	private final UserActions actions;
+
+	public TokenController(ApiTokenService tokens, UserService users, OutpostProperties properties,
+			UserActions actions) {
 		this.tokens = tokens;
 		this.users = users;
 		this.properties = properties;
+		this.actions = actions;
 	}
 
 	@GetMapping
@@ -100,6 +105,9 @@ public class TokenController {
 		}
 		ApiTokenService.CreatedToken created = tokens.create(request.name().strip(), List.copyOf(scopes), ownerUserId,
 				request.expiresInDays());
+		actions.completed(authentication, "{} API token {} created with scopes {}, expiring {},",
+				personal ? "personal" : "installation", created.token().id(), created.token().scopes(),
+				created.token().expiresAt() == null ? "never" : created.token().expiresAt());
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(new CreatedTokenResponse(created.token(), created.secret(), properties.baseUrl() + "/mcp"));
 	}
@@ -108,6 +116,9 @@ public class TokenController {
 	public ResponseEntity<Void> delete(@PathVariable long id, Authentication authentication) {
 		boolean deleted = isAdmin(authentication) ? tokens.delete(id)
 				: caller(authentication).map(user -> tokens.deleteOwnedBy(id, user.id())).orElse(false);
+		if (deleted) {
+			actions.completed(authentication, "API token {} revoked", id);
+		}
 		return deleted ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
 	}
 

@@ -3,12 +3,16 @@ package dev.outpost.auth;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PasswordResetService {
+
+	private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
 
 	public static final Duration LIFETIME = Duration.ofHours(24);
 
@@ -73,6 +77,9 @@ public class PasswordResetService {
 	}
 
 	public void deleteExpired() {
-		jdbc.sql("DELETE FROM password_reset WHERE expires_at <= now()").update();
+		int expired = jdbc.sql("DELETE FROM password_reset WHERE expires_at <= now()").update();
+		if (expired > 0) {
+			log.info("{} expired password resets removed", expired);
+		}
 	}
 }

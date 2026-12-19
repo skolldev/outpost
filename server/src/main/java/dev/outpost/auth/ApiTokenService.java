@@ -103,10 +103,14 @@ public class ApiTokenService {
 	}
 
 	public boolean expired(String bearerToken) {
-		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM api_token WHERE token_hash = ? AND expires_at <= now())")
+		return expiredTokenId(bearerToken).isPresent();
+	}
+
+	public Optional<Long> expiredTokenId(String bearerToken) {
+		return jdbc.sql("SELECT id FROM api_token WHERE token_hash = ? AND expires_at <= now()")
 			.param(hash(bearerToken))
-			.query(Boolean.class)
-			.single();
+			.query(Long.class)
+			.optional();
 	}
 
 	private static ApiToken mapToken(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {

@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/internal")
 public class IssueController {
+
+	private static final Logger log = LoggerFactory.getLogger(IssueController.class);
 
 	static final int PAGE_SIZE = 50;
 	private static final int SPARKLINE_DAYS = 14;
@@ -237,6 +241,8 @@ public class IssueController {
 		}
 		SearchQuery change = buildStatusChange(id, nextStatus, (Boolean) drops);
 		jdbc.query(change.sql(), (rs, i) -> rs.getString("previous_status"), change.params().toArray());
+		log.debug("issue {} changed from {} to {}, drops new Events: {}", id, current.get(0), nextStatus,
+				drops == null ? "unchanged" : drops);
 		return issue(id);
 	}
 

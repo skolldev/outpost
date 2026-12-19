@@ -9,8 +9,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -18,8 +16,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class TransactionStore {
-
-	private static final Logger log = LoggerFactory.getLogger(TransactionStore.class);
 
 	private static final String TXN_INSERT = """
 			INSERT INTO txn (id, project_id, environment, release, trace_id, span_id, parent_span_id, name, op,
@@ -70,20 +66,15 @@ public class TransactionStore {
 			return;
 		}
 		partitions.ensurePartitions(PartitionManager.SPAN, batch.stream().map(ProcessedSpan::startTs).toList());
-		PoisonIsolation.run(log, batch,
+		PoisonIsolation.run(IngestMetrics.Signal.SPAN, batch, ProcessedSpan::projectId,
 				spans -> transaction.executeWithoutResult(status -> jdbc.batchUpdate(SPAN_INSERT, spanRows(spans))),
-				(span, failure) -> {
-					metrics.dropped(IngestMetrics.DropStage.STORE);
-					log.warn("dropping unstorable span {}: {}", span.id(), failure.toString());
-				});
+				(span, failure) -> metrics.dropped(IngestMetrics.DropStage.STORE));
 	}
 
 	private void storeWithPreparedPartitions(List<ProcessedTransaction> batch) {
-		PoisonIsolation.run(log, batch, txns -> transaction.executeWithoutResult(status -> storeAll(txns)),
-				(txn, failure) -> {
-					metrics.dropped(IngestMetrics.DropStage.STORE);
-					log.warn("dropping unstorable transaction {}: {}", txn.id(), failure.toString());
-				});
+		PoisonIsolation.run(IngestMetrics.Signal.TRANSACTION, batch, ProcessedTransaction::projectId,
+				txns -> transaction.executeWithoutResult(status -> storeAll(txns)),
+				(txn, failure) -> metrics.dropped(IngestMetrics.DropStage.STORE));
 	}
 
 	private void storeAll(List<ProcessedTransaction> batch) {

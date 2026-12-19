@@ -10,6 +10,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 
+import { Clipboard } from '../../../core/clipboard';
 import { Api } from '../../../core/api';
 import { valueOr } from '../../../core/value-or';
 import { API_BASE } from '../../../core/api-base';
@@ -38,6 +39,7 @@ const MAX_NOTE_LENGTH = 200;
   templateUrl: './outpost-users.html',
 })
 export class OutpostUsersSettings {
+  private readonly clipboard = inject(Clipboard);
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   private readonly session = inject(Session);
@@ -110,7 +112,11 @@ export class OutpostUsersSettings {
   }
 
   copy(text: string): void {
-    void navigator.clipboard.writeText(text).then(() => {
+    void this.clipboard.copy(text, 'invitation or reset link').then((copied) => {
+      if (!copied) {
+        this.feedback.error('Couldn’t copy: the browser blocked clipboard access.');
+        return;
+      }
       this.copied.set(text);
       setTimeout(() => this.copied.set(null), 1500);
     });

@@ -64,7 +64,7 @@ public class SpoolReaper implements SmartLifecycle {
 				return;
 			}
 			metrics.spoolReaped(sweep.files(), sweep.bytes());
-			log.info("reaped {} orphaned ingest spool file{}, {} bytes reclaimed", sweep.files(),
+			log.warn("reaped {} orphaned ingest spool file{}, {} bytes reclaimed", sweep.files(),
 					sweep.files() == 1 ? "" : "s", sweep.bytes());
 		}
 		catch (RuntimeException e) {

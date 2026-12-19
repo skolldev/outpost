@@ -10,9 +10,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
@@ -30,6 +33,8 @@ import tools.jackson.databind.ObjectMapper;
 @RestController
 @RequestMapping("/api/tui")
 public class TuiController {
+
+	private static final Logger log = LoggerFactory.getLogger(TuiController.class);
 
 	public record TuiProject(long id, String slug, String name) {
 	}
@@ -164,10 +169,13 @@ public class TuiController {
 			return badRequest(IssueController.UNKNOWN_STATUS);
 		}
 		SearchQuery change = IssueController.buildStatusChange(id, status, null);
-		return ResponseEntity.of(jdbc.sql(change.sql())
+		Optional<TuiStatusChange> changed = jdbc.sql(change.sql())
 			.params(change.params())
 			.query((rs, row) -> new TuiStatusChange(status, rs.getString("previous_status")))
-			.optional());
+			.optional();
+		changed.ifPresent(
+				result -> log.debug("issue {} changed from {} to {} from the TUI", id, result.previousStatus(), status));
+		return ResponseEntity.of(changed);
 	}
 
 	private static ResponseEntity<Map<String, String>> badRequest(String detail) {

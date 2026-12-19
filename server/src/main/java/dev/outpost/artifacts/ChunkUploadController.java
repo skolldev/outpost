@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +22,8 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 @RestController
 public class ChunkUploadController {
+
+	private static final Logger log = LoggerFactory.getLogger(ChunkUploadController.class);
 
 	static final int CHUNK_SIZE = 8 * 1024 * 1024;
 	static final int MAX_REQUEST_SIZE = 32 * 1024 * 1024;
@@ -47,25 +51,32 @@ public class ChunkUploadController {
 
 	@PostMapping("/api/0/organizations/{org}/chunk-upload/")
 	public ResponseEntity<?> upload(@PathVariable String org, MultipartHttpServletRequest request) throws IOException {
+		int chunks = 0;
+		long uploadedBytes = 0;
 		for (MultipartFile part : request.getFiles("file")) {
 			ResponseEntity<?> error = stage(part, false);
 			if (error != null) {
 				return error;
 			}
+			chunks++;
+			uploadedBytes += part.getSize();
 		}
 		for (MultipartFile part : request.getFiles("file_gzip")) {
 			ResponseEntity<?> error = stage(part, true);
 			if (error != null) {
 				return error;
 			}
+			chunks++;
+			uploadedBytes += part.getSize();
 		}
+		log.debug("staged {} upload chunks, {} bytes uploaded", chunks, uploadedBytes);
 		return ResponseEntity.ok(Map.of());
 	}
 
 	private ResponseEntity<?> stage(MultipartFile part, boolean gzipped) throws IOException {
 		String expectedSha1 = part.getOriginalFilename();
 		if (expectedSha1 == null || !expectedSha1.matches("[0-9a-fA-F]{40}")) {
-			return ResponseEntity.badRequest().body(Map.of("error", "chunk filename must be its sha1"));
+			return reject("filename_not_sha1", part, "chunk filename must be its sha1");
 		}
 		byte[] content;
 		if (gzipped) {
@@ -77,13 +88,18 @@ public class ChunkUploadController {
 			content = part.getBytes();
 		}
 		if (content.length > CHUNK_SIZE) {
-			return ResponseEntity.badRequest().body(Map.of("error", "chunk exceeds chunkSize"));
+			return reject("too_large", part, "chunk exceeds chunkSize");
 		}
 		if (!sha1(content).equals(expectedSha1.toLowerCase(Locale.ROOT))) {
-			return ResponseEntity.badRequest().body(Map.of("error", "chunk checksum mismatch"));
+			return reject("checksum_mismatch", part, "chunk checksum mismatch");
 		}
 		artifacts.stageChunk(expectedSha1.toLowerCase(Locale.ROOT), content);
 		return null;
+	}
+
+	private static ResponseEntity<?> reject(String reason, MultipartFile part, String error) {
+		log.warn("upload chunk rejected: reason {}, {} bytes uploaded", reason, part.getSize());
+		return ResponseEntity.badRequest().body(Map.of("error", error));
 	}
 
 	static String sha1(byte[] data) {

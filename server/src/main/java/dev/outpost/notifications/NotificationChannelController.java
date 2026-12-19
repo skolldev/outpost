@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -24,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/internal/notifications/channels")
 @PreAuthorize("hasRole('ADMIN')")
 public class NotificationChannelController {
+
+	private static final Logger log = LoggerFactory.getLogger(NotificationChannelController.class);
 
 	private static final Set<String> TYPES = Set.of("teams", "generic_json");
 	private static final Set<String> TRIGGERS = Set.of("new_issue", "incident_started", "incident_resolved");
@@ -87,6 +91,7 @@ public class NotificationChannelController {
 			.param(String.join(",", environmentFilter(request)))
 			.query(Long.class)
 			.single();
+		log.info("notification channel {} created: type {}, enabled {}", id, request.type(), enabledOrDefault(request));
 		return ResponseEntity.status(HttpStatus.CREATED).body(get(id));
 	}
 
@@ -111,13 +116,21 @@ public class NotificationChannelController {
 			.param(String.join(",", environmentFilter(request)))
 			.param(id)
 			.update();
-		return updated > 0 ? ResponseEntity.ok(get(id)) : ResponseEntity.notFound().build();
+		if (updated == 0) {
+			return ResponseEntity.notFound().build();
+		}
+		log.info("notification channel {} changed: type {}, enabled {}", id, request.type(), enabledOrDefault(request));
+		return ResponseEntity.ok(get(id));
 	}
 
 	@DeleteMapping("/{id}")
 	public ResponseEntity<Void> delete(@PathVariable long id) {
 		int deleted = jdbc.sql("DELETE FROM notification_channel WHERE id = ?").param(id).update();
-		return deleted > 0 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+		if (deleted == 0) {
+			return ResponseEntity.notFound().build();
+		}
+		log.info("notification channel {} deleted", id);
+		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping("/{id}/test")

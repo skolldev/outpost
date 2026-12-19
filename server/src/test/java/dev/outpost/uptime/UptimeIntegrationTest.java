@@ -30,9 +30,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -47,6 +50,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
 		"outpost.uptime.tick-millis=100", "outpost.uptime.retry-delay-millis=200" })
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class UptimeIntegrationTest {
 
 	@LocalServerPort
@@ -254,7 +258,7 @@ class UptimeIntegrationTest {
 	}
 
 	@Test
-	void thirdConsecutiveFailureOpensIncidentAndSuccessClosesIt() {
+	void thirdConsecutiveFailureOpensIncidentAndSuccessClosesIt(CapturedOutput output) {
 		long id = insertMonitor(stubUrl("/health"), 3600);
 
 		checkService.recordResult(id, 3600, failure());
@@ -285,6 +289,9 @@ class UptimeIntegrationTest {
 			.param(id)
 			.query(Long.class)
 			.single()).isEqualTo(2);
+		assertThat(output.getAll().lines().filter(line -> line.contains(" opened for monitor " + id + ":"))).hasSize(2);
+		assertThat(output.getAll().lines().filter(line -> line.contains(" closed for monitor " + id + " after")))
+			.hasSize(1);
 	}
 
 	@Test
@@ -464,11 +471,17 @@ class UptimeIntegrationTest {
 
 	private ILoggingEvent awaitSchedulerLog() {
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (Instant.now().isBefore(deadline) && schedulerLog.list.isEmpty()) {
+		while (Instant.now().isBefore(deadline) && linesAboutChecks().isEmpty()) {
 			sleep();
 		}
-		assertThat(schedulerLog.list).hasSize(1);
-		return schedulerLog.list.getFirst();
+		assertThat(linesAboutChecks()).hasSize(1);
+		return linesAboutChecks().getFirst();
+	}
+
+	private List<ILoggingEvent> linesAboutChecks() {
+		return schedulerLog.list.stream()
+			.filter(line -> !line.getFormattedMessage().startsWith("uptime tick: "))
+			.toList();
 	}
 
 	@Test
