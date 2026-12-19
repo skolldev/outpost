@@ -171,9 +171,9 @@
             }}</span>
           }
           <hlm-select
-            [value]="filters.range()"
+            [ngModel]="filters.range()"
             [itemToString]="rangeLabel"
-            (valueChange)="onRangeChange($event)"
+            (ngModelChange)="onRangeChange($event)"
           >
             <hlm-select-trigger
               size="sm"

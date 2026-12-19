@@ -1,7 +1,4 @@
-import { RANGES, RangeKey } from './filters';
 import { ParamCodec } from './url-state';
-
-const HOUR_MS = 3_600_000;
 
 export interface TimeWindow {
   from: string;
@@ -18,8 +15,3 @@ export const WINDOW_PARAM: ParamCodec<TimeWindow | null> = {
   },
   format: (window) => (window ? `${window.from}..${window.to ?? ''}` : null),
 };
-
-export function shortestRangeSince(from: string, now: number): RangeKey {
-  const age = now - Date.parse(from);
-  return RANGES.find(({ hours }) => hours === null || hours * HOUR_MS >= age)!.value;
-}

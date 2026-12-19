@@ -1,30 +1,17 @@
-import { LOCALE_ID, Signal, computed, effect, inject, untracked } from '@angular/core';
+import { LOCALE_ID, computed, inject } from '@angular/core';
 import { formatDate } from '@angular/common';
 
-import { GlobalFilters } from '../core/filters';
-import { TimeWindow } from '../core/time-window';
+import { TimeWindow, WINDOW_PARAM } from '../core/time-window';
+import { UrlState } from '../core/url-state';
 import { FilterChip } from './filter-chips';
 
 const MINUTE_MS = 60_000;
 
-export function pageWindow(options: {
-  window: Signal<TimeWindow | null>;
-  clear: () => void;
-}): Signal<FilterChip[]> {
-  const { window, clear } = options;
+export function pageWindow(url: UrlState<{ window: typeof WINDOW_PARAM }>) {
+  const window = url.select('window');
   const locale = inject(LOCALE_ID);
-  const filters = inject(GlobalFilters);
 
-  let last: { range: string; window: TimeWindow | null } | null = null;
-  effect(() => {
-    const current = { range: filters.range(), window: window() };
-    const rangePicked =
-      last !== null && last.range !== current.range && last.window === current.window;
-    last = current;
-    if (rangePicked && current.window) untracked(clear);
-  });
-
-  return computed(() => {
+  const chips = computed<FilterChip[]>(() => {
     const selection = window();
     return selection
       ? [
@@ -36,6 +23,8 @@ export function pageWindow(options: {
         ]
       : [];
   });
+
+  return { window, chips, clear: () => url.set({ window: null }) };
 }
 
 function windowLabel(window: TimeWindow, locale: string): string {

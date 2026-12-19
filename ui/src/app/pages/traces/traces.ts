@@ -114,11 +114,10 @@ export class TracesPage {
   readonly name = this.url.select('name');
   readonly op = this.url.select('op');
   readonly noOp = this.url.select('no_op');
-  readonly window = this.url.select('window');
-  readonly windowChips = pageWindow({
-    window: this.window,
-    clear: () => this.url.set({ window: null }, { replaceUrl: true }),
-  });
+  private readonly pageWindow = pageWindow(this.url);
+  readonly window = this.pageWindow.window;
+  readonly windowChips = this.pageWindow.chips;
+  readonly clearWindow = this.pageWindow.clear;
   readonly search = urlSearch();
 
   private readonly list = keysetList<TracePage, TraceSummary>({
@@ -247,10 +246,6 @@ export class TracesPage {
     } else if (key === 'no_op') {
       this.url.set({ no_op: false });
     }
-  }
-
-  clearWindow(): void {
-    this.url.set({ window: null });
   }
 
   clearFilters(): void {

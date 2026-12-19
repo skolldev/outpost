@@ -796,6 +796,17 @@ describe('TracesPage', () => {
 
       await waitFor(() => expect(currentUrl()).not.toContain('window='));
     });
+
+    it('offers to widen the range when no window is set', async () => {
+      server.use(
+        http.get(`${BASE}/traces`, ({ request }) =>
+          HttpResponse.json(page(new URL(request.url).searchParams.has('from') ? [] : [TRACE])),
+        ),
+      );
+      await renderTraces({}, fakeGlobalFilters({ from: '2026-06-20T00:00:00Z' }));
+
+      expect(await screen.findByRole('button', { name: /^Widen to/ })).toBeInTheDocument();
+    });
   });
 
   describe('the lead into Performance', () => {

@@ -265,6 +265,34 @@ describe('UptimeMonitorPage', () => {
       expect(params['window']).toBe('2026-11-29T23:57:00.000Z..2026-11-30T00:20:00.000Z');
     });
 
+    it('holds an Incident that opened on the day after its first failure', async () => {
+      const { params } = await linkParams('View logs', {
+        first_failed_at: '2026-11-29T23:55:00Z',
+        opened_at: '2026-11-30T00:05:00Z',
+        closed_at: '2026-11-30T00:20:00Z',
+      });
+
+      expect(params['window']).toBe('2026-11-29T23:50:00.000Z..2026-11-30T00:20:00.000Z');
+    });
+
+    it('widens the range of its links before the window slides out of it', async () => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setInterval', 'clearInterval'],
+        now: new Date('2026-11-30T10:30:00Z'),
+      });
+      const { params } = await linkParams('View logs', { closed_at: null });
+      expect(params['range']).toBe('1h');
+
+      vi.advanceTimersByTime(21 * 60_000);
+
+      await vi.waitFor(() =>
+        expect(screen.getByRole('link', { name: 'View logs' })).toHaveAttribute(
+          'href',
+          expect.stringContaining('range=24h'),
+        ),
+      );
+    });
+
     it('leaves the end open while the Incident is ongoing', async () => {
       const { params } = await linkParams('View logs', { closed_at: null });
 

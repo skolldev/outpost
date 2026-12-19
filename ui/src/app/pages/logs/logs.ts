@@ -273,10 +273,7 @@ export class LogsPage {
     narrowed: this.isNarrowed,
   });
 
-  readonly windowChips = pageWindow({
-    window: this.window,
-    clear: () => this.url.set({ window: null }, { replaceUrl: true }),
-  });
+  readonly windowChips = pageWindow(this.url).chips;
 
   readonly showWindowChip = computed(() => !this.live() && !!this.window());
 

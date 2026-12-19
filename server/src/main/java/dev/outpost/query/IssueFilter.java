@@ -24,8 +24,7 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 	}
 
 	IssueFilter withStatus(String status) {
-		return new IssueFilter(project, environment, blank(status) ? List.of() : List.of(status), release, from, to,
-				text, eventWindow);
+		return new IssueFilter(project, environment, status, release, from, to, text).withEventIn(eventWindow);
 	}
 
 	IssueFilter withEventIn(TimeWindow eventWindow) {

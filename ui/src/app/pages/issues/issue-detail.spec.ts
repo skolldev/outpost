@@ -2975,6 +2975,22 @@ describe('IssueDetailPage opened without a list', () => {
     expect(url()).toBe('/issues/1');
   });
 
+  it('drops a time window the issue has no Event in, to place it in the list', async () => {
+    seedHandlers(RECENT);
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has('event_from') ? page([2]) : page([5, 1]),
+        ),
+      ),
+    );
+    const from = new Date(Date.parse(RECENT.last_seen) - 60_000).toISOString();
+    await openDirectly({ window: `${from}..` });
+
+    expect(await screen.findByText('2 of 2 in Unresolved')).toBeInTheDocument();
+    expect(url()).toBe('/issues/1');
+  });
+
   it('shows no place when the list fails to load', async () => {
     seedHandlers(RECENT);
     const network = watchNetwork();

@@ -771,6 +771,13 @@ describe('IssuesPage', () => {
       ).toBeInTheDocument();
       expect(screen.queryByText(/whatever the time range/)).not.toBeInTheDocument();
     });
+
+    it('still says Muted ignores the time range when no window is set', async () => {
+      recordRequests();
+      await renderIssues({ status: 'muted' });
+
+      expect(await screen.findByText(/whatever the time range/)).toBeInTheDocument();
+    });
   });
 
   describe('new issues', () => {

@@ -1,6 +1,4 @@
-import { shortestRangeSince, WINDOW_PARAM } from './time-window';
-
-const NOW = Date.parse('2026-12-19T12:00:00Z');
+import { WINDOW_PARAM } from './time-window';
 
 describe('WINDOW_PARAM', () => {
   it('reads and writes a window with both ends', () => {
@@ -33,19 +31,5 @@ describe('WINDOW_PARAM', () => {
   it('leaves no window out of the URL', () => {
     expect(WINDOW_PARAM.parse([])).toBeNull();
     expect(WINDOW_PARAM.format(null)).toBeNull();
-  });
-});
-
-describe('shortestRangeSince', () => {
-  it.each([
-    ['2026-12-19T11:30:00Z', '1h'],
-    ['2026-12-19T11:00:00Z', '1h'],
-    ['2026-12-19T10:59:59Z', '24h'],
-    ['2026-12-18T11:00:00Z', '7d'],
-    ['2026-12-06T12:00:00Z', '14d'],
-    ['2026-11-20T12:00:00Z', '30d'],
-    ['2026-10-01T12:00:00Z', 'all'],
-  ])('covers %s with %s', (from, range) => {
-    expect(shortestRangeSince(from, NOW)).toBe(range);
   });
 });

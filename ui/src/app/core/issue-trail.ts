@@ -73,11 +73,12 @@ export class IssueTrail {
     if (this.positionOf(issue.id)) return null;
     const now = Date.now();
     const asked = this.view();
-    const view = viewHolding(issue, asked, now);
-    const found = await this.search(issue.id, viewRequest(view, now)).catch((error: unknown) => {
-      this.monitoring.capture(error);
-      return null;
-    });
+    let view = viewHolding(issue, asked, now);
+    let found = await this.searchView(issue.id, view, now);
+    if (!found && view.window && stillShowing()) {
+      view = viewHolding(issue, { ...asked, window: null }, now);
+      found = await this.searchView(issue.id, view, now);
+    }
     this.monitoring.log('debug', 'Issue list rebuilt around an opened Issue', {
       issue_id: issue.id,
       found: found !== null,
@@ -163,6 +164,13 @@ export class IssueTrail {
       ...trail,
       ids: [...trail.ids, ...page.issues.map((issue) => issue.id)],
       nextPage: following(trail.nextPage, page),
+    });
+  }
+
+  private searchView(id: number, view: IssueListView, now: number): Promise<SearchResult | null> {
+    return this.search(id, viewRequest(view, now)).catch((error: unknown) => {
+      this.monitoring.capture(error);
+      return null;
     });
   }
 

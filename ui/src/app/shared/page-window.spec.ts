@@ -14,10 +14,7 @@ const WINDOW = '2026-07-01T10:00:00.000Z..2026-07-01T10:30:00.000Z';
 @Component({ changeDetection: ChangeDetectionStrategy.OnPush, template: '' })
 class WindowedPage {
   private readonly url = urlState({ window: WINDOW_PARAM });
-  readonly chips = pageWindow({
-    window: this.url.select('window'),
-    clear: () => this.url.set({ window: null }, { replaceUrl: true }),
-  });
+  readonly chips = pageWindow(this.url).chips;
 }
 
 async function open(query: string) {

@@ -51,6 +51,8 @@ import {
   uptimeStatusLabel,
 } from './uptime-stripes';
 
+const MINUTE_MS = 60_000;
+
 interface CheckList {
   checks: UptimeFailedCheck[];
   nextCursor: string | null;
@@ -130,10 +132,12 @@ export class UptimeMonitorPage {
   readonly failed = signal<CheckList>({ checks: [], nextCursor: null, loadingMore: false });
   readonly expanded = signal<Record<number, CheckList>>({});
 
+  private readonly now = signal(Date.now());
+
   readonly incidentLinks = computed(() => {
     const monitor = this.monitor();
     if (!monitor) return new Map<number, IncidentLink[]>();
-    const now = Date.now();
+    const now = this.now();
     return new Map(
       this.incidents().map((incident) => {
         const params = this.filters.linkParams(incidentScope(incident, monitor, now));
@@ -153,6 +157,9 @@ export class UptimeMonitorPage {
   readonly firstFailure = firstFailure;
 
   constructor() {
+    const tick = setInterval(() => this.now.set(Date.now()), MINUTE_MS);
+    this.destroyRef.onDestroy(() => clearInterval(tick));
+
     toObservable(computed(() => ({ id: this.monitorId(), day: this.selectedDay() })))
       .pipe(
         distinctUntilChanged((a, b) => a.id === b.id && a.day === b.day),

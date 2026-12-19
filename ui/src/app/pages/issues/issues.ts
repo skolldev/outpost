@@ -126,11 +126,10 @@ export class IssuesPage {
   readonly status = this.url.select('status');
   readonly sort = this.url.select('sort');
   readonly release = this.url.select('release');
-  readonly window = this.url.select('window');
-  readonly windowChips = pageWindow({
-    window: this.window,
-    clear: () => this.url.set({ window: null }, { replaceUrl: true }),
-  });
+  private readonly pageWindow = pageWindow(this.url);
+  readonly window = this.pageWindow.window;
+  readonly windowChips = this.pageWindow.chips;
+  readonly clearWindow = this.pageWindow.clear;
   readonly releaseOptions = releaseOptions(this.release);
   readonly search = urlSearch();
 
@@ -271,10 +270,6 @@ export class IssuesPage {
 
   retry(): void {
     this.list.retry();
-  }
-
-  clearWindow(): void {
-    this.url.set({ window: null });
   }
 
   setStatus(status: Status): void {

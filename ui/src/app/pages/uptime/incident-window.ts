@@ -1,11 +1,14 @@
 import { Params } from '@angular/router';
 
 import { UptimeIncidentEntry, UptimeMonitorOverview } from '../../core/models';
-import { TimeWindow, WINDOW_PARAM, shortestRangeSince } from '../../core/time-window';
+import { shortestRangeSince } from '../../core/filters';
+import { TimeWindow, WINDOW_PARAM } from '../../core/time-window';
 
 const MIN_LEAD_MS = 5 * 60_000;
 
 const FAILURES_TO_OPEN = 3;
+
+const RANGE_SLACK_MS = 5 * 60_000;
 
 export function firstFailure(incident: UptimeIncidentEntry): string | null {
   const first = incident.first_failed_at;
@@ -31,7 +34,7 @@ export function incidentScope(
   return {
     project: [monitor.project_id],
     environment: [monitor.environment],
-    range: shortestRangeSince(window.from, now),
+    range: shortestRangeSince(window.from, now + RANGE_SLACK_MS),
     window: WINDOW_PARAM.format(window),
   };
 }
