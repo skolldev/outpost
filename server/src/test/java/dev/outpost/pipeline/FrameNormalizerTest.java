@@ -34,6 +34,7 @@ class FrameNormalizerTest {
 	@CsvSource({
 			"chunk-M5EMSANF.js, chunk.js",
 			"chunk-Ds_dFN2x.js, chunk.js",
+			"chunk-ds_dfn2x.js, chunk.js",
 			"main.1a2b3.js, main.js",
 			"app.0123456789abcdef.js, app.js",
 	})
