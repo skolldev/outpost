@@ -179,6 +179,10 @@ class ReleaseComparisonIntegrationTest {
 		store("canary-crash", RELEASE, "canary", hoursAgo(1));
 
 		assertThat(status(Map.of("baseline", BASELINE, "environment", "canary"))).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(exchange(RELEASE, Map.of("baseline", BASELINE, "environment", "canary")).getBody()).containsEntry(
+				"detail", "baseline must be another Release of this Project that has telemetry in the chosen Environments");
+		assertThat(exchange(RELEASE, Map.of("baseline", "never-sent")).getBody()).containsEntry("detail",
+				"baseline must be another Release of this Project that has telemetry");
 		assertThat(status(Map.of("baseline", BASELINE, "environment", "production"))).isEqualTo(HttpStatus.OK);
 	}
 

@@ -411,6 +411,16 @@ describe('ReleaseComparisonSection', () => {
     expect(screen.queryByRole('button', { name: /Compare with the Release/ })).toBeNull();
   });
 
+  it('says the comparison cannot be loaded when a picked baseline fails for another reason', async () => {
+    server.use(http.get(URL_PATTERN, () => new HttpResponse(null, { status: 500 })));
+    await renderComparison({ baseline: 'shop@1.0.0' });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load the comparison. Try loading the page again.',
+    );
+    expect(screen.queryByRole('button', { name: /Compare with the Release/ })).toBeNull();
+  });
+
   it('says it is loading until the comparison arrives', async () => {
     const comparison = held();
     server.use(http.get(URL_PATTERN, () => comparison.answer(() => HttpResponse.json(COMPARISON))));

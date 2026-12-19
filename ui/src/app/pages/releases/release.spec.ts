@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
-import { Params, provideRouter } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { Params, provideRouter, Router } from '@angular/router';
 import { render, screen, within } from '@testing-library/angular';
 import { http, HttpResponse } from 'msw/http';
 
@@ -279,6 +280,36 @@ describe('ReleasePage', () => {
 
     expect(await screen.findByRole('heading', { name: 'shop@1.0.0' })).toBeInTheDocument();
     expect(screen.queryByText('Loading Release…')).not.toBeInTheDocument();
+  });
+
+  it('does not keep one Release on screen while another one loads', async () => {
+    const next = held();
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/releases/release`, ({ request }) =>
+        new URL(request.url).searchParams.get('version') === 'shop@1.0.0'
+          ? HttpResponse.json(RELEASE)
+          : next.answer(() => HttpResponse.json({ ...RELEASE, id: 2, version: 'shop@2.0.0' })),
+      ),
+      http.get(`${BASE}/releases/release/artifacts`, () => HttpResponse.json([ARTIFACT])),
+      serveComparison(),
+    );
+    await renderRelease();
+    await screen.findByRole('heading', { name: 'shop@1.0.0' });
+
+    await TestBed.inject(Router).navigate([], {
+      queryParams: { release: 'shop@2.0.0' },
+      queryParamsHandling: 'merge',
+    });
+    await next.requested;
+
+    expect(await screen.findByText('Loading Release…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'shop@1.0.0' })).not.toBeInTheDocument();
+
+    next.release();
+    await next.answered;
+
+    expect(await screen.findByRole('heading', { name: 'shop@2.0.0' })).toBeInTheDocument();
   });
 
   it('says so when the artifacts cannot be loaded, instead of showing an empty table', async () => {

@@ -103,7 +103,7 @@ export class ReleaseComparisonSection {
       environment: this.filters.environments(),
     }),
   }));
-  readonly comparison = latestValue(this.resource, () => `${this.project()} ${this.version()}`);
+  readonly comparison = latestValue(this.resource);
 
   readonly loading = computed(() => this.resource.isLoading());
   readonly baselineRefused = computed(() => {
