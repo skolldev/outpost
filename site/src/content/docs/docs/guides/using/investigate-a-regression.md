@@ -29,6 +29,19 @@ Outpost first received telemetry from it there, not when it was deployed.
 During a gradual rollout, both versions can serve requests at the same time. An error
 after the deploy started could still come from the old version.
 
+:::since{version="next"}
+## Compare the two versions
+
+1. In **Releases**, select the billing project and open `billing@2.8.0`. Choose `production` in the
+   header.
+2. Under **Release Comparison**, check that **Baseline** names `billing@2.7.0`, or choose it.
+3. Find the invoice error and note its group. **Returning** fits a failure that came back.
+   **Ongoing** means `2.7.0` did not fix it.
+
+[Compare two versions](/docs/features/releases/#compare-two-versions) says what each group means,
+and why **Not seen on this Release** does not mean fixed.
+:::
+
 ## Compare individual events
 
 1. In **Issues**, select the billing project and `production`. Choose a time range
@@ -43,7 +56,9 @@ after the deploy started could still come from the old version.
 :::since{version="next"}
 To list only the issues seen on one version, choose it in the **All releases** menu, or select the
 [**Issues** number](/docs/features/releases/#what-to-look-for) beside the version in **Releases**.
-The totals in each row still cover all versions.
+With `production` selected, the list holds only issues that had an event on that version in
+`production`, and the time range looks at when the issue was last seen on that version. The totals
+in each row still cover all versions.
 :::
 
 If the release is missing, [set it in the SDK](/docs/features/releases/#get-data-into-outpost)

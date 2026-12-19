@@ -58,12 +58,14 @@ public class EventStore {
 			ON CONFLICT DO NOTHING
 			""";
 
-	private static final String RELEASE_STATS_UPSERT = """
-			INSERT INTO issue_release_stats (issue_id, project_id, release, event_count, last_seen)
-			VALUES (?, ?, ?, 1, ?)
-			ON CONFLICT (issue_id, release) DO UPDATE SET
-			    event_count = issue_release_stats.event_count + 1,
-			    last_seen = GREATEST(issue_release_stats.last_seen, EXCLUDED.last_seen)
+	private static final String RELEASE_ENV_STATS_UPSERT = """
+			INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count, first_seen,
+			                                     last_seen)
+			VALUES (?, ?, ?, ?, 1, ?, ?)
+			ON CONFLICT (issue_id, release, environment) DO UPDATE SET
+			    event_count = issue_release_env_stats.event_count + 1,
+			    first_seen = LEAST(issue_release_env_stats.first_seen, EXCLUDED.first_seen),
+			    last_seen = GREATEST(issue_release_env_stats.last_seen, EXCLUDED.last_seen)
 			""";
 
 	private static final String USER_MEMBERSHIP_INSERT = """
@@ -180,8 +182,8 @@ public class EventStore {
 					    last_seen = GREATEST(issue_env_stats.last_seen, EXCLUDED.last_seen)
 					""", issueId, event.environment(), Timestamp.from(event.timestamp()));
 			if (Releases.isNamed(event.release())) {
-				releaseRows.add(
-						new Object[] { issueId, event.projectId(), event.release(), Timestamp.from(event.timestamp()) });
+				releaseRows.add(new Object[] { issueId, event.projectId(), event.release(), event.environment(),
+						Timestamp.from(event.timestamp()), Timestamp.from(event.timestamp()) });
 			}
 			if (event.userIdent() != null) {
 				userIssues.add(issueId);
@@ -193,7 +195,7 @@ public class EventStore {
 					event.symbolicationStatus() };
 		}).toList();
 
-		jdbc.batchUpdate(RELEASE_STATS_UPSERT, releaseRows);
+		jdbc.batchUpdate(RELEASE_ENV_STATS_UPSERT, releaseRows);
 		if (!userIssues.isEmpty()) {
 			jdbc.update(con -> {
 				PreparedStatement statement = con.prepareStatement(USER_MEMBERSHIP_INSERT);

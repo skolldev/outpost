@@ -51,7 +51,7 @@ class ReleaseQueryPerformanceTest {
 		soloProjectId = seedRollupOnly("solo", 1, 1);
 		busyProjectId = seedRollupOnly("busy", ReleaseController.pageSize(), BUSY_PROJECT_ISSUES);
 		jdbc.sql("""
-				VACUUM ANALYZE issue, issue_release_stats, release,
+				VACUUM ANALYZE issue, issue_release_env_stats, release,
 				               artifact, artifact_bundle, artifact_bundle_release
 				""").update();
 	}
@@ -123,7 +123,7 @@ class ReleaseQueryPerformanceTest {
 			.as("issue_count for a version %d other issues carry in another project", BUSY_PROJECT_ISSUES)
 			.isEqualTo(1L);
 
-		long wholeRollup = warm(new QueryPlans.Built("SELECT count(event_count) FROM issue_release_stats", List.of()))
+		long wholeRollup = warm(new QueryPlans.Built("SELECT count(event_count) FROM issue_release_env_stats", List.of()))
 			.logicalIo();
 		PlanFacts facts = warm(page);
 
@@ -168,8 +168,9 @@ class ReleaseQueryPerformanceTest {
 				FROM generate_series(1, ?) g
 				""").param(projectId).param(issueCount).update();
 		jdbc.sql("""
-				INSERT INTO issue_release_stats (issue_id, project_id, release, event_count, last_seen)
-				SELECT i.id, i.project_id, r.version, 1, now()
+				INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count, first_seen,
+				                                     last_seen)
+				SELECT i.id, i.project_id, r.version, 'production', 1, now(), now()
 				FROM issue i JOIN release r ON r.project_id = i.project_id
 				WHERE i.project_id = ?
 				""").param(projectId).update();

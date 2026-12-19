@@ -12,13 +12,22 @@ import {
 } from '@spartan-ng/helm/empty';
 
 import { API_BASE } from '../../core/api-base';
-import { GLOBAL_FILTERS, GlobalFilters } from '../../core/filters';
+import { GLOBAL_FILTERS, GlobalFilters, environmentPhrase } from '../../core/filters';
 import { releaseIssuesLabel, releaseIssuesParams } from '../../core/issue-list';
 import { Release, ReleaseArtifact } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
+import { toQueryParams } from '../../core/query-params';
 import { param, urlState } from '../../core/url-state';
+import { latestValue } from '../../core/latest-value';
 import { valueOr } from '../../core/value-or';
 import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
+import { ReleaseComparisonSection } from './release-comparison';
+
+interface ReleaseRequest {
+  project: number;
+  version: string;
+  environment: string[];
+}
 
 @Component({
   selector: 'app-release',
@@ -33,6 +42,7 @@ import { FULL_TIMESTAMP, timeAgo } from '../../shared/ui';
     HlmEmptyDescription,
     HlmEmptyHeader,
     HlmEmptyTitle,
+    ReleaseComparisonSection,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './release.html',
@@ -60,9 +70,16 @@ export class ReleasePage {
     const version = this.version();
     return project == null || !version
       ? undefined
-      : { url: `${API_BASE}/releases/release`, params: { project, version } };
+      : {
+          url: `${API_BASE}/releases/release`,
+          params: toQueryParams<ReleaseRequest>({
+            project,
+            version,
+            environment: this.filters.environments(),
+          }),
+        };
   });
-  readonly release = valueOr<Release | undefined>(this.releaseResource, undefined);
+  readonly release = latestValue(this.releaseResource, () => `${this.project()} ${this.version()}`);
 
   readonly notFound = computed(() => {
     const error = this.releaseResource.error();
@@ -96,10 +113,13 @@ export class ReleasePage {
   );
 
   readonly issuesParams = computed<Params>(() =>
-    releaseIssuesParams(this.project()!, this.version()),
+    this.filters.linkParams(releaseIssuesParams(this.project()!, this.version())),
   );
+  readonly issuesScope = computed(() => environmentPhrase(this.filters.environments()));
   readonly issuesLabel = computed(() =>
-    releaseIssuesLabel(this.release()?.issue_count ?? 0, this.version()),
+    [releaseIssuesLabel(this.release()?.issue_count ?? 0, this.version()), this.issuesScope()]
+      .filter(Boolean)
+      .join(' '),
   );
   readonly sectionParams = computed<Params>(() =>
     this.filters.linkParams({ project: [this.project()!], release: this.version() }),

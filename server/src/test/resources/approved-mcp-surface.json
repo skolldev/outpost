@@ -46,7 +46,7 @@
           },
           "release": {
             "type": "string",
-            "description": "Issues with an Event in this exact version from list_projects, such as shop@1.4.2."
+            "description": "Issues with an Event in this exact version from list_projects, such as shop@1.4.2. environments, from and to then apply to that version's Events."
           },
           "title_contains": {
             "type": "string",

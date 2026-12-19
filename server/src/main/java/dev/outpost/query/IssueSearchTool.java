@@ -62,7 +62,8 @@ class IssueSearchTool implements Tool {
 	private static final ToolInput<String> STATUS = ToolInput.oneOf("status", STATUSES).withDefault(DEFAULT_STATUS);
 
 	private static final ToolInput<String> RELEASE = ToolInput.text("release")
-		.describedAs("Issues with an Event in this exact version from list_projects, such as shop@1.4.2.");
+		.describedAs("Issues with an Event in this exact version from list_projects, such as shop@1.4.2. "
+				+ "environments, from and to then apply to that version's Events.");
 
 	private static final ToolInput<String> TITLE_CONTAINS = ToolInput.text("title_contains")
 		.describedAs("Also matches the Culprit.");
@@ -149,9 +150,10 @@ class IssueSearchTool implements Tool {
 					+ "filters is returned, from and to were not applied and no window is returned.");
 		}
 		else if (nothingMatched) {
-			caveats.add("No Issue matched. An Issue is in the window when it was last seen after " + window.from()
-					+ " and first seen before " + window.to() + ", so an older Issue that has gone quiet is "
-					+ "outside it rather than absent.");
+			String where = release == null || release.isBlank() ? "" : " in that Release";
+			caveats.add("No Issue matched. An Issue is in the window when it was last seen" + where + " after "
+					+ window.from() + " and first seen" + where + " before " + window.to()
+					+ ", so an older Issue that has gone quiet" + where + " is outside it rather than absent.");
 		}
 		if (nothingMatched) {
 			caveats.addAll(matchesOfAnotherStatus(filter, muted ? " between " + window.from() + " and " + window.to() : ""));

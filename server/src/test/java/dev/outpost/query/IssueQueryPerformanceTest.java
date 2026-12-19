@@ -177,6 +177,19 @@ class IssueQueryPerformanceTest {
 	}
 
 	@Test
+	void releaseInAnEnvironmentAndARangeStaysOffTheEventTable() {
+		QueryPlans.Built list = QueryPlans.issueList(null, List.of(seeded.environment()), null, seeded.release(),
+				Instant.now().minus(UI_RANGE_DAYS, ChronoUnit.DAYS), Instant.now(), null, "last_seen", null);
+		PlanFacts facts = list.explain(jdbc);
+
+		assertThat(list.rows(jdbc)).as("Issues on the seeded Release in the seeded Environment").isNotEmpty();
+		assertThat(facts.relationsScanned())
+			.as("relations read by the issue-list release filter with an environment and a range%n%s", facts.plan())
+			.contains("issue_release_env_stats")
+			.noneMatch(relation -> relation.startsWith("event"));
+	}
+
+	@Test
 	void environmentFilterStaysOffTheEventTable() {
 		PlanFacts facts = QueryPlans
 			.issueList(null, List.of(seeded.environment()), null, null, null, null, null, "last_seen", null)

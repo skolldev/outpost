@@ -207,6 +207,36 @@ class ReleaseIssueCountIntegrationTest {
 	}
 
 	@Test
+	void oneReleaseCountsItsIssuesInTheEnvironmentsAskedFor() {
+		store(projectId, "boom", RELEASE, "production");
+		store(projectId, "boom", RELEASE, "staging");
+		store(projectId, "crash", RELEASE, "staging");
+		store(projectId, "wedged", RELEASE, "canary");
+		store(projectId, "stuck", OTHER_RELEASE, "production");
+
+		assertThat(issueCountIn("production")).isEqualTo(1);
+		assertThat(issueCountIn("staging")).isEqualTo(2);
+		assertThat(issueCountIn("production", "staging")).isEqualTo(2);
+		assertThat(issueCountIn("production", "canary")).isEqualTo(2);
+		assertThat(issueCountIn("qa")).isZero();
+		assertThat(issueCountIn()).isEqualTo(3);
+		assertThat(issueCounts(projectId)).contains(Map.entry(RELEASE, 3L));
+	}
+
+	private int issueCountIn(String... environments) {
+		UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(url("/api/internal/releases/release"))
+			.queryParam("project", projectId)
+			.queryParam("version", RELEASE);
+		for (String environment : environments) {
+			uri.queryParam("environment", environment);
+		}
+		ResponseEntity<Map> response = rest.exchange(uri.encode().build().toUri(), HttpMethod.GET,
+				new HttpEntity<>(sessionHeaders()), Map.class);
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		return (Integer) response.getBody().get("issue_count");
+	}
+
+	@Test
 	void theArtifactsOfAReleaseWhoseVersionHoldsASlashAreListed() {
 		String version = "shop/web@1.0.0+build.7";
 		store(projectId, "boom", version);

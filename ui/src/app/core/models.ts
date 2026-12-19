@@ -231,6 +231,41 @@ export interface Release {
   first_seen_not_retained: boolean;
 }
 
+export type ReleaseComparisonCategory =
+  'new' | 'returning' | 'ongoing' | 'no_earlier_events_retained' | 'not_seen';
+
+export interface ReleaseEvidence {
+  event_count: number;
+  first_seen: string;
+  last_seen: string;
+}
+
+export interface ReleaseBaseline {
+  version: string;
+  first_seen: string;
+}
+
+export interface ComparedIssue {
+  id: number;
+  title: string;
+  culprit: string | null;
+  level: string;
+  status: IssueStatus;
+  category: ReleaseComparisonCategory;
+  on_release: ReleaseEvidence | null;
+  on_baseline: ReleaseEvidence | null;
+}
+
+export interface ReleaseComparison {
+  version: string;
+  baseline: string | null;
+  on_release: ReleaseEvidence | null;
+  on_baseline: ReleaseEvidence | null;
+  baselines: ReleaseBaseline[];
+  counts: Record<ReleaseComparisonCategory, number>;
+  issues: ComparedIssue[];
+}
+
 export interface ReleaseArtifact {
   id: number;
   debug_id: string;

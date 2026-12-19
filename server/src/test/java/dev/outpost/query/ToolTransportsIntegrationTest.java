@@ -575,9 +575,10 @@ class ToolTransportsIntegrationTest {
 			.param(when)
 			.update();
 		jdbc.sql("""
-				INSERT INTO issue_release_stats (issue_id, project_id, release, event_count, last_seen)
-				VALUES (?, ?, 'shop@1.0.0', 1, ?)
-				""").param(issueId).param(project).param(when).update();
+				INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count, first_seen,
+				                                     last_seen)
+				VALUES (?, ?, 'shop@1.0.0', 'prod', 1, ?, ?)
+				""").param(issueId).param(project).param(when).param(when).update();
 		eventId = UUID.fromString("0f4c2f4e-9b3a-4a1e-8f2b-6d5c1a2b3c4d");
 		jdbc.sql("""
 				INSERT INTO event (id, project_id, issue_id, environment, release, "timestamp", trace_id, level, message,
