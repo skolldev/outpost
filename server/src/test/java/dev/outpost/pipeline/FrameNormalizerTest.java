@@ -35,6 +35,7 @@ class FrameNormalizerTest {
 			"chunk-M5EMSANF.js, chunk.js",
 			"chunk-Ds_dFN2x.js, chunk.js",
 			"chunk-ds_dfn2x.js, chunk.js",
+			"C:\\assets\\main.1a2b3.js, C:\\assets\\main.js",
 			"main.1a2b3.js, main.js",
 			"app.0123456789abcdef.js, app.js",
 	})
@@ -44,6 +45,9 @@ class FrameNormalizerTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = {
+			"domain-User-API.js",
+			"https://app.example.com/domain-model.js",
+			"app-chunk-D-6wp3BR.js",
 			"main-menu.js",
 			"vendor-list.js",
 			"main-nav-menu.js",
