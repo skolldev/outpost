@@ -41,12 +41,14 @@ import { traceLogsParams } from '../../core/log-context';
 import { LogFilters } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { Session } from '../../core/session';
+import { TimeWindow, WINDOW_PARAM } from '../../core/time-window';
 import { ParamCodec, param, urlSearch, urlState } from '../../core/url-state';
 import { FilterChip, FilterChips } from '../../shared/filter-chips';
 import { LEVEL_COLOR, LevelBadge, resolveLevel } from '../../shared/level-badge';
 import { ProjectLabel } from '../../shared/project-label';
 import { ariaKeys, keyLabel } from '../../shared/keyboard';
-import { LogTimelineChart, TimelineWindow } from '../../shared/log-timeline';
+import { LogTimelineChart } from '../../shared/log-timeline';
+import { pageWindow } from '../../shared/page-window';
 import { ShortcutsHelp } from '../../shared/shortcuts-help';
 import {
   equalityWinsPerKey,
@@ -67,7 +69,7 @@ import { LOG_KEYS, logKeyboard, ROW_TOGGLE } from './log-keyboard';
 import { LEVEL_KEYS, LOG_LEVELS, LogLevel } from './log-levels';
 import { COPY_FEEDBACK_MS, LogRecordDetail } from './log-record-detail';
 import { logResults } from './log-results';
-import { logVolume, WINDOW_PARAM } from './log-volume';
+import { logVolume } from './log-volume';
 
 const formatFilters = (filters: FieldFilter[]) => (filters.length ? formatAttr(filters) : null);
 
@@ -217,7 +219,7 @@ export class LogsPage {
     return {
       ...this.baseFilters(),
       from: selection ? selection.from : this.filters.from(),
-      to: selection ? selection.to : undefined,
+      to: selection?.to ?? undefined,
     };
   });
 
@@ -268,9 +270,10 @@ export class LogsPage {
     enabled: computed(() => !this.live() && !this.context.target() && !this.traceId()),
     filters: this.timelineFilters,
     window: this.window,
-    clearWindow: () => this.url.set({ window: null }),
     narrowed: this.isNarrowed,
   });
+
+  readonly windowChips = pageWindow(this.url).chips;
 
   readonly showWindowChip = computed(() => !this.live() && !!this.window());
 
@@ -300,7 +303,7 @@ export class LogsPage {
     });
   }
 
-  selectWindow(selection: TimelineWindow | null): void {
+  selectWindow(selection: TimeWindow | null): void {
     this.url.set({ window: selection });
   }
 

@@ -1,5 +1,3 @@
-import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
 import { screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
@@ -134,26 +132,45 @@ describe('LogsPage Log volume chart', () => {
   });
 
   it.each([
-    ['Project', (filters: ReturnType<typeof fakeGlobalFilters>) => filters.project.set([2])],
+    ['Project', (filters: ReturnType<typeof fakeGlobalFilters>) => filters.project.set([2]), '2'],
     [
       'Environment',
       (filters: ReturnType<typeof fakeGlobalFilters>) => filters.environments.set(['staging']),
+      'staging',
     ],
-    ['time range', (filters: ReturnType<typeof fakeGlobalFilters>) => filters.range.set('24h')],
-  ])('clears the selected window when the %s changes', async (_, change) => {
-    const windows = captureLogWindows();
+  ])('keeps the selected window when the %s changes', async (_, change, expected) => {
+    const requests: URLSearchParams[] = [];
+    server.use(
+      http.get(`${BASE}/logs`, ({ request }) => {
+        requests.push(new URL(request.url).searchParams);
+        return HttpResponse.json(page([LOG]));
+      }),
+    );
     const filters = fakeGlobalFilters();
     await renderLogs({
       filters,
       queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:11:00.000Z' },
     });
-    await waitFor(() => expect(screen.getByTitle('Clear the selected time window')).toBeVisible());
+    await screen.findByTitle('Clear the selected time window');
 
     change(filters);
 
-    await waitFor(() => expect(TestBed.inject(Router).url).not.toContain('window='));
-    expect(screen.queryByTitle('Clear the selected time window')).not.toBeInTheDocument();
-    await waitFor(() => expect(windows.at(-1)?.to).toBeNull());
+    await waitFor(() => expect([...requests.at(-1)!.values()]).toContain(expected));
+    expect(requests.at(-1)!.get('to')).toBe('2026-07-01T00:11:00.000Z');
+    expect(screen.getByTitle('Clear the selected time window')).toBeVisible();
+  });
+
+  it('loads up to now for a window with an open end', async () => {
+    const windows = captureLogWindows();
+    const { container } = await renderLogs({
+      queryParams: { window: '2026-07-01T00:10:00.000Z..' },
+    });
+    await timelineSvg(container);
+
+    expect(await screen.findByTitle('Clear the selected time window')).toHaveTextContent(
+      'Jul 1, 05:40:00 – now',
+    );
+    expect(windows.at(-1)).toEqual({ from: '2026-07-01T00:10:00.000Z', to: null });
   });
 
   it('offers no window chip while no window is selected', async () => {

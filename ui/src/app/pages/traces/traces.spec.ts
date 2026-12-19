@@ -737,6 +737,78 @@ describe('TracesPage', () => {
     });
   });
 
+  describe('a time window', () => {
+    const WINDOW = '2026-07-01T10:00:00.000Z..2026-07-01T10:30:00.000Z';
+
+    function recordRequests(traces: TraceSummary[]): URLSearchParams[] {
+      const requests: URLSearchParams[] = [];
+      server.use(
+        http.get(`${BASE}/traces`, ({ request }) => {
+          requests.push(new URL(request.url).searchParams);
+          return HttpResponse.json(page(traces));
+        }),
+      );
+      return requests;
+    }
+
+    it('replaces the range and shows as a chip that clears it', async () => {
+      const requests = recordRequests([TRACE]);
+      await renderTraces({ window: WINDOW }, fakeGlobalFilters({ from: '2026-06-20T00:00:00Z' }));
+      await screen.findByText('/checkout');
+
+      expect(requests[0].get('from')).toBe('2026-07-01T10:00:00.000Z');
+      expect(requests[0].get('to')).toBe('2026-07-01T10:30:00.000Z');
+      const chip = screen.getByRole('button', { name: 'Clear the selected time window' });
+      expect(chip).toHaveTextContent('Jul 1, 15:30:00 – 16:00:00');
+
+      await userEvent.setup().click(chip);
+
+      await waitFor(() => expect(requests.at(-1)!.get('from')).toBe('2026-06-20T00:00:00Z'));
+      expect(requests.at(-1)!.has('to')).toBe(false);
+      expect(
+        screen.queryByRole('button', { name: 'Clear the selected time window' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('sends no end for a window that is still open', async () => {
+      const requests = recordRequests([TRACE]);
+      await renderTraces({ window: '2026-07-01T10:00:00.000Z..' });
+      await screen.findByText('/checkout');
+
+      expect(requests[0].get('from')).toBe('2026-07-01T10:00:00.000Z');
+      expect(requests[0].has('to')).toBe(false);
+    });
+
+    it('names the window that emptied the list and offers to clear it instead of widening', async () => {
+      server.use(
+        http.get(`${BASE}/traces`, ({ request }) =>
+          HttpResponse.json(page(new URL(request.url).searchParams.has('from') ? [] : [TRACE])),
+        ),
+      );
+      await renderTraces({ window: WINDOW });
+
+      expect(
+        await screen.findByRole('heading', { name: 'No traces in the selected time window.' }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Widen to/ })).not.toBeInTheDocument();
+
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Clear time window' }));
+
+      await waitFor(() => expect(currentUrl()).not.toContain('window='));
+    });
+
+    it('offers to widen the range when no window is set', async () => {
+      server.use(
+        http.get(`${BASE}/traces`, ({ request }) =>
+          HttpResponse.json(page(new URL(request.url).searchParams.has('from') ? [] : [TRACE])),
+        ),
+      );
+      await renderTraces({}, fakeGlobalFilters({ from: '2026-06-20T00:00:00Z' }));
+
+      expect(await screen.findByRole('button', { name: /^Widen to/ })).toBeInTheDocument();
+    });
+  });
+
   describe('the lead into Performance', () => {
     function performanceLink(name: string): URL {
       const href = screen.getByRole('link', { name }).getAttribute('href') ?? '';

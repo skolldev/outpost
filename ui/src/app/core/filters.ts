@@ -1,6 +1,7 @@
 import { Injectable, computed } from '@angular/core';
 import { Params } from '@angular/router';
 
+import { WINDOW_PARAM } from './time-window';
 import { param, urlPath, urlState } from './url-state';
 
 export const RANGES = [
@@ -21,6 +22,11 @@ export function rangeStart(range: RangeKey, now: number): string | undefined {
   return hours ? new Date(now - hours * 3600_000).toISOString() : undefined;
 }
 
+export function shortestRangeSince(from: string, now: number): RangeKey {
+  const age = now - Date.parse(from);
+  return RANGES.find(({ hours }) => hours === null || hours * 3600_000 >= age)!.value;
+}
+
 export const GLOBAL_FILTERS = {
   project: param.numbers(),
   environment: param.strings(),
@@ -33,6 +39,8 @@ export const GLOBAL_FILTERS = {
 @Injectable({ providedIn: 'root' })
 export class GlobalFilters {
   private readonly url = urlState(GLOBAL_FILTERS);
+
+  private readonly time = urlState({ range: GLOBAL_FILTERS.range, window: WINDOW_PARAM });
 
   private readonly path = urlPath();
 
@@ -62,7 +70,7 @@ export class GlobalFilters {
   }
 
   setRange(range: RangeKey): void {
-    this.url.set({ range });
+    this.time.set({ range, window: null });
   }
 }
 

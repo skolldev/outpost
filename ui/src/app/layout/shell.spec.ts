@@ -173,6 +173,27 @@ describe('Shell range selector', () => {
   });
 });
 
+describe('Shell range selector on a page narrowed to a time window', () => {
+  const WINDOW = '2026-07-01T10:00:00.000Z..2026-07-01T10:30:00.000Z';
+
+  async function pick(option: string) {
+    const user = userEvent.setup();
+    await user.click((await screen.findByText('Last 24 hours')).closest('button')!);
+    await user.click(await screen.findByRole('option', { name: option }));
+  }
+
+  it.each([
+    ['another range', 'Last 7 days', '/issues?range=7d'],
+    ['the range already shown', 'Last 24 hours', '/issues?range=24h'],
+  ])('replaces the window with %s', async (_, option, expected) => {
+    await renderShellAt('/issues', { range: '24h', window: WINDOW });
+
+    await pick(option);
+
+    await waitFor(() => expect(TestBed.inject(Router).url).toBe(expected));
+  });
+});
+
 describe('Shell range selector held by a page', () => {
   it('is dimmed and says why while a page holds it, and recovers on release', async () => {
     await renderShellAt('/issues');

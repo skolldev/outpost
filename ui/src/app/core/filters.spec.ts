@@ -1,7 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
-import { GlobalFilters, RANGES, environmentPhrase, rangePhrase, widerRange } from './filters';
+import {
+  GlobalFilters,
+  RANGES,
+  environmentPhrase,
+  rangePhrase,
+  shortestRangeSince,
+  widerRange,
+} from './filters';
 
 const DAY = 24 * 3600_000;
 const T0 = new Date('2026-11-01T12:00:00Z');
@@ -116,5 +123,19 @@ describe('widerRange', () => {
 
   it('has nothing wider than all time', () => {
     expect(widerRange('all')).toBeNull();
+  });
+});
+
+describe('shortestRangeSince', () => {
+  it.each([
+    ['2026-12-19T11:30:00Z', '1h'],
+    ['2026-12-19T11:00:00Z', '1h'],
+    ['2026-12-19T10:59:59Z', '24h'],
+    ['2026-12-18T11:00:00Z', '7d'],
+    ['2026-12-06T12:00:00Z', '14d'],
+    ['2026-11-20T12:00:00Z', '30d'],
+    ['2026-10-01T12:00:00Z', 'all'],
+  ])('covers %s with %s', (from, range) => {
+    expect(shortestRangeSince(from, Date.parse('2026-12-19T12:00:00Z'))).toBe(range);
   });
 });

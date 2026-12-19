@@ -309,6 +309,8 @@ export interface DataRetentionSetting {
 }
 
 export interface IssueFilters {
+  event_from?: string;
+  event_to?: string;
   project?: number[];
   environment?: string[];
   status?: string;

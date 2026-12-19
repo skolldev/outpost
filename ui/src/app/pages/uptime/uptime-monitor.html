@@ -67,28 +67,52 @@
       } @else {
         <ul class="flex flex-col gap-2" aria-label="Incidents">
           @for (incident of incidents(); track incident.id) {
-            <li hlmCard class="p-3 text-sm">
+            <li hlmCard class="gap-2 p-3 text-sm">
               <div class="flex flex-wrap items-center gap-2">
                 @if (incident.closed_at === null) {
                   <span hlmBadge variant="destructive">Ongoing</span>
                 } @else {
                   <span hlmBadge variant="secondary">Resolved</span>
                 }
-                <span>{{ incident.opened_at | date: 'medium' }}</span>
-                @if (incident.closed_at !== null) {
-                  <span class="text-muted-foreground">
-                    → {{ incident.closed_at | date: 'medium' }}
-                  </span>
-                }
                 <span class="font-medium">
                   down {{ downtime(incident) }}{{ incident.closed_at === null ? ' so far' : '' }}
                 </span>
-                @if (leadUp(incident); as lead) {
-                  <span class="text-xs text-muted-foreground"
-                    >first failure {{ lead }} earlier</span
-                  >
-                }
+                <div class="ml-auto flex flex-wrap gap-x-4 gap-y-1">
+                  @for (link of incidentLinks().get(incident.id); track link.path) {
+                    <a
+                      hlmBtn
+                      variant="link"
+                      size="sm"
+                      class="h-auto p-0"
+                      [routerLink]="link.path"
+                      [queryParams]="link.params"
+                      >{{ link.label }}</a
+                    >
+                  }
+                </div>
               </div>
+              <dl class="flex flex-wrap gap-x-6 gap-y-1">
+                <div>
+                  <dt class="text-xs text-muted-foreground">First failure</dt>
+                  <dd>
+                    @if (firstFailure(incident); as first) {
+                      {{ first | date: 'medium' }}
+                    } @else {
+                      not available
+                    }
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-muted-foreground">Opened</dt>
+                  <dd>{{ incident.opened_at | date: 'medium' }}</dd>
+                </div>
+                @if (incident.closed_at !== null) {
+                  <div>
+                    <dt class="text-xs text-muted-foreground">Recovered</dt>
+                    <dd>{{ incident.closed_at | date: 'medium' }}</dd>
+                  </div>
+                }
+              </dl>
               @if (incident.last_error) {
                 <p class="mt-1 font-mono text-xs text-muted-foreground">
                   {{ incident.last_error }}

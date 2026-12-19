@@ -10,7 +10,7 @@ import {
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import {
   catchError,
   distinctUntilChanged,
@@ -34,6 +34,7 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { Api } from '../../core/api';
 import { Feedback } from '../../core/feedback';
+import { GlobalFilters } from '../../core/filters';
 import {
   UptimeFailedCheck,
   UptimeFailedCheckPage,
@@ -41,6 +42,7 @@ import {
   UptimeMonitorOverview,
 } from '../../core/models';
 import { FailureDetailsView, failureHeadline } from './failure-details';
+import { firstFailure, incidentScope } from './incident-window';
 import {
   UptimeStripes,
   formatUtcDay,
@@ -49,10 +51,18 @@ import {
   uptimeStatusLabel,
 } from './uptime-stripes';
 
+const MINUTE_MS = 60_000;
+
 interface CheckList {
   checks: UptimeFailedCheck[];
   nextCursor: string | null;
   loadingMore: boolean;
+}
+
+interface IncidentLink {
+  label: string;
+  path: string;
+  params: Params;
 }
 
 type Loaded =
@@ -102,6 +112,7 @@ export class UptimeMonitorPage {
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly filters = inject(GlobalFilters);
 
   readonly id = input.required<string>();
   readonly day = input<string | undefined>(undefined);
@@ -121,9 +132,34 @@ export class UptimeMonitorPage {
   readonly failed = signal<CheckList>({ checks: [], nextCursor: null, loadingMore: false });
   readonly expanded = signal<Record<number, CheckList>>({});
 
+  private readonly now = signal(Date.now());
+
+  readonly incidentLinks = computed(() => {
+    const monitor = this.monitor();
+    if (!monitor) return new Map<number, IncidentLink[]>();
+    const now = this.now();
+    return new Map(
+      this.incidents().map((incident) => {
+        const params = this.filters.linkParams(incidentScope(incident, monitor, now));
+        return [
+          incident.id,
+          [
+            { label: 'View logs', path: '/logs', params },
+            { label: 'View issues', path: '/issues', params: { ...params, status: '' } },
+            { label: 'View traces', path: '/traces', params },
+          ],
+        ] as [number, IncidentLink[]];
+      }),
+    );
+  });
+
   readonly failureHeadline = failureHeadline;
+  readonly firstFailure = firstFailure;
 
   constructor() {
+    const tick = setInterval(() => this.now.set(Date.now()), MINUTE_MS);
+    this.destroyRef.onDestroy(() => clearInterval(tick));
+
     toObservable(computed(() => ({ id: this.monitorId(), day: this.selectedDay() })))
       .pipe(
         distinctUntilChanged((a, b) => a.id === b.id && a.day === b.day),
@@ -161,12 +197,6 @@ export class UptimeMonitorPage {
   downtime(incident: UptimeIncidentEntry): string {
     const end = incident.closed_at ? Date.parse(incident.closed_at) : Date.now();
     return formatSpan(end - Date.parse(incident.opened_at));
-  }
-
-  leadUp(incident: UptimeIncidentEntry): string | null {
-    if (incident.first_failed_at === null) return null;
-    const lead = Date.parse(incident.opened_at) - Date.parse(incident.first_failed_at);
-    return lead >= 30_000 ? formatSpan(lead) : null;
   }
 
   async loadMore(): Promise<void> {

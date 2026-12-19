@@ -718,6 +718,68 @@ describe('IssuesPage', () => {
     await waitFor(() => expect(seen.at(-1)?.get('sort')).toBe('first_seen'));
   });
 
+  describe('a time window', () => {
+    const WINDOW = '2026-07-01T10:00:00.000Z..2026-07-01T10:30:00.000Z';
+
+    it('asks for Issues with an Event inside it and shows as a chip that clears it', async () => {
+      const requests = recordRequests();
+      await renderIssues(
+        { window: WINDOW, status: '' },
+        fakeGlobalFilters({ from: '2026-06-20T00:00:00Z' }),
+      );
+      await screen.findByText(ISSUE.title);
+
+      expect(requests[0].get('event_from')).toBe('2026-07-01T10:00:00.000Z');
+      expect(requests[0].get('event_to')).toBe('2026-07-01T10:30:00.000Z');
+      expect(requests[0].has('from')).toBe(false);
+      const chip = screen.getByRole('button', { name: 'Clear the selected time window' });
+      expect(chip).toHaveTextContent('Jul 1, 15:30:00 – 16:00:00');
+
+      await userEvent.setup().click(chip);
+
+      await waitFor(() => expect(requests.at(-1)!.get('from')).toBe('2026-06-20T00:00:00Z'));
+      expect(requests.at(-1)!.has('event_from')).toBe(false);
+      expect(
+        screen.queryByRole('button', { name: 'Clear the selected time window' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('tells an open end apart from a time range', async () => {
+      const requests = recordRequests();
+      await renderIssues({ window: '2026-07-01T10:00:00.000Z..' });
+      await screen.findByText(ISSUE.title);
+
+      expect(requests[0].get('event_from')).toBe('2026-07-01T10:00:00.000Z');
+      expect(requests[0].has('event_to')).toBe(false);
+      expect(requests[0].has('from')).toBe(false);
+    });
+
+    it('names the window that emptied the list, on Muted too', async () => {
+      server.use(
+        http.get(`${BASE}/issues`, ({ request }) =>
+          HttpResponse.json(
+            page(new URL(request.url).searchParams.has('event_from') ? [] : [ISSUE]),
+          ),
+        ),
+      );
+      await renderIssues({ window: WINDOW, status: 'muted' });
+
+      expect(
+        await screen.findByRole('heading', {
+          name: 'No muted issues in the selected time window.',
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/whatever the time range/)).not.toBeInTheDocument();
+    });
+
+    it('still says Muted ignores the time range when no window is set', async () => {
+      recordRequests();
+      await renderIssues({ status: 'muted' });
+
+      expect(await screen.findByText(/whatever the time range/)).toBeInTheDocument();
+    });
+  });
+
   describe('new issues', () => {
     const NOW = new Date('2026-07-01T12:00:00Z');
     const firstSeenAgo = (ms: number) => new Date(NOW.getTime() - ms).toISOString();

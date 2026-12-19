@@ -13,15 +13,11 @@ import {
 } from '@angular/core';
 
 import { LogTimeline as TimelineData } from '../core/models';
+import { TimeWindow } from '../core/time-window';
 import { bucketCount, bucketIndex } from './bucket-grid';
 import { bucketName } from './frequency-strip';
 import { ShortcutGroup } from './keyboard';
 import { LEVEL_COLOR, Level, resolveLevel } from './level-badge';
-
-export interface TimelineWindow {
-  from: string;
-  to: string;
-}
 
 const STACK_ORDER: Level[] = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'muted'];
 
@@ -119,9 +115,9 @@ let nextId = 0;
 })
 export class LogTimelineChart {
   readonly data = input<TimelineData | undefined>();
-  readonly window = input<TimelineWindow | null>(null);
+  readonly window = input<TimeWindow | null>(null);
   readonly slim = input(false, { transform: booleanAttribute });
-  readonly windowChange = output<TimelineWindow | null>();
+  readonly windowChange = output<TimeWindow | null>();
 
   private readonly widthPx = signal<number | null>(null);
 
@@ -163,7 +159,9 @@ export class LogTimelineChart {
     const bucketMs = data.bucket_seconds * 1000;
     const origin = Date.parse(data.from);
     const first = Math.floor((Date.parse(selection.from) - origin) / bucketMs);
-    const last = Math.ceil((Date.parse(selection.to) - origin) / bucketMs) - 1;
+    const last = selection.to
+      ? Math.ceil((Date.parse(selection.to) - origin) / bucketMs) - 1
+      : this.bucketCount() - 1;
     return [first, Math.max(first, last)];
   });
 

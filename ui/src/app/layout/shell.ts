@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { httpResource } from '@angular/common/http';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -44,6 +45,7 @@ const THEME_OPTIONS: Record<ThemeChoice, { label: string; icon: keyof typeof THE
   selector: 'app-shell',
   imports: [
     DatePipe,
+    FormsModule,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,

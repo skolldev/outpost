@@ -224,6 +224,10 @@ _Avoid_: Error type, failure reason
 A suspected service disruption associated with one Uptime Monitor, recognized after three consecutive failed Uptime Checks and ended by the next successful one. Its downtime is measured from recognition, though the failed Uptime Checks that led up to it belong to it.
 _Avoid_: Issue, outage
 
+**First failure**:
+The earliest retained failed Uptime Check belonging to an Incident. It precedes the Incident's opening and is unavailable when that Uptime Check is no longer retained.
+_Avoid_: Outage start
+
 ### Notifications
 
 **Notification Channel**:
