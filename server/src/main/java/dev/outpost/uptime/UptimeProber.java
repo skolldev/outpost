@@ -70,7 +70,7 @@ public class UptimeProber {
 			return failure(url, started, FailureKind.OTHER, "interrupted");
 		}
 		catch (IOException | RuntimeException e) {
-			return failure(url, started, classify(e), truncate(e.toString()));
+			return failure(url, started, classify(e), withoutNul(truncate(e.toString())));
 		}
 		finally {
 			client.shutdownNow();
@@ -139,7 +139,7 @@ public class UptimeProber {
 		if (!isTextual(contentType)) {
 			return "binary body (" + mediaType(contentType) + ")";
 		}
-		return head.length == 0 ? null : new String(head, StandardCharsets.UTF_8);
+		return head.length == 0 ? null : withoutNul(new String(head, StandardCharsets.UTF_8));
 	}
 
 	static boolean isTextual(String contentType) {
@@ -183,6 +183,10 @@ public class UptimeProber {
 
 	private static int elapsedMillis(long startedNanos) {
 		return (int) Math.min(Integer.MAX_VALUE, (System.nanoTime() - startedNanos) / 1_000_000);
+	}
+
+	private static String withoutNul(String remoteText) {
+		return remoteText.replace('\0', '\uFFFD');
 	}
 
 	private static String truncate(String message) {
