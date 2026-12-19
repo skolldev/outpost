@@ -54,7 +54,9 @@
 
   <dl class="mb-6 flex flex-wrap gap-x-10 gap-y-3 text-sm">
     <div>
-      <dt class="text-xs text-muted-foreground">Issues</dt>
+      <dt class="text-xs text-muted-foreground">
+        Issues{{ issuesScope() ? ' ' + issuesScope() : '' }}
+      </dt>
       <dd class="text-foreground tabular-nums">
         @if (release.issue_count > 0) {
           <a
@@ -127,6 +129,8 @@
       when it was deployed.
     </p>
   }
+
+  <app-release-comparison [project]="project()!" [version]="release.version" />
 
   <h2 id="release-artifacts" class="mb-2 text-sm font-semibold text-foreground">Artifacts</h2>
   @if (release.artifact_count === 0) {

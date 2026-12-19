@@ -30,28 +30,50 @@ record IssueFilter(@Nullable List<Long> project, @Nullable List<String> environm
 		else {
 			QuerySupport.appendInClause(sql, "status", statuses, params);
 		}
-		if (environment != null && !environment.isEmpty()) {
-			sql.append(" AND EXISTS (SELECT 1 FROM issue_env_stats s WHERE s.issue_id = issue.id AND s.environment IN ("
-					+ QuerySupport.placeholders(environment.size()) + "))");
-			params.addAll(environment);
-		}
-		if (!blank(release)) {
-			sql.append(" AND EXISTS (SELECT 1 FROM issue_release_stats s WHERE s.issue_id = issue.id AND s.release = ?)");
-			params.add(release);
-		}
 		boolean windowed = !statuses.contains(IssueController.MUTED);
-		if (windowed && from != null) {
-			appendSince(sql, params, Timestamp.from(from));
+		if (!blank(release)) {
+			appendSeenOnRelease(sql, params, windowed && from != null ? " AND s.last_seen >= ?" : "",
+					windowed ? from : null);
+			if (windowed && to != null) {
+				appendSeenOnRelease(sql, params, " AND s.first_seen <= ?", to);
+			}
 		}
-		if (windowed && to != null) {
-			sql.append(" AND first_seen <= ?");
-			params.add(Timestamp.from(to));
+		else {
+			if (hasEnvironments()) {
+				sql.append(" AND EXISTS (SELECT 1 FROM issue_env_stats s WHERE s.issue_id = issue.id AND s.environment IN ("
+						+ QuerySupport.placeholders(environment.size()) + "))");
+				params.addAll(environment);
+			}
+			if (windowed && from != null) {
+				appendSince(sql, params, Timestamp.from(from));
+			}
+			if (windowed && to != null) {
+				sql.append(" AND first_seen <= ?");
+				params.add(Timestamp.from(to));
+			}
 		}
 		if (!blank(text)) {
 			sql.append(" AND (title ILIKE ? OR culprit ILIKE ?)");
 			params.add(QuerySupport.containing(text));
 			params.add(QuerySupport.containing(text));
 		}
+	}
+
+	private void appendSeenOnRelease(StringBuilder sql, List<Object> params, String bound, @Nullable Instant at) {
+		sql.append(" AND EXISTS (SELECT 1 FROM issue_release_env_stats s WHERE s.issue_id = issue.id AND s.release = ?");
+		params.add(release);
+		if (hasEnvironments()) {
+			sql.append(" AND s.environment IN (" + QuerySupport.placeholders(environment.size()) + ")");
+			params.addAll(environment);
+		}
+		sql.append(bound).append(")");
+		if (at != null) {
+			params.add(Timestamp.from(at));
+		}
+	}
+
+	private boolean hasEnvironments() {
+		return environment != null && !environment.isEmpty();
 	}
 
 	private void appendSince(StringBuilder sql, List<Object> params, Timestamp since) {

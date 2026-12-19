@@ -1,0 +1,194 @@
+<h2 id="release-comparison" class="mb-2 text-sm font-semibold text-foreground">
+  Release Comparison
+</h2>
+@if (baselineRefused()) {
+  <div role="alert" class="mb-8 text-xs text-muted-foreground">
+    <p class="mb-2">
+      {{ pickedBaseline() }} cannot be the baseline: it is not another Release of this Project with
+      telemetry{{ inScope() }}.
+    </p>
+    <button hlmBtn variant="outline" size="sm" type="button" (click)="useDefaultBaseline()">
+      Compare with the Release first seen before this one
+    </button>
+  </div>
+} @else if (failed()) {
+  <p role="alert" class="mb-8 text-xs text-muted-foreground">
+    Could not load the comparison. Try loading the page again.
+  </p>
+} @else if (comparison(); as comparison) {
+  @if (comparison.baselines.length === 0) {
+    <p class="mb-8 text-xs text-muted-foreground">
+      No other Release of this Project has sent telemetry{{ inScope() }}, so there is nothing to
+      compare this one with.
+    </p>
+  } @else {
+    <div class="mb-3 flex flex-wrap items-center gap-3">
+      <label class="text-xs text-muted-foreground" for="release-baseline">Baseline</label>
+      <hlm-native-select
+        size="sm"
+        selectId="release-baseline"
+        [value]="comparison.baseline ?? ''"
+        (change)="onBaselineChange($event)"
+      >
+        @if (comparison.baseline === null) {
+          <option hlmNativeSelectOption value="">Choose a Release</option>
+        }
+        @for (baseline of comparison.baselines; track baseline.version) {
+          <option hlmNativeSelectOption [value]="baseline.version">{{ baseline.version }}</option>
+        }
+      </hlm-native-select>
+      @if (loading()) {
+        <span role="status" class="text-xs text-muted-foreground">Comparing…</span>
+      }
+    </div>
+    @if (comparison.baseline; as baseline) {
+      <p class="mb-3 text-xs text-muted-foreground">
+        Issues with an Event on this Release{{ inScope() }}, set against {{ baseline }}. The
+        comparison covers every retained Event, whatever the time range, and goes by Events, not by
+        an Issue's status.
+      </p>
+      <div class="mb-4 overflow-x-auto rounded-lg border border-border">
+        <table aria-label="Event volume of both Releases" class="w-full text-xs">
+          <thead class="border-b border-border bg-muted text-left text-muted-foreground">
+            <tr>
+              <th scope="col" class="px-4 py-2 font-medium">Release</th>
+              <th scope="col" class="px-4 py-2 text-right font-medium">Events</th>
+              <th scope="col" class="px-4 py-2 font-medium">First Event</th>
+              <th scope="col" class="px-4 py-2 font-medium">Last Event</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (
+              row of [
+                { version: comparison.version, evidence: comparison.on_release },
+                { version: baseline, evidence: comparison.on_baseline },
+              ];
+              track row.version
+            ) {
+              <tr class="border-b border-border/60 last:border-0">
+                <th scope="row" class="px-4 py-2 text-left font-mono font-normal text-foreground">
+                  {{ row.version }}
+                </th>
+                <td class="px-4 py-2 text-right text-foreground tabular-nums">
+                  {{ row.evidence?.event_count ?? 0 }}
+                </td>
+                <td class="px-4 py-2 text-muted-foreground tabular-nums">
+                  @if (row.evidence; as evidence) {
+                    <time [attr.datetime]="evidence.first_seen">{{
+                      evidence.first_seen | date: FULL_TIMESTAMP
+                    }}</time>
+                  } @else {
+                    –
+                  }
+                </td>
+                <td class="px-4 py-2 text-muted-foreground tabular-nums">
+                  @if (row.evidence; as evidence) {
+                    <time [attr.datetime]="evidence.last_seen">{{
+                      evidence.last_seen | date: FULL_TIMESTAMP
+                    }}</time>
+                  } @else {
+                    –
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="mb-6 text-xs text-muted-foreground">
+        Event counts are not a rate: during a gradual rollout a Release serves only part of the
+        traffic.
+      </p>
+      @if (groups().length === 0) {
+        <p class="mb-8 text-xs text-muted-foreground">
+          Neither Release has an Issue{{ inScope() }}.
+        </p>
+      }
+      @for (group of groups(); track group.category) {
+        <h3 [id]="group.id" class="mb-1 text-xs font-semibold text-foreground">
+          {{ group.title }}
+          <span class="font-normal text-muted-foreground tabular-nums">{{ group.count }}</span>
+        </h3>
+        <p class="mb-2 text-xs text-muted-foreground">
+          {{ group.explanation }}
+          @if (group.count > group.issues.length) {
+            Showing the {{ group.issues.length }} with the most Events.
+          }
+        </p>
+        <div class="mb-6 overflow-x-auto rounded-lg border border-border">
+          <table [attr.aria-labelledby]="group.id" class="w-full text-xs">
+            <thead class="border-b border-border bg-muted text-left text-muted-foreground">
+              <tr>
+                <th scope="col" class="px-4 py-2 font-medium">Issue</th>
+                @if (!group.onBaselineOnly) {
+                  <th scope="col" class="px-4 py-2 text-right font-medium">On this Release</th>
+                  <th scope="col" class="px-4 py-2 font-medium">Last seen on it</th>
+                }
+                <th scope="col" class="px-4 py-2 text-right font-medium">On the baseline</th>
+                @if (group.onBaselineOnly) {
+                  <th scope="col" class="px-4 py-2 font-medium">Last seen on it</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (issue of group.issues; track issue.id) {
+                <tr class="border-b border-border/60 last:border-0">
+                  <th scope="row" class="max-w-md px-4 py-2 text-left font-normal">
+                    <a
+                      [routerLink]="['/issues', issue.id]"
+                      [queryParams]="issueParams()"
+                      [title]="issue.title"
+                      class="block truncate text-foreground underline underline-offset-2"
+                      >{{ issue.title }}</a
+                    >
+                    <span class="flex items-center gap-2 text-muted-foreground">
+                      @if (issue.culprit) {
+                        <span class="truncate">{{ issue.culprit }}</span>
+                      }
+                      <app-issue-status-badge [status]="issue.status" />
+                    </span>
+                  </th>
+                  @if (!group.onBaselineOnly) {
+                    <td class="px-4 py-2 text-right text-foreground tabular-nums">
+                      {{ events(issue.on_release) }}
+                    </td>
+                    <td class="px-4 py-2 text-muted-foreground tabular-nums">
+                      @if (issue.on_release; as seen) {
+                        <time
+                          [attr.datetime]="seen.last_seen"
+                          [title]="seen.last_seen | date: FULL_TIMESTAMP"
+                          >{{ timeAgo(seen.last_seen) }}</time
+                        >
+                      }
+                    </td>
+                  }
+                  <td class="px-4 py-2 text-right text-muted-foreground tabular-nums">
+                    {{ events(issue.on_baseline) }}
+                  </td>
+                  @if (group.onBaselineOnly) {
+                    <td class="px-4 py-2 text-muted-foreground tabular-nums">
+                      @if (issue.on_baseline; as seen) {
+                        <time
+                          [attr.datetime]="seen.last_seen"
+                          [title]="seen.last_seen | date: FULL_TIMESTAMP"
+                          >{{ timeAgo(seen.last_seen) }}</time
+                        >
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    } @else {
+      <p class="mb-8 text-xs text-muted-foreground">
+        Outpost has not seen this Release{{ inScope() }} before any other, so it picked no baseline.
+        Choose one to compare with.
+      </p>
+    }
+  }
+} @else {
+  <p role="status" class="mb-8 text-xs text-muted-foreground">Loading comparison…</p>
+}

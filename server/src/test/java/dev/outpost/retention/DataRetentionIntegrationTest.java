@@ -220,11 +220,13 @@ class DataRetentionIntegrationTest {
 			.update();
 		jdbc
 			.sql("""
-					INSERT INTO issue_release_stats (issue_id, project_id, release, event_count, last_seen)
-					VALUES (?, ?, 'shop@1.0.0', 99, ?)
+					INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count,
+					                                     first_seen, last_seen)
+					VALUES (?, ?, 'shop@1.0.0', 'prod', 99, ?, ?)
 					""")
 			.param(survivingIssue)
 			.param(projectId)
+			.param(timestamp(before))
 			.param(timestamp(before))
 			.update();
 
@@ -298,8 +300,19 @@ class DataRetentionIntegrationTest {
 		assertThat(envStats).containsExactly(
 				Map.of("environment", "prod", "event_count", 1L, "last_seen", at),
 				Map.of("environment", "staging", "event_count", 1L, "last_seen", after));
-		assertThat(jdbc.sql("SELECT event_count FROM issue_release_stats WHERE issue_id = ? AND release = 'shop@1.0.0'")
-			.param(survivingIssue).query(Long.class).single()).isEqualTo(2);
+		List<Map<String, Object>> releaseEnvStats = jdbc.sql("""
+				SELECT project_id, release, environment, event_count, first_seen, last_seen FROM issue_release_env_stats
+				WHERE issue_id = ? ORDER BY environment
+				""").param(survivingIssue).query((rs, rowNum) -> Map.<String, Object>of(
+					"project_id", rs.getLong("project_id"), "release", rs.getString("release"),
+					"environment", rs.getString("environment"), "event_count", rs.getLong("event_count"),
+					"first_seen", rs.getTimestamp("first_seen").toInstant(),
+					"last_seen", rs.getTimestamp("last_seen").toInstant())).list();
+		assertThat(releaseEnvStats).containsExactly(
+				Map.of("project_id", projectId, "release", "shop@1.0.0", "environment", "prod", "event_count", 1L,
+						"first_seen", at, "last_seen", at),
+				Map.of("project_id", projectId, "release", "shop@1.0.0", "environment", "staging", "event_count", 1L,
+						"first_seen", after, "last_seen", after));
 
 		for (String table : List.of("project", "project_key", "environment", "release", "app_user", "api_token",
 				"uptime_monitor", "artifact_bundle", "artifact_bundle_release", "artifact")) {

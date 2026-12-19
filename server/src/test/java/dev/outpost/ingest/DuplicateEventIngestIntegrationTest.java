@@ -178,7 +178,7 @@ class DuplicateEventIngestIntegrationTest {
 	}
 
 	private long releaseEventCount() {
-		return jdbc.sql("SELECT coalesce(sum(event_count), 0) FROM issue_release_stats WHERE release = ?")
+		return jdbc.sql("SELECT coalesce(sum(event_count), 0) FROM issue_release_env_stats WHERE release = ?")
 			.param(RELEASE)
 			.query(Long.class)
 			.single();

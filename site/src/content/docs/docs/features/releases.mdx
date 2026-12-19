@@ -42,12 +42,43 @@ of that version. This is a good place to start when stack traces become unreadab
   is [not a deployment time](/docs/learn/releases-and-symbolication/#first-seen).
 - **Issues** counts the issues that have at least one stored event on each version, whatever their
   status, environment or age. Select the number to open exactly those issues in
-  [Issues](/docs/features/issues/). An issue can span more than one release, so
-  [compare its events across releases](/docs/guides/using/investigate-an-error/#check-whos-affected)
-  to check for a regression.
+  [Issues](/docs/features/issues/). On a version's own page, the number and the list it opens follow
+  the environments chosen in the header. An issue can span more than one release, so
+  [compare the version with an earlier one](#compare-two-versions) to check for a regression.
 :::
 - If a stack trace still points to a minified file, compare the [Debug IDs](/docs/learn/releases-and-symbolication/#debug-ids)
   on the uploaded files with the build you deployed.
+
+:::since{version="next"}
+## Compare two versions
+
+A version's page compares it with a baseline: another version of the same project. Outpost picks
+the version [first seen](/docs/learn/releases-and-symbolication/#first-seen) immediately before
+this one, and you can choose another under **Baseline**. A version that sent no telemetry cannot
+be a baseline.
+
+The comparison follows the environments chosen in the header and ignores the time range. It puts
+each issue that has an event on this version into one group:
+
+- **New**: Outpost stores no event of the issue from before its first event on this version.
+- **Returning**: the issue has earlier events, but none on the baseline.
+- **Ongoing**: the issue was also seen on the baseline.
+- **No earlier Events retained**: [retention](/docs/learn/sampling-and-retention/#retention) has
+  already deleted events from before the baseline was first seen, so Outpost cannot tell New from
+  Returning.
+
+**Not seen on this Release** lists the issues of the baseline that have no event on this version.
+That does not show they are fixed: the code path may not have run yet, or not in these
+environments.
+
+The groups follow events, not an issue's status. A resolved issue that came back on this version is
+Ongoing when the baseline had it too. Each group lists at most 100 issues, those with the most events
+first, and its number counts them all.
+
+Beside each version, Outpost shows how many events it stored and when the first and last one
+happened. These are counts, not rates. During a gradual rollout the new version serves only part of
+the traffic, so fewer events do not show that it fails less often.
+:::
 
 ## Get data into Outpost
 

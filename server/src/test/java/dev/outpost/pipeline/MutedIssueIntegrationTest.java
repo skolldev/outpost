@@ -295,7 +295,7 @@ class MutedIssueIntegrationTest {
 		return jdbc.sql("""
 				SELECT 'env:' || environment || ':' || event_count FROM issue_env_stats WHERE issue_id = ?
 				UNION ALL
-				SELECT 'release:' || release || ':' || event_count FROM issue_release_stats WHERE issue_id = ?
+				SELECT 'release:' || release || ':' || event_count FROM issue_release_env_stats WHERE issue_id = ?
 				""").param(issueId).param(issueId).query(String.class).list();
 	}
 

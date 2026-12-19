@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
-import { Params, provideRouter } from '@angular/router';
+import { TestBed } from '@angular/core/testing';
+import { Params, provideRouter, Router } from '@angular/router';
 import { render, screen, within } from '@testing-library/angular';
 import { http, HttpResponse } from 'msw/http';
 
@@ -7,7 +8,7 @@ import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-f
 import { held } from '../../../mocks/deferred';
 import { startAt } from '../../../mocks/initial-route';
 import { server } from '../../../mocks/node';
-import { Project, Release, ReleaseArtifact } from '../../core/models';
+import { Project, Release, ReleaseArtifact, ReleaseComparison } from '../../core/models';
 import { ReleasePage } from './release';
 
 const BASE = '*/api/internal';
@@ -41,6 +42,22 @@ const ARTIFACT: ReleaseArtifact = {
   uploaded_at: '2026-07-01T00:00:00Z',
 };
 
+const NOTHING_TO_COMPARE: ReleaseComparison = {
+  version: 'shop@1.0.0',
+  baseline: null,
+  on_release: null,
+  on_baseline: null,
+  baselines: [],
+  counts: { new: 0, returning: 0, ongoing: 0, no_earlier_events_retained: 0, not_seen: 0 },
+  issues: [],
+};
+
+function serveComparison() {
+  return http.get(`${BASE}/releases/release/comparison`, () =>
+    HttpResponse.json(NOTHING_TO_COMPARE),
+  );
+}
+
 function serve(release: Release | null, artifacts: ReleaseArtifact[] = [ARTIFACT]): URL[] {
   const asked: URL[] = [];
   server.use(
@@ -53,6 +70,7 @@ function serve(release: Release | null, artifacts: ReleaseArtifact[] = [ARTIFACT
       asked.push(new URL(request.url));
       return HttpResponse.json(artifacts);
     }),
+    serveComparison(),
   );
   return asked;
 }
@@ -133,14 +151,43 @@ describe('ReleasePage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('links the Issue count to exactly the Issues it counts', async () => {
-    serve(RELEASE);
-    await renderRelease();
+  it('counts and links the Issues on the Release in the header Environments', async () => {
+    const asked = serve(RELEASE);
+    await renderRelease(
+      undefined,
+      fakeGlobalFilters({ project: [1], environments: ['prod', 'canary'], range: '7d' }),
+    );
+
+    expect(
+      await screen.findByRole('link', { name: '5 Issues on shop@1.0.0 in prod, canary' }),
+    ).toHaveAttribute(
+      'href',
+      '/issues?project=1&environment=prod&environment=canary&range=all&release=shop@1.0.0&status=',
+    );
+    expect(asked[0].searchParams.getAll('environment')).toEqual(['prod', 'canary']);
+    expect(screen.getByText('Issues in prod, canary')).toBeInTheDocument();
+  });
+
+  it('counts and links the Issues in every Environment when the header names none', async () => {
+    const asked = serve(RELEASE);
+    await renderRelease(undefined, fakeGlobalFilters({ project: [1] }));
 
     expect(await screen.findByRole('link', { name: '5 Issues on shop@1.0.0' })).toHaveAttribute(
       'href',
-      '/issues?project=1&release=shop@1.0.0&status=&range=all',
+      '/issues?project=1&range=all&release=shop@1.0.0&status=',
     );
+    expect(asked[0].searchParams.has('environment')).toBe(false);
+    expect(screen.getByText('Issues')).toBeInTheDocument();
+  });
+
+  it('compares the Release with a baseline', async () => {
+    serve(RELEASE);
+    await renderRelease();
+
+    expect(await screen.findByRole('heading', { name: 'Release Comparison' })).toBeInTheDocument();
+    expect(
+      await screen.findByText(/No other Release of this Project has sent telemetry in prod/),
+    ).toBeInTheDocument();
   });
 
   it('shows a count of zero Issues without a link', async () => {
@@ -221,6 +268,7 @@ describe('ReleasePage', () => {
       http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
       http.get(`${BASE}/releases/release`, () => release.answer(() => HttpResponse.json(RELEASE))),
       http.get(`${BASE}/releases/release/artifacts`, () => HttpResponse.json([ARTIFACT])),
+      serveComparison(),
     );
     await renderRelease();
     await release.requested;
@@ -231,7 +279,37 @@ describe('ReleasePage', () => {
     await release.answered;
 
     expect(await screen.findByRole('heading', { name: 'shop@1.0.0' })).toBeInTheDocument();
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading Release…')).not.toBeInTheDocument();
+  });
+
+  it('does not keep one Release on screen while another one loads', async () => {
+    const next = held();
+    server.use(
+      http.get(`${BASE}/projects`, () => HttpResponse.json([PROJECT])),
+      http.get(`${BASE}/releases/release`, ({ request }) =>
+        new URL(request.url).searchParams.get('version') === 'shop@1.0.0'
+          ? HttpResponse.json(RELEASE)
+          : next.answer(() => HttpResponse.json({ ...RELEASE, id: 2, version: 'shop@2.0.0' })),
+      ),
+      http.get(`${BASE}/releases/release/artifacts`, () => HttpResponse.json([ARTIFACT])),
+      serveComparison(),
+    );
+    await renderRelease();
+    await screen.findByRole('heading', { name: 'shop@1.0.0' });
+
+    await TestBed.inject(Router).navigate([], {
+      queryParams: { release: 'shop@2.0.0' },
+      queryParamsHandling: 'merge',
+    });
+    await next.requested;
+
+    expect(await screen.findByText('Loading Release…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'shop@1.0.0' })).not.toBeInTheDocument();
+
+    next.release();
+    await next.answered;
+
+    expect(await screen.findByRole('heading', { name: 'shop@2.0.0' })).toBeInTheDocument();
   });
 
   it('says so when the artifacts cannot be loaded, instead of showing an empty table', async () => {

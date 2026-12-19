@@ -115,7 +115,7 @@ public final class TelemetrySeeder {
 
 	public void clear() {
 		jdbc.sql("""
-				TRUNCATE event, log_record, txn, span, issue_env_stats, issue_release_stats, issue_user_stats, issue,
+				TRUNCATE event, log_record, txn, span, issue_env_stats, issue_release_env_stats, issue_user_stats, issue,
 				         uptime_check, uptime_check_daily, uptime_incident, uptime_monitor,
 				         release, environment, project_key, project CASCADE
 				""").update();
@@ -419,11 +419,12 @@ public final class TelemetrySeeder {
 				WHERE i.id = t.issue_id
 				""").update();
 		jdbc.sql("""
-				INSERT INTO issue_release_stats (issue_id, project_id, release, event_count, last_seen)
-				SELECT issue_id, project_id, release, count(*), max("timestamp")
+				INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count, first_seen,
+				                                     last_seen)
+				SELECT issue_id, project_id, release, environment, count(*), min("timestamp"), max("timestamp")
 				FROM event
 				WHERE release IS NOT NULL AND btrim(release) <> ''
-				GROUP BY issue_id, project_id, release
+				GROUP BY issue_id, project_id, release, environment
 				""").update();
 		jdbc.sql("""
 				WITH members AS (
@@ -439,7 +440,7 @@ public final class TelemetrySeeder {
 
 	private void analyze() {
 		jdbc.sql("VACUUM ANALYZE " + String.join(", ", PartitionManager.TABLES)
-				+ ", issue, issue_env_stats, issue_release_stats, issue_user_stats, release, uptime_check, uptime_check_daily, log_attribute_key")
+				+ ", issue, issue_env_stats, issue_release_env_stats, issue_user_stats, release, uptime_check, uptime_check_daily, log_attribute_key")
 			.update();
 	}
 

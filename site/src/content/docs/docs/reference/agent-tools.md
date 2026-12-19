@@ -95,8 +95,17 @@ and last seen after it starts.
 | `project_slugs`, `from`, `to`, `cursor` |             | see [shared inputs](#shared-inputs)                                              |
 
 - An issue can be listed without an event inside the window, when it occurred only before and after it.
+:::until{version="next"}
 - `environments` and `release` look at all of an issue's events, not only those in the window. One event
   can match the environment and another the release.
+:::
+
+:::since{version="next"}
+- `environments` looks at all of an issue's events, not only those in the window.
+- With `release`, an issue is listed when it has an event on that version, in one of `environments`
+  when those are given. The window then applies to when the issue was first and last seen on that
+  version in those environments, not to the issue as a whole.
+:::
 - `events_received_all_time` and `application_users_affected` ignore the window and the filters. They do
   not include events the data retention policy deleted.
 - Muted issues appear only with `status: muted`. That list ignores the time window, and adds whether the
