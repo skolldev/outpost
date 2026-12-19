@@ -291,6 +291,23 @@ describe('LogsPage', () => {
       await waitFor(() => expect(countStatus()).toHaveTextContent(/^11 log records$/));
     });
 
+    it('counts every chart bucket from the start of a window with an open end', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG], 'cursor-2'))));
+      await renderLogs({ queryParams: { window: '2026-07-01T00:10:00.000Z..' } });
+
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^7 log records$/));
+    });
+
+    it('marks the count open-ended when the time window ends between chart buckets', async () => {
+      server.use(http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG, SECOND], 'c-2'))));
+      await renderLogs({
+        queryParams: { window: '2026-07-01T00:10:00.000Z..2026-07-01T00:10:30.000Z' },
+      });
+      await screen.findByText('payment declined');
+
+      await waitFor(() => expect(countStatus()).toHaveTextContent(/^2\+ log records$/));
+    });
+
     it('falls back to counting the loaded records when the chart fails to load', async () => {
       server.use(
         http.get(`${BASE}/logs`, () => HttpResponse.json(page([LOG]))),

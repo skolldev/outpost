@@ -16,6 +16,7 @@ import { deferred, held } from '../../../mocks/deferred';
 import { Feedback } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
 import { IssueTrail } from '../../core/issue-trail';
+import { SelfMonitoring } from '../../core/self-monitoring';
 import { PageTitle } from '../../core/page-title';
 import {
   EventDetail,
@@ -2995,11 +2996,13 @@ describe('IssueDetailPage opened without a list', () => {
     seedHandlers(RECENT);
     const network = watchNetwork();
     server.use(http.get(`${BASE}/issues`, () => new HttpResponse(null, { status: 500 })));
+    const capture = vi.spyOn(SelfMonitoring.prototype, 'capture');
     await openDirectly();
     await network.idle();
 
     expect(screen.queryByText(/ of /)).not.toBeInTheDocument();
     expect(feedback.error).not.toHaveBeenCalled();
+    expect(capture).toHaveBeenCalledWith(expect.objectContaining({ status: 500 }));
   });
 
   it('keeps the list it came from over the rebuilt one', async () => {

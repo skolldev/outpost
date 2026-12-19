@@ -176,6 +176,7 @@ describe('UptimeMonitorPage', () => {
     it.each([
       ['was not recorded', null],
       ['is later than the opening, its early Checks gone', '2026-11-30T10:03:00Z'],
+      ['is the Check that opened the Incident, the two before it gone', INCIDENT.opened_at],
     ])('says the first failure is not available when it %s', async (_, first_failed_at) => {
       const times = await timesOf({ first_failed_at });
 
@@ -303,6 +304,7 @@ describe('UptimeMonitorPage', () => {
       [null, 600, '2026-11-30T09:40:00.000Z'],
       [null, 60, '2026-11-30T10:05:00.000Z'],
       ['2026-11-30T10:20:00Z', 600, '2026-11-30T09:40:00.000Z'],
+      ['2026-11-30T10:10:00Z', 600, '2026-11-30T09:40:00.000Z'],
     ])(
       'starts three intervals before the opening when the first failure is %s (every %is)',
       async (first_failed_at, interval, from) => {

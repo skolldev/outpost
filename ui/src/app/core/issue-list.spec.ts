@@ -70,6 +70,12 @@ describe('a list narrowed to a time window', () => {
     expect(viewHolding(ISSUE, NARROWED, NOW)).toEqual(NARROWED);
   });
 
+  it('keeps the window for an issue last seen exactly at its start', () => {
+    const edge = { ...ISSUE, last_seen: '2026-12-05T10:00:00Z' };
+
+    expect(viewHolding(edge, NARROWED, NOW)).toEqual(NARROWED);
+  });
+
   it('drops the window for an issue last seen before it', () => {
     const earlier = { ...ISSUE, last_seen: '2026-12-05T09:59:59Z' };
 

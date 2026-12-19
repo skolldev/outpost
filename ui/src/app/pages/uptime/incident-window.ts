@@ -12,7 +12,7 @@ const RANGE_SLACK_MS = 5 * 60_000;
 
 export function firstFailure(incident: UptimeIncidentEntry): string | null {
   const first = incident.first_failed_at;
-  return first !== null && Date.parse(first) <= Date.parse(incident.opened_at) ? first : null;
+  return first !== null && Date.parse(first) < Date.parse(incident.opened_at) ? first : null;
 }
 
 function incidentWindow(incident: UptimeIncidentEntry, intervalSeconds: number): TimeWindow {
