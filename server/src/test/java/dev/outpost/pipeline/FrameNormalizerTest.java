@@ -14,6 +14,8 @@ class FrameNormalizerTest {
 			"chunk-DsadFN2-.js, chunk.js",
 			"chunk-wM7ej-jC.js, chunk.js",
 			"chunk--sadFN2x.js, chunk.js",
+			"chunk-7nlmqlf-.js, chunk.js",
+			"chunk--7nlmqlf.js, chunk.js",
 			"chunk-a-b_c-9Z.mjs, chunk.mjs",
 			"main-D-6wp3BR.js, main.js",
 			"polyfills-D-6wp3BR.js, polyfills.js",
