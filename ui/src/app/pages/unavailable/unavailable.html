@@ -4,10 +4,12 @@
       <ng-icon class="text-primary text-3xl" name="lucideTowerControl" /> Outpost
     </h1>
 
-    <p class="font-medium text-foreground">Outpost isn’t available right now.</p>
-    <p class="mt-2 mb-6 text-sm text-muted-foreground">
-      The server may be restarting. Try again in a moment.
-    </p>
+    <div>
+      <p class="font-medium text-foreground">Outpost isn’t available right now.</p>
+      <p class="mt-2 text-sm text-muted-foreground">
+        The server may be restarting. Try again in a moment.
+      </p>
+    </div>
 
     <button hlmBtn type="button" class="w-full" [disabled]="checking()" (click)="retry()">
       {{ checking() ? 'Trying again…' : 'Try again' }}
