@@ -1,6 +1,8 @@
 package dev.outpost.retention;
 
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/internal/settings/data-retention")
 @PreAuthorize("hasRole('ADMIN')")
 public class DataRetentionController {
+
+	private static final Logger log = LoggerFactory.getLogger(DataRetentionController.class);
 
 	public record RetentionResponse(boolean enabled, int retentionDays) {
 	}
@@ -41,7 +45,11 @@ public class DataRetentionController {
 			return ResponseEntity.badRequest()
 				.body(Map.of("detail", "retention_days must be one of 30, 60, 90, or 180"));
 		}
-		return ResponseEntity.ok(response(settings.save(request.enabled(), request.retentionDays())));
+		DataRetentionSettings.Policy before = settings.get();
+		DataRetentionSettings.Policy after = settings.save(request.enabled(), request.retentionDays());
+		log.info("data retention policy changed: enabled {} to {}, {} to {} days", before.enabled(), after.enabled(),
+				before.retentionDays(), after.retentionDays());
+		return ResponseEntity.ok(response(after));
 	}
 
 	private RetentionResponse response(DataRetentionSettings.Policy policy) {

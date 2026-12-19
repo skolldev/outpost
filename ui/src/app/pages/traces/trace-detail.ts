@@ -26,6 +26,7 @@ import { HlmSwitch } from '@spartan-ng/helm/switch';
 import { HlmPopoverImports } from '@spartan-ng/helm/popover';
 import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
+import { Clipboard } from '../../core/clipboard';
 import { RELEASE_PAGE } from '../../core/release-link';
 import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
@@ -94,6 +95,7 @@ interface DataEntry {
   templateUrl: './trace-detail.html',
 })
 export class TraceDetailPage {
+  private readonly clipboard = inject(Clipboard);
   readonly filters = inject(GlobalFilters);
   readonly projects = inject(ProjectsStore);
   private readonly pageTitle = inject(PageTitle);
@@ -399,14 +401,15 @@ export class TraceDetailPage {
   }
 
   copyTraceId(id: string): void {
-    navigator.clipboard.writeText(id).then(
-      () => {
-        this.traceIdCopied.set(true);
-        clearTimeout(this.copiedReset);
-        this.copiedReset = setTimeout(() => this.traceIdCopied.set(false), COPIED_FEEDBACK_MS);
-      },
-      () => this.feedback.error('Couldn’t copy the trace ID.'),
-    );
+    void this.clipboard.copy(id, 'trace id').then((copied) => {
+      if (!copied) {
+        this.feedback.error('Couldn’t copy the trace ID.');
+        return;
+      }
+      this.traceIdCopied.set(true);
+      clearTimeout(this.copiedReset);
+      this.copiedReset = setTimeout(() => this.traceIdCopied.set(false), COPIED_FEEDBACK_MS);
+    });
   }
 
   private focusRow(key: string): void {

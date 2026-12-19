@@ -3,19 +3,16 @@ package dev.outpost.pipeline;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 import dev.outpost.ingest.IngestItem;
+import dev.outpost.ingest.IngestMetrics;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 public class TransactionPipeline {
-
-	private static final Logger log = LoggerFactory.getLogger(TransactionPipeline.class);
 
 	public ProcessedTransaction process(IngestItem.TransactionEvent event) {
 		JsonNode payload = event.payload();
@@ -48,17 +45,20 @@ public class TransactionPipeline {
 		if (!spans.isArray()) {
 			return result;
 		}
+		SkippedRows skipped = new SkippedRows(event.projectId(), IngestMetrics.Signal.SPAN);
 		for (JsonNode span : spans) {
 			if (!span.isObject()) {
+				skipped.notAnObject();
 				continue;
 			}
 			try {
 				result.add(span(span, txnId, event));
 			}
 			catch (RuntimeException e) {
-				log.warn("dropping unprocessable span for project {}: {}", event.projectId(), e.toString());
+				skipped.failed(e);
 			}
 		}
+		skipped.report(result.size());
 		return result;
 	}
 

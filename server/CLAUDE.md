@@ -17,6 +17,7 @@ a ticket can predate them.
   0027, 0039, 0048, 0049, 0053, 0054, 0056, 0058
 - `uptime/`: 0029
 - `retention/`: 0030
+- `selfmonitoring/`: 0061 (an `ERROR` log line becomes an Issue; never log telemetry, emails or secrets)
 
 ## Code style
 

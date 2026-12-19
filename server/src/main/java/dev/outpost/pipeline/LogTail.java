@@ -1,6 +1,8 @@
 package dev.outpost.pipeline;
 
+import dev.outpost.logging.LogThrottle;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,7 +23,13 @@ public class LogTail implements SmartLifecycle {
 	private static final Logger log = LoggerFactory.getLogger(LogTail.class);
 	private static final long HEARTBEAT_SECONDS = 25;
 
-	private final Map<SseEmitter, Predicate<ProcessedLog>> subscribers = new ConcurrentHashMap<>();
+	private static final long SLOW_PUBLISH_MILLIS = 1_000;
+
+	private record Subscriber(Predicate<ProcessedLog> filter, long openedAt) {
+	}
+
+	private final LogThrottle slowPublishes = new LogThrottle(Duration.ofMinutes(1));
+	private final Map<SseEmitter, Subscriber> subscribers = new ConcurrentHashMap<>();
 	private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor(runnable -> {
 		Thread thread = new Thread(runnable, "log-tail-heartbeat");
 		thread.setDaemon(true);
@@ -52,9 +60,10 @@ public class LogTail implements SmartLifecycle {
 
 	public SseEmitter subscribe(Predicate<ProcessedLog> filter) {
 		SseEmitter emitter = new SseEmitter(0L);
-		emitter.onCompletion(() -> subscribers.remove(emitter));
-		emitter.onError(e -> subscribers.remove(emitter));
-		subscribers.put(emitter, filter);
+		emitter.onCompletion(() -> remove(emitter));
+		emitter.onError(e -> remove(emitter));
+		subscribers.put(emitter, new Subscriber(filter, System.nanoTime()));
+		log.debug("live tail opened, {} open", subscribers.size());
 		if (!send(emitter, event -> event.send(SseEmitter.event().comment("connected")))) {
 			drop(emitter);
 		}
@@ -65,14 +74,34 @@ public class LogTail implements SmartLifecycle {
 		if (subscribers.isEmpty() || records.isEmpty()) {
 			return;
 		}
-		subscribers.forEach((emitter, filter) -> {
+		long startedAt = System.nanoTime();
+		subscribers.forEach((emitter, subscriber) -> {
 			for (ProcessedLog record : records) {
-				if (filter.test(record) && !send(emitter, e -> e.send(record, MediaType.APPLICATION_JSON))) {
+				if (subscriber.filter().test(record) && !send(emitter, e -> e.send(record, MediaType.APPLICATION_JSON))) {
 					drop(emitter);
 					return;
 				}
 			}
 		});
+		reportIfSlow(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt), records.size());
+	}
+
+	private void reportIfSlow(long millis, int records) {
+		if (millis < SLOW_PUBLISH_MILLIS) {
+			return;
+		}
+		slowPublishes.suppressedSinceLastLine("publish")
+			.ifPresent(suppressed -> log.warn(
+					"live tail held up ingest for {} ms while sending {} log records to {} subscribers ({} similar lines suppressed)",
+					millis, records, subscribers.size(), suppressed));
+	}
+
+	private void remove(SseEmitter emitter) {
+		Subscriber removed = subscribers.remove(emitter);
+		if (removed != null) {
+			log.debug("live tail closed after {}s, {} still open",
+					TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - removed.openedAt()), subscribers.size());
+		}
 	}
 
 	private void sendHeartbeats() {
@@ -91,13 +120,13 @@ public class LogTail implements SmartLifecycle {
 			return true;
 		}
 		catch (IOException | RuntimeException e) {
-			log.debug("dropping live-tail subscriber: {}", e.toString());
+			log.debug("dropping live-tail subscriber: {}", PayloadSafeFailure.describe(e));
 			return false;
 		}
 	}
 
 	private void drop(SseEmitter emitter) {
-		subscribers.remove(emitter);
+		remove(emitter);
 		try {
 			emitter.complete();
 		}

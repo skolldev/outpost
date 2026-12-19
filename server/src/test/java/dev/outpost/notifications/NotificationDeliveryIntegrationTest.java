@@ -22,8 +22,11 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -36,6 +39,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class NotificationDeliveryIntegrationTest {
 
 	private record Received(String path, String body) {
@@ -192,7 +196,7 @@ class NotificationDeliveryIntegrationTest {
 	}
 
 	@Test
-	void deadReceiverRecordsFailedRowAfterRetries() {
+	void deadReceiverRecordsFailedRowAfterRetries(CapturedOutput output) {
 		long channelId = createChannel("generic_json", hookUrl("/dead"), true, "{new_issue}", "{}", "{}");
 
 		postEnvelope(jsEventEnvelope("prod", "t.handleClick"));
@@ -204,10 +208,14 @@ class NotificationDeliveryIntegrationTest {
 			.query(String.class)
 			.single();
 		assertThat(error).contains("HTTP 500");
+		assertThat(output.getAll()).contains("notification given up: channel " + channelId)
+			.contains("3 attempts")
+			.contains("cause HTTP 500")
+			.doesNotContain("/dead");
 	}
 
 	@Test
-	void floodBeyondTheCapDeliversTenAndSuppressesTheRest() {
+	void floodBeyondTheCapDeliversTenAndSuppressesTheRest(CapturedOutput output) {
 		long channelId = createChannel("generic_json", hookUrl("/hook"), true, "{new_issue}", "{}", "{}");
 
 		int flood = 15;
@@ -226,6 +234,15 @@ class NotificationDeliveryIntegrationTest {
 			.query(String.class)
 			.single();
 		assertThat(reason).contains("rate limit");
+		assertThat(awaitLines(output, "notifications suppressed for channel " + channelId + ":")).isEqualTo(1);
+	}
+
+	private static long awaitLines(CapturedOutput output, String text) {
+		Instant deadline = Instant.now().plus(ASYNC_DEADLINE_UNDER_PARALLEL_FORKS);
+		while (!output.getAll().contains(text) && Instant.now().isBefore(deadline)) {
+			sleep(50);
+		}
+		return output.getAll().lines().filter(line -> line.contains(text)).count();
 	}
 
 	@Test

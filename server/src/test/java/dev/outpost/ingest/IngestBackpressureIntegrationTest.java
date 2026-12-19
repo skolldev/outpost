@@ -169,7 +169,7 @@ class IngestBackpressureIntegrationTest {
 
 		workers.stop();
 
-		assertThat(output).contains("ingest shutdown timed out with 1 item still queued or in flight");
+		assertThat(output).contains("ingest shutdown timed out, discarding 1 envelope still queued or in flight");
 		assertThat(SpoolTestFiles.count(Path.of("build/test-spool/unworked-queue"))).isZero();
 	}
 

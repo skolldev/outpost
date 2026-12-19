@@ -7,6 +7,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,12 +16,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InvitationService {
 
+	private static final Logger log = LoggerFactory.getLogger(InvitationService.class);
+
 	public static final Duration LIFETIME = Duration.ofDays(7);
 
 	public record Invitation(long id, String role, @Nullable String note, Instant createdAt, Instant expiresAt) {
 	}
 
 	public record CreatedInvitation(Invitation invitation, String secret) {
+	}
+
+	public record RedeemedInvitation(long invitationId, UserService.User user) {
+	}
+
+	private record InvitedRole(long invitationId, String role) {
 	}
 
 	private static final String SELECT_USABLE = """
@@ -69,17 +79,21 @@ public class InvitationService {
 	}
 
 	@Transactional
-	public Optional<UserService.User> redeem(String secret, String email, String password) {
-		Optional<String> role = jdbc
-			.sql("DELETE FROM invitation WHERE secret_hash = ? AND expires_at > now() RETURNING role")
+	public Optional<RedeemedInvitation> redeem(String secret, String email, String password) {
+		Optional<InvitedRole> invited = jdbc
+			.sql("DELETE FROM invitation WHERE secret_hash = ? AND expires_at > now() RETURNING id, role")
 			.param(OneTimeSecret.hash(secret))
-			.query(String.class)
+			.query((rs, i) -> new InvitedRole(rs.getLong("id"), rs.getString("role")))
 			.optional();
-		return role.map(r -> users.create(email, password, r));
+		return invited
+			.map(as -> new RedeemedInvitation(as.invitationId(), users.create(email, password, as.role())));
 	}
 
 	private void deleteExpired() {
-		jdbc.sql("DELETE FROM invitation WHERE expires_at <= now()").update();
+		int expired = jdbc.sql("DELETE FROM invitation WHERE expires_at <= now()").update();
+		if (expired > 0) {
+			log.info("{} expired invitations removed", expired);
+		}
 	}
 
 	private static Invitation mapInvitation(ResultSet rs, int rowNum) throws SQLException {

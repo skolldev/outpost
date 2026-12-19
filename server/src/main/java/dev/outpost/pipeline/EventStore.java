@@ -137,21 +137,29 @@ public class EventStore {
 	}
 
 	private void storeProject(List<ProcessedEvent> batch) {
-		PoisonIsolation.run(log, batch, events -> {
+		PoisonIsolation.run(IngestMetrics.Signal.ERROR, batch, ProcessedEvent::projectId, events -> {
 			List<NotificationOccurrence> newIssues = new ArrayList<>();
 			transaction.executeWithoutResult(status -> storeAll(events, newIssues));
+			reportNewIssues(events.getFirst().projectId(), newIssues);
 			for (NotificationOccurrence occurrence : newIssues) {
 				try {
 					notifications.publish(occurrence);
 				}
 				catch (RuntimeException e) {
-					log.warn("failed to publish new-issue notification: {}", e.toString());
+					log.warn("failed to publish the notification of a new Issue in project {}: {}",
+							events.getFirst().projectId(), PayloadSafeFailure.describe(e));
 				}
 			}
-		}, (event, failure) -> {
-			metrics.dropped(IngestMetrics.DropStage.STORE);
-			log.warn("dropping unstorable event {}: {}", event.id(), failure.toString());
-		});
+		}, (event, failure) -> metrics.dropped(IngestMetrics.DropStage.STORE));
+	}
+
+	private static void reportNewIssues(long projectId, List<NotificationOccurrence> newIssues) {
+		if (!newIssues.isEmpty() && log.isDebugEnabled()) {
+			log.debug("created {} Issues in project {}: {}", newIssues.size(), projectId,
+					newIssues.stream()
+						.map(occurrence -> occurrence instanceof NotificationOccurrence.NewIssue issue ? issue.issueId() : null)
+						.toList());
+		}
 	}
 
 	private void storeAll(List<ProcessedEvent> unfiltered, List<NotificationOccurrence> newIssues) {
@@ -241,6 +249,8 @@ public class EventStore {
 			statement.setLong(3, projectId);
 			return statement;
 		});
+		log.debug("dropped {} of {} Events of muted Issues in project {}", droppedFingerprints.size(), batch.size(),
+				projectId);
 		return kept;
 	}
 

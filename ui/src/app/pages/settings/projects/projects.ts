@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
+import { Clipboard } from '../../../core/clipboard';
 import { rxResource } from '@angular/core/rxjs-interop';
 import {
   disabled,
@@ -40,6 +41,7 @@ import { ProjectsStore } from '../../../core/projects';
   templateUrl: './projects.html',
 })
 export class ProjectsSettings {
+  private readonly clipboard = inject(Clipboard);
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   readonly projectsStore = inject(ProjectsStore);
@@ -203,7 +205,11 @@ OTEL_METRICS_EXPORTER=none`;
   }
 
   copy(text: string): void {
-    void navigator.clipboard.writeText(text).then(() => {
+    void this.clipboard.copy(text, 'project setup').then((copied) => {
+      if (!copied) {
+        this.feedback.error('Couldn’t copy: the browser blocked clipboard access.');
+        return;
+      }
       this.copied.set(text);
       setTimeout(() => this.copied.set(null), 1500);
     });

@@ -1,12 +1,14 @@
 package dev.outpost.ingest;
 
 import com.google.protobuf.CodedOutputStream;
+import dev.outpost.logging.LogThrottle;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.zip.ZipException;
@@ -34,6 +36,7 @@ public class OtlpController {
 	private static final MediaType PROTOBUF = MediaType.parseMediaType("application/x-protobuf");
 	private static final ObjectMapper JSON = new ObjectMapper();
 
+	private final LogThrottle spoolFailures = new LogThrottle(Duration.ofMinutes(1));
 	private final EnvelopeSpool spool;
 	private final IngestAuthenticator authenticator;
 	private final IngestQueue queue;
@@ -87,7 +90,15 @@ public class OtlpController {
 			spoolFile = spool.write(request);
 		}
 		catch (EnvelopeSpool.SpoolWriteException e) {
-			log.error("failed to spool OTLP {} request for project {}", signal.tag(), projectId, e.getCause());
+			if (e.clientStoppedSending()) {
+				log.debug("client stopped sending an OTLP {} request for project {}", signal.tag(), projectId);
+			}
+			else {
+				spoolFailures.suppressedSinceLastLine(signal)
+					.ifPresent(suppressed -> log.error(
+							"failed to spool OTLP {} request for project {} ({} similar lines suppressed)", signal.tag(),
+							projectId, suppressed, e.getCause()));
+			}
 			throw e;
 		}
 

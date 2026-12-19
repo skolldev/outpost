@@ -3,6 +3,8 @@ package dev.outpost.auth;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping(InvitationRedemptionController.PATH)
 public class InvitationRedemptionController {
+
+	private static final Logger log = LoggerFactory.getLogger(InvitationRedemptionController.class);
 
 	static final String PATH = "/api/internal/auth/invitation";
 
@@ -60,7 +64,10 @@ public class InvitationRedemptionController {
 				.body(Map.of("detail", "password must be at least " + UserService.MIN_PASSWORD_LENGTH + " characters"));
 		}
 		try {
-			return invitations.redeem(request.secret(), request.email().strip(), request.password()).map(user -> {
+			return invitations.redeem(request.secret(), request.email().strip(), request.password()).map(redeemed -> {
+				UserService.User user = redeemed.user();
+				log.info("invitation {} redeemed: user {} created with role {}", redeemed.invitationId(), user.id(),
+						user.role());
 				sessions.issue(response, user.email(), user.role());
 				return ResponseEntity.ok(Map.of("email", user.email(), "role", user.role()));
 			}).orElseGet(InvitationRedemptionController::noLongerValid);

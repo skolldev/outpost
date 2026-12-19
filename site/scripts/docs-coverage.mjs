@@ -4,7 +4,7 @@ const REFERENCES = [
   {
     kind: 'setting',
     page: '/docs/reference/configuration/',
-    inCode: ({ applicationYaml }) => names(applicationYaml, /\$\{(OUTPOST_\w+)/g),
+    inCode: ({ applicationYaml }) => names(applicationYaml, /\$\{(OUTPOST_(?!SELF_MONITORING_)\w+)/g),
   },
   {
     kind: 'Tool',

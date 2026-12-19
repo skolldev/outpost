@@ -1,5 +1,7 @@
 package dev.outpost.pipeline;
 
+import dev.outpost.logging.LogThrottle;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,8 @@ public class AttributeKeyCatalog {
 		}
 	}
 
+	private final LogThrottle failures = new LogThrottle(Duration.ofMinutes(1));
+
 	private final JdbcTemplate jdbc;
 
 	public AttributeKeyCatalog(JdbcTemplate jdbc) {
@@ -58,9 +62,13 @@ public class AttributeKeyCatalog {
 		}
 		try {
 			jdbc.update(UPSERT, rows(tallies).toString());
+			log.debug("catalogued {} attribute keys from {} log records", tallies.size(), stored.size());
 		}
 		catch (DataAccessException e) {
-			log.warn("attribute key catalog not updated for {} keys: {}", tallies.size(), e.toString());
+			failures.suppressedSinceLastLine("catalog")
+				.ifPresent(suppressed -> log.warn(
+						"attribute key catalog not updated for {} keys: {} ({} similar lines suppressed)",
+						tallies.size(), PayloadSafeFailure.describe(e), suppressed));
 		}
 	}
 

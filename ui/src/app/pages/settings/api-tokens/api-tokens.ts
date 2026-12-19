@@ -19,6 +19,7 @@ import { HlmCheckbox } from '@spartan-ng/helm/checkbox';
 import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmSelectImports } from '@spartan-ng/helm/select';
 import { HlmAlert, HlmAlertTitle, HlmAlertDescription } from '@spartan-ng/helm/alert';
+import { Clipboard } from '../../../core/clipboard';
 import { Api } from '../../../core/api';
 import { valueOr } from '../../../core/value-or';
 import { API_BASE } from '../../../core/api-base';
@@ -62,6 +63,7 @@ type ExpiryState =
   templateUrl: './api-tokens.html',
 })
 export class ApiTokensSettings {
+  private readonly clipboard = inject(Clipboard);
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   readonly session = inject(Session);
@@ -257,7 +259,11 @@ export OUTPOST_TOKEN=${created.token}`;
   });
 
   copy(text: string): void {
-    void navigator.clipboard.writeText(text).then(() => {
+    void this.clipboard.copy(text, 'api token setup').then((copied) => {
+      if (!copied) {
+        this.feedback.error('Couldn’t copy: the browser blocked clipboard access.');
+        return;
+      }
       this.copied.set(text);
       setTimeout(() => this.copied.set(null), 1500);
     });

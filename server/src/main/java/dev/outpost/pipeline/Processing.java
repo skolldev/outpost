@@ -2,6 +2,8 @@ package dev.outpost.pipeline;
 
 import dev.outpost.ingest.IngestItem;
 import dev.outpost.ingest.IngestMetrics;
+import dev.outpost.logging.LogThrottle;
+import java.time.Duration;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -11,6 +13,11 @@ import org.slf4j.LoggerFactory;
 final class Processing {
 
 	private static final Logger log = LoggerFactory.getLogger(Processing.class);
+
+	private static final LogThrottle THROTTLE = new LogThrottle(Duration.ofMinutes(1));
+
+	private record Source(long projectId, IngestMetrics.Signal signal, boolean clientFault) {
+	}
 
 	private final IngestMetrics metrics;
 
@@ -62,11 +69,25 @@ final class Processing {
 	void finish() {
 		if (failure != null) {
 			metrics.dropped(IngestMetrics.DropStage.PIPELINE);
-			log.warn("dropping unprocessable item for project {}: {}", item.projectId(), failure.toString());
+			reportFailure();
 		}
 		else {
 			metrics.processed(signal, nanos);
 		}
+	}
+
+	private void reportFailure() {
+		boolean clientFault = failure instanceof IllegalArgumentException;
+		THROTTLE.suppressedSinceLastLine(new Source(item.projectId(), signal, clientFault)).ifPresent(suppressed -> {
+			if (clientFault) {
+				log.warn("dropped an invalid {} item for project {}: {} ({} similar lines suppressed)", signal.tag(),
+						item.projectId(), PayloadSafeFailure.describe(failure), suppressed);
+			}
+			else {
+				log.error("failed to process a {} item for project {}, dropped it ({} similar lines suppressed)",
+						signal.tag(), item.projectId(), suppressed, PayloadSafeFailure.of(failure));
+			}
+		});
 	}
 
 }
