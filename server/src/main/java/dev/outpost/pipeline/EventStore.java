@@ -29,26 +29,59 @@ public class EventStore {
 
 	private static final Logger log = LoggerFactory.getLogger(EventStore.class);
 
-	private record IssueUpsert(long id, boolean inserted) {
+	private record IssueUpsert(String fingerprint, long id, boolean inserted) {
 	}
 
 	private record EventKey(UUID id, Instant timestamp) {
 	}
 
 	private static final String ISSUE_UPSERT = """
-			INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, last_received_at,
-			                   event_count)
-			VALUES (?, ?, ?, ?, ?, 'unresolved', ?, ?, ?, 1)
-			ON CONFLICT (project_id, fingerprint) DO UPDATE SET
-			    first_seen = LEAST(issue.first_seen, EXCLUDED.first_seen),
-			    last_seen = GREATEST(issue.last_seen, EXCLUDED.last_seen),
-			    last_received_at = EXCLUDED.last_received_at,
-			    title = EXCLUDED.title,
-			    culprit = EXCLUDED.culprit,
-			    level = EXCLUDED.level,
-			    event_count = issue.event_count + 1,
-			    status = CASE WHEN issue.status = 'resolved' THEN 'unresolved' ELSE issue.status END
-			RETURNING id, (xmax = 0) AS inserted
+			WITH incoming AS (
+			    SELECT * FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::timestamptz[], ?::text[], ?::text[])
+			        WITH ORDINALITY AS e(fingerprint, title, culprit, level, ts, environment, release, ord)
+			), grouped AS (
+			    SELECT DISTINCT ON (fingerprint) fingerprint, title, culprit, level,
+			           min(ts) OVER occurrences AS first_seen, max(ts) OVER occurrences AS last_seen,
+			           count(*) OVER occurrences AS n, min(ord) OVER occurrences AS first_ord
+			    FROM incoming
+			    WINDOW occurrences AS (PARTITION BY fingerprint)
+			    ORDER BY fingerprint, ord DESC
+			), issues AS (
+			    INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen,
+			                       last_received_at, event_count)
+			    SELECT ?, fingerprint, title, culprit, level, 'unresolved', first_seen, last_seen, ?, n
+			    FROM grouped ORDER BY first_ord
+			    ON CONFLICT (project_id, fingerprint) DO UPDATE SET
+			        first_seen = LEAST(issue.first_seen, EXCLUDED.first_seen),
+			        last_seen = GREATEST(issue.last_seen, EXCLUDED.last_seen),
+			        last_received_at = EXCLUDED.last_received_at,
+			        title = EXCLUDED.title,
+			        culprit = EXCLUDED.culprit,
+			        level = EXCLUDED.level,
+			        event_count = issue.event_count + EXCLUDED.event_count,
+			        status = CASE WHEN issue.status = 'resolved' THEN 'unresolved' ELSE issue.status END
+			    RETURNING id, project_id, fingerprint, (xmax = 0) AS inserted
+			), environments AS (
+			    INSERT INTO issue_env_stats (issue_id, environment, event_count, last_seen)
+			    SELECT id, environment, count(*), max(ts)
+			    FROM incoming JOIN issues USING (fingerprint)
+			    GROUP BY id, environment
+			    ON CONFLICT (issue_id, environment) DO UPDATE SET
+			        event_count = issue_env_stats.event_count + EXCLUDED.event_count,
+			        last_seen = GREATEST(issue_env_stats.last_seen, EXCLUDED.last_seen)
+			), releases AS (
+			    INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count,
+			                                         first_seen, last_seen)
+			    SELECT id, project_id, release, environment, count(*), min(ts), max(ts)
+			    FROM incoming JOIN issues USING (fingerprint)
+			    WHERE release IS NOT NULL
+			    GROUP BY id, project_id, release, environment
+			    ON CONFLICT (issue_id, release, environment) DO UPDATE SET
+			        event_count = issue_release_env_stats.event_count + EXCLUDED.event_count,
+			        first_seen = LEAST(issue_release_env_stats.first_seen, EXCLUDED.first_seen),
+			        last_seen = GREATEST(issue_release_env_stats.last_seen, EXCLUDED.last_seen)
+			)
+			SELECT fingerprint, id, inserted FROM issues
 			""";
 
 	private static final String EVENT_INSERT = """
@@ -56,16 +89,6 @@ public class EventStore {
 			                   message, exception_type, user_ident, data, raw, symbolication_status)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
 			ON CONFLICT DO NOTHING
-			""";
-
-	private static final String RELEASE_ENV_STATS_UPSERT = """
-			INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count, first_seen,
-			                                     last_seen)
-			VALUES (?, ?, ?, ?, 1, ?, ?)
-			ON CONFLICT (issue_id, release, environment) DO UPDATE SET
-			    event_count = issue_release_env_stats.event_count + 1,
-			    first_seen = LEAST(issue_release_env_stats.first_seen, EXCLUDED.first_seen),
-			    last_seen = GREATEST(issue_release_env_stats.last_seen, EXCLUDED.last_seen)
 			""";
 
 	private static final String USER_MEMBERSHIP_INSERT = """
@@ -169,30 +192,11 @@ public class EventStore {
 			return;
 		}
 		origins.ensure(batch);
-		List<Object[]> releaseRows = new ArrayList<>(batch.size());
+		Map<String, Long> issueIds = upsertIssues(batch, newIssues);
 		List<Long> userIssues = new ArrayList<>(batch.size());
 		List<String> userIdents = new ArrayList<>(batch.size());
 		List<Object[]> eventRows = batch.stream().map(event -> {
-			IssueUpsert upsert = jdbc.queryForObject(ISSUE_UPSERT,
-					(rs, i) -> new IssueUpsert(rs.getLong("id"), rs.getBoolean("inserted")), event.projectId(),
-					event.fingerprint(), event.title(), event.culprit(), event.level(),
-					Timestamp.from(event.timestamp()), Timestamp.from(event.timestamp()), Timestamp.from(Instant.now()));
-			long issueId = upsert.id();
-			if (upsert.inserted()) {
-				newIssues.add(new NotificationOccurrence.NewIssue(event.projectId(), issueId, event.title(),
-						event.culprit(), event.environment(), event.timestamp()));
-			}
-			jdbc.update("""
-					INSERT INTO issue_env_stats (issue_id, environment, event_count, last_seen)
-					VALUES (?, ?, 1, ?)
-					ON CONFLICT (issue_id, environment) DO UPDATE SET
-					    event_count = issue_env_stats.event_count + 1,
-					    last_seen = GREATEST(issue_env_stats.last_seen, EXCLUDED.last_seen)
-					""", issueId, event.environment(), Timestamp.from(event.timestamp()));
-			if (Releases.isNamed(event.release())) {
-				releaseRows.add(new Object[] { issueId, event.projectId(), event.release(), event.environment(),
-						Timestamp.from(event.timestamp()), Timestamp.from(event.timestamp()) });
-			}
+			long issueId = issueIds.get(event.fingerprint());
 			if (event.userIdent() != null) {
 				userIssues.add(issueId);
 				userIdents.add(event.userIdent());
@@ -203,7 +207,6 @@ public class EventStore {
 					event.symbolicationStatus() };
 		}).toList();
 
-		jdbc.batchUpdate(RELEASE_ENV_STATS_UPSERT, releaseRows);
 		if (!userIssues.isEmpty()) {
 			jdbc.update(con -> {
 				PreparedStatement statement = con.prepareStatement(USER_MEMBERSHIP_INSERT);
@@ -213,6 +216,34 @@ public class EventStore {
 			});
 		}
 		jdbc.batchUpdate(EVENT_INSERT, eventRows);
+	}
+
+	private Map<String, Long> upsertIssues(List<ProcessedEvent> batch, List<NotificationOccurrence> newIssues) {
+		List<IssueUpsert> results = jdbc.query(ISSUE_UPSERT,
+				(rs, i) -> new IssueUpsert(rs.getString("fingerprint"), rs.getLong("id"), rs.getBoolean("inserted")),
+				batch.stream().map(ProcessedEvent::fingerprint).toArray(String[]::new),
+				batch.stream().map(ProcessedEvent::title).toArray(String[]::new),
+				batch.stream().map(ProcessedEvent::culprit).toArray(String[]::new),
+				batch.stream().map(ProcessedEvent::level).toArray(String[]::new),
+				batch.stream().map(event -> event.timestamp().toString()).toArray(String[]::new),
+				batch.stream().map(ProcessedEvent::environment).toArray(String[]::new),
+				batch.stream().map(event -> Releases.isNamed(event.release()) ? event.release() : null).toArray(String[]::new),
+				batch.getFirst().projectId(), Timestamp.from(Instant.now()));
+		Map<String, Long> ids = new LinkedHashMap<>();
+		Set<String> inserted = new HashSet<>();
+		for (IssueUpsert result : results) {
+			ids.put(result.fingerprint(), result.id());
+			if (result.inserted()) {
+				inserted.add(result.fingerprint());
+			}
+		}
+		for (ProcessedEvent event : batch) {
+			if (inserted.remove(event.fingerprint())) {
+				newIssues.add(new NotificationOccurrence.NewIssue(event.projectId(), ids.get(event.fingerprint()),
+						event.title(), event.culprit(), event.environment(), event.timestamp()));
+			}
+		}
+		return ids;
 	}
 
 	private List<ProcessedEvent> withoutDropped(List<ProcessedEvent> batch) {

@@ -14,14 +14,19 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -66,6 +71,9 @@ class IngestBenchmark {
 
 	@Autowired
 	JdbcClient jdbc;
+
+	@Autowired
+	DataSource dataSource;
 
 	@Autowired
 	IngestQueue queue;
@@ -128,6 +136,53 @@ class IngestBenchmark {
 	}
 
 	@Test
+	void errorBurstThroughDrain() throws Exception {
+		measureBurst("explicit length", () -> envelopes.error("prod"));
+	}
+
+	@Test
+	void newlineDelimitedErrorBurstThroughDrain() throws Exception {
+		measureBurst("newline", () -> envelopes.error("prod").replaceFirst(",\"length\":[0-9]+", ""));
+	}
+
+	private void measureBurst(String framing, Supplier<String> envelope) throws Exception {
+		int clients = 32;
+		int perClient = 1125;
+		Supplier<HttpRequest> requests = request(0, envelope);
+		try (HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+				var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+			for (int run = 0; run <= 3; run++) {
+				drainAndClear();
+				int count = run == 0 ? 100 : perClient;
+				List<Future<?>> senders = new ArrayList<>();
+				long start = System.nanoTime();
+				for (int client = 0; client < clients; client++) {
+					senders.add(executor.submit(() -> {
+						for (int i = 0; i < count; i++) {
+							assertThat(http.send(requests.get(), HttpResponse.BodyHandlers.discarding()).statusCode())
+								.isEqualTo(200);
+						}
+						return null;
+					}));
+				}
+				for (Future<?> sender : senders) {
+					sender.get();
+				}
+				awaitDrain(Duration.ofMinutes(2));
+				double seconds = (System.nanoTime() - start) / 1e9;
+				long stored = rowCount("event");
+				assertThat(stored).isEqualTo(clients * count);
+				assertThat(jdbc.sql("SELECT sum(event_count) FROM issue").query(Long.class).single()).isEqualTo(stored);
+				System.out.printf("%s error burst %d: %d stored in %.3f s, %.1f rows/s through drain%n",
+						framing, run, stored, seconds, stored / seconds);
+				if (run > 0) {
+					REPORT.condition(framing + " burst " + run + " rows/s through drain", stored / seconds);
+				}
+			}
+		}
+	}
+
+	@Test
 	void singleVersusMultiProjectThroughput() throws Exception {
 		int rate = contendedRate();
 		warmUp(() -> envelopes.error("prod"), 0);
@@ -162,11 +217,18 @@ class IngestBenchmark {
 		QueueWaitMark waitBefore = queueWaitMark("error");
 		allocation.start();
 		storeLatency.start();
-		LoadDriver.Result result = driver.run(step, request(0, () -> envelopes.error("prod")));
-		allocation.finishAcceptPhase();
-
-		int readiness = readyz();
-		long depth = queue.size();
+		LoadDriver.Result result;
+		int readiness;
+		long depth;
+		try (Connection drainHold = dataSource.getConnection(); Statement statement = drainHold.createStatement()) {
+			drainHold.setAutoCommit(false);
+			statement.execute("LOCK TABLE issue IN ACCESS EXCLUSIVE MODE");
+			result = driver.run(step, request(0, () -> envelopes.error("prod")));
+			allocation.finishAcceptPhase();
+			readiness = readyz();
+			depth = queue.size();
+			drainHold.rollback();
+		}
 		System.out.printf("burst of %d envelopes at %d/s: %d accepted, %d rejected, %d failed, %d shed%n",
 				result.offered(), step.ratePerSecond(), result.status(200), result.status(429), result.failures(),
 				result.shed());
@@ -185,10 +247,10 @@ class IngestBenchmark {
 			.sum();
 		assertDriverHealthy(result, "burst");
 		assertThat(serverErrors).as("server errors under burst").isZero();
+		assertThat(result.status(200) + result.status(429)).isEqualTo(result.offered());
 		assertThat(result.status(429)).as("429s: the buffer must shed once full").isPositive();
 		assertThat(readiness).as("readiness under a full buffer").isEqualTo(200);
-
-		System.out.printf("burst durability: %d stored vs %d acknowledged%n", rowCount("event"), result.status(200));
+		assertThat(rowCount("event")).as("stored after drain").isEqualTo(result.status(200));
 	}
 
 	@AfterAll

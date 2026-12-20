@@ -6,10 +6,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import dev.outpost.db.PartitionManager;
 import dev.outpost.ingest.IngestMetrics;
+import dev.outpost.notifications.NotificationOccurrence;
 import dev.outpost.notifications.NotificationPublisher;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.ResultSet;
@@ -36,20 +38,23 @@ class EventStoreTest {
 
 	private final ObjectMapper mapper = new ObjectMapper();
 
+	private final NotificationPublisher notifications = mock(NotificationPublisher.class);
+
 	private final EventStore store = new EventStore(jdbc, transactionManager(), partitions, mapper,
-			mock(EventIssueLock.class), mock(NotificationPublisher.class), new IngestMetrics(new SimpleMeterRegistry()),
+			mock(EventIssueLock.class), notifications, new IngestMetrics(new SimpleMeterRegistry()),
 			new TelemetryOrigins(jdbc));
 
 	@BeforeEach
 	@SuppressWarnings("unchecked")
 	void stubIssueUpsert() {
-		when(jdbc.queryForObject(contains("INTO issue"), any(RowMapper.class), any(Object[].class)))
+		when(jdbc.query(contains("INTO issue"), any(RowMapper.class), any(Object[].class)))
 			.thenAnswer(invocation -> {
 				RowMapper<?> rowMapper = invocation.getArgument(1);
 				ResultSet rs = mock(ResultSet.class);
+				when(rs.getString("fingerprint")).thenReturn("fingerprint");
 				when(rs.getLong("id")).thenReturn(7L);
-				when(rs.getBoolean("inserted")).thenReturn(false);
-				return rowMapper.mapRow(rs, 1);
+				when(rs.getBoolean("inserted")).thenReturn(true);
+				return List.of(rowMapper.mapRow(rs, 1));
 			});
 	}
 
@@ -59,6 +64,9 @@ class EventStoreTest {
 
 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
+		verify(jdbc).query(contains("INTO issue ("), any(RowMapper.class), any(Object[].class));
+		verify(notifications).publish(new NotificationOccurrence.NewIssue(1L, 7L, "boom", "app.main", "prod", TIMESTAMP));
+		verifyNoMoreInteractions(notifications);
 		verify(jdbc).batchUpdate(contains("INTO event"), any(List.class));
 	}
 
