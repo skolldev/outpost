@@ -36,9 +36,9 @@ class SpoolReaperIntegrationTest {
 	void theScheduledSweepRemovesOrphansAndLogsWhatItReclaimed(CapturedOutput output) throws IOException {
 		Path orphan = orphan("envelope-orphan.spool", "abc");
 
-		awaitAbsent(orphan);
+		awaitLogged(output, "reaped 1 orphaned ingest spool file, 3 bytes reclaimed");
 
-		assertThat(output).contains("reaped 1 orphaned ingest spool file, 3 bytes reclaimed");
+		assertThat(orphan).doesNotExist();
 	}
 
 	private Path orphan(String name, String body) throws IOException {
@@ -46,12 +46,12 @@ class SpoolReaperIntegrationTest {
 		return Files.setLastModifiedTime(path, FileTime.from(Instant.now().minus(Duration.ofMinutes(1))));
 	}
 
-	private void awaitAbsent(Path path) {
+	private void awaitLogged(CapturedOutput output, String message) {
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(5));
-		while (Instant.now().isBefore(deadline) && Files.exists(path)) {
+		while (Instant.now().isBefore(deadline) && !output.toString().contains(message)) {
 			sleep();
 		}
-		assertThat(Files.exists(path)).isFalse();
+		assertThat(output).contains(message);
 	}
 
 	private void sleep() {
