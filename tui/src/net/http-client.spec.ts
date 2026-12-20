@@ -197,13 +197,13 @@ describe('connecting through a proxy', () => {
 
   it('gives up within a few seconds unless told otherwise', async () => {
     const proxy = await silentServer();
-    const started = Date.now();
+    const started = performance.now();
 
     await failure(
       client({ env: { HTTPS_PROXY: proxy.href } }).get(new URL('https://outpost.test'), {}),
     );
 
-    expect(Date.now() - started).toBeLessThan(6_000);
+    expect(performance.now() - started).toBeLessThan(6_000);
   }, 10_000);
 });
 
