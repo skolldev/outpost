@@ -81,12 +81,15 @@ async function renderShell(
       { provide: Session, useValue: session },
       provideGlobalFilters(filters),
     ],
-    routes: [
-      { path: '', pathMatch: 'full', children: [], data: ALL_FILTERS },
-      { path: 'account', children: [] },
-      { path: 'preferences', children: [] },
-    ],
-    initialRoute: '/',
+    ...startAt(
+      {},
+      [
+        { path: '', pathMatch: 'full', children: [], data: ALL_FILTERS },
+        { path: 'account', children: [] },
+        { path: 'preferences', children: [] },
+      ],
+      '/',
+    ),
   });
 }
 
