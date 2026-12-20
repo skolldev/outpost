@@ -8,7 +8,7 @@
   "timeLimitMinutes": 120,
   "machines": [],
   "model": "opus",
-  "instructions": "Commit the changelog entry that CLAUDE.md asks for: CI rejects a PR without one. Skip the pr-video skill, as the factory opens the PR itself.",
+  "instructions": "Commit the changelog entry that CLAUDE.md asks for: CI rejects a PR without one.",
   "inMemory": [
     "ui/node_modules",
     "tui/node_modules",
