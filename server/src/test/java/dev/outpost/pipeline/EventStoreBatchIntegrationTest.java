@@ -27,11 +27,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -187,6 +189,48 @@ class EventStoreBatchIntegrationTest {
 			.containsExactlyInAnyOrderElementsOf(IntStream.range(0, 4)
 				.mapToObj(n -> "fp-" + n + (":" + each).repeat(4)).toList());
 		assertThat(announcedTitles(project)).hasSize(4);
+	}
+
+	@Test
+	void theDuplicateProbeStaysOnTheKeyInAPartitionAnalyzedWhileEmpty(@Autowired JdbcConnectionDetails database)
+			throws InterruptedException {
+		var connectionWithoutCachedPlans = new SingleConnectionDataSource(database.getJdbcUrl(), database.getUsername(),
+				database.getPassword(), true);
+		store = storeOn(connectionWithoutCachedPlans);
+		long project = project();
+		Instant lastWeek = Instant.parse("2031-01-08T12:00:00Z");
+		Instant newWeek = lastWeek.plus(7, ChronoUnit.DAYS);
+		recreatePartition("event_p20310106", "2031-01-06", "2031-01-13");
+		recreatePartition("event_p20310113", "2031-01-13", "2031-01-20");
+		store.store(events(project, lastWeek, 100));
+		jdbc.sql("ANALYZE event_p20310106").update();
+		jdbc.sql("ANALYZE event_p20310113").update();
+
+		for (int batch = 1; batch <= 12; batch++) {
+			store.store(events(project, lastWeek.plusSeconds(batch), 100));
+		}
+
+		long keyScans = 0;
+		for (int attempt = 0; attempt < 100 && keyScans < 100; attempt++) {
+			Thread.sleep(50);
+			store.store(events(project, newWeek.plusSeconds(attempt), 100));
+			keyScans = jdbc.sql("SELECT idx_scan FROM pg_stat_user_indexes WHERE indexrelname = 'event_p20310113_pkey'")
+				.query(Long.class).single();
+		}
+		assertThat(keyScans).as("probes answered by the key").isGreaterThanOrEqualTo(100);
+		assertThat(jdbc.sql("SELECT seq_scan FROM pg_stat_user_tables WHERE relname = 'event_p20310113'")
+			.query(Long.class).single()).as("a scan per probe would be hundreds").isLessThan(100);
+		connectionWithoutCachedPlans.destroy();
+	}
+
+	private void recreatePartition(String name, String monday, String nextMonday) {
+		jdbc.sql("DROP TABLE IF EXISTS " + name).update();
+		jdbc.sql("CREATE TABLE " + name + " PARTITION OF event FOR VALUES FROM ('" + monday + " 00:00:00+00') TO ('"
+				+ nextMonday + " 00:00:00+00')").update();
+	}
+
+	private List<ProcessedEvent> events(long project, Instant timestamp, int count) {
+		return IntStream.range(0, count).mapToObj(i -> event(project, "fp", "prod", "t", timestamp.plusMillis(i))).toList();
 	}
 
 	private List<String> announcedTitles(long project) {

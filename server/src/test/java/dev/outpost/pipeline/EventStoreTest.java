@@ -3,7 +3,9 @@ package dev.outpost.pipeline;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -75,6 +78,19 @@ class EventStoreTest {
 		store.store(batch(500));
 
 		verify(partitions, times(1)).ensurePartitions(eq(PartitionManager.EVENT), any(Collection.class));
+	}
+
+	@Test
+	void replansTheDuplicateProbeFromFiftyEventsAndNothingElse() {
+		store.store(batch(49));
+		verify(jdbc, never()).execute(contains("plan_cache_mode"));
+
+		store.store(batch(50));
+		InOrder order = inOrder(jdbc);
+		order.verify(jdbc).execute("SET LOCAL plan_cache_mode = force_custom_plan");
+		order.verify(jdbc).query(contains("FROM event e"), any(RowMapper.class), any(Object[].class));
+		order.verify(jdbc).execute("SET LOCAL plan_cache_mode = DEFAULT");
+		order.verify(jdbc).query(contains("INTO issue ("), any(RowMapper.class), any(Object[].class));
 	}
 
 	private List<ProcessedEvent> batch(int size) {

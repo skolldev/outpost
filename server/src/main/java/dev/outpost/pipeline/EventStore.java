@@ -110,6 +110,8 @@ public class EventStore {
 			  ON e.id = probe.id AND e."timestamp" = probe.ts
 			""";
 
+	private static final int PROBES_WORTH_REPLANNING = 50;
+
 	private static final String DROPPING_FINGERPRINTS = """
 			SELECT fingerprint FROM issue
 			WHERE project_id = ? AND drops_new_events AND fingerprint = ANY (?::text[])
@@ -300,9 +302,17 @@ public class EventStore {
 	private Set<EventKey> storedKeys(List<ProcessedEvent> batch) {
 		String ids = batch.stream().map(event -> event.id().toString()).collect(Collectors.joining(","));
 		String timestamps = batch.stream().map(event -> event.timestamp().toString()).collect(Collectors.joining(","));
-		return new HashSet<>(jdbc.query(STORED_EVENTS,
+		boolean replan = batch.size() >= PROBES_WORTH_REPLANNING;
+		if (replan) {
+			jdbc.execute("SET LOCAL plan_cache_mode = force_custom_plan");
+		}
+		Set<EventKey> stored = new HashSet<>(jdbc.query(STORED_EVENTS,
 				(rs, i) -> new EventKey(rs.getObject("id", UUID.class), rs.getTimestamp("timestamp").toInstant()), ids,
 				timestamps));
+		if (replan) {
+			jdbc.execute("SET LOCAL plan_cache_mode = DEFAULT");
+		}
+		return stored;
 	}
 
 	private String json(ProcessedEvent event) {
