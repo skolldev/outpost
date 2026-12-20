@@ -293,3 +293,5 @@ In [`evidence/ingest-2026-12-20/`](evidence/ingest-2026-12-20/):
 | `macos-*.log`, `differential.log.gz`, `jars.sha256` | Claim check, equivalence, jar checksums |
 | `patches/` | The submission as received, and the three changes as separate patches |
 | `diagnosis/` | The discarded first pass, the plan caught in the act, and the rollover and foreign key experiments |
+
+Local paths, the host name and the throwaway containers' generated passwords are redacted from the logs.

@@ -1,0 +1,103 @@
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.0)
+
+2026-12-20T16:21:33.978Z  INFO 1 --- [outpost] [           main] dev.outpost.OutpostApplication           : Starting OutpostApplication v0.5.0 using Java 25.0.5.1 with PID 1 (/app/app.jar started by nonroot in /app)
+2026-12-20T16:21:33.980Z  INFO 1 --- [outpost] [           main] dev.outpost.OutpostApplication           : No active profile set, falling back to 1 default profile: "default"
+2026-12-20T16:21:34.939Z  INFO 1 --- [outpost] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 8080 (http)
+2026-12-20T16:21:34.952Z  INFO 1 --- [outpost] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-20T16:21:34.952Z  INFO 1 --- [outpost] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+2026-12-20T16:21:34.965Z  INFO 1 --- [outpost] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 948 ms
+2026-12-20T16:21:35.121Z  INFO 1 --- [outpost] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-20T16:21:35.215Z  INFO 1 --- [outpost] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@3a751535
+2026-12-20T16:21:35.216Z  INFO 1 --- [outpost] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-20T16:21:35.225Z  INFO 1 --- [outpost] [           main] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://or-pg:5432/outpost (PostgreSQL 17.12)
+2026-12-20T16:21:35.254Z  INFO 1 --- [outpost] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-20T16:21:35.255Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbValidate     : Successfully validated 33 migrations (execution time 00:00.012s)
+2026-12-20T16:21:35.261Z  INFO 1 --- [outpost] [           main] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-20T16:21:35.298Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-20T16:21:35.301Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+2026-12-20T16:21:35.313Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - phase1 domain"
+2026-12-20T16:21:35.335Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - phase2 artifacts"
+2026-12-20T16:21:35.346Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - phase3 logs"
+2026-12-20T16:21:35.363Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - phase4 tracing"
+2026-12-20T16:21:35.374Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - uptime"
+2026-12-20T16:21:35.384Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - notifications"
+2026-12-20T16:21:35.389Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - notification history"
+2026-12-20T16:21:35.396Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - issue list indexes"
+2026-12-20T16:21:35.404Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - issue release stats"
+2026-12-20T16:21:35.411Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - log stream indexes"
+2026-12-20T16:21:35.415Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - release issue counts"
+2026-12-20T16:21:35.419Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - drop blank releases"
+2026-12-20T16:21:35.422Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - log timeline index"
+2026-12-20T16:21:35.426Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - transaction group index"
+2026-12-20T16:21:35.430Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - transaction group release"
+2026-12-20T16:21:35.433Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - api token owner"
+2026-12-20T16:21:35.437Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - issue users affected"
+2026-12-20T16:21:35.442Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - uptime check daily"
+2026-12-20T16:21:35.447Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - uptime failure details"
+2026-12-20T16:21:35.453Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - unique project names"
+2026-12-20T16:21:35.456Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - invitation"
+2026-12-20T16:21:35.460Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - password reset"
+2026-12-20T16:21:35.465Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - api token expiry and last use"
+2026-12-20T16:21:35.468Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - ignored issue status"
+2026-12-20T16:21:35.470Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - trace search start order index"
+2026-12-20T16:21:35.473Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - uptime daily success latency"
+2026-12-20T16:21:35.477Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - issue first seen indexes"
+2026-12-20T16:21:35.480Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - mute and drop issue status"
+2026-12-20T16:21:35.483Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - log attribute key"
+2026-12-20T16:21:35.487Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - issue last received at"
+2026-12-20T16:21:35.489Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - release first seen"
+2026-12-20T16:21:35.494Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - issue release env stats"
+2026-12-20T16:21:35.501Z  INFO 1 --- [outpost] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 33 migrations to schema "public", now at version v33 (execution time 00:00.097s)
+2026-12-20T16:21:35.560Z  INFO 1 --- [outpost] [           main] dev.outpost.auth.SessionCookieService    : created a new session signing secret; earlier sessions are no longer valid
+2026-12-20T16:21:35.751Z  WARN 1 --- [outpost] [           main] .s.a.UserDetailsServiceAutoConfiguration : 
+
+Using generated security password: [redacted]
+
+This generated password is for development use only. Your security configuration must be updated before running your application in production.
+
+2026-12-20T16:21:35.754Z  INFO 1 --- [outpost] [           main] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name inMemoryUserDetailsManager
+2026-12-20T16:21:35.912Z  INFO 1 --- [outpost] [           main] o.s.a.m.s.c.a.McpServerAutoConfiguration : Enable tools capabilities, notification: true
+2026-12-20T16:21:35.919Z  WARN 1 --- [outpost] [           main] o.s.a.m.a.p.tool.SyncMcpToolProvider     : No tool methods found in the provided tool objects: []
+2026-12-20T16:21:35.919Z  INFO 1 --- [outpost] [           main] o.s.a.m.s.c.a.McpServerAutoConfiguration : Registered tools: 13
+2026-12-20T16:21:36.066Z  INFO 1 --- [outpost] [           main] dev.outpost.ingest.IngestWorkers         : ingest started: 2 workers, queue of 50000 envelopes, batches of up to 500 envelopes or 5000 rows
+2026-12-20T16:21:36.073Z  INFO 1 --- [outpost] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 8080 (http) with context path '/'
+2026-12-20T16:21:36.102Z  INFO 1 --- [outpost] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 9090 (http)
+2026-12-20T16:21:36.103Z  INFO 1 --- [outpost] [           main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-20T16:21:36.103Z  INFO 1 --- [outpost] [           main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+2026-12-20T16:21:36.104Z  INFO 1 --- [outpost] [           main] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 29 ms
+2026-12-20T16:21:36.110Z  INFO 1 --- [outpost] [           main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-20T16:21:36.130Z  INFO 1 --- [outpost] [           main] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 9090 (http) with context path '/'
+2026-12-20T16:21:36.180Z  INFO 1 --- [outpost] [           main] dev.outpost.db.PartitionManager          : created 16 upcoming partitions, through the week of 2026-12-28
+2026-12-20T16:21:36.181Z  INFO 1 --- [outpost] [           main] d.o.retention.DataRetentionScheduler     : data retention scheduler started: runs daily at 02:00 UTC, next at 2026-12-21T02:00:00Z
+2026-12-20T16:21:36.181Z  INFO 1 --- [outpost] [           main] dev.outpost.uptime.UptimeScheduler       : uptime scheduler started: looks for due monitors every 1000 ms
+2026-12-20T16:21:36.186Z  INFO 1 --- [outpost] [           main] dev.outpost.OutpostApplication           : Started OutpostApplication in 2.411 seconds (process running for 2.7)
+2026-12-20T16:21:36.277Z  INFO 1 --- [outpost] [           main] dev.outpost.auth.AdminBootstrap          : seeded initial admin user 1
+2026-12-20T16:21:36.321Z  INFO 1 --- [outpost] [nio-8080-exec-1] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-20T16:21:36.322Z  INFO 1 --- [outpost] [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-20T16:21:36.322Z  INFO 1 --- [outpost] [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 0 ms
+2026-12-20T16:21:38.629Z  INFO 1 --- [outpost] [io-8080-exec-18] dev.outpost.ingest.EnvelopeSpool         : spooling ingest to /spool/ingest
+2026-12-20T16:21:49.945Z  INFO 1 --- [outpost] [nio-9090-exec-1] o.a.c.c.C.[Tomcat-1].[localhost].[/]     : Initializing Spring DispatcherServlet 'dispatcherServletRegistration'
+2026-12-20T16:21:49.946Z  INFO 1 --- [outpost] [nio-9090-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServletRegistration'
+2026-12-20T16:21:49.946Z  INFO 1 --- [outpost] [nio-9090-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 0 ms
+2026-12-20T16:34:43.201Z  WARN 1 --- [outpost] [ingest-worker-1] i.m.core.instrument.AbstractTimer        : 'amount' should not be negative but was: -116889 Note that subsequent logs will be logged at debug level.
+
+java.lang.IllegalArgumentException: Timer measurements cannot be negative
+	at io.micrometer.core.instrument.AbstractTimer.record(AbstractTimer.java:282) ~[micrometer-core-1.18.0.jar!/:1.18.0]
+	at io.micrometer.core.instrument.Timer.record(Timer.java:125) ~[micrometer-core-1.18.0.jar!/:1.18.0]
+	at dev.outpost.ingest.IngestMetrics.queueWait(IngestMetrics.java:188) ~[!/:0.5.0]
+	at dev.outpost.ingest.IngestWorkers.process(IngestWorkers.java:304) ~[!/:0.5.0]
+	at dev.outpost.ingest.IngestWorkers.lambda$processEnvelope$1(IngestWorkers.java:286) ~[!/:0.5.0]
+	at dev.outpost.ingest.EnvelopeParser.parse(EnvelopeParser.java:71) ~[!/:0.5.0]
+	at dev.outpost.ingest.IngestWorkers.processEnvelope(IngestWorkers.java:272) ~[!/:0.5.0]
+	at dev.outpost.ingest.IngestWorkers.digest(IngestWorkers.java:141) ~[!/:0.5.0]
+	at dev.outpost.ingest.IngestWorkers.drainLoop(IngestWorkers.java:115) ~[!/:0.5.0]
+	at java.base/java.lang.Thread.run(Unknown Source) ~[na:na]
+

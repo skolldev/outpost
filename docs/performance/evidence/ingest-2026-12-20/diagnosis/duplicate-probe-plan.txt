@@ -1,0 +1,22 @@
+--
+	Query Text: SELECT e.id, e."timestamp"
+	FROM event e
+	JOIN unnest(string_to_array($1, ',')::uuid[], string_to_array($2, ',')::timestamptz[]) AS probe (id, ts)
+	  ON e.id = probe.id AND e."timestamp" = probe.ts
+	
+	Query Parameters: $1 = '25205df3-a16d-7520-6a50-6bac3db03f1b,c35...', $2 = '2026-12-20T13:14:43.210786Z,2026-12-20T1...'
+	Nested Loop  (cost=0.27..32.17 rows=1 width=24) (actual rows=0 loops=1)
+	  ->  Function Scan on probe  (cost=0.12..0.22 rows=10 width=24) (actual rows=500 loops=1)
+	  ->  Append  (cost=0.14..3.16 rows=4 width=24) (actual rows=0 loops=500)
+	        ->  Index Only Scan using event_p20261207_pkey on event_p20261207 e_1  (cost=0.14..1.05 rows=1 width=24) (never executed)
+	              Index Cond: ((id = probe.id) AND ("timestamp" = probe.ts))
+	              Heap Fetches: 0
+	        ->  Seq Scan on event_p20261214 e_2  (cost=0.00..0.00 rows=1 width=24) (actual rows=0 loops=500)
+	              Filter: ((probe.id = id) AND ("timestamp" = probe.ts))
+	              Rows Removed by Filter: 22447
+	        ->  Index Only Scan using event_p20261221_pkey on event_p20261221 e_3  (cost=0.14..1.05 rows=1 width=24) (never executed)
+	              Index Cond: ((id = probe.id) AND ("timestamp" = probe.ts))
+	              Heap Fetches: 0
+	        ->  Index Only Scan using event_p20261228_pkey on event_p20261228 e_4  (cost=0.14..1.05 rows=1 width=24) (never executed)
+	              Index Cond: ((id = probe.id) AND ("timestamp" = probe.ts))
+	              Heap Fetches: 0

@@ -1,0 +1,461 @@
+diff --git a/docs/performance/measuring-ingest.md b/docs/performance/measuring-ingest.md
+index 22ebf19d..bd4cd802 100644
+--- a/docs/performance/measuring-ingest.md
++++ b/docs/performance/measuring-ingest.md
+@@ -34,8 +34,9 @@ conflating them is the main way to get a wrong answer:
+ - **Accept side** is a bounded spool write, a streaming parse, a cached Project Key lookup, and an enqueue. It will happily
+   acknowledge far more than the system can store.
+ - **Drain side** is where the work is. `EventStore` takes
+-  `pg_advisory_xact_lock` for the project and then issues several individual
+-  round trips per event before the batch insert.
++  `pg_advisory_xact_lock` for the project, filters duplicates and muted drops,
++  then updates issues and both rollups in one statement per project batch.
++  It still inserts every retained event.
+ 
+ So *accepted per second is not capacity*. Stored rows per second is.
+ 
+@@ -115,12 +116,14 @@ Scenarios, in `server/src/test/java/dev/outpost/bench/IngestBenchmark.java`:
+ 
+ | Scenario | Question |
+ | --- | --- |
++| `errorBurstThroughDrain` | How long do 32 clients take to send 36,000 errors and drain the queue, including in-flight writes? |
++| `newlineDelimitedErrorBurstThroughDrain` | Same errors with the optional item length omitted |
+ | `errorEnvelopeStepLoad` | Sustained error events per second |
+ | `logEnvelopeStepLoad` | Log records per second (100 per envelope, as the SDKs batch them) |
+ | `transactionEnvelopeStepLoad` | Transactions per second, each fanning out into spans |
+ | `singleVersusMultiProjectThroughput` | Does throughput scale with projects? Isolates the per-project advisory lock |
+ | `singleVersusMultiProjectLogThroughput` | The same comparison for logs, which take no advisory lock — a gain would point at per-project work elsewhere |
+-| `burstBeyondQueueCapacity` | Does an overload shed cleanly instead of falling over? Uses a driver-safe 3 200/s and extends duration to offer three queue capacities |
++| `burstBeyondQueueCapacity` | Do all requests get 200 or 429 and all acknowledged rows reach storage? At 3 200/s for three queue capacities a fast server may never fill the queue |
+ 
+ The report distinguishes the target `offered/s`, the actual scheduler pace,
+ and the rate the driver dispatched after its own in-flight limit. Any non-zero
+@@ -486,6 +489,57 @@ have.** The per-event version passed every test in the repo, including the guard
+ that proved the read-side fix worked. It was found by running the ingest
+ benchmark by hand, which is opt-in.
+ 
++## Error bursts through drain, measured 2026-12-20
++
++In sequential runs on the same 14-CPU host with Java 25.0.2, a 2 GiB heap
++and Testcontainers Postgres 17, the median throughput through drain rose
++**3.75× with explicit item lengths** and **10.06× with newline framing**.
++These are uncompressed, single-project error bursts. The results do not
++establish sustained capacity or a speedup for logs, traces or gzip traffic.
++
++| Item framing | Baseline trials (stored/s) | Optimized trials (stored/s) | Median time before → after |
++| --- | --- | --- | --- |
++| Explicit length | 1,916 / 1,907 / 1,912 | 6,483 / 7,173 / 7,395 | 18.826 s → 5.019 s |
++| Newline | 720 / 721 / 716 | 7,130 / 7,238 / 7,370 | 50.028 s → 4.973 s |
++
++An earlier explicit-length run with only the database change reached a
++median 3,773 stored/s against 1,957 stored/s in its baseline (1.93×).
++
++In a separate 47-second step at 3,200/s, the optimized server accepted
++and stored all 150,400 errors. Queue depth ended at zero. This load no
++longer forced a 429, so the benchmark checks that every response is 200
++or 429 and that stored rows equal acknowledgments after drain.
++`IngestBackpressureIntegrationTest` forces the full-queue case.
++
++From `server/`, run the two scenarios with Docker available.
++
++```bash
++./gradlew ingestBenchmark \
++  --tests dev.outpost.bench.IngestBenchmark.errorBurstThroughDrain \
++  --tests dev.outpost.bench.IngestBenchmark.newlineDelimitedErrorBurstThroughDrain
++```
++
++For a baseline, keep the same benchmark code and use the production sources
++from `e4d5fc18`. Each scenario warms up with 3,200 requests and runs three
++36,000-request trials against one project with 50 rotating fingerprints.
++Each client waits for its response before sending again. The timer starts
++before the first send and stops when the queue and workers are idle. The
++idle poll can add up to 200 ms. Each trial requires all HTTP responses to
++be 200 and verifies both the stored row count and the sum of issue counts.
++The console and report conditions give each trial's rows/s.
++
++A length field lets the parser read the body in bulk. Without it, the parser
++looks for a newline one byte at a time. Before buffering, each byte required
++a read from the spool file. Both the controller and the workers parse that
++file. A 2 KiB buffer lets them scan in memory while keeping the envelope
++size limits and disk-backed queue.
++
++For errors, the project lock previously covered two synchronous database
++calls per event plus batched writes. A single statement now groups by
++fingerprint, updates the issue and both rollups, and returns issue IDs.
++Arrival order selects the final issue details and the first notification.
++Event timestamps determine the time range.
++
+ ## Related
+ 
+ - [`measuring-retrieval.md`](measuring-retrieval.md) — the read path, measured on
+diff --git a/server/src/main/java/dev/outpost/ingest/EnvelopeParser.java b/server/src/main/java/dev/outpost/ingest/EnvelopeParser.java
+index f63d2fc0..cc6c9149 100644
+--- a/server/src/main/java/dev/outpost/ingest/EnvelopeParser.java
++++ b/server/src/main/java/dev/outpost/ingest/EnvelopeParser.java
+@@ -3,6 +3,7 @@ package dev.outpost.ingest;
+ import dev.outpost.logging.LogThrottle;
+ import tools.jackson.databind.JsonNode;
+ import tools.jackson.databind.ObjectMapper;
++import java.io.BufferedInputStream;
+ import java.io.ByteArrayOutputStream;
+ import java.io.IOException;
+ import java.io.InputStream;
+@@ -29,7 +30,7 @@ public class EnvelopeParser {
+ 	}
+ 
+ 	public JsonNode parse(InputStream input, Consumer<Envelope.Item> items) throws IOException {
+-		PushbackInputStream in = new PushbackInputStream(input, 1);
++		PushbackInputStream in = new PushbackInputStream(new BufferedInputStream(input, 2048), 1);
+ 		byte[] headerLine = readLine(in, "envelope header");
+ 		if (headerLine == null) {
+ 			headerLine = new byte[0];
+diff --git a/server/src/main/java/dev/outpost/pipeline/EventStore.java b/server/src/main/java/dev/outpost/pipeline/EventStore.java
+index dfb7c6cf..711fbef1 100644
+--- a/server/src/main/java/dev/outpost/pipeline/EventStore.java
++++ b/server/src/main/java/dev/outpost/pipeline/EventStore.java
+@@ -29,26 +29,59 @@ public class EventStore {
+ 
+ 	private static final Logger log = LoggerFactory.getLogger(EventStore.class);
+ 
+-	private record IssueUpsert(long id, boolean inserted) {
++	private record IssueUpsert(String fingerprint, long id, boolean inserted) {
+ 	}
+ 
+ 	private record EventKey(UUID id, Instant timestamp) {
+ 	}
+ 
+ 	private static final String ISSUE_UPSERT = """
+-			INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen, last_received_at,
+-			                   event_count)
+-			VALUES (?, ?, ?, ?, ?, 'unresolved', ?, ?, ?, 1)
+-			ON CONFLICT (project_id, fingerprint) DO UPDATE SET
+-			    first_seen = LEAST(issue.first_seen, EXCLUDED.first_seen),
+-			    last_seen = GREATEST(issue.last_seen, EXCLUDED.last_seen),
+-			    last_received_at = EXCLUDED.last_received_at,
+-			    title = EXCLUDED.title,
+-			    culprit = EXCLUDED.culprit,
+-			    level = EXCLUDED.level,
+-			    event_count = issue.event_count + 1,
+-			    status = CASE WHEN issue.status = 'resolved' THEN 'unresolved' ELSE issue.status END
+-			RETURNING id, (xmax = 0) AS inserted
++			WITH incoming AS (
++			    SELECT * FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::timestamptz[], ?::text[], ?::text[])
++			        WITH ORDINALITY AS e(fingerprint, title, culprit, level, ts, environment, release, ord)
++			), grouped AS (
++			    SELECT DISTINCT ON (fingerprint) fingerprint, title, culprit, level,
++			           min(ts) OVER occurrences AS first_seen, max(ts) OVER occurrences AS last_seen,
++			           count(*) OVER occurrences AS n, min(ord) OVER occurrences AS first_ord
++			    FROM incoming
++			    WINDOW occurrences AS (PARTITION BY fingerprint)
++			    ORDER BY fingerprint, ord DESC
++			), issues AS (
++			    INSERT INTO issue (project_id, fingerprint, title, culprit, level, status, first_seen, last_seen,
++			                       last_received_at, event_count)
++			    SELECT ?, fingerprint, title, culprit, level, 'unresolved', first_seen, last_seen, ?, n
++			    FROM grouped ORDER BY first_ord
++			    ON CONFLICT (project_id, fingerprint) DO UPDATE SET
++			        first_seen = LEAST(issue.first_seen, EXCLUDED.first_seen),
++			        last_seen = GREATEST(issue.last_seen, EXCLUDED.last_seen),
++			        last_received_at = EXCLUDED.last_received_at,
++			        title = EXCLUDED.title,
++			        culprit = EXCLUDED.culprit,
++			        level = EXCLUDED.level,
++			        event_count = issue.event_count + EXCLUDED.event_count,
++			        status = CASE WHEN issue.status = 'resolved' THEN 'unresolved' ELSE issue.status END
++			    RETURNING id, project_id, fingerprint, (xmax = 0) AS inserted
++			), environments AS (
++			    INSERT INTO issue_env_stats (issue_id, environment, event_count, last_seen)
++			    SELECT id, environment, count(*), max(ts)
++			    FROM incoming JOIN issues USING (fingerprint)
++			    GROUP BY id, environment
++			    ON CONFLICT (issue_id, environment) DO UPDATE SET
++			        event_count = issue_env_stats.event_count + EXCLUDED.event_count,
++			        last_seen = GREATEST(issue_env_stats.last_seen, EXCLUDED.last_seen)
++			), releases AS (
++			    INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count,
++			                                         first_seen, last_seen)
++			    SELECT id, project_id, release, environment, count(*), min(ts), max(ts)
++			    FROM incoming JOIN issues USING (fingerprint)
++			    WHERE release IS NOT NULL
++			    GROUP BY id, project_id, release, environment
++			    ON CONFLICT (issue_id, release, environment) DO UPDATE SET
++			        event_count = issue_release_env_stats.event_count + EXCLUDED.event_count,
++			        first_seen = LEAST(issue_release_env_stats.first_seen, EXCLUDED.first_seen),
++			        last_seen = GREATEST(issue_release_env_stats.last_seen, EXCLUDED.last_seen)
++			)
++			SELECT fingerprint, id, inserted FROM issues
+ 			""";
+ 
+ 	private static final String EVENT_INSERT = """
+@@ -58,16 +91,6 @@ public class EventStore {
+ 			ON CONFLICT DO NOTHING
+ 			""";
+ 
+-	private static final String RELEASE_ENV_STATS_UPSERT = """
+-			INSERT INTO issue_release_env_stats (issue_id, project_id, release, environment, event_count, first_seen,
+-			                                     last_seen)
+-			VALUES (?, ?, ?, ?, 1, ?, ?)
+-			ON CONFLICT (issue_id, release, environment) DO UPDATE SET
+-			    event_count = issue_release_env_stats.event_count + 1,
+-			    first_seen = LEAST(issue_release_env_stats.first_seen, EXCLUDED.first_seen),
+-			    last_seen = GREATEST(issue_release_env_stats.last_seen, EXCLUDED.last_seen)
+-			""";
+-
+ 	private static final String USER_MEMBERSHIP_INSERT = """
+ 			WITH member AS (
+ 			    INSERT INTO issue_user_stats (issue_id, user_ident_hash)
+@@ -169,30 +192,11 @@ public class EventStore {
+ 			return;
+ 		}
+ 		origins.ensure(batch);
+-		List<Object[]> releaseRows = new ArrayList<>(batch.size());
++		Map<String, Long> issueIds = upsertIssues(batch, newIssues);
+ 		List<Long> userIssues = new ArrayList<>(batch.size());
+ 		List<String> userIdents = new ArrayList<>(batch.size());
+ 		List<Object[]> eventRows = batch.stream().map(event -> {
+-			IssueUpsert upsert = jdbc.queryForObject(ISSUE_UPSERT,
+-					(rs, i) -> new IssueUpsert(rs.getLong("id"), rs.getBoolean("inserted")), event.projectId(),
+-					event.fingerprint(), event.title(), event.culprit(), event.level(),
+-					Timestamp.from(event.timestamp()), Timestamp.from(event.timestamp()), Timestamp.from(Instant.now()));
+-			long issueId = upsert.id();
+-			if (upsert.inserted()) {
+-				newIssues.add(new NotificationOccurrence.NewIssue(event.projectId(), issueId, event.title(),
+-						event.culprit(), event.environment(), event.timestamp()));
+-			}
+-			jdbc.update("""
+-					INSERT INTO issue_env_stats (issue_id, environment, event_count, last_seen)
+-					VALUES (?, ?, 1, ?)
+-					ON CONFLICT (issue_id, environment) DO UPDATE SET
+-					    event_count = issue_env_stats.event_count + 1,
+-					    last_seen = GREATEST(issue_env_stats.last_seen, EXCLUDED.last_seen)
+-					""", issueId, event.environment(), Timestamp.from(event.timestamp()));
+-			if (Releases.isNamed(event.release())) {
+-				releaseRows.add(new Object[] { issueId, event.projectId(), event.release(), event.environment(),
+-						Timestamp.from(event.timestamp()), Timestamp.from(event.timestamp()) });
+-			}
++			long issueId = issueIds.get(event.fingerprint());
+ 			if (event.userIdent() != null) {
+ 				userIssues.add(issueId);
+ 				userIdents.add(event.userIdent());
+@@ -203,7 +207,6 @@ public class EventStore {
+ 					event.symbolicationStatus() };
+ 		}).toList();
+ 
+-		jdbc.batchUpdate(RELEASE_ENV_STATS_UPSERT, releaseRows);
+ 		if (!userIssues.isEmpty()) {
+ 			jdbc.update(con -> {
+ 				PreparedStatement statement = con.prepareStatement(USER_MEMBERSHIP_INSERT);
+@@ -215,6 +218,34 @@ public class EventStore {
+ 		jdbc.batchUpdate(EVENT_INSERT, eventRows);
+ 	}
+ 
++	private Map<String, Long> upsertIssues(List<ProcessedEvent> batch, List<NotificationOccurrence> newIssues) {
++		List<IssueUpsert> results = jdbc.query(ISSUE_UPSERT,
++				(rs, i) -> new IssueUpsert(rs.getString("fingerprint"), rs.getLong("id"), rs.getBoolean("inserted")),
++				batch.stream().map(ProcessedEvent::fingerprint).toArray(String[]::new),
++				batch.stream().map(ProcessedEvent::title).toArray(String[]::new),
++				batch.stream().map(ProcessedEvent::culprit).toArray(String[]::new),
++				batch.stream().map(ProcessedEvent::level).toArray(String[]::new),
++				batch.stream().map(event -> event.timestamp().toString()).toArray(String[]::new),
++				batch.stream().map(ProcessedEvent::environment).toArray(String[]::new),
++				batch.stream().map(event -> Releases.isNamed(event.release()) ? event.release() : null).toArray(String[]::new),
++				batch.getFirst().projectId(), Timestamp.from(Instant.now()));
++		Map<String, Long> ids = new LinkedHashMap<>();
++		Set<String> inserted = new HashSet<>();
++		for (IssueUpsert result : results) {
++			ids.put(result.fingerprint(), result.id());
++			if (result.inserted()) {
++				inserted.add(result.fingerprint());
++			}
++		}
++		for (ProcessedEvent event : batch) {
++			if (inserted.remove(event.fingerprint())) {
++				newIssues.add(new NotificationOccurrence.NewIssue(event.projectId(), ids.get(event.fingerprint()),
++						event.title(), event.culprit(), event.environment(), event.timestamp()));
++			}
++		}
++		return ids;
++	}
++
+ 	private List<ProcessedEvent> withoutDropped(List<ProcessedEvent> batch) {
+ 		if (batch.isEmpty()) {
+ 			return batch;
+diff --git a/server/src/test/java/dev/outpost/bench/IngestBenchmark.java b/server/src/test/java/dev/outpost/bench/IngestBenchmark.java
+index aa8fbdce..2c9fd7dc 100644
+--- a/server/src/test/java/dev/outpost/bench/IngestBenchmark.java
++++ b/server/src/test/java/dev/outpost/bench/IngestBenchmark.java
+@@ -19,6 +19,8 @@ import java.time.Instant;
+ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.Map;
++import java.util.concurrent.Executors;
++import java.util.concurrent.Future;
+ import java.util.concurrent.TimeUnit;
+ import java.util.concurrent.atomic.AtomicInteger;
+ import java.util.function.Supplier;
+@@ -127,6 +129,53 @@ class IngestBenchmark {
+ 		stepLoad("transaction", "txn", TRANSACTION_RATES, () -> envelopes.transaction("prod", SPANS_PER_TRANSACTION), 0);
+ 	}
+ 
++	@Test
++	void errorBurstThroughDrain() throws Exception {
++		measureBurst("explicit length", () -> envelopes.error("prod"));
++	}
++
++	@Test
++	void newlineDelimitedErrorBurstThroughDrain() throws Exception {
++		measureBurst("newline", () -> envelopes.error("prod").replaceFirst(",\"length\":[0-9]+", ""));
++	}
++
++	private void measureBurst(String framing, Supplier<String> envelope) throws Exception {
++		int clients = 32;
++		int perClient = 1125;
++		Supplier<HttpRequest> requests = request(0, envelope);
++		try (HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
++				var executor = Executors.newVirtualThreadPerTaskExecutor()) {
++			for (int run = 0; run <= 3; run++) {
++				drainAndClear();
++				int count = run == 0 ? 100 : perClient;
++				List<Future<?>> senders = new ArrayList<>();
++				long start = System.nanoTime();
++				for (int client = 0; client < clients; client++) {
++					senders.add(executor.submit(() -> {
++						for (int i = 0; i < count; i++) {
++							assertThat(http.send(requests.get(), HttpResponse.BodyHandlers.discarding()).statusCode())
++								.isEqualTo(200);
++						}
++						return null;
++					}));
++				}
++				for (Future<?> sender : senders) {
++					sender.get();
++				}
++				awaitDrain(Duration.ofMinutes(2));
++				double seconds = (System.nanoTime() - start) / 1e9;
++				long stored = rowCount("event");
++				assertThat(stored).isEqualTo(clients * count);
++				assertThat(jdbc.sql("SELECT sum(event_count) FROM issue").query(Long.class).single()).isEqualTo(stored);
++				System.out.printf("%s error burst %d: %d stored in %.3f s, %.1f rows/s through drain%n",
++						framing, run, stored, seconds, stored / seconds);
++				if (run > 0) {
++					REPORT.condition(framing + " burst " + run + " rows/s through drain", stored / seconds);
++				}
++			}
++		}
++	}
++
+ 	@Test
+ 	void singleVersusMultiProjectThroughput() throws Exception {
+ 		int rate = contendedRate();
+@@ -185,10 +234,12 @@ class IngestBenchmark {
+ 			.sum();
+ 		assertDriverHealthy(result, "burst");
+ 		assertThat(serverErrors).as("server errors under burst").isZero();
+-		assertThat(result.status(429)).as("429s: the buffer must shed once full").isPositive();
+-		assertThat(readiness).as("readiness under a full buffer").isEqualTo(200);
+-
+-		System.out.printf("burst durability: %d stored vs %d acknowledged%n", rowCount("event"), result.status(200));
++		assertThat(result.status(200) + result.status(429)).isEqualTo(result.offered());
++		assertThat(readiness).as("readiness under burst").isEqualTo(200);
++		assertThat(rowCount("event")).as("stored after drain").isEqualTo(result.status(200));
++		if (result.status(429) == 0) {
++			System.out.println("All requests accepted. This burst did not exercise shedding.");
++		}
+ 	}
+ 
+ 	@AfterAll
+diff --git a/server/src/test/java/dev/outpost/ingest/EnvelopeParserTest.java b/server/src/test/java/dev/outpost/ingest/EnvelopeParserTest.java
+index 4c7e8761..c7475897 100644
+--- a/server/src/test/java/dev/outpost/ingest/EnvelopeParserTest.java
++++ b/server/src/test/java/dev/outpost/ingest/EnvelopeParserTest.java
+@@ -1,16 +1,35 @@
+ package dev.outpost.ingest;
+ 
++import static org.assertj.core.api.Assertions.assertThat;
+ import static org.assertj.core.api.Assertions.assertThatThrownBy;
+ 
+ import tools.jackson.databind.ObjectMapper;
+ import java.io.ByteArrayInputStream;
+ import java.nio.charset.StandardCharsets;
++import java.util.ArrayList;
++import java.util.List;
+ import org.junit.jupiter.api.Test;
+ 
+ class EnvelopeParserTest {
+ 
+ 	private final EnvelopeParser parser = new EnvelopeParser(new ObjectMapper());
+ 
++	@Test
++	void readsNewlineDelimitedEventsAcrossBufferBoundariesWithoutSingleByteFileReads() throws Exception {
++		String payload = "{\"message\":\"" + "x".repeat(8192) + "\"}";
++		String envelope = "{}\n{\"type\":\"event\"}\n" + payload + "\n{\"type\":\"event\",\"length\":2}\n{}";
++		var input = new ByteArrayInputStream(envelope.getBytes(StandardCharsets.UTF_8)) {
++			@Override
++			public int read() {
++				throw new AssertionError("single-byte read from spool");
++			}
++		};
++		List<Envelope.Item> items = new ArrayList<>();
++		parser.parse(input, items::add);
++		assertThat(items).extracting(item -> new String(item.payload(), StandardCharsets.UTF_8))
++			.containsExactly(payload, "{}");
++	}
++
+ 	@Test
+ 	void rejectsFractionalItemLength() {
+ 		assertMalformedLength("1.5");
+diff --git a/server/src/test/java/dev/outpost/pipeline/EventStoreTest.java b/server/src/test/java/dev/outpost/pipeline/EventStoreTest.java
+index 957af28f..09c7a6a9 100644
+--- a/server/src/test/java/dev/outpost/pipeline/EventStoreTest.java
++++ b/server/src/test/java/dev/outpost/pipeline/EventStoreTest.java
+@@ -6,10 +6,12 @@ import static org.mockito.ArgumentMatchers.eq;
+ import static org.mockito.Mockito.mock;
+ import static org.mockito.Mockito.times;
+ import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.verifyNoMoreInteractions;
+ import static org.mockito.Mockito.when;
+ 
+ import dev.outpost.db.PartitionManager;
+ import dev.outpost.ingest.IngestMetrics;
++import dev.outpost.notifications.NotificationOccurrence;
+ import dev.outpost.notifications.NotificationPublisher;
+ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+ import java.sql.ResultSet;
+@@ -36,20 +38,23 @@ class EventStoreTest {
+ 
+ 	private final ObjectMapper mapper = new ObjectMapper();
+ 
++	private final NotificationPublisher notifications = mock(NotificationPublisher.class);
++
+ 	private final EventStore store = new EventStore(jdbc, transactionManager(), partitions, mapper,
+-			mock(EventIssueLock.class), mock(NotificationPublisher.class), new IngestMetrics(new SimpleMeterRegistry()),
++			mock(EventIssueLock.class), notifications, new IngestMetrics(new SimpleMeterRegistry()),
+ 			new TelemetryOrigins(jdbc));
+ 
+ 	@BeforeEach
+ 	@SuppressWarnings("unchecked")
+ 	void stubIssueUpsert() {
+-		when(jdbc.queryForObject(contains("INTO issue"), any(RowMapper.class), any(Object[].class)))
++		when(jdbc.query(contains("INTO issue"), any(RowMapper.class), any(Object[].class)))
+ 			.thenAnswer(invocation -> {
+ 				RowMapper<?> rowMapper = invocation.getArgument(1);
+ 				ResultSet rs = mock(ResultSet.class);
++				when(rs.getString("fingerprint")).thenReturn("fingerprint");
+ 				when(rs.getLong("id")).thenReturn(7L);
+-				when(rs.getBoolean("inserted")).thenReturn(false);
+-				return rowMapper.mapRow(rs, 1);
++				when(rs.getBoolean("inserted")).thenReturn(true);
++				return List.of(rowMapper.mapRow(rs, 1));
+ 			});
+ 	}
+ 
+@@ -59,6 +64,9 @@ class EventStoreTest {
+ 
+ 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
+ 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
++		verify(jdbc).query(contains("INTO issue ("), any(RowMapper.class), any(Object[].class));
++		verify(notifications).publish(new NotificationOccurrence.NewIssue(1L, 7L, "boom", "app.main", "prod", TIMESTAMP));
++		verifyNoMoreInteractions(notifications);
+ 		verify(jdbc).batchUpdate(contains("INTO event"), any(List.class));
+ 	}
+ 

@@ -1,0 +1,20 @@
+13:16:40 A fk-scan                      accept   20473/s  stored    2637/s  p50/95/99 1.3/16.0/25.0 ms  depth peak 41134 end 20374  store 295 ms  cpu 
+A issue	50	48936	39859	1487406	397071	1532
+A issue_env_stats	50	5126	2	0	124500	81
+A issue_user_stats	44500	0	2	0	124500	288
+A issue_release_env_stats	50	6805	4	0	124500	149
+13:17:32 B fk-scan                      accept   24090/s  stored    2722/s  p50/95/99 1.3/10.7/16.2 ms  depth peak 40014 end 24905  store 324 ms  cpu 
+B issue	50	48911	40605	1510846	396427	1531
+B issue_env_stats	50	8335	2	0	124486	118
+B issue_user_stats	44486	0	2	0	124486	288
+B issue_release_env_stats	50	10163	4	0	124486	198
+13:18:10 C fk-scan                      accept   20882/s  stored    8442/s  p50/95/99 1.4/14.1/20.1 ms  depth peak 37095 end 37095  store 32 ms  cpu a
+C issue	50	4348	136	5294	93234	33
+C issue_env_stats	50	298	2	0	11915	2
+C issue_user_stats	36390	0	2	0	116390	288
+C issue_release_env_stats	50	28	4	0	11915	2
+13:18:35 D fk-scan                      accept   24377/s  stored   11006/s  p50/95/99 1.2/11.4/17.2 ms  depth peak 31440 end 20882  store 42 ms  cpu a
+D issue	50	6421	190	7511	87823	184
+D issue_env_stats	50	292	2	0	11651	2
+D issue_user_stats	32560	0	2	0	112560	287
+D issue_release_env_stats	50	181	4	0	11651	4

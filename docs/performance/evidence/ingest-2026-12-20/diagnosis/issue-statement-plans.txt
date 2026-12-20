@@ -1,0 +1,1154 @@
+==== force_custom_plan rows=1 fps=1 insert
+CTE Scan on issues  (cost=3.43..3.63 rows=10 width=41) (actual rows=1 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.03..0.13 rows=10 width=208) (actual rows=1 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=1 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 1
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=1 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=1 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 25kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=1 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=1 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=1 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=1 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=1 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 25kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=1 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 1
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=1 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=1 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=1 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=1 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=1 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 1
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=1 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=1 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=1 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=1 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=1 loops=1)
+Planning Time: 1.075 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=1
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=1
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=1
+Execution Time: 1.624 ms
+==== force_custom_plan rows=1 fps=1 update
+CTE Scan on issues  (cost=3.43..3.63 rows=10 width=41) (actual rows=1 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.03..0.13 rows=10 width=208) (actual rows=1 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=1 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 1
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=1 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=1 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 25kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=1 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=1 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=1 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=1 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=1 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 25kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=1 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 1
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=1 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=1 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=1 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=1 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=1 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 1
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=1 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=1 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=1 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=1 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=1 loops=1)
+Planning Time: 0.229 ms
+Execution Time: 0.301 ms
+==== force_custom_plan rows=500 fps=50 insert
+CTE Scan on issues  (cost=174.01..178.01 rows=200 width=41) (actual rows=50 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=2.52..7.52 rows=500 width=208) (actual rows=500 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=69.36..72.36 rows=200 width=233) (actual rows=50 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=69.36..72.36 rows=200 width=233) (actual rows=50 loops=1)
+                ->  Sort  (cost=69.36..69.86 rows=200 width=208) (actual rows=50 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 31kB
+                      ->  Subquery Scan on grouped  (cost=32.52..61.72 rows=200 width=208) (actual rows=50 loops=1)
+                            ->  Unique  (cost=32.52..59.72 rows=200 width=168) (actual rows=50 loops=1)
+                                  ->  Incremental Sort  (cost=32.52..58.47 rows=500 width=168) (actual rows=500 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 13  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                                        ->  WindowAgg  (cost=32.44..44.91 rows=500 width=168) (actual rows=500 loops=1)
+                                              ->  Sort  (cost=32.41..33.66 rows=500 width=144) (actual rows=500 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 71kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..10.00 rows=500 width=144) (actual rows=500 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=40.25..45.25 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=40.25..45.25 rows=500 width=56) (actual rows=50 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 49kB
+                ->  Hash Join  (cost=6.50..35.25 rows=500 width=48) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..10.00 rows=500 width=72) (actual rows=500 loops=1)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..4.00 rows=200 width=40) (actual rows=50 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=43.89..48.87 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=43.89..48.87 rows=498 width=104) (actual rows=50 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 49kB
+                ->  Hash Join  (cost=6.50..35.17 rows=498 width=88) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..10.00 rows=498 width=104) (actual rows=500 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=48) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..4.00 rows=200 width=48) (actual rows=50 loops=1)
+Planning Time: 0.511 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=50
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=50
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=50
+Execution Time: 7.385 ms
+==== force_custom_plan rows=500 fps=50 update
+CTE Scan on issues  (cost=174.01..178.01 rows=200 width=41) (actual rows=50 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=2.52..7.52 rows=500 width=208) (actual rows=500 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=69.36..72.36 rows=200 width=233) (actual rows=50 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  Subquery Scan on "*SELECT*"  (cost=69.36..72.36 rows=200 width=233) (actual rows=50 loops=1)
+                ->  Sort  (cost=69.36..69.86 rows=200 width=208) (actual rows=50 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 31kB
+                      ->  Subquery Scan on grouped  (cost=32.52..61.72 rows=200 width=208) (actual rows=50 loops=1)
+                            ->  Unique  (cost=32.52..59.72 rows=200 width=168) (actual rows=50 loops=1)
+                                  ->  Incremental Sort  (cost=32.52..58.47 rows=500 width=168) (actual rows=500 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 13  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                                        ->  WindowAgg  (cost=32.44..44.91 rows=500 width=168) (actual rows=500 loops=1)
+                                              ->  Sort  (cost=32.41..33.66 rows=500 width=144) (actual rows=500 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 71kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..10.00 rows=500 width=144) (actual rows=500 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=40.25..45.25 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  HashAggregate  (cost=40.25..45.25 rows=500 width=56) (actual rows=50 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 49kB
+                ->  Hash Join  (cost=6.50..35.25 rows=500 width=48) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..10.00 rows=500 width=72) (actual rows=500 loops=1)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..4.00 rows=200 width=40) (actual rows=50 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=43.89..48.87 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  HashAggregate  (cost=43.89..48.87 rows=498 width=104) (actual rows=50 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 49kB
+                ->  Hash Join  (cost=6.50..35.17 rows=498 width=88) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..10.00 rows=498 width=104) (actual rows=500 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=48) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..4.00 rows=200 width=48) (actual rows=50 loops=1)
+Planning Time: 0.496 ms
+Execution Time: 3.222 ms
+==== force_custom_plan rows=500 fps=500 insert
+CTE Scan on issues  (cost=174.01..178.01 rows=200 width=41) (actual rows=500 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=2.52..7.52 rows=500 width=208) (actual rows=500 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=69.36..72.36 rows=200 width=233) (actual rows=500 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 500
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=69.36..72.36 rows=200 width=233) (actual rows=500 loops=1)
+                ->  Sort  (cost=69.36..69.86 rows=200 width=208) (actual rows=500 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 91kB
+                      ->  Subquery Scan on grouped  (cost=32.52..61.72 rows=200 width=208) (actual rows=500 loops=1)
+                            ->  Unique  (cost=32.52..59.72 rows=200 width=168) (actual rows=500 loops=1)
+                                  ->  Incremental Sort  (cost=32.52..58.47 rows=500 width=168) (actual rows=500 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 16  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+                                        ->  WindowAgg  (cost=32.44..44.91 rows=500 width=168) (actual rows=500 loops=1)
+                                              ->  Sort  (cost=32.41..33.66 rows=500 width=144) (actual rows=500 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 71kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..10.00 rows=500 width=144) (actual rows=500 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=40.25..45.25 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 500
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=40.25..45.25 rows=500 width=56) (actual rows=500 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 105kB
+                ->  Hash Join  (cost=6.50..35.25 rows=500 width=48) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..10.00 rows=500 width=72) (actual rows=500 loops=1)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual rows=500 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..4.00 rows=200 width=40) (actual rows=500 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=43.89..48.87 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 500
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=43.89..48.87 rows=498 width=104) (actual rows=500 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 169kB
+                ->  Hash Join  (cost=6.50..35.17 rows=498 width=88) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..10.00 rows=498 width=104) (actual rows=500 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=48) (actual rows=500 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..4.00 rows=200 width=48) (actual rows=500 loops=1)
+Planning Time: 0.469 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=500
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=500
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=500
+Execution Time: 38.258 ms
+==== force_custom_plan rows=500 fps=500 update
+CTE Scan on issues  (cost=174.01..178.01 rows=200 width=41) (actual rows=500 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=2.52..7.52 rows=500 width=208) (actual rows=500 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=69.36..72.36 rows=200 width=233) (actual rows=500 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 500
+          ->  Subquery Scan on "*SELECT*"  (cost=69.36..72.36 rows=200 width=233) (actual rows=500 loops=1)
+                ->  Sort  (cost=69.36..69.86 rows=200 width=208) (actual rows=500 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 91kB
+                      ->  Subquery Scan on grouped  (cost=32.52..61.72 rows=200 width=208) (actual rows=500 loops=1)
+                            ->  Unique  (cost=32.52..59.72 rows=200 width=168) (actual rows=500 loops=1)
+                                  ->  Incremental Sort  (cost=32.52..58.47 rows=500 width=168) (actual rows=500 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 16  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+                                        ->  WindowAgg  (cost=32.44..44.91 rows=500 width=168) (actual rows=500 loops=1)
+                                              ->  Sort  (cost=32.41..33.66 rows=500 width=144) (actual rows=500 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 71kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..10.00 rows=500 width=144) (actual rows=500 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=40.25..45.25 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 500
+          ->  HashAggregate  (cost=40.25..45.25 rows=500 width=56) (actual rows=500 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 105kB
+                ->  Hash Join  (cost=6.50..35.25 rows=500 width=48) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..10.00 rows=500 width=72) (actual rows=500 loops=1)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual rows=500 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..4.00 rows=200 width=40) (actual rows=500 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=43.89..48.87 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 500
+          ->  HashAggregate  (cost=43.89..48.87 rows=498 width=104) (actual rows=500 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 169kB
+                ->  Hash Join  (cost=6.50..35.17 rows=498 width=88) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..10.00 rows=498 width=104) (actual rows=500 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=48) (actual rows=500 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..4.00 rows=200 width=48) (actual rows=500 loops=1)
+Planning Time: 0.440 ms
+Execution Time: 18.625 ms
+==== force_custom_plan rows=5000 fps=50 insert
+CTE Scan on issues  (cost=1638.83..1642.83 rows=200 width=41) (actual rows=50 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=25.02..75.02 rows=5000 width=208) (actual rows=5000 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=736.93..739.93 rows=200 width=233) (actual rows=50 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=736.93..739.93 rows=200 width=233) (actual rows=50 loops=1)
+                ->  Sort  (cost=736.93..737.43 rows=200 width=208) (actual rows=50 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 31kB
+                      ->  Subquery Scan on grouped  (cost=409.00..729.29 rows=200 width=208) (actual rows=50 loops=1)
+                            ->  Unique  (cost=409.00..727.29 rows=200 width=168) (actual rows=50 loops=1)
+                                  ->  Incremental Sort  (cost=409.00..714.79 rows=5000 width=168) (actual rows=5000 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 50  Sort Method: quicksort  Average Memory: 32kB  Peak Memory: 32kB
+                                        Pre-sorted Groups: 50  Sort Method: quicksort  Average Memory: 36kB  Peak Memory: 36kB
+                                        ->  WindowAgg  (cost=407.79..532.19 rows=5000 width=168) (actual rows=5000 loops=1)
+                                              ->  Sort  (cost=407.19..419.69 rows=5000 width=144) (actual rows=5000 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 661kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..100.00 rows=5000 width=144) (actual rows=5000 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=344.00..394.00 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=344.00..394.00 rows=5000 width=56) (actual rows=50 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 217kB
+                ->  Hash Join  (cost=6.50..294.00 rows=5000 width=48) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..100.00 rows=5000 width=72) (actual rows=5000 loops=1)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..4.00 rows=200 width=40) (actual rows=50 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=380.12..429.88 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=380.12..429.88 rows=4975 width=104) (actual rows=50 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 217kB
+                ->  Hash Join  (cost=6.50..293.06 rows=4975 width=88) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..100.00 rows=4975 width=104) (actual rows=5000 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=48) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..4.00 rows=200 width=48) (actual rows=50 loops=1)
+Planning Time: 2.654 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=50
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=50
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=50
+Execution Time: 16.507 ms
+==== force_custom_plan rows=5000 fps=50 update
+CTE Scan on issues  (cost=1638.83..1642.83 rows=200 width=41) (actual rows=50 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=25.02..75.02 rows=5000 width=208) (actual rows=5000 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=736.93..739.93 rows=200 width=233) (actual rows=50 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  Subquery Scan on "*SELECT*"  (cost=736.93..739.93 rows=200 width=233) (actual rows=50 loops=1)
+                ->  Sort  (cost=736.93..737.43 rows=200 width=208) (actual rows=50 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 31kB
+                      ->  Subquery Scan on grouped  (cost=409.00..729.29 rows=200 width=208) (actual rows=50 loops=1)
+                            ->  Unique  (cost=409.00..727.29 rows=200 width=168) (actual rows=50 loops=1)
+                                  ->  Incremental Sort  (cost=409.00..714.79 rows=5000 width=168) (actual rows=5000 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 50  Sort Method: quicksort  Average Memory: 32kB  Peak Memory: 32kB
+                                        Pre-sorted Groups: 50  Sort Method: quicksort  Average Memory: 36kB  Peak Memory: 36kB
+                                        ->  WindowAgg  (cost=407.79..532.19 rows=5000 width=168) (actual rows=5000 loops=1)
+                                              ->  Sort  (cost=407.19..419.69 rows=5000 width=144) (actual rows=5000 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 661kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..100.00 rows=5000 width=144) (actual rows=5000 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=344.00..394.00 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  HashAggregate  (cost=344.00..394.00 rows=5000 width=56) (actual rows=50 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 217kB
+                ->  Hash Join  (cost=6.50..294.00 rows=5000 width=48) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..100.00 rows=5000 width=72) (actual rows=5000 loops=1)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..4.00 rows=200 width=40) (actual rows=50 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=380.12..429.88 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  HashAggregate  (cost=380.12..429.88 rows=4975 width=104) (actual rows=50 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 217kB
+                ->  Hash Join  (cost=6.50..293.06 rows=4975 width=88) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..100.00 rows=4975 width=104) (actual rows=5000 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=48) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..4.00 rows=200 width=48) (actual rows=50 loops=1)
+Planning Time: 2.430 ms
+Execution Time: 13.229 ms
+==== force_custom_plan rows=5000 fps=5000 insert
+CTE Scan on issues  (cost=1638.83..1642.83 rows=200 width=41) (actual rows=5000 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=25.02..75.02 rows=5000 width=208) (actual rows=5000 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=736.93..739.93 rows=200 width=233) (actual rows=5000 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 5000
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=736.93..739.93 rows=200 width=233) (actual rows=5000 loops=1)
+                ->  Sort  (cost=736.93..737.43 rows=200 width=208) (actual rows=5000 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 895kB
+                      ->  Subquery Scan on grouped  (cost=409.00..729.29 rows=200 width=208) (actual rows=5000 loops=1)
+                            ->  Unique  (cost=409.00..727.29 rows=200 width=168) (actual rows=5000 loops=1)
+                                  ->  Incremental Sort  (cost=409.00..714.79 rows=5000 width=168) (actual rows=5000 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 157  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                                        ->  WindowAgg  (cost=407.79..532.19 rows=5000 width=168) (actual rows=5000 loops=1)
+                                              ->  Sort  (cost=407.19..419.69 rows=5000 width=144) (actual rows=5000 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 700kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..100.00 rows=5000 width=144) (actual rows=5000 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=344.00..394.00 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 5000
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=344.00..394.00 rows=5000 width=56) (actual rows=5000 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 721kB
+                ->  Hash Join  (cost=6.50..294.00 rows=5000 width=48) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..100.00 rows=5000 width=72) (actual rows=5000 loops=1)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual rows=5000 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..4.00 rows=200 width=40) (actual rows=5000 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=380.12..429.88 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 5000
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=380.12..429.88 rows=4975 width=104) (actual rows=5000 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 977kB
+                ->  Hash Join  (cost=6.50..293.06 rows=4975 width=88) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..100.00 rows=4975 width=104) (actual rows=5000 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=48) (actual rows=5000 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..4.00 rows=200 width=48) (actual rows=5000 loops=1)
+Planning Time: 2.594 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=5000
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=5000
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=5000
+Execution Time: 356.079 ms
+==== force_custom_plan rows=5000 fps=5000 update
+CTE Scan on issues  (cost=1638.83..1642.83 rows=200 width=41) (actual rows=5000 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=25.02..75.02 rows=5000 width=208) (actual rows=5000 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=736.93..739.93 rows=200 width=233) (actual rows=5000 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 5000
+          ->  Subquery Scan on "*SELECT*"  (cost=736.93..739.93 rows=200 width=233) (actual rows=5000 loops=1)
+                ->  Sort  (cost=736.93..737.43 rows=200 width=208) (actual rows=5000 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 895kB
+                      ->  Subquery Scan on grouped  (cost=409.00..729.29 rows=200 width=208) (actual rows=5000 loops=1)
+                            ->  Unique  (cost=409.00..727.29 rows=200 width=168) (actual rows=5000 loops=1)
+                                  ->  Incremental Sort  (cost=409.00..714.79 rows=5000 width=168) (actual rows=5000 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 157  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                                        ->  WindowAgg  (cost=407.79..532.19 rows=5000 width=168) (actual rows=5000 loops=1)
+                                              ->  Sort  (cost=407.19..419.69 rows=5000 width=144) (actual rows=5000 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 700kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..100.00 rows=5000 width=144) (actual rows=5000 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=344.00..394.00 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 5000
+          ->  HashAggregate  (cost=344.00..394.00 rows=5000 width=56) (actual rows=5000 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 721kB
+                ->  Hash Join  (cost=6.50..294.00 rows=5000 width=48) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..100.00 rows=5000 width=72) (actual rows=5000 loops=1)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=40) (actual rows=5000 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..4.00 rows=200 width=40) (actual rows=5000 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=380.12..429.88 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 5000
+          ->  HashAggregate  (cost=380.12..429.88 rows=4975 width=104) (actual rows=5000 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 977kB
+                ->  Hash Join  (cost=6.50..293.06 rows=4975 width=88) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..100.00 rows=4975 width=104) (actual rows=5000 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=4.00..4.00 rows=200 width=48) (actual rows=5000 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..4.00 rows=200 width=48) (actual rows=5000 loops=1)
+Planning Time: 2.659 ms
+Execution Time: 190.154 ms
+==== force_generic_plan rows=1 fps=1 insert
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=1 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=1 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=1 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 1
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=1 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=1 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 25kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=1 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=1 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=1 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=1 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=1 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 25kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=1 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 1
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=1 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=1 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=1 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=1 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=1 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 1
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=1 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=1 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=1 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=1 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=1 loops=1)
+Planning Time: 0.153 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=1
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=1
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=1
+Execution Time: 0.299 ms
+==== force_generic_plan rows=1 fps=1 update
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=1 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=1 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=1 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 1
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=1 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=1 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 25kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=1 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=1 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=1 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=1 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=1 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 25kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=1 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 1
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=1 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=1 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=1 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=1 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=1 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 1
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=1 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=1 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=1 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=1 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=1 loops=1)
+Planning Time: 0.009 ms
+Execution Time: 0.194 ms
+==== force_generic_plan rows=500 fps=50 insert
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=50 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=500 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=50 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=50 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=50 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 31kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=50 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=50 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=500 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 13  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=500 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=500 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 71kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=500 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=50 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=500 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=50 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=50 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=500 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=50 loops=1)
+Planning Time: 0.286 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=50
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=50
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=50
+Execution Time: 3.650 ms
+==== force_generic_plan rows=500 fps=50 update
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=50 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=500 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=50 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=50 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=50 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 31kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=50 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=50 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=500 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 13  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=500 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=500 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 71kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=500 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=50 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=500 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=50 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=50 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=500 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=50 loops=1)
+Planning Time: 0.248 ms
+Execution Time: 2.950 ms
+==== force_generic_plan rows=500 fps=500 insert
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=500 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=500 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=500 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 500
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=500 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=500 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 91kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=500 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=500 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=500 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 16  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=500 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=500 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 71kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=500 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 500
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=500 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 129kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=500 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=500 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=500 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 500
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=500 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 193kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=500 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=500 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=500 loops=1)
+Planning Time: 0.248 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=500
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=500
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=500
+Execution Time: 23.454 ms
+==== force_generic_plan rows=500 fps=500 update
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=500 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=500 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=500 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 500
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=500 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=500 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 91kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=500 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=500 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=500 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 16  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=500 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=500 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 71kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=500 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 500
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=500 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 129kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=500 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=500 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=500 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 500
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=500 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 193kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=500 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=500 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=500 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=500 loops=1)
+Planning Time: 0.252 ms
+Execution Time: 17.334 ms
+==== force_generic_plan rows=5000 fps=50 insert
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=50 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=5000 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=50 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=50 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=50 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 31kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=50 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=50 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=5000 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 50  Sort Method: quicksort  Average Memory: 32kB  Peak Memory: 32kB
+                                        Pre-sorted Groups: 50  Sort Method: quicksort  Average Memory: 36kB  Peak Memory: 36kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=5000 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=5000 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 661kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=5000 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=50 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=5000 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=50 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 50
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=50 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=5000 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=50 loops=1)
+Planning Time: 2.114 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=50
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=50
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=50
+Execution Time: 13.867 ms
+==== force_generic_plan rows=5000 fps=50 update
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=50 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=5000 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=50 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=50 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=50 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 31kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=50 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=50 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=5000 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 50  Sort Method: quicksort  Average Memory: 32kB  Peak Memory: 32kB
+                                        Pre-sorted Groups: 50  Sort Method: quicksort  Average Memory: 36kB  Peak Memory: 36kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=5000 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=5000 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 661kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=5000 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=50 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=5000 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=50 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 50
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=50 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 24kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=5000 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=50 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=50 loops=1)
+Planning Time: 2.128 ms
+Execution Time: 13.371 ms
+==== force_generic_plan rows=5000 fps=5000 insert
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=5000 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=5000 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=5000 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 5000
+          Conflicting Tuples: 0
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=5000 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=5000 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 895kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=5000 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=5000 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=5000 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 157  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=5000 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=5000 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 700kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=5000 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 5000
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=5000 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 745kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=5000 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=5000 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=5000 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 5000
+          Conflicting Tuples: 0
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=5000 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 1001kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=5000 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=5000 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=5000 loops=1)
+Planning Time: 2.447 ms
+Trigger for constraint issue_project_id_fkey on issue: calls=5000
+Trigger for constraint issue_env_stats_issue_id_fkey on issue_env_stats: calls=5000
+Trigger for constraint issue_release_env_stats_issue_id_fkey on issue_release_env_stats: calls=5000
+Execution Time: 238.778 ms
+==== force_generic_plan rows=5000 fps=5000 update
+CTE Scan on issues  (cost=3.48..3.68 rows=10 width=41) (actual rows=5000 loops=1)
+  CTE incoming
+    ->  Function Scan on e  (cost=0.07..0.17 rows=10 width=208) (actual rows=5000 loops=1)
+  CTE issues
+    ->  Insert on issue  (cost=1.36..1.51 rows=10 width=233) (actual rows=5000 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_project_id_fingerprint_key
+          Tuples Inserted: 0
+          Conflicting Tuples: 5000
+          ->  Subquery Scan on "*SELECT*"  (cost=1.36..1.51 rows=10 width=233) (actual rows=5000 loops=1)
+                ->  Sort  (cost=1.36..1.38 rows=10 width=208) (actual rows=5000 loops=1)
+                      Sort Key: grouped.first_ord
+                      Sort Method: quicksort  Memory: 895kB
+                      ->  Subquery Scan on grouped  (cost=0.40..1.19 rows=10 width=208) (actual rows=5000 loops=1)
+                            ->  Unique  (cost=0.40..1.09 rows=10 width=168) (actual rows=5000 loops=1)
+                                  ->  Incremental Sort  (cost=0.40..1.07 rows=10 width=168) (actual rows=5000 loops=1)
+                                        Sort Key: incoming.fingerprint, incoming.ord DESC
+                                        Presorted Key: incoming.fingerprint
+                                        Full-sort Groups: 157  Sort Method: quicksort  Average Memory: 29kB  Peak Memory: 29kB
+                                        ->  WindowAgg  (cost=0.37..0.62 rows=10 width=168) (actual rows=5000 loops=1)
+                                              ->  Sort  (cost=0.37..0.39 rows=10 width=144) (actual rows=5000 loops=1)
+                                                    Sort Key: incoming.fingerprint
+                                                    Sort Method: quicksort  Memory: 700kB
+                                                    ->  CTE Scan on incoming  (cost=0.00..0.20 rows=10 width=144) (actual rows=5000 loops=1)
+  CTE environments
+    ->  Insert on issue_env_stats  (cost=0.76..0.86 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 5000
+          ->  HashAggregate  (cost=0.76..0.86 rows=10 width=56) (actual rows=5000 loops=1)
+                Group Key: issues_1.id, incoming_1.environment
+                Batches: 1  Memory Usage: 745kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=48) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_1.fingerprint = issues_1.fingerprint)
+                      ->  CTE Scan on incoming incoming_1  (cost=0.00..0.20 rows=10 width=72) (actual rows=5000 loops=1)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=40) (actual rows=5000 loops=1)
+                            ->  CTE Scan on issues issues_1  (cost=0.00..0.20 rows=10 width=40) (actual rows=5000 loops=1)
+  CTE releases
+    ->  Insert on issue_release_env_stats  (cost=0.84..0.94 rows=0 width=0) (actual rows=0 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: issue_release_env_stats_pkey
+          Tuples Inserted: 0
+          Conflicting Tuples: 5000
+          ->  HashAggregate  (cost=0.84..0.94 rows=10 width=104) (actual rows=5000 loops=1)
+                Group Key: issues_2.id, issues_2.project_id, incoming_2.release, incoming_2.environment
+                Batches: 1  Memory Usage: 1001kB
+                ->  Hash Join  (cost=0.33..0.66 rows=10 width=88) (actual rows=5000 loops=1)
+                      Hash Cond: (incoming_2.fingerprint = issues_2.fingerprint)
+                      ->  CTE Scan on incoming incoming_2  (cost=0.00..0.20 rows=10 width=104) (actual rows=5000 loops=1)
+                            Filter: (release IS NOT NULL)
+                      ->  Hash  (cost=0.20..0.20 rows=10 width=48) (actual rows=5000 loops=1)
+                            ->  CTE Scan on issues issues_2  (cost=0.00..0.20 rows=10 width=48) (actual rows=5000 loops=1)
+Planning Time: 2.278 ms
+Execution Time: 185.877 ms
