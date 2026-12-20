@@ -1,0 +1,17 @@
+{
+  "checks": [
+    "server/scripts/check.sh build",
+    "cd ui && pnpm install --frozen-lockfile && pnpm lint && pnpm prettier:check && pnpm build && pnpm test && pnpm test:tools",
+    "cd tui && pnpm install --frozen-lockfile && pnpm check && pnpm check:packed",
+    "cd site && pnpm install --frozen-lockfile && pnpm build && pnpm test && pnpm check:docs"
+  ],
+  "timeLimitMinutes": 120,
+  "machines": [],
+  "model": "opus",
+  "instructions": "Commit the changelog entry that CLAUDE.md asks for: CI rejects a PR without one.",
+  "inMemory": [
+    "ui/node_modules",
+    "tui/node_modules",
+    "site/node_modules"
+  ]
+}
