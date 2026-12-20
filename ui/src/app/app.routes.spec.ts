@@ -1,6 +1,7 @@
 import { Route } from '@angular/router';
 
 import { routes } from './app.routes';
+import { GlobalFilter, globalFiltersOf } from './core/filter-scope';
 import { UnavailablePage } from './pages/unavailable/unavailable';
 import { SETTINGS_ROUTES } from './pages/settings/settings.routes';
 
@@ -46,6 +47,44 @@ describe('the route table', () => {
       'data-retention': 'Data retention',
       'api-tokens': 'API tokens',
       'outpost-users': 'Outpost users',
+    });
+  });
+
+  it('says which global filters each page inside the shell shows', () => {
+    const shell = routes.find((r) => r.path === '' && r.children)!;
+    const settings = shell.children!.find((r) => r.path === 'settings')!;
+    const declared = (route: Route, inherited?: readonly GlobalFilter[]) =>
+      globalFiltersOf(route.data) ?? inherited;
+    const shown = Object.fromEntries([
+      ...pages(shell.children!).map((r) => [r.path, declared(r)]),
+      ...pages(SETTINGS_ROUTES[0].children!).map((r) => [
+        `settings/${r.path}`,
+        declared(r, declared(settings)),
+      ]),
+    ]);
+
+    const all = ['projects', 'environments', 'range'];
+    expect(shown).toEqual({
+      issues: all,
+      'issues/:id': all,
+      logs: all,
+      traces: all,
+      'traces/:traceId': all,
+      performance: all,
+      'performance/group': all,
+      releases: [],
+      'releases/release': ['environments'],
+      uptime: ['projects', 'environments'],
+      'uptime/:id': [],
+      account: [],
+      preferences: [],
+      changelog: [],
+      'settings/projects': [],
+      'settings/uptime-monitors': [],
+      'settings/notification-channels': [],
+      'settings/data-retention': [],
+      'settings/api-tokens': [],
+      'settings/outpost-users': [],
     });
   });
 });

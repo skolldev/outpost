@@ -120,77 +120,86 @@
         </ng-template>
       </div>
     </div>
-    <div class="mx-auto flex flex-wrap items-center gap-3 px-4 pb-3" [class]="pageWidthClass()">
-      <hlm-combobox-multiple
-        [value]="filters.project()"
-        [itemToString]="projectLabel"
-        (valueChange)="onProjectsChange($event)"
+    @if (filterRowShown()) {
+      <div
+        class="mx-auto flex flex-wrap items-center gap-3 px-4 pb-3"
+        role="group"
+        aria-label="Global filters"
+        [class]="pageWidthClass()"
       >
-        <hlm-combobox-chips class="min-w-56">
-          @for (id of filters.project(); track id) {
-            <hlm-combobox-chip [value]="id">{{ projectsStore.name(id) }}</hlm-combobox-chip>
-          }
-          <input
-            hlmComboboxChipInput
-            [placeholder]="filters.project().length ? 'Add project…' : 'All projects'"
-          />
-        </hlm-combobox-chips>
-        <hlm-combobox-content *hlmComboboxPortal>
-          <hlm-combobox-empty>No projects found.</hlm-combobox-empty>
-          <div hlmComboboxList>
-            @for (project of projectsStore.projects(); track project.id) {
-              <hlm-combobox-item [value]="project.id">{{ project.name }}</hlm-combobox-item>
+        @if (shownFilters().has('projects')) {
+          <hlm-combobox-multiple
+            [value]="filters.project()"
+            [itemToString]="projectLabel"
+            (valueChange)="onProjectsChange($event)"
+          >
+            <hlm-combobox-chips class="min-w-56">
+              @for (id of filters.project(); track id) {
+                <hlm-combobox-chip [value]="id">{{ projectsStore.name(id) }}</hlm-combobox-chip>
+              }
+              <input
+                hlmComboboxChipInput
+                [placeholder]="filters.project().length ? 'Add project…' : 'All projects'"
+              />
+            </hlm-combobox-chips>
+            <hlm-combobox-content *hlmComboboxPortal>
+              <hlm-combobox-empty>No projects found.</hlm-combobox-empty>
+              <div hlmComboboxList>
+                @for (project of projectsStore.projects(); track project.id) {
+                  <hlm-combobox-item [value]="project.id">{{ project.name }}</hlm-combobox-item>
+                }
+              </div>
+            </hlm-combobox-content>
+          </hlm-combobox-multiple>
+        }
+
+        @if (environmentsShown()) {
+          <div class="flex items-center gap-1.5" role="group" aria-label="Environments">
+            @for (env of environments(); track env) {
+              <button
+                hlmBadge
+                type="button"
+                class="cursor-pointer"
+                [variant]="filters.environments().includes(env) ? 'default' : 'outline'"
+                [attr.aria-pressed]="filters.environments().includes(env)"
+                (click)="toggleEnvironment(env)"
+              >
+                {{ env }}
+              </button>
             }
           </div>
-        </hlm-combobox-content>
-      </hlm-combobox-multiple>
+        }
 
-      @if (environments().length > 0) {
-        <div class="flex items-center gap-1.5" role="group" aria-label="Environments">
-          @for (env of environments(); track env) {
-            <button
-              hlmBadge
-              type="button"
-              class="cursor-pointer"
-              [variant]="filters.environments().includes(env) ? 'default' : 'outline'"
-              [attr.aria-pressed]="filters.environments().includes(env)"
-              (click)="toggleEnvironment(env)"
+        @if (shownFilters().has('range')) {
+          @let heldBy = rangeHold.reason();
+          <div class="ml-auto flex items-center gap-2">
+            @if (heldBy) {
+              <span id="range-hold" class="text-xs whitespace-nowrap text-muted-foreground">{{
+                heldBy
+              }}</span>
+            }
+            <hlm-select
+              [ngModel]="filters.range()"
+              [itemToString]="rangeLabel"
+              (ngModelChange)="onRangeChange($event)"
             >
-              {{ env }}
-            </button>
-          }
-        </div>
-      }
-
-      @if (rangeApplies()) {
-        @let heldBy = rangeHold.reason();
-        <div class="ml-auto flex items-center gap-2">
-          @if (heldBy) {
-            <span id="range-hold" class="text-xs whitespace-nowrap text-muted-foreground">{{
-              heldBy
-            }}</span>
-          }
-          <hlm-select
-            [ngModel]="filters.range()"
-            [itemToString]="rangeLabel"
-            (ngModelChange)="onRangeChange($event)"
-          >
-            <hlm-select-trigger
-              size="sm"
-              [class]="heldBy ? 'w-40 bg-muted text-muted-foreground dark:bg-muted' : 'w-40'"
-              [aria-describedby]="heldBy ? 'range-hold' : null"
-            >
-              <hlm-select-value />
-            </hlm-select-trigger>
-            <hlm-select-content *hlmSelectPortal>
-              @for (range of ranges; track range.value) {
-                <hlm-select-item [value]="range.value">{{ range.label }}</hlm-select-item>
-              }
-            </hlm-select-content>
-          </hlm-select>
-        </div>
-      }
-    </div>
+              <hlm-select-trigger
+                size="sm"
+                [class]="heldBy ? 'w-40 bg-muted text-muted-foreground dark:bg-muted' : 'w-40'"
+                [aria-describedby]="heldBy ? 'range-hold' : null"
+              >
+                <hlm-select-value />
+              </hlm-select-trigger>
+              <hlm-select-content *hlmSelectPortal>
+                @for (range of ranges; track range.value) {
+                  <hlm-select-item [value]="range.value">{{ range.label }}</hlm-select-item>
+                }
+              </hlm-select-content>
+            </hlm-select>
+          </div>
+        }
+      </div>
+    }
   </header>
   @if (resetNotice(); as notice) {
     <div

@@ -15,6 +15,7 @@ import { deferred, held } from '../../mocks/deferred';
 import { server } from '../../mocks/node';
 import { startAt } from '../../mocks/initial-route';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
+import { showsGlobalFilters } from '../core/filter-scope';
 import { Preferences } from '../core/preferences';
 import { CHANGELOG_SAMPLE as changelogSample } from '../../../tools/changelog/fixtures/changelog-sample';
 import { OutpostVersion, Project, SessionUser } from '../core/models';
@@ -55,6 +56,8 @@ function fakeSession(logout = () => Promise.resolve()): Session {
   return { user, isAdmin: () => true, logout } as unknown as Session;
 }
 
+const ALL_FILTERS = showsGlobalFilters('projects', 'environments', 'range');
+
 async function renderShell(
   filters: FakeGlobalFilters,
   intersectionFor: (projectIds: string[]) => string[] | 'error' | Promise<string[] | 'error'>,
@@ -75,13 +78,15 @@ async function renderShell(
   return render(Shell, {
     providers: [
       provideHttpClient(),
-      provideRouter([
-        { path: 'account', children: [] },
-        { path: 'preferences', children: [] },
-      ]),
       { provide: Session, useValue: session },
       provideGlobalFilters(filters),
     ],
+    routes: [
+      { path: '', pathMatch: 'full', children: [], data: ALL_FILTERS },
+      { path: 'account', children: [] },
+      { path: 'preferences', children: [] },
+    ],
+    initialRoute: '/',
   });
 }
 
@@ -116,9 +121,10 @@ async function renderShellAt(path: string, queryParams: Params = {}) {
     ...startAt(
       queryParams,
       [
-        { path: 'issues', children: [] },
-        { path: 'uptime', children: [] },
-        { path: 'uptime/:id', children: [] },
+        { path: 'issues', children: [], data: ALL_FILTERS },
+        { path: 'releases', children: [], data: showsGlobalFilters() },
+        { path: 'uptime', children: [], data: showsGlobalFilters('projects', 'environments') },
+        { path: 'uptime/:id', children: [], data: showsGlobalFilters() },
       ],
       path,
     ),
@@ -165,11 +171,59 @@ describe('Shell range selector', () => {
     expect(await screen.findByText('Last 14 days')).toBeInTheDocument();
   });
 
-  it.each(['/uptime', '/uptime/5'])('is hidden on %s, which always covers 90 days', async (url) => {
-    await renderShellAt(url);
+  it('is hidden on a page that shows only Projects and Environments', async () => {
+    await renderShellAt('/uptime');
 
     expect(await screen.findByPlaceholderText('All projects')).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Environments' })).toBeInTheDocument();
     expect(screen.queryByText('Last 14 days')).not.toBeInTheDocument();
+  });
+});
+
+describe('Shell global filter row', () => {
+  it('shows Projects, Environments and the range on a page that reads all three', async () => {
+    await renderShellAt('/issues');
+
+    const row = await screen.findByRole('group', { name: 'Global filters' });
+    expect(within(row).getByPlaceholderText('All projects')).toBeInTheDocument();
+    expect(await within(row).findByRole('group', { name: 'Environments' })).toBeInTheDocument();
+    expect(within(row).getByText('Last 14 days')).toBeInTheDocument();
+  });
+
+  it.each(['/releases', '/uptime/5'])('is gone on %s, which reads none of them', async (url) => {
+    await renderShellAt(url);
+
+    expect(await screen.findByRole('link', { name: 'Issues' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Global filters' })).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('All projects')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Environments' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Last 14 days')).not.toBeInTheDocument();
+  });
+
+  it('keeps the selected Projects, Environments and range through a page that hides them', async () => {
+    const user = userEvent.setup();
+    await renderShellAt('/issues', { project: '1', environment: 'production', range: '7d' });
+    expect(await screen.findByText('shop-frontend')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Releases' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Global filters' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('link', { name: 'Logs' })).toHaveAttribute(
+      'href',
+      '/logs?project=1&environment=production&range=7d',
+    );
+
+    await user.click(screen.getByRole('link', { name: 'Issues' }));
+
+    const row = await screen.findByRole('group', { name: 'Global filters' });
+    expect(within(row).getByText('shop-frontend')).toBeInTheDocument();
+    expect(await within(row).findByRole('button', { name: 'production' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(row).getByText('Last 7 days')).toBeInTheDocument();
+    expect(TestBed.inject(Router).url).toBe('/issues?project=1&environment=production&range=7d');
   });
 });
 
@@ -248,7 +302,11 @@ describe('Shell range selector on Logs', () => {
         provideRouter([]),
         { provide: Session, useValue: fakeSession() },
       ],
-      ...startAt({ live: 'true' }, [{ path: 'logs', component: LogsPage }], '/logs'),
+      ...startAt(
+        { live: 'true' },
+        [{ path: 'logs', component: LogsPage, data: ALL_FILTERS }],
+        '/logs',
+      ),
     });
     const trigger = (await screen.findByText('Last 14 days')).closest('button')!;
 

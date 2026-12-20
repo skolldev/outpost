@@ -21,6 +21,7 @@ import { HlmDropdownMenuImports } from '@spartan-ng/helm/dropdown-menu';
 
 import { API_BASE } from '../core/api-base';
 import { ChangelogSeen } from '../core/changelog-seen';
+import { shownGlobalFilters } from '../core/filter-scope';
 import { GlobalFilters, RANGES, RangeKey } from '../core/filters';
 import { OutpostVersion, PasswordResetNotice } from '../core/models';
 import { Preferences } from '../core/preferences';
@@ -29,7 +30,6 @@ import { RangeHold } from '../core/range-hold';
 import { valueOr } from '../core/value-or';
 import { Session } from '../core/session';
 import { Theme, ThemeChoice } from '../core/theme';
-import { urlPath } from '../core/url-state';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideMonitor, lucideMoon, lucideSun, lucideTowerControl } from '@ng-icons/lucide';
 
@@ -74,10 +74,9 @@ export class Shell {
   readonly themeChoices: readonly ThemeChoice[] = ['light', 'dark', 'system'];
   readonly themeOptions = THEME_OPTIONS;
   readonly currentThemeOption = computed(() => THEME_OPTIONS[this.theme.choice()]);
-  private readonly path = urlPath();
   private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
 
-  readonly rangeApplies = computed(() => !/^\/uptime(\/|$)/.test(this.path()));
+  readonly shownFilters = shownGlobalFilters();
 
   private readonly environmentsResource = httpResource<string[]>(
     () => ({
@@ -88,6 +87,17 @@ export class Shell {
   );
 
   readonly environments = valueOr(this.environmentsResource, []);
+
+  readonly environmentsShown = computed(
+    () => this.shownFilters().has('environments') && this.environments().length > 0,
+  );
+
+  readonly filterRowShown = computed(
+    () =>
+      this.shownFilters().has('projects') ||
+      this.shownFilters().has('range') ||
+      this.environmentsShown(),
+  );
 
   private readonly resetNoticeResource = httpResource<PasswordResetNotice | null>(
     () => `${API_BASE}/auth/password-reset-notice`,
