@@ -3,6 +3,7 @@ package dev.outpost.ingest;
 import dev.outpost.logging.LogThrottle;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,7 +30,7 @@ public class EnvelopeParser {
 	}
 
 	public JsonNode parse(InputStream input, Consumer<Envelope.Item> items) throws IOException {
-		PushbackInputStream in = new PushbackInputStream(input, 1);
+		PushbackInputStream in = new PushbackInputStream(new BufferedInputStream(input, 2048), 1);
 		byte[] headerLine = readLine(in, "envelope header");
 		if (headerLine == null) {
 			headerLine = new byte[0];

@@ -1,0 +1,11 @@
+{"variant": "A", "workload": "ladder-length", "sustained": 3500}
+{"variant": "B", "workload": "ladder-length", "sustained": 3500}
+{"variant": "C", "workload": "ladder-length", "sustained": 10000}
+{"variant": "D", "workload": "ladder-length", "sustained": 15000}
+{"variant": "E", "workload": "ladder-length", "sustained": 14000}
+{"variant": "E", "workload": "ladder-length", "sustained": 14000}
+{"variant": "D", "workload": "ladder-length", "sustained": 14000}
+{"variant": "C", "workload": "ladder-length", "sustained": 10000}
+{"variant": "B", "workload": "ladder-length", "sustained": 3500}
+{"variant": "A", "workload": "ladder-length", "sustained": 3500}
+{"variant": "E", "workload": "soak-workload", "sustained": 10000}

@@ -34,8 +34,9 @@ conflating them is the main way to get a wrong answer:
 - **Accept side** is a bounded spool write, a streaming parse, a cached Project Key lookup, and an enqueue. It will happily
   acknowledge far more than the system can store.
 - **Drain side** is where the work is. `EventStore` takes
-  `pg_advisory_xact_lock` for the project and then issues several individual
-  round trips per event before the batch insert.
+  `pg_advisory_xact_lock` for the project, filters duplicates and muted drops,
+  then updates issues and both rollups in one statement per project batch.
+  It still inserts every retained event.
 
 So *accepted per second is not capacity*. Stored rows per second is.
 
@@ -115,12 +116,14 @@ Scenarios, in `server/src/test/java/dev/outpost/bench/IngestBenchmark.java`:
 
 | Scenario | Question |
 | --- | --- |
+| `errorBurstThroughDrain` | How long do 32 clients take to send 36,000 errors and drain the queue, including in-flight writes? |
+| `newlineDelimitedErrorBurstThroughDrain` | Same errors with the optional item length omitted |
 | `errorEnvelopeStepLoad` | Sustained error events per second |
 | `logEnvelopeStepLoad` | Log records per second (100 per envelope, as the SDKs batch them) |
 | `transactionEnvelopeStepLoad` | Transactions per second, each fanning out into spans |
 | `singleVersusMultiProjectThroughput` | Does throughput scale with projects? Isolates the per-project advisory lock |
 | `singleVersusMultiProjectLogThroughput` | The same comparison for logs, which take no advisory lock — a gain would point at per-project work elsewhere |
-| `burstBeyondQueueCapacity` | Does an overload shed cleanly instead of falling over? Uses a driver-safe 3 200/s and extends duration to offer three queue capacities |
+| `burstBeyondQueueCapacity` | Does an overload shed cleanly instead of falling over, and does every acknowledged row reach storage? Uses a driver-safe 3 200/s for three queue capacities, and holds the drain meanwhile so that the queue fills on any machine |
 
 The report distinguishes the target `offered/s`, the actual scheduler pace,
 and the rate the driver dispatched after its own in-flight limit. Any non-zero
@@ -486,8 +489,63 @@ have.** The per-event version passed every test in the repo, including the guard
 that proved the read-side fix worked. It was found by running the ingest
 benchmark by hand, which is opt-in.
 
+## Error bursts through drain, measured 2026-12-20
+
+In sequential runs on the same 14-CPU host with Java 25.0.2, a 2 GiB heap
+and Testcontainers Postgres 17, the median throughput through drain rose
+**3.75× with explicit item lengths** and **10.06× with newline framing**.
+These are uncompressed, single-project error bursts on macOS with `fsync`
+off, and the ratios do not carry over to production. With durable Postgres
+on Linux they are 3.2× and 4.6×, and 1.5× once the database holds over ten
+million events. See [the readiness report](ingest-readiness-2026-12-20.md)
+for those runs, other workloads and a 30-minute soak.
+
+| Item framing | Baseline trials (stored/s) | Optimized trials (stored/s) | Median time before → after |
+| --- | --- | --- | --- |
+| Explicit length | 1,916 / 1,907 / 1,912 | 6,483 / 7,173 / 7,395 | 18.826 s → 5.019 s |
+| Newline | 720 / 721 / 716 | 7,130 / 7,238 / 7,370 | 50.028 s → 4.973 s |
+
+An earlier explicit-length run with only the database change reached a
+median 3,773 stored/s against 1,957 stored/s in its baseline (1.93×).
+
+In a separate 47-second step at 3,200/s, the optimized server accepted
+and stored all 150,400 errors. Queue depth ended at zero. This load no
+longer filled the queue, so `burstBeyondQueueCapacity` now holds the drain
+while it sends.
+
+From `server/`, run the two scenarios with Docker available.
+
+```bash
+./gradlew ingestBenchmark \
+  --tests dev.outpost.bench.IngestBenchmark.errorBurstThroughDrain \
+  --tests dev.outpost.bench.IngestBenchmark.newlineDelimitedErrorBurstThroughDrain
+```
+
+For a baseline, keep the same benchmark code and use the production sources
+from `e4d5fc18`. Each scenario warms up with 3,200 requests and runs three
+36,000-request trials against one project with 50 rotating fingerprints.
+Each client waits for its response before sending again. The timer starts
+before the first send and stops when the queue and workers are idle. The
+idle poll can add up to 200 ms. Each trial requires all HTTP responses to
+be 200 and verifies both the stored row count and the sum of issue counts.
+The console and report conditions give each trial's rows/s.
+
+A length field lets the parser read the body in bulk. Without it, the parser
+looks for a newline one byte at a time. Before buffering, each byte required
+a read from the spool file. Both the controller and the workers parse that
+file. A 2 KiB buffer lets them scan in memory while keeping the envelope
+size limits and disk-backed queue.
+
+For errors, the project lock previously covered two synchronous database
+calls per event plus batched writes. A single statement now groups by
+fingerprint, updates the issue and both rollups, and returns issue IDs.
+Arrival order selects the final issue details and the first notification.
+Event timestamps determine the time range.
+
 ## Related
 
+- [`ingest-readiness-2026-12-20.md`](ingest-readiness-2026-12-20.md) — the review
+  of the buffered parser and the batched Issue statement, with durable Postgres
 - [`measuring-retrieval.md`](measuring-retrieval.md) — the read path, measured on
   the same two-tier split: CI guards that assert logical I/O and plan shape, and
   an opt-in `retrievalBenchmark` that reports latency. It reuses `LoadDriver` and

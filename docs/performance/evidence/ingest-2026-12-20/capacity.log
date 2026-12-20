@@ -1,0 +1,59 @@
+15:02:36 A ladder-length@3000           accept    3000/s  stored    2952/s  p50/95/99 0.4/0.5/1.2 ms  depth peak 22 end 9  store 3 ms  cpu app 1.13 pg 0.70 load 0.09  gc 55x max 2 ms  issues 50 
+15:03:08 A ladder-length@3500           accept    3500/s  stored    3444/s  p50/95/99 0.4/0.5/1.1 ms  depth peak 13 end 11  store 5 ms  cpu app 1.16 pg 0.72 load 0.10  gc 63x max 2 ms  issues 50 
+15:03:44 A ladder-length@4000           accept    4000/s  stored    3378/s  p50/95/99 0.4/0.5/2.5 ms  depth peak 19991 end 19991  store 222 ms  cpu app 1.20 pg 0.74 load 0.13  gc 74x max 5 ms  issues 50 
+CAPACITY A ladder-length 3500
+15:04:49 B ladder-length@3000           accept    3000/s  stored    2954/s  p50/95/99 0.3/0.4/0.9 ms  depth peak 19 end 5  store 4 ms  cpu app 0.86 pg 0.68 load 0.08  gc 49x max 3 ms  issues 50 
+15:05:21 B ladder-length@3500           accept    3500/s  stored    3443/s  p50/95/99 0.3/0.4/0.7 ms  depth peak 32 end 13  store 5 ms  cpu app 0.85 pg 0.71 load 0.10  gc 56x max 2 ms  issues 50 
+15:05:57 B ladder-length@4000           accept    4000/s  stored    3414/s  p50/95/99 0.4/0.5/2.1 ms  depth peak 18464 end 18464  store 251 ms  cpu app 0.84 pg 0.74 load 0.13  gc 64x max 6 ms  issues 50 
+CAPACITY B ladder-length 3500
+15:06:58 C ladder-length@8000           accept    8000/s  stored    7865/s  p50/95/99 0.3/1.4/3.5 ms  depth peak 146 end 60  store 10 ms  cpu app 2.24 pg 0.76 load 0.21  gc 135x max 3 ms  issues 50 
+15:07:30 C ladder-length@9000           accept    9000/s  stored    8837/s  p50/95/99 0.4/2.4/5.0 ms  depth peak 368 end 200  store 19 ms  cpu app 2.54 pg 0.62 load 0.26  gc 153x max 3 ms  issues 50 
+15:08:02 C ladder-length@10000          accept   10000/s  stored    9811/s  p50/95/99 0.6/3.3/6.7 ms  depth peak 1069 end 634  store 35 ms  cpu app 2.81 pg 0.58 load 0.29  gc 171x max 6 ms  issues 50 
+15:08:37 C ladder-length@11000          accept   11000/s  stored    9851/s  p50/95/99 0.7/4.4/9.0 ms  depth peak 39005 end 39005  store 35 ms  cpu app 2.75 pg 0.59 load 0.31  gc 183x max 7 ms  issues 50 
+CAPACITY C ladder-length 10000
+15:09:27 D ladder-length@9000           accept    9000/s  stored    8811/s  p50/95/99 0.3/1.1/3.4 ms  depth peak 421 end 62  store 15 ms  cpu app 1.67 pg 0.85 load 0.24  gc 117x max 3 ms  issues 50 
+15:09:59 D ladder-length@10000          accept   10000/s  stored    9784/s  p50/95/99 0.3/1.1/3.3 ms  depth peak 105 end 55  store 17 ms  cpu app 1.74 pg 0.85 load 0.27  gc 130x max 4 ms  issues 50 
+15:10:31 D ladder-length@11000          accept   11000/s  stored   10772/s  p50/95/99 0.3/1.8/4.4 ms  depth peak 642 end 130  store 21 ms  cpu app 1.97 pg 0.86 load 0.30  gc 144x max 4 ms  issues 50 
+15:11:03 D ladder-length@12000          accept   12000/s  stored   11764/s  p50/95/99 0.3/1.8/4.0 ms  depth peak 293 end 68  store 21 ms  cpu app 2.07 pg 0.85 load 0.32  gc 158x max 3 ms  issues 50 
+15:11:35 D ladder-length@13000          accept   13000/s  stored   12745/s  p50/95/99 0.4/2.0/4.4 ms  depth peak 507 end 78  store 35 ms  cpu app 2.29 pg 0.86 load 0.34  gc 172x max 4 ms  issues 50 
+15:12:07 D ladder-length@14000          accept   14000/s  stored   13675/s  p50/95/99 0.4/2.5/5.8 ms  depth peak 447 end 181  store 38 ms  cpu app 2.40 pg 0.84 load 0.37  gc 185x max 8 ms  issues 50 
+15:12:39 D ladder-length@15000          accept   14998/s  stored   14474/s  p50/95/99 0.5/3.5/8.0 ms  depth peak 11300 end 11300  store 44 ms  cpu app 2.49 pg 0.86 load 0.39  gc 202x max 7 ms  issues 50 
+15:13:14 D ladder-length@16000          accept   14522/s  stored   12969/s  p50/95/99 0.6/5.6/14.0 ms  depth peak 50000 end 49594  store 47 ms  cpu app 2.46 pg 0.82 load 0.40  gc 189x max 10 ms  issues 50 
+CAPACITY D ladder-length 15000
+15:14:05 E ladder-length@9000           accept    9000/s  stored    8833/s  p50/95/99 0.3/1.0/2.9 ms  depth peak 73 end 44  store 18 ms  cpu app 1.65 pg 0.86 load 0.24  gc 126x max 3 ms  issues 50 
+15:14:37 E ladder-length@10000          accept   10000/s  stored    9795/s  p50/95/99 0.3/1.4/3.5 ms  depth peak 124 end 80  store 18 ms  cpu app 1.76 pg 0.85 load 0.27  gc 139x max 3 ms  issues 50 
+15:15:09 E ladder-length@11000          accept   11000/s  stored   10781/s  p50/95/99 0.3/1.6/3.7 ms  depth peak 247 end 72  store 22 ms  cpu app 1.94 pg 0.86 load 0.30  gc 153x max 5 ms  issues 50 
+15:15:41 E ladder-length@12000          accept   12000/s  stored   11756/s  p50/95/99 0.3/1.8/4.0 ms  depth peak 288 end 216  store 24 ms  cpu app 2.08 pg 0.84 load 0.32  gc 168x max 4 ms  issues 50 
+15:16:13 E ladder-length@13000          accept   13000/s  stored   12736/s  p50/95/99 0.4/2.2/5.1 ms  depth peak 399 end 303  store 33 ms  cpu app 2.27 pg 0.85 load 0.35  gc 184x max 6 ms  issues 50 
+15:16:45 E ladder-length@14000          accept   14000/s  stored   13712/s  p50/95/99 0.4/2.7/5.3 ms  depth peak 512 end 210  store 41 ms  cpu app 2.41 pg 0.85 load 0.37  gc 199x max 5 ms  issues 50 
+15:17:18 E ladder-length@15000          accept   14999/s  stored   14196/s  p50/95/99 0.5/4.0/8.5 ms  depth peak 22080 end 22080  store 45 ms  cpu app 2.48 pg 0.85 load 0.39  gc 217x max 8 ms  issues 50 
+CAPACITY E ladder-length 14000
+15:18:09 E ladder-length@9000           accept    8998/s  stored    8805/s  p50/95/99 0.3/1.0/2.8 ms  depth peak 141 end 82  store 16 ms  cpu app 1.64 pg 0.85 load 0.23  gc 122x max 3 ms  issues 50 
+15:18:40 E ladder-length@10000          accept   10000/s  stored    9800/s  p50/95/99 0.3/1.2/3.2 ms  depth peak 104 end 61  store 16 ms  cpu app 1.73 pg 0.85 load 0.26  gc 135x max 3 ms  issues 50 
+15:19:12 E ladder-length@11000          accept   11000/s  stored   10775/s  p50/95/99 0.3/1.4/3.6 ms  depth peak 760 end 102  store 22 ms  cpu app 1.94 pg 0.87 load 0.30  gc 149x max 4 ms  issues 50 
+15:19:44 E ladder-length@12000          accept   12000/s  stored   11751/s  p50/95/99 0.3/1.8/4.0 ms  depth peak 473 end 101  store 23 ms  cpu app 2.09 pg 0.84 load 0.32  gc 162x max 4 ms  issues 50 
+15:20:16 E ladder-length@13000          accept   13000/s  stored   12726/s  p50/95/99 0.4/2.5/5.3 ms  depth peak 484 end 258  store 37 ms  cpu app 2.24 pg 0.85 load 0.35  gc 179x max 4 ms  issues 50 
+15:20:48 E ladder-length@14000          accept   13995/s  stored   13710/s  p50/95/99 0.4/2.7/5.4 ms  depth peak 619 end 1  store 40 ms  cpu app 2.38 pg 0.84 load 0.36  gc 192x max 4 ms  issues 50 
+15:21:22 E ladder-length@15000          accept   15000/s  stored   14055/s  p50/95/99 0.5/3.5/7.7 ms  depth peak 26774 end 26774  store 46 ms  cpu app 2.47 pg 0.86 load 0.39  gc 205x max 6 ms  issues 50 
+CAPACITY E ladder-length 14000
+15:22:12 D ladder-length@9000           accept    9000/s  stored    8812/s  p50/95/99 0.3/0.8/2.6 ms  depth peak 237 end 66  store 14 ms  cpu app 1.63 pg 0.86 load 0.24  gc 124x max 3 ms  issues 50 
+15:22:44 D ladder-length@10000          accept   10000/s  stored    9801/s  p50/95/99 0.3/1.1/3.2 ms  depth peak 134 end 59  store 16 ms  cpu app 1.73 pg 0.86 load 0.26  gc 138x max 2 ms  issues 50 
+15:23:16 D ladder-length@11000          accept   11000/s  stored   10774/s  p50/95/99 0.3/1.4/3.5 ms  depth peak 449 end 182  store 21 ms  cpu app 1.91 pg 0.87 load 0.29  gc 153x max 6 ms  issues 50 
+15:23:48 D ladder-length@12000          accept   12000/s  stored   11761/s  p50/95/99 0.3/1.7/4.0 ms  depth peak 351 end 137  store 20 ms  cpu app 2.06 pg 0.85 load 0.32  gc 167x max 3 ms  issues 50 
+15:24:20 D ladder-length@13000          accept   12996/s  stored   12733/s  p50/95/99 0.4/2.2/4.6 ms  depth peak 485 end 155  store 31 ms  cpu app 2.25 pg 0.84 load 0.34  gc 183x max 4 ms  issues 50 
+15:24:52 D ladder-length@14000          accept   14000/s  stored   13703/s  p50/95/99 0.4/2.8/5.6 ms  depth peak 718 end 403  store 38 ms  cpu app 2.40 pg 0.84 load 0.37  gc 198x max 4 ms  issues 50 
+15:25:24 D ladder-length@15000          accept   14997/s  stored   14340/s  p50/95/99 0.5/3.3/6.5 ms  depth peak 16603 end 16603  store 45 ms  cpu app 2.50 pg 0.86 load 0.38  gc 215x max 6 ms  issues 50 
+CAPACITY D ladder-length 14000
+15:26:26 C ladder-length@8000           accept    8000/s  stored    7846/s  p50/95/99 0.4/1.7/4.3 ms  depth peak 156 end 1  store 10 ms  cpu app 2.22 pg 0.75 load 0.22  gc 148x max 3 ms  issues 50 
+15:26:58 C ladder-length@9000           accept    9000/s  stored    8832/s  p50/95/99 0.4/2.2/4.6 ms  depth peak 304 end 25  store 18 ms  cpu app 2.50 pg 0.64 load 0.26  gc 167x max 3 ms  issues 50 
+15:27:30 C ladder-length@10000          accept   10000/s  stored    9818/s  p50/95/99 0.5/3.3/6.7 ms  depth peak 689 end 356  store 37 ms  cpu app 2.76 pg 0.62 load 0.29  gc 189x max 4 ms  issues 50 
+15:28:04 C ladder-length@11000          accept   11000/s  stored    9990/s  p50/95/99 0.6/4.1/9.0 ms  depth peak 31069 end 31069  store 36 ms  cpu app 2.77 pg 0.60 load 0.31  gc 193x max 14 ms  issues 50 
+CAPACITY C ladder-length 10000
+15:29:09 B ladder-length@3000           accept    3000/s  stored    2953/s  p50/95/99 0.3/0.4/0.7 ms  depth peak 26 end 2  store 3 ms  cpu app 0.85 pg 0.69 load 0.08  gc 38x max 2 ms  issues 50 
+15:29:41 B ladder-length@3500           accept    3500/s  stored    3444/s  p50/95/99 0.3/0.4/0.6 ms  depth peak 14 end 8  store 5 ms  cpu app 0.82 pg 0.71 load 0.09  gc 43x max 2 ms  issues 50 
+15:30:18 B ladder-length@4000           accept    4000/s  stored    3410/s  p50/95/99 0.4/0.5/1.8 ms  depth peak 18952 end 18952  store 253 ms  cpu app 0.83 pg 0.74 load 0.13  gc 51x max 5 ms  issues 50 
+CAPACITY B ladder-length 3500
+15:31:29 A ladder-length@3000           accept    3000/s  stored    2952/s  p50/95/99 0.4/0.5/1.0 ms  depth peak 7 end 5  store 3 ms  cpu app 1.11 pg 0.69 load 0.08  gc 58x max 2 ms  issues 50 
+15:32:01 A ladder-length@3500           accept    3500/s  stored    3445/s  p50/95/99 0.4/0.4/1.0 ms  depth peak 38 end 2  store 5 ms  cpu app 1.14 pg 0.72 load 0.09  gc 67x max 2 ms  issues 50 
+15:32:38 A ladder-length@4000           accept    4000/s  stored    3365/s  p50/95/99 0.4/0.5/2.8 ms  depth peak 20194 end 20194  store 221 ms  cpu app 1.18 pg 0.73 load 0.13  gc 78x max 5 ms  issues 50 
+CAPACITY A ladder-length 3500

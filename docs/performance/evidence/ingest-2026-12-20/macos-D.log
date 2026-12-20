@@ -1,0 +1,222 @@
+> Task :buildSrc:compileJava UP-TO-DATE
+> Task :buildSrc:compileGroovy NO-SOURCE
+> Task :buildSrc:pluginDescriptors UP-TO-DATE
+> Task :buildSrc:processResources UP-TO-DATE
+> Task :buildSrc:classes UP-TO-DATE
+> Task :buildSrc:compileTestJava UP-TO-DATE
+> Task :buildSrc:compileTestGroovy NO-SOURCE
+> Task :buildSrc:pluginUnderTestMetadata UP-TO-DATE
+> Task :buildSrc:processTestResources NO-SOURCE
+> Task :buildSrc:testClasses UP-TO-DATE
+> Task :buildSrc:test UP-TO-DATE
+> Task :buildSrc:jar UP-TO-DATE
+> Task :compileJava UP-TO-DATE
+> Task :bootBuildInfo UP-TO-DATE
+> Task :processResources UP-TO-DATE
+> Task :classes UP-TO-DATE
+> Task :compileTestJava FROM-CACHE
+> Task :processTestResources
+> Task :testClasses
+
+> Task :ingestBenchmark
+
+IngestBenchmark STANDARD_OUT
+    18:13:39.044 [Test worker] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [dev.outpost.bench.IngestBenchmark]: IngestBenchmark does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+    18:13:39.111 [Test worker] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration dev.outpost.OutpostApplication for test class dev.outpost.bench.IngestBenchmark
+
+      .   ____          _            __ _ _
+     /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+    ( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+     \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+      '  |____| .__|_| |_|_| |_\__, | / / / /
+     =========|_|==============|___/=/_/_/_/
+
+     :: Spring Boot ::                (v4.2.0)
+
+    2026-12-20T18:13:39.268+01:00  INFO 62335 --- [outpost] [    Test worker] dev.outpost.bench.IngestBenchmark        : Starting IngestBenchmark using Java 25.0.2 with PID 62335 (started by alex in /private/tmp/outpost-readiness/src/D/server)
+    2026-12-20T18:13:39.269+01:00  INFO 62335 --- [outpost] [    Test worker] dev.outpost.bench.IngestBenchmark        : No active profile set, falling back to 1 default profile: "default"
+    2026-12-20T18:13:40.034+01:00  INFO 62335 --- [outpost] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+    2026-12-20T18:13:40.040+01:00  INFO 62335 --- [outpost] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+    2026-12-20T18:13:40.040+01:00  INFO 62335 --- [outpost] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+    2026-12-20T18:13:40.061+01:00  INFO 62335 --- [outpost] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 786 ms
+    2026-12-20T18:13:40.115+01:00  INFO 62335 --- [outpost] [    Test worker] org.testcontainers.images.PullPolicy     : Image pull policy will be performed by: DefaultPullPolicy()
+    2026-12-20T18:13:40.116+01:00  INFO 62335 --- [outpost] [    Test worker] o.t.utility.ImageNameSubstitutor         : Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+    2026-12-20T18:13:40.119+01:00  INFO 62335 --- [outpost] [    Test worker] org.testcontainers.DockerClientFactory   : Testcontainers version: 2.0.5
+    2026-12-20T18:13:40.216+01:00  INFO 62335 --- [outpost] [    Test worker] o.t.d.DockerClientProviderStrategy       : Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+    2026-12-20T18:13:40.333+01:00  INFO 62335 --- [outpost] [    Test worker] o.t.d.DockerClientProviderStrategy       : Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+    2026-12-20T18:13:40.334+01:00  INFO 62335 --- [outpost] [    Test worker] org.testcontainers.DockerClientFactory   : Docker host IP address is localhost
+    2026-12-20T18:13:40.344+01:00  INFO 62335 --- [outpost] [    Test worker] org.testcontainers.DockerClientFactory   : Connected to docker: 
+      Server Version: 29.10.1
+      API Version: 1.57
+      Operating System: Docker Desktop
+      Total Memory: 14460 MB
+      Labels: 
+        com.docker.desktop.address=unix:///Users/me/Library/Containers/com.docker.docker/Data/docker-cli.sock
+    2026-12-20T18:13:40.357+01:00  INFO 62335 --- [outpost] [    Test worker] tc.testcontainers/ryuk:0.14.0            : Creating container for image: testcontainers/ryuk:0.14.0
+    2026-12-20T18:13:40.453+01:00  INFO 62335 --- [outpost] [    Test worker] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 is starting: c498c0f1341d4d47edddf3311556d60beb0b8875a1b5856695fd5045ab44c8ba
+    2026-12-20T18:13:40.633+01:00  INFO 62335 --- [outpost] [    Test worker] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 started in PT0.276279S
+    2026-12-20T18:13:40.636+01:00  INFO 62335 --- [outpost] [    Test worker] o.t.utility.RyukResourceReaper           : Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+    2026-12-20T18:13:40.637+01:00  INFO 62335 --- [outpost] [    Test worker] org.testcontainers.DockerClientFactory   : Checking the system...
+    2026-12-20T18:13:40.637+01:00  INFO 62335 --- [outpost] [    Test worker] org.testcontainers.DockerClientFactory   : ✔︎ Docker server version should be at least 1.6.0
+    2026-12-20T18:13:40.637+01:00  INFO 62335 --- [outpost] [    Test worker] tc.postgres:17-alpine                    : Creating container for image: postgres:17-alpine
+    2026-12-20T18:13:40.649+01:00  INFO 62335 --- [outpost] [    Test worker] tc.postgres:17-alpine                    : Container postgres:17-alpine is starting: b8968b33fc3a739e0fc3ca5f188c8e99c25cf24400283d8a55344ae58e02e359
+    2026-12-20T18:13:41.368+01:00  INFO 62335 --- [outpost] [    Test worker] tc.postgres:17-alpine                    : Container postgres:17-alpine started in PT0.731345S
+    2026-12-20T18:13:41.370+01:00  INFO 62335 --- [outpost] [    Test worker] tc.postgres:17-alpine                    : Container is started (JDBC URL: jdbc:postgresql://localhost:65515/test?loggerLevel=OFF)
+    2026-12-20T18:13:41.579+01:00  INFO 62335 --- [outpost] [    Test worker] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:65515/test?loggerLevel=OFF (PostgreSQL 17.12)
+    2026-12-20T18:13:41.615+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+    2026-12-20T18:13:41.617+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbValidate     : Successfully validated 33 migrations (execution time 00:00.017s)
+    2026-12-20T18:13:41.626+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+    2026-12-20T18:13:41.652+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+    2026-12-20T18:13:41.655+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - baseline"
+    2026-12-20T18:13:41.671+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - phase1 domain"
+    2026-12-20T18:13:41.696+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - phase2 artifacts"
+    2026-12-20T18:13:41.712+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - phase3 logs"
+    2026-12-20T18:13:41.727+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - phase4 tracing"
+    2026-12-20T18:13:41.738+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "6 - uptime"
+    2026-12-20T18:13:41.752+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "7 - notifications"
+    2026-12-20T18:13:41.759+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "8 - notification history"
+    2026-12-20T18:13:41.767+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "9 - issue list indexes"
+    2026-12-20T18:13:41.777+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "10 - issue release stats"
+    2026-12-20T18:13:41.785+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "11 - log stream indexes"
+    2026-12-20T18:13:41.792+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "12 - release issue counts"
+    2026-12-20T18:13:41.798+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "13 - drop blank releases"
+    2026-12-20T18:13:41.804+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "14 - log timeline index"
+    2026-12-20T18:13:41.810+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "15 - transaction group index"
+    2026-12-20T18:13:41.815+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "16 - transaction group release"
+    2026-12-20T18:13:41.822+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "17 - api token owner"
+    2026-12-20T18:13:41.828+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "18 - issue users affected"
+    2026-12-20T18:13:41.835+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "19 - uptime check daily"
+    2026-12-20T18:13:41.844+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "20 - uptime failure details"
+    2026-12-20T18:13:41.853+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "21 - unique project names"
+    2026-12-20T18:13:41.859+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "22 - invitation"
+    2026-12-20T18:13:41.866+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "23 - password reset"
+    2026-12-20T18:13:41.873+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "24 - api token expiry and last use"
+    2026-12-20T18:13:41.879+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "25 - ignored issue status"
+    2026-12-20T18:13:41.885+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "26 - trace search start order index"
+    2026-12-20T18:13:41.890+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "27 - uptime daily success latency"
+    2026-12-20T18:13:41.897+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "28 - issue first seen indexes"
+    2026-12-20T18:13:41.902+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "29 - mute and drop issue status"
+    2026-12-20T18:13:41.909+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "30 - log attribute key"
+    2026-12-20T18:13:41.915+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "31 - issue last received at"
+    2026-12-20T18:13:41.920+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "32 - release first seen"
+    2026-12-20T18:13:41.927+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "33 - issue release env stats"
+    2026-12-20T18:13:41.936+01:00  INFO 62335 --- [outpost] [    Test worker] o.f.core.internal.command.DbMigrate      : Successfully applied 33 migrations to schema "public", now at version v33 (execution time 00:00.126s)
+    2026-12-20T18:13:42.012+01:00  INFO 62335 --- [outpost] [    Test worker] dev.outpost.auth.SessionCookieService    : created a new session signing secret; earlier sessions are no longer valid
+    2026-12-20T18:13:42.140+01:00  WARN 62335 --- [outpost] [    Test worker] .s.a.UserDetailsServiceAutoConfiguration : 
+
+    Using generated security password: [redacted]
+
+    This generated password is for development use only. Your security configuration must be updated before running your application in production.
+
+    2026-12-20T18:13:42.142+01:00  INFO 62335 --- [outpost] [    Test worker] r$InitializeUserDetailsManagerConfigurer : Global AuthenticationManager configured with UserDetailsService bean with name inMemoryUserDetailsManager
+    2026-12-20T18:13:42.211+01:00  INFO 62335 --- [outpost] [    Test worker] o.s.b.w.a.WelcomePageHandlerMapping      : Adding welcome page: class path resource [static/index.html]
+    2026-12-20T18:13:42.291+01:00  INFO 62335 --- [outpost] [    Test worker] o.s.a.m.s.c.a.McpServerAutoConfiguration : Enable tools capabilities, notification: true
+    2026-12-20T18:13:42.297+01:00  WARN 62335 --- [outpost] [    Test worker] o.s.a.m.a.p.tool.SyncMcpToolProvider     : No tool methods found in the provided tool objects: []
+    2026-12-20T18:13:42.297+01:00  INFO 62335 --- [outpost] [    Test worker] o.s.a.m.s.c.a.McpServerAutoConfiguration : Registered tools: 13
+    2026-12-20T18:13:42.421+01:00  INFO 62335 --- [outpost] [    Test worker] dev.outpost.ingest.IngestWorkers         : ingest started: 2 workers, queue of 50000 envelopes, batches of up to 500 envelopes or 5000 rows
+    2026-12-20T18:13:42.425+01:00  INFO 62335 --- [outpost] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 65527 (http) with context path '/'
+    2026-12-20T18:13:42.454+01:00  INFO 62335 --- [outpost] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat initialized with port 0 (http)
+    2026-12-20T18:13:42.455+01:00  INFO 62335 --- [outpost] [    Test worker] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+    2026-12-20T18:13:42.455+01:00  INFO 62335 --- [outpost] [    Test worker] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/11.0.27]
+    2026-12-20T18:13:42.468+01:00  INFO 62335 --- [outpost] [    Test worker] b.w.c.s.WebApplicationContextInitializer : Root WebApplicationContext: initialization completed in 41 ms
+    2026-12-20T18:13:42.477+01:00  INFO 62335 --- [outpost] [    Test worker] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+    2026-12-20T18:13:42.491+01:00  INFO 62335 --- [outpost] [    Test worker] o.s.boot.tomcat.TomcatWebServer          : Tomcat started on port 65529 (http) with context path '/'
+    2026-12-20T18:13:42.562+01:00  INFO 62335 --- [outpost] [    Test worker] dev.outpost.db.PartitionManager          : created 16 upcoming partitions, through the week of 2026-12-28
+    2026-12-20T18:13:42.563+01:00  INFO 62335 --- [outpost] [    Test worker] d.o.retention.DataRetentionScheduler     : data retention scheduler started: runs daily at 02:00 UTC, next at 2026-12-21T02:00:00Z
+    2026-12-20T18:13:42.563+01:00  INFO 62335 --- [outpost] [    Test worker] dev.outpost.uptime.UptimeScheduler       : uptime scheduler started: looks for due monitors every 1000 ms
+    2026-12-20T18:13:42.567+01:00  INFO 62335 --- [outpost] [    Test worker] dev.outpost.bench.IngestBenchmark        : Started IngestBenchmark in 3.417 seconds (process running for 4.319)
+    2026-12-20T18:13:42.664+01:00  INFO 62335 --- [outpost] [    Test worker] dev.outpost.auth.AdminBootstrap          : seeded initial admin user 1
+
+IngestBenchmark > errorBurstThroughDrain() STANDARD_ERROR
+    Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+    WARNING: A Java agent has been loaded dynamically (/Users/me/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.17/16c2b8827ef3d3bd0009885203ab81498b04b0a8/byte-buddy-agent-1.18.17.jar)
+    WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+    WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+    WARNING: Dynamic loading of agents will be disallowed by default in a future release
+
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+
+> Task :ingestBenchmark
+
+IngestBenchmark > errorBurstThroughDrain() STANDARD_OUT
+    2026-12-20T18:13:43.051+01:00  INFO 62335 --- [outpost] [-auto-1-exec-12] o.a.c.c.C.[Tomcat].[localhost].[/]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+    2026-12-20T18:13:43.051+01:00  INFO 62335 --- [outpost] [-auto-1-exec-12] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+    2026-12-20T18:13:43.052+01:00  INFO 62335 --- [outpost] [-auto-1-exec-12] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+    2026-12-20T18:13:43.096+01:00  INFO 62335 --- [outpost] [o-auto-1-exec-7] dev.outpost.ingest.EnvelopeSpool         : spooling ingest to /var/folders/ps/v3s_k67x2cz8frgpmyc487wc0000gn/T/outpost-ingest
+    explicit length error burst 0: 3200 stored in 1.177 s, 2718.4 rows/s through drain
+    explicit length error burst 1: 36000 stored in 5.416 s, 6646.8 rows/s through drain
+    explicit length error burst 2: 36000 stored in 4.852 s, 7420.2 rows/s through drain
+    explicit length error burst 3: 36000 stored in 4.894 s, 7356.2 rows/s through drain
+
+IngestBenchmark > newlineDelimitedErrorBurstThroughDrain() STANDARD_OUT
+    newline error burst 0: 3200 stored in 0.662 s, 4834.3 rows/s through drain
+    newline error burst 1: 36000 stored in 4.918 s, 7320.7 rows/s through drain
+    newline error burst 2: 36000 stored in 4.887 s, 7365.8 rows/s through drain
+    newline error burst 3: 36000 stored in 4.970 s, 7243.7 rows/s through drain
+
+IngestBenchmark STANDARD_OUT
+
+    # Outpost ingest benchmark
+
+    _Generated 2026-12-20T17:14:15.375275Z._
+
+    **Read these numbers as relative, not as a capacity statement.** Unless run against a
+    remote target, the load driver shares a JVM and a machine with the server, so its
+    virtual threads compete with Tomcat and the ingest workers for CPU. That makes the
+    figures a floor, and reproducible enough to compare a before against an after on one
+    machine — which is what they are for.
+
+    `accepted/s` is what the endpoint acknowledged; `stored/s` is what actually reached
+    Postgres. When accepted greatly exceeds stored, the run is filling a buffer rather
+    than ingesting, and `stored/s` is the honest capacity number.
+
+    `alloc KB/env` counts bytes allocated on Tomcat's request threads and the ingest
+    workers, divided by the envelopes they handled (200s and 429s alike — a rejected
+    envelope was still parsed). It covers the plateau *and* the drain that follows it,
+    so the store-side cost of a backlog is attributed to the step that created it.
+    Unlike `stored/s` it is not a rate, and it is GC-independent, so it is the column to
+    quote when a change claims to have removed a copy.
+
+    `store calls`, `store p99 ms` and `store max ms` describe the individual calls into the
+    scenario's store (`outpost_ingest_store_seconds`) over the same plateau-plus-drain
+    window, exactly rather than through the production timer's decaying percentiles. A
+    batch that grows with the backlog shows up here first: few calls, each slower. They
+    count successful calls only; a failed one is counted in `outpost_ingest_dropped`
+    instead, and the run fails if any stored row was dropped.
+
+    ## Conditions
+
+    - `host_cpus`: 14
+    - `max_heap_mb`: 2048
+    - `java`: 25.0.2
+    - `queue_capacity`: 50000
+    - `step_seconds`: 15
+    - `explicit length burst 1 rows/s through drain`: 6646.79515921929
+    - `explicit length burst 2 rows/s through drain`: 7420.196176589333
+    - `explicit length burst 3 rows/s through drain`: 7356.2305203567585
+    - `newline burst 1 rows/s through drain`: 7320.741415700447
+    - `newline burst 2 rows/s through drain`: 7365.7710980236825
+    - `newline burst 3 rows/s through drain`: 7243.7132743108195
+
+    ## Results
+
+    `scheduled/s` is the pace requested by the benchmark; `dispatched/s` excludes work the load driver shed before opening a connection. Any non-zero `failed` or `shed` value invalidates a server-capacity comparison.
+
+    | scenario | step | offered/s | scheduled/s | dispatched/s | 200 | 429 | failed | shed | accepted/s | stored/s | p50 ms | p95 ms | p99 ms | max ms | queue depth | queue wait avg ms | alloc MB | alloc KB/env | store calls | store p99 ms | store max ms |
+    |---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+
+    report written to /private/tmp/outpost-readiness/src/D/server/build/reports/ingest-benchmark/20261220-171415.md
+
+2026-12-20T18:14:15.445+01:00  INFO 62335 --- [outpost] [ionShutdownHook] dev.outpost.ingest.IngestWorkers         : ingest drained in 37 ms
+
+[Incubating] Problems report is available at: file:///private/tmp/outpost-readiness/src/D/server/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.4/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 39s
+13 actionable tasks: 2 executed, 1 from cache, 10 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.4/userguide/configuration_cache_enabling.html

@@ -1,0 +1,42 @@
+16:11:10 E soak-workload@7000           accept    7000/s  stored    6864/s  p50/95/99 0.3/0.5/2.2 ms  depth peak 295 end 71  store 15 ms  cpu app 1.47 pg 1.06 load 0.20  gc 101x max 3 ms  issues 653 
+16:11:42 E soak-workload@8000           accept    8000/s  stored    7838/s  p50/95/99 0.3/0.6/2.5 ms  depth peak 207 end 12  store 22 ms  cpu app 1.50 pg 1.07 load 0.22  gc 115x max 3 ms  issues 699 
+16:12:14 E soak-workload@9000           accept    8764/s  stored    8639/s  p50/95/99 0.3/1.0/3.7 ms  depth peak 624 end 0  store 39 ms  cpu app 1.62 pg 1.08 load 0.25  gc 130x max 6 ms  issues 864 
+16:12:46 E soak-workload@10000          accept   10000/s  stored    9842/s  p50/95/99 0.4/1.4/4.0 ms  depth peak 1649 end 575  store 72 ms  cpu app 1.89 pg 1.19 load 0.29  gc 148x max 5 ms  issues 975 
+16:13:21 E soak-workload@11000          accept   10998/s  stored    9752/s  p50/95/99 0.4/2.2/6.2 ms  depth peak 40182 end 40182  store 78 ms  cpu app 1.90 pg 1.18 load 0.32  gc 166x max 7 ms  issues 1000 
+CAPACITY E soak-workload 10000
+soak rate 8000 disk used/free GB (12.43732, 45.6236)
+16:13:22 depth 0 spool 0 heap 341 old-after-gc 89 MB store p99 126 ms wait p99 4027 ms db 0.0 GB free 46 GB rejected 0 dropped 0 pending 0
+16:14:22 depth 114 spool 435 heap 175 old-after-gc 109 MB store p99 105 ms wait p99 336 ms db 1.1 GB free 45 GB rejected 0 dropped 0 pending 0
+16:15:22 depth 73 spool 643 heap 162 old-after-gc 112 MB store p99 80 ms wait p99 92 ms db 2.1 GB free 44 GB rejected 0 dropped 0 pending 0
+16:16:22 depth 124 spool 986 heap 134 old-after-gc 115 MB store p99 130 ms wait p99 302 ms db 3.1 GB free 43 GB rejected 0 dropped 0 pending 0
+16:17:22 depth 107 spool 527 heap 299 old-after-gc 117 MB store p99 159 ms wait p99 872 ms db 4.0 GB free 42 GB rejected 0 dropped 0 pending 0
+16:18:22 depth 289 spool 890 heap 135 old-after-gc 121 MB store p99 142 ms wait p99 151 ms db 5.0 GB free 41 GB rejected 0 dropped 0 pending 0
+16:19:22 depth 167 spool 1067 heap 143 old-after-gc 125 MB store p99 192 ms wait p99 1141 ms db 5.9 GB free 40 GB rejected 0 dropped 0 pending 0
+16:20:22 depth 1240 spool 2325 heap 141 old-after-gc 129 MB store p99 184 ms wait p99 453 ms db 6.9 GB free 39 GB rejected 0 dropped 0 pending 0
+16:21:22 depth 7297 spool 8434 heap 332 old-after-gc 133 MB store p99 234 ms wait p99 1611 ms db 7.8 GB free 38 GB rejected 0 dropped 0 pending 0
+16:22:22 depth 12862 spool 13795 heap 211 old-after-gc 139 MB store p99 251 ms wait p99 1678 ms db 8.8 GB free 37 GB rejected 0 dropped 0 pending 0
+16:23:22 depth 50000 spool 50594 heap 315 old-after-gc 131 MB store p99 331 ms wait p99 9060 ms db 9.6 GB free 36 GB rejected 25154 dropped 0 pending 0
+16:24:22 depth 49645 spool 50469 heap 182 old-after-gc 140 MB store p99 348 ms wait p99 7785 ms db 10.5 GB free 35 GB rejected 76265 dropped 0 pending 0
+16:25:22 depth 49791 spool 50610 heap 167 old-after-gc 110 MB store p99 398 ms wait p99 8053 ms db 11.3 GB free 34 GB rejected 152894 dropped 0 pending 0
+16:26:23 depth 50000 spool 50893 heap 251 old-after-gc 141 MB store p99 415 ms wait p99 7785 ms db 12.1 GB free 34 GB rejected 219410 dropped 0 pending 0
+16:27:23 depth 49963 spool 50510 heap 194 old-after-gc 123 MB store p99 415 ms wait p99 8321 ms db 12.9 GB free 33 GB rejected 291778 dropped 0 pending 0
+16:28:23 depth 49670 spool 50534 heap 391 old-after-gc 142 MB store p99 415 ms wait p99 7516 ms db 13.7 GB free 32 GB rejected 359819 dropped 0 pending 0
+16:29:23 depth 49412 spool 50741 heap 231 old-after-gc 138 MB store p99 432 ms wait p99 8053 ms db 14.4 GB free 31 GB rejected 454406 dropped 0 pending 0
+16:30:23 depth 49201 spool 50645 heap 267 old-after-gc 123 MB store p99 566 ms wait p99 8858 ms db 15.2 GB free 31 GB rejected 554432 dropped 0 pending 0
+16:31:23 depth 50000 spool 50372 heap 335 old-after-gc 145 MB store p99 499 ms wait p99 8858 ms db 15.9 GB free 30 GB rejected 658838 dropped 0 pending 0
+16:32:23 depth 49433 spool 50884 heap 241 old-after-gc 137 MB store p99 482 ms wait p99 8858 ms db 16.7 GB free 29 GB rejected 757364 dropped 0 pending 0
+16:33:23 depth 49980 spool 50623 heap 198 old-after-gc 123 MB store p99 600 ms wait p99 9395 ms db 17.4 GB free 28 GB rejected 872999 dropped 0 pending 0
+16:34:23 depth 49344 spool 50782 heap 330 old-after-gc 121 MB store p99 667 ms wait p99 10469 ms db 18.1 GB free 28 GB rejected 999455 dropped 0 pending 0
+16:35:23 depth 50000 spool 50692 heap 394 old-after-gc 140 MB store p99 600 ms wait p99 8858 ms db 18.8 GB free 27 GB rejected 1114165 dropped 0 pending 0
+16:36:23 depth 49565 spool 50612 heap 219 old-after-gc 161 MB store p99 633 ms wait p99 10469 ms db 19.5 GB free 26 GB rejected 1243918 dropped 0 pending 0
+16:37:23 depth 47797 spool 49107 heap 526 old-after-gc 219 MB store p99 1674 ms wait p99 13690 ms db 20.1 GB free 26 GB rejected 1404186 dropped 0 pending 0
+16:38:25 depth 48669 spool 50616 heap 290 old-after-gc 214 MB store p99 935 ms wait p99 12080 ms db 20.7 GB free 25 GB rejected 1572721 dropped 0 pending 0
+16:39:23 depth 49608 spool 50516 heap 350 old-after-gc 230 MB store p99 2009 ms wait p99 18790 ms db 21.1 GB free 25 GB rejected 1777358 dropped 0 pending 0
+16:40:23 depth 49112 spool 50271 heap 397 old-after-gc 224 MB store p99 2076 ms wait p99 15032 ms db 21.6 GB free 24 GB rejected 1965313 dropped 0 pending 0
+16:41:24 depth 50000 spool 50359 heap 275 old-after-gc 226 MB store p99 2143 ms wait p99 16911 ms db 22.1 GB free 24 GB rejected 2143337 dropped 0 pending 0
+16:42:23 depth 49611 spool 50975 heap 282 old-after-gc 226 MB store p99 935 ms wait p99 16911 ms db 22.6 GB free 23 GB rejected 2325635 dropped 0 pending 0
+16:43:23 depth 49675 spool 50386 heap 431 old-after-gc 222 MB store p99 1741 ms wait p99 14764 ms db 23.1 GB free 23 GB rejected 2512150 dropped 0 pending 0
+16:44:23 depth 48565 spool 49869 heap 412 old-after-gc 228 MB store p99 2278 ms wait p99 17985 ms db 23.5 GB free 22 GB rejected 2722209 dropped 0 pending 0
+16:45:20 E soak                         accept    6308/s  stored    6280/s  p50/95/99 0.4/483.4/1837.5 ms  depth peak 50000 end 48000  store 95 ms  cpu app 1.51 pg 1.06 load 0.23  gc 7377x max 99 ms  issues 1000 INVALID ['load generator shed', "unexpected statuses {'SocketException Connection reset': 3653}"]
+{"variant": "E", "scenario": "soak", "projects": 2, "accepted": 11986404, "statuses": {"200": 11986404, "429": 2873167, "SocketException Connection reset": 3653}, "acknowledged": {"error": 11986404}, "accept_per_s": 6308.2917083968605, "stored": {"event": 11986404, "log_record": 0, "txn": 0, "span": 0}, "issues": [1000, 11986404, 11986404, 11986404], "wall_s": 1908.5552229881287, "drain_s": 8.452223062515259, "stored_per_s": 6280.35482318059, "events_per_s": 6280.35482318059, "p50_ms": 0.382, "p95_ms": 483.389, "p99_ms": 1837.48, "max_ms": 3620.381, "peak_depth": 50000.0, "end_depth": 48000.0, "queue_wait_mean_ms": 5595.360008445098, "store_calls": 32349.0, "store_mean_ms": 95.45586453408141, "store_max_ms": 2342.210043, "rows_per_store": 370.5339886858945, "process_mean_us": 23.962026100989085, "app_cpus": 1.5113218076328128, "pg_cpus": 1.0605960244187524, "app_cpu_us_per_row": 240.84972090044687, "pg_cpu_us_per_row": 169.0204264765312, "alloc_mb_s": 890.6576255597242, "alloc_kb_per_env": 138.61174541940915, "heap_peak_mb": 572.653408, "gc_count": 7377, "gc_total_ms": 37328.784, "gc_max_ms": 98.895, "wal_mb": 174447.041802, "wal_kb_per_row": 14.212639525562931, "commits": 72906.0, "wal_syncs": 91513.0, "deadlocks": 0.0, "pg_write_mb": 423776.448512, "app_write_mb": 29925.687296, "spool_peak_files": 51005, "spool_peak_mb": 203.81640625, "dropped_store": 0.0, "dropped_pipeline": 0.0, "duplicates": 0.0, "rejected": 2873167.0, "hikari_pending_peak": 0.0, "waits": {"CPU": 15732, "IO:DataFileExtend": 242, "Lock:advisory": 3582, "IO:WalSync": 2146, "IO:DataFileWrite": 1390, "IO:DataFileRead": 1166, "LWLock:WALWrite": 2000, "IO:WalWrite": 288, "LWLock:BufferContent": 30, "LWLock:BufferMapping": 3, "LWLock:WALBufMapping": 36, "LWLock:WALInsert": 3, "Lock:extend": 10, "LWLock:CheckpointerComm": 4, "LWLock:LockManager": 3, "IO:WalInitSync": 112, "IO:WalInitWrite": 5, "IO:DataFilePrefetch": 3}, "load_cpu_share": 0.22692002937284372, "load_shed": 336776, "worst_dispatch_lag_ms": 30.243, "body_bytes_avg": 753.587775169102, "invalid": ["load generator shed", "unexpected statuses {'SocketException Connection reset': 3653}"]}
+left running for inspection
