@@ -62,6 +62,26 @@ describe('LoginPage', () => {
     expect(screen.queryByText('Invalid email or password.')).not.toBeInTheDocument();
   });
 
+  it.each([
+    { name: 'a 500', respond: () => new HttpResponse(null, { status: 500 }) },
+    { name: 'a 502', respond: () => new HttpResponse(null, { status: 502 }) },
+    { name: 'a network failure', respond: () => HttpResponse.error() },
+  ])('does not blame the credentials for $name', async ({ respond }) => {
+    server.use(http.post(`${BASE}/auth/login`, respond));
+    await renderLogin();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByLabelText('Email'), 'me@example.com');
+    await user.type(screen.getByLabelText('Password'), 'hunter2');
+    await user.click(screen.getByRole('button', { name: /sign in/i }));
+
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledExactlyOnceWith(
+        'Could not sign in. Try again in a moment.',
+      ),
+    );
+  });
+
   it('disables the submit button until the form is valid', async () => {
     await renderLogin();
     const user = userEvent.setup();

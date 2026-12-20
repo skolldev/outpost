@@ -1,0 +1,18 @@
+<div class="flex min-h-screen items-center justify-center bg-background">
+  <div hlmCard class="w-full max-w-sm p-8">
+    <h1 class="mb-6 flex items-center gap-2 text-xl font-semibold text-foreground">
+      <ng-icon class="text-primary text-3xl" name="lucideTowerControl" /> Outpost
+    </h1>
+
+    <div>
+      <p class="font-medium text-foreground">Outpost isn’t available right now.</p>
+      <p class="mt-2 text-sm text-muted-foreground">
+        The server may be restarting. Try again in a moment.
+      </p>
+    </div>
+
+    <button hlmBtn type="button" class="w-full" [disabled]="checking()" (click)="retry()">
+      {{ checking() ? 'Trying again…' : 'Try again' }}
+    </button>
+  </div>
+</div>

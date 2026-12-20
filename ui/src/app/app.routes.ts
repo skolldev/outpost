@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 
 import { authGuard } from './core/auth.guard';
 import { RELEASES_ROUTES } from './pages/releases/releases.routes';
+import { UnavailablePage } from './pages/unavailable/unavailable';
 
 export const routes: Routes = [
   {
@@ -19,6 +20,11 @@ export const routes: Routes = [
     title: 'Reset password',
     loadComponent: () =>
       import('./pages/reset-password/reset-password').then((m) => m.ResetPasswordPage),
+  },
+  {
+    path: 'unavailable',
+    title: 'Outpost unavailable',
+    component: UnavailablePage,
   },
   {
     path: '',

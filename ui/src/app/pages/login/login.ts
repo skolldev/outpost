@@ -9,7 +9,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideTowerControl } from '@ng-icons/lucide';
 
-import { Session } from '../../core/session';
+import { isUnauthorized, Session } from '../../core/session';
 import { Feedback } from '../../core/feedback';
 
 @Component({
@@ -48,8 +48,12 @@ export class LoginPage {
         action: async () => {
           try {
             await this.session.login(this.model().email, this.model().password);
-          } catch {
-            this.feedback.error('Invalid email or password.');
+          } catch (error) {
+            this.feedback.error(
+              isUnauthorized(error)
+                ? 'Invalid email or password.'
+                : 'Could not sign in. Try again in a moment.',
+            );
             return;
           }
 
