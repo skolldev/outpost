@@ -1,0 +1,66 @@
+--- a/server/src/test/java/dev/outpost/bench/IngestBenchmark.java
++++ b/server/src/test/java/dev/outpost/bench/IngestBenchmark.java
+@@ -46,13 +46,13 @@
+ @Tag("ingest")
+ class IngestBenchmark {
+
+-	private static final int[] ERROR_RATES = { 200, 400, 800, 1600, 3200 };
++	private static final int[] ERROR_RATES = { 3200, 5000 };
+
+-	private static final int[] LOG_RATES = { 40, 80, 160, 320, 640 };
++	private static final int[] LOG_RATES = { 640, 800 };
+
+-	private static final int[] TRANSACTION_RATES = { 100, 200, 400, 800, 1600 };
++	private static final int[] TRANSACTION_RATES = { 1600 };
+
+-	private static final Duration STEP_DURATION = Duration.ofSeconds(15);
++	private static final Duration STEP_DURATION = Duration.ofSeconds(30);
+
+ 	private static final int BURST_RATE = 3200;
+
+@@ -304,12 +304,20 @@
+ 		double storeDropsBefore = storeDrops();
+ 		allocation.start();
+ 		storeLatency.start();
+-		LoadDriver.Result result = driver.run(new LoadDriver.Step(rate, STEP_DURATION), requests);
++		LoadDriver.Result result;
++		try (var monitor = Executors.newSingleThreadScheduledExecutor()) {
++			monitor.scheduleAtFixedRate(() -> System.out.println("SAMPLE "+scenario+" "+rate+" queue="+queue.size()+" outstanding="+queue.outstanding()), 5, 5, TimeUnit.SECONDS);
++			result = driver.run(new LoadDriver.Step(rate, STEP_DURATION), requests);
++		}
+ 		allocation.finishAcceptPhase();
+ 		double elapsedSeconds = Duration.between(startedAt, Instant.now()).toMillis() / 1000.0;
+ 		long depth = queue.size();
++		System.out.println("BACKLOG "+scenario+" "+rate+" queue="+depth+" outstanding="+queue.outstanding());
+ 		double stored = (rowCount(table) - rowsBefore) / elapsedSeconds;
+ 		awaitDrain(Duration.ofMinutes(2));
++		long verified = rowCount(table) - rowsBefore;
++		System.out.println("DRAINED "+scenario+" "+rate+" stored="+verified+" accepted="+result.status(200));
++		assertThat(verified).isEqualTo(result.offered() * (table.equals("log_record") ? 100L : 1L));
+ 		double waitAverage = queueWaitAverageMillis(signalOf(table), waitBefore);
+ 		long allocated = allocation.stop();
+ 		StoreLatencyProbe.Window store = storeLatency.stop(signalOf(table));
+@@ -378,11 +386,7 @@
+ 	}
+
+ 	private void clearTelemetry() {
+-		jdbc.sql("DELETE FROM span").update();
+-		jdbc.sql("DELETE FROM txn").update();
+-		jdbc.sql("DELETE FROM log_record").update();
+-		jdbc.sql("DELETE FROM event").update();
+-		jdbc.sql("DELETE FROM issue").update();
++		jdbc.sql("TRUNCATE span, txn, log_record, log_attribute_key, event, issue CASCADE").update();
+ 	}
+
+ 	private long rowCount(String table) {
+--- a/server/src/test/java/dev/outpost/TestcontainersConfiguration.java
++++ b/server/src/test/java/dev/outpost/TestcontainersConfiguration.java
+@@ -14,7 +14,7 @@
+ 	static final String RANDOM_PAGE_COST_AS_IN_DOCKER_COMPOSE = "random_page_cost=1.1";
+
+ 	private static final String[] COMMAND_REPLACING_TESTCONTAINERS_DEFAULTS = {
+-		"postgres", "-c", "fsync=off", "-c", RANDOM_PAGE_COST_AS_IN_DOCKER_COMPOSE };
++		"postgres", "-c", "fsync=on", "-c", "synchronous_commit=on", "-c", RANDOM_PAGE_COST_AS_IN_DOCKER_COMPOSE };
+
+ 	@Bean
+ 	@ServiceConnection

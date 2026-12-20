@@ -1,0 +1,18 @@
+{
+  "title": "Outpost ingest benchmark",
+  "generated_at": "2026-12-20T19:49:09.638012Z",
+  "conditions": {
+    "host_cpus": "14",
+    "max_heap_mb": "2048",
+    "java": "25.0.2",
+    "queue_capacity": "50000",
+    "step_seconds": "30"
+  },
+  "rows": [
+    {"scenario": "log x100", "step": "640/s", "offered_per_second": 640, "scheduled_per_second": 640.032, "dispatched_per_second": 640.032, "status_200": 19200, "status_429": 0, "failures": 0, "shed": 0, "stored_per_second": 63963.213, "p50_ms": 0.918, "p95_ms": 1.421, "p99_ms": 2.016, "max_ms": 23.307, "queue_depth_at_end": 0, "queue_wait_average_ms": 3.220, "allocated_bytes": 17812042136, "allocated_kb_per_envelope": 905.967, "store_calls": 9448, "store_p99_ms": 27.132, "store_max_ms": 106.050},
+    {"scenario": "log x100", "step": "800/s", "offered_per_second": 800, "scheduled_per_second": 800.027, "dispatched_per_second": 800.027, "status_200": 24000, "status_429": 0, "failures": 0, "shed": 0, "stored_per_second": 75946.540, "p50_ms": 0.773, "p95_ms": 1.047, "p99_ms": 2.054, "max_ms": 26.117, "queue_depth_at_end": 813, "queue_wait_average_ms": 135.216, "allocated_bytes": 21611161728, "allocated_kb_per_envelope": 879.360, "store_calls": 3912, "store_p99_ms": 150.864, "store_max_ms": 206.422},
+    {"scenario": "transaction", "step": "1600/s", "offered_per_second": 1600, "scheduled_per_second": 1600.026, "dispatched_per_second": 1600.026, "status_200": 48000, "status_429": 0, "failures": 0, "shed": 0, "stored_per_second": 1599.200, "p50_ms": 0.389, "p95_ms": 0.511, "p99_ms": 0.658, "max_ms": 15.437, "queue_depth_at_end": 0, "queue_wait_average_ms": 0.194, "allocated_bytes": 6425911184, "allocated_kb_per_envelope": 130.735, "store_calls": 47417, "store_p99_ms": 1.409, "store_max_ms": 15.461},
+    {"scenario": "error", "step": "3200/s", "offered_per_second": 3200, "scheduled_per_second": 3200.026, "dispatched_per_second": 3200.026, "status_200": 96000, "status_429": 0, "failures": 0, "shed": 0, "stored_per_second": 3198.800, "p50_ms": 0.333, "p95_ms": 0.431, "p99_ms": 0.562, "max_ms": 11.341, "queue_depth_at_end": 0, "queue_wait_average_ms": 1.446, "allocated_bytes": 12486684192, "allocated_kb_per_envelope": 127.021, "store_calls": 12272, "store_p99_ms": 5.439, "store_max_ms": 40.771},
+    {"scenario": "error", "step": "5000/s", "offered_per_second": 5000, "scheduled_per_second": 5000.026, "dispatched_per_second": 5000.026, "status_200": 150000, "status_429": 0, "failures": 0, "shed": 0, "stored_per_second": 4996.767, "p50_ms": 0.322, "p95_ms": 0.421, "p99_ms": 1.468, "max_ms": 38.887, "queue_depth_at_end": 0, "queue_wait_average_ms": 4.150, "allocated_bytes": 19233583712, "allocated_kb_per_envelope": 125.219, "store_calls": 5480, "store_p99_ms": 16.712, "store_max_ms": 71.787}
+  ]
+}

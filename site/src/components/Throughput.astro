@@ -1,42 +1,33 @@
 ---
 import CodeBlock from './CodeBlock.astro';
+import { GITHUB_URL } from '../consts';
 
-/**
- * Measured ingest capacity. Numbers come from the benchmark in the product repo
- * (server/src/test/java/dev/outpost/bench), not from an estimate - the command
- * below is the one that produced them, so anyone can check the claim.
- *
- * Errors and transactions last measured 31 July 2026; log records 30 October
- * 2026, after the log ladder was raised to 640 envelopes/s (docs/performance/
- * measuring-ingest.md). Transactions are a floor: the ladder tops out at 1,600
- * and Outpost kept up. Logs kept up with a flat queue at 32,000 records/s and
- * saturated near 43,000 at the next step, so 32,000 is the quotable rate.
- * Errors are the one path where the July ladder found the knee. Quote a rate only if a run
- * sustained it with a flat queue - a step past the knee reports a number too,
- * and it is a backlog collapse rather than a capacity.
- */
+const measurements = `${GITHUB_URL}/tree/main/site/benchmarks/ingest-2026-12-20`;
+const sustainedLoad = `${GITHUB_URL}/blob/main/docs/performance/ingest-readiness-2026-12-20.md#5-sustained-load`;
+
 const signals = [
   {
     signal: 'Errors',
-    rate: '≥1,600',
+    rate: '5,000',
     unit: 'events / second',
   },
   {
     signal: 'Transactions',
-    rate: '≥1,600',
+    rate: '1,600',
     unit: 'transactions / second',
   },
   {
     signal: 'Log records',
-    rate: '≥32,000',
+    rate: '64,000',
     unit: 'records / second',
   },
 ];
 
 const conditions = [
-  'A 14-core laptop, 2 GB heap, PostgreSQL in a container',
-  'Default settings, one project',
-  'Load generator on the same machine, competing for the same CPUs',
+  '14-core laptop with a 2 GB JVM heap shared by Outpost and the load generator',
+  'PostgreSQL 17 in Docker with durable writes enabled',
+  'Default Outpost settings and one project',
+  '100 log records per envelope and five spans per transaction',
 ];
 ---
 
@@ -45,8 +36,8 @@ const conditions = [
     <div class="max-w-2xl">
       <h2 class="text-3xl font-semibold sm:text-4xl">Measured ingest rates</h2>
       <p class="mt-4 text-muted-foreground">
-        Rates Outpost sustained in local benchmarks from July and October 2026. Your hardware
-        will differ; run the benchmark to find out.
+        In December 2026, we tested each workload separately for 30 seconds. Outpost stored
+        every record at the rates below without a growing queue.
       </p>
     </div>
 
@@ -76,21 +67,12 @@ const conditions = [
         </ul>
 
         <h3 class="mt-8 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          For best performance
+          Sustained error traffic
         </h3>
         <p class="mt-4 text-sm text-muted-foreground">
-          Keep Outpost close to PostgreSQL, put spools on fast local storage, and watch queue
-          depth. If it keeps rising, add host or database capacity or reduce incoming load.
-        </p>
-
-        <h3 class="mt-8 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          When the buffer fills
-        </h3>
-        <p class="mt-4 text-sm text-muted-foreground">
-          Outpost asks Sentry SDKs to back off instead of falling over. In a 47-second
-          overload test at 3,200 envelopes per second, it received 150,400 envelopes,
-          stored all 129,923 it accepted, rejected 20,477 cleanly, and returned no server
-          errors.
+          In a <a class="underline underline-offset-4" href={sustainedLoad}>separate 31-minute test</a>,
+          Outpost stored 9.5 million error events across two projects without rejecting a request
+          or losing an event.
         </p>
       </div>
 
@@ -99,8 +81,8 @@ const conditions = [
           Check it yourself
         </h3>
         <p class="mt-4 text-sm text-muted-foreground">
-          The benchmark ships with the source and writes detailed Markdown and JSON reports
-          for your hardware.
+          See the <a class="underline underline-offset-4" href={measurements}>results and exact test setup</a>
+          or run the standard benchmark on your hardware. It writes Markdown and JSON reports.
         </p>
         <CodeBlock
           class="mt-4"
@@ -108,8 +90,8 @@ const conditions = [
           code="./gradlew ingestBenchmark"
         />
         <p class="mt-4 text-sm text-muted-foreground">
-          Queue depth, queueing delay, processing time, persistence time and outcome counts
-          are exported to Prometheus by a running instance.
+          Watch queue depth in Prometheus. If it keeps rising, Outpost is receiving records
+          faster than it can store them. When the queue fills, Outpost asks SDKs to slow down.
         </p>
       </div>
     </div>
