@@ -11,6 +11,8 @@ export function showsGlobalFilters(...filters: GlobalFilter[]): Data {
   return { [GLOBAL_FILTERS_KEY]: filters };
 }
 
+export const ALL_GLOBAL_FILTERS = showsGlobalFilters('projects', 'environments', 'range');
+
 export function globalFiltersOf(data: Data | undefined): readonly GlobalFilter[] | undefined {
   return data?.[GLOBAL_FILTERS_KEY] as readonly GlobalFilter[] | undefined;
 }

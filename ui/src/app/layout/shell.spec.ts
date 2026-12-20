@@ -15,7 +15,7 @@ import { deferred, held } from '../../mocks/deferred';
 import { server } from '../../mocks/node';
 import { startAt } from '../../mocks/initial-route';
 import { CHANGELOG_LAST_SEEN_KEY } from '../core/changelog-seen';
-import { showsGlobalFilters } from '../core/filter-scope';
+import { ALL_GLOBAL_FILTERS, showsGlobalFilters } from '../core/filter-scope';
 import { Preferences } from '../core/preferences';
 import { CHANGELOG_SAMPLE as changelogSample } from '../../../tools/changelog/fixtures/changelog-sample';
 import { OutpostVersion, Project, SessionUser } from '../core/models';
@@ -56,8 +56,6 @@ function fakeSession(logout = () => Promise.resolve()): Session {
   return { user, isAdmin: () => true, logout } as unknown as Session;
 }
 
-const ALL_FILTERS = showsGlobalFilters('projects', 'environments', 'range');
-
 async function renderShell(
   filters: FakeGlobalFilters,
   intersectionFor: (projectIds: string[]) => string[] | 'error' | Promise<string[] | 'error'>,
@@ -84,7 +82,7 @@ async function renderShell(
     ...startAt(
       {},
       [
-        { path: '', pathMatch: 'full', children: [], data: ALL_FILTERS },
+        { path: '', pathMatch: 'full', children: [], data: ALL_GLOBAL_FILTERS },
         { path: 'account', children: [] },
         { path: 'preferences', children: [] },
       ],
@@ -108,12 +106,16 @@ describe('Shell project multi-select', () => {
   });
 });
 
-async function renderShellAt(path: string, queryParams: Params = {}) {
+async function renderShellAt(
+  path: string,
+  queryParams: Params = {},
+  environments: () => string[] | Promise<string[]> = () => ['production'],
+) {
   server.use(
     http.get(`${BASE}/projects`, () => HttpResponse.json(PROJECTS)),
     http.get('*/CHANGELOG.md', () => HttpResponse.text(changelogSample)),
     http.get(`${BASE}/outpost-version`, () => HttpResponse.json(OUTPOST_VERSION)),
-    http.get(`${BASE}/projects/environments`, () => HttpResponse.json(['production'])),
+    http.get(`${BASE}/projects/environments`, async () => HttpResponse.json(await environments())),
   );
   return render(Shell, {
     providers: [
@@ -124,8 +126,9 @@ async function renderShellAt(path: string, queryParams: Params = {}) {
     ...startAt(
       queryParams,
       [
-        { path: 'issues', children: [], data: ALL_FILTERS },
+        { path: 'issues', children: [], data: ALL_GLOBAL_FILTERS },
         { path: 'releases', children: [], data: showsGlobalFilters() },
+        { path: 'releases/release', children: [], data: showsGlobalFilters('environments') },
         { path: 'uptime', children: [], data: showsGlobalFilters('projects', 'environments') },
         { path: 'uptime/:id', children: [], data: showsGlobalFilters() },
       ],
@@ -201,6 +204,27 @@ describe('Shell global filter row', () => {
     expect(screen.queryByPlaceholderText('All projects')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Environments' })).not.toBeInTheDocument();
     expect(screen.queryByText('Last 14 days')).not.toBeInTheDocument();
+  });
+
+  it('shows only the Environments on a page that reads only them', async () => {
+    await renderShellAt('/releases/release', { project: '1', version: '1.0' });
+
+    const row = await screen.findByRole('group', { name: 'Global filters' });
+    expect(await within(row).findByRole('group', { name: 'Environments' })).toBeInTheDocument();
+    expect(within(row).queryByPlaceholderText('All projects')).not.toBeInTheDocument();
+    expect(within(row).queryByText('Last 14 days')).not.toBeInTheDocument();
+  });
+
+  it('is gone on a page that reads only Environments while there are none', async () => {
+    const environments = held();
+    environments.release();
+    await renderShellAt('/releases/release', { project: '1', version: '1.0' }, () =>
+      environments.answer(() => []),
+    );
+
+    expect(await screen.findByRole('link', { name: 'Issues' })).toBeInTheDocument();
+    await environments.answered;
+    expect(screen.queryByRole('group', { name: 'Global filters' })).not.toBeInTheDocument();
   });
 
   it('keeps the selected Projects, Environments and range through a page that hides them', async () => {
@@ -307,7 +331,7 @@ describe('Shell range selector on Logs', () => {
       ],
       ...startAt(
         { live: 'true' },
-        [{ path: 'logs', component: LogsPage, data: ALL_FILTERS }],
+        [{ path: 'logs', component: LogsPage, data: ALL_GLOBAL_FILTERS }],
         '/logs',
       ),
     });

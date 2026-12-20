@@ -1,11 +1,9 @@
 import { Routes } from '@angular/router';
 
 import { authGuard } from './core/auth.guard';
-import { showsGlobalFilters } from './core/filter-scope';
+import { ALL_GLOBAL_FILTERS, showsGlobalFilters } from './core/filter-scope';
 import { RELEASES_ROUTES } from './pages/releases/releases.routes';
 import { UnavailablePage } from './pages/unavailable/unavailable';
-
-const ALL_GLOBAL_FILTERS = showsGlobalFilters('projects', 'environments', 'range');
 
 export const routes: Routes = [
   {
