@@ -55,7 +55,7 @@ dependencies {
 	implementation 'io.sentry:sentry-spring-boot-4-starter:8.69.0'
 	implementation 'io.sentry:sentry-logback:8.69.0'
 	implementation 'io.sentry:sentry-jdbc:8.69.0'
-	runtimeOnly 'org.postgresql:postgresql'
+	implementation 'org.postgresql:postgresql'
 	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-jdbc-test'

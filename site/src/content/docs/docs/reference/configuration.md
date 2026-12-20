@@ -104,6 +104,21 @@ Default: `50000`
 How many accepted requests may wait at once. When the queue is full, Outpost
 [tells senders to back off](/docs/reference/sentry-compatibility/#responses).
 
+:::since{version="next"}
+### `OUTPOST_INGEST_WORKERS`
+
+Default: `2`
+
+How many workers process accepted requests in parallel. They share the database connection pool
+with queries and handle errors, logs and traces together.
+
+If most requests contain about 100 log records, try `8` workers and
+[`OUTPOST_INGEST_MAX_BATCH`](#outpost_ingest_max_batch) set to `50`. Each worker can then take
+about 5,000 rows at once. More workers use more memory and database connections. Smaller batches
+can slow down error ingestion. Check the queue depth and query latency under your usual load
+before keeping these settings.
+:::
+
 ### `OUTPOST_INGEST_MAX_BATCH`
 
 Default: `500`

@@ -41,6 +41,7 @@ outpost:
     max-envelope-decompressed-bytes: ${OUTPOST_INGEST_MAX_ENVELOPE_DECOMPRESSED_BYTES:20971520}
     spool-directory: ${OUTPOST_INGEST_SPOOL_DIRECTORY:${java.io.tmpdir}/outpost-ingest}
     queue-capacity: ${OUTPOST_INGEST_QUEUE_CAPACITY:50000}
+    workers: ${OUTPOST_INGEST_WORKERS:2}
     max-batch: ${OUTPOST_INGEST_MAX_BATCH:500}
     max-batch-rows: ${OUTPOST_INGEST_MAX_BATCH_ROWS:5000}
     shutdown-timeout: ${OUTPOST_INGEST_SHUTDOWN_TIMEOUT:25s}

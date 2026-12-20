@@ -21,7 +21,7 @@ POST /api/{project}/envelope/
   → Events / Logs / Transactions process each item
                                 ← log/span items in slices of what the RowBudget can still take
   → the shared RowBudget fills up to max-batch-rows (5 000) rows, then flushes:
-      each component stores its rows ← per-project advisory lock, then the inserts
+      each component stores its rows ← events take a per-project lock, logs use binary COPY for batches
       remove the spools whose rows that flush covered
 
   ingest-spool-reaper           ← outpost.ingest.spool-sweep-interval (5 min)
@@ -119,6 +119,7 @@ Scenarios, in `server/src/test/java/dev/outpost/bench/IngestBenchmark.java`:
 | `errorBurstThroughDrain` | How long do 32 clients take to send 36,000 errors and drain the queue, including in-flight writes? |
 | `newlineDelimitedErrorBurstThroughDrain` | Same errors with the optional item length omitted |
 | `errorEnvelopeStepLoad` | Sustained error events per second |
+| `logBurstThroughDrain` | Time to store 1.2 million log records from 32 clients, including the final queue drain. Each run starts with empty log and attribute catalog tables. The driver prepares envelopes before timing and checks both row and catalog counts afterward. |
 | `logEnvelopeStepLoad` | Log records per second (100 per envelope, as the SDKs batch them) |
 | `transactionEnvelopeStepLoad` | Transactions per second, each fanning out into spans |
 | `singleVersusMultiProjectThroughput` | Does throughput scale with projects? Isolates the per-project advisory lock |
@@ -556,3 +557,43 @@ Event timestamps determine the time range.
   accurate here; there is nothing to aggregate across.
 - `TODO.md` items #3, #6 and #8 — the ingest work this harness exists to justify
   and verify.
+
+
+## Binary COPY for log records, 2026-12-20
+
+Multi-row log batches stream to PostgreSQL in binary format. All indexes stay in place.
+To compare the worker settings on one machine, run these commands from `server/` with Docker running.
+
+```sh
+./gradlew ingestBenchmark --tests '*IngestBenchmark.logBurstThroughDrain' --tests '*IngestBenchmark.errorBurstThroughDrain'
+OUTPOST_INGEST_WORKERS=8 OUTPOST_INGEST_MAX_BATCH=50 ./gradlew ingestBenchmark --tests '*IngestBenchmark.logBurstThroughDrain' --tests '*IngestBenchmark.errorBurstThroughDrain'
+```
+
+Local PostgreSQL 17 Testcontainers fixture with `fsync=off`, one project, 32 clients.
+The figures are medians of three bursts after warm-up, with ranges in brackets.
+Each run includes time to drain outstanding requests. The log driver prebuilds 12,000 envelopes
+of 100 records each. Each error burst sends 36,000 envelopes with one event each.
+
+| Workers | Envelopes per drain | Log records/s | Error events/s |
+| ---: | ---: | ---: | ---: |
+| 2 | 500 | 89,771 (89,013–91,413) | 7,080 (6,057–7,246) |
+| 8 | 50 | 119,419 (101,582–136,705) | 4,351 (4,068–4,541) |
+
+Both runs use COPY for log batches. The 5,000-row cap is unchanged. At 100 log records per envelope,
+50 envelopes fill the budget. A single project's errors share an advisory lock, and reducing the
+batch size means more transactions for the same number of errors. Keep the two-worker default for
+mixed traffic and benchmark the smaller drains on log-heavy installations.
+
+For a separate durability check, I ran only `logBurstThroughDrain` on PostgreSQL 17 with
+`fsync=on`, `synchronous_commit=on`, `shared_buffers=512MB` and `max_wal_size=4GB`.
+I copied the same benchmark to `43b2a332` for the JDBC baseline. Each configuration started
+a fresh container. All eight indexes remained in place.
+
+| Writer | Workers | Envelopes per drain | Three runs, log records/s | Median | Relative |
+| --- | ---: | ---: | --- | ---: | ---: |
+| JDBC batch | 2 | 500 | 42,374 / 41,877 / 44,105 | 42,374 | 1.00× |
+| Binary COPY | 2 | 500 | 88,051 / 92,468 / 97,993 | 92,468 | 2.18× |
+| Binary COPY | 8 | 50 | 119,906 / 112,401 / 139,762 | 119,906 | 2.83× |
+
+These are short bursts on empty tables with repetitive bodies. The numbers say little about
+steady state on an installation with a large active partition.

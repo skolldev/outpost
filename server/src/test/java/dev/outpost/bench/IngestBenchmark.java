@@ -145,39 +145,68 @@ class IngestBenchmark {
 		measureBurst("newline", () -> envelopes.error("prod").replaceFirst(",\"length\":[0-9]+", ""));
 	}
 
-	private void measureBurst(String framing, Supplier<String> envelope) throws Exception {
+	@Test
+	void logBurstThroughDrain() throws Exception {
 		int clients = 32;
-		int perClient = 1125;
-		Supplier<HttpRequest> requests = request(0, envelope);
+		int perClient = 375;
+		List<HttpRequest> requests = new ArrayList<>();
+		for (int i = 0; i < clients * perClient; i++) {
+			requests.add(post(envelopeUri(0), envelopes.log("prod", LOG_RECORDS_PER_ITEM)));
+		}
+		for (int run = 0; run <= 3; run++) {
+			awaitDrain(Duration.ofMinutes(2));
+			jdbc.sql("TRUNCATE log_record, log_attribute_key").update();
+			int count = run == 0 ? 38 : perClient;
+			AtomicInteger next = new AtomicInteger();
+			double seconds = burst(clients, count, () -> requests.get(next.getAndIncrement()));
+			long stored = rowCount("log_record");
+			assertThat(stored).isEqualTo((long) clients * count * LOG_RECORDS_PER_ITEM);
+			assertThat(jdbc.sql("SELECT sum(record_count) FROM log_attribute_key").query(Long.class).single())
+				.isEqualTo(stored * 3);
+			System.out.printf("log burst %d: %d stored in %.3f s, %.1f rows/s through drain%n",
+					run, stored, seconds, stored / seconds);
+			if (run > 0) {
+				REPORT.condition("log burst " + run + " rows/s through drain", stored / seconds);
+			}
+		}
+	}
+
+	private double burst(int clients, int count, Supplier<HttpRequest> requests) throws Exception {
 		try (HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 				var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-			for (int run = 0; run <= 3; run++) {
-				drainAndClear();
-				int count = run == 0 ? 100 : perClient;
-				List<Future<?>> senders = new ArrayList<>();
-				long start = System.nanoTime();
-				for (int client = 0; client < clients; client++) {
-					senders.add(executor.submit(() -> {
-						for (int i = 0; i < count; i++) {
-							assertThat(http.send(requests.get(), HttpResponse.BodyHandlers.discarding()).statusCode())
-								.isEqualTo(200);
-						}
-						return null;
-					}));
-				}
-				for (Future<?> sender : senders) {
-					sender.get();
-				}
-				awaitDrain(Duration.ofMinutes(2));
-				double seconds = (System.nanoTime() - start) / 1e9;
-				long stored = rowCount("event");
-				assertThat(stored).isEqualTo(clients * count);
-				assertThat(jdbc.sql("SELECT sum(event_count) FROM issue").query(Long.class).single()).isEqualTo(stored);
-				System.out.printf("%s error burst %d: %d stored in %.3f s, %.1f rows/s through drain%n",
-						framing, run, stored, seconds, stored / seconds);
-				if (run > 0) {
-					REPORT.condition(framing + " burst " + run + " rows/s through drain", stored / seconds);
-				}
+			List<Future<?>> senders = new ArrayList<>();
+			long start = System.nanoTime();
+			for (int client = 0; client < clients; client++) {
+				senders.add(executor.submit(() -> {
+					for (int i = 0; i < count; i++) {
+						assertThat(http.send(requests.get(), HttpResponse.BodyHandlers.discarding()).statusCode())
+							.isEqualTo(200);
+					}
+					return null;
+				}));
+			}
+			for (Future<?> sender : senders) {
+				sender.get();
+			}
+			awaitDrain(Duration.ofMinutes(2));
+			return (System.nanoTime() - start) / 1e9;
+		}
+	}
+
+	private void measureBurst(String framing, Supplier<String> envelope) throws Exception {
+		int clients = 32;
+		Supplier<HttpRequest> requests = request(0, envelope);
+		for (int run = 0; run <= 3; run++) {
+			drainAndClear();
+			int count = run == 0 ? 100 : 1125;
+			double seconds = burst(clients, count, requests);
+			long stored = rowCount("event");
+			assertThat(stored).isEqualTo(clients * count);
+			assertThat(jdbc.sql("SELECT sum(event_count) FROM issue").query(Long.class).single()).isEqualTo(stored);
+			System.out.printf("%s error burst %d: %d stored in %.3f s, %.1f rows/s through drain%n",
+					framing, run, stored, seconds, stored / seconds);
+			if (run > 0) {
+				REPORT.condition(framing + " burst " + run + " rows/s through drain", stored / seconds);
 			}
 		}
 	}
