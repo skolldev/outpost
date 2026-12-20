@@ -1,0 +1,46 @@
+    2026-12-20T20:46:19.349+01:00  INFO 93960 --- [outpost] [    Test worker] dev.outpost.ingest.IngestWorkers         : ingest started: 2 workers, queue of 50000 envelopes, batches of up to 500 envelopes or 5000 rows
+    SAMPLE log x100 640 queue=1 outstanding=4
+    SAMPLE log x100 640 queue=0 outstanding=4
+    SAMPLE log x100 640 queue=0 outstanding=8
+    SAMPLE log x100 640 queue=1 outstanding=5
+    SAMPLE log x100 640 queue=0 outstanding=4
+    BACKLOG log x100 640 queue=0 outstanding=4
+    DRAINED log x100 640 stored=1920000 accepted=19200
+    log x100         640/s offered →  19200 ok,      0 429, depth     0, 63963 rows/s, 16987 MB allocated, 9448 store calls (p99 27 ms)
+    SAMPLE log x100 800 queue=2 outstanding=5
+    SAMPLE log x100 800 queue=1 outstanding=16
+    SAMPLE log x100 800 queue=49 outstanding=114
+    SAMPLE log x100 800 queue=20 outstanding=165
+    SAMPLE log x100 800 queue=393 outstanding=678
+    SAMPLE log x100 800 queue=813 outstanding=1215
+    BACKLOG log x100 800 queue=813 outstanding=1215
+    DRAINED log x100 800 stored=2400000 accepted=24000
+    log x100         800/s offered →  24000 ok,      0 429, depth   813, 75947 rows/s, 20610 MB allocated, 3912 store calls (p99 151 ms)
+    SAMPLE transaction 1600 queue=0 outstanding=2
+    SAMPLE transaction 1600 queue=0 outstanding=2
+    SAMPLE transaction 1600 queue=0 outstanding=1
+    SAMPLE transaction 1600 queue=0 outstanding=1
+    SAMPLE transaction 1600 queue=0 outstanding=1
+    SAMPLE transaction 1600 queue=0 outstanding=2
+    BACKLOG transaction 1600 queue=0 outstanding=0
+    DRAINED transaction 1600 stored=48000 accepted=48000
+    transaction     1600/s offered →  48000 ok,      0 429, depth     0, 1599 rows/s, 6128 MB allocated, 47417 store calls (p99 1 ms)
+    SAMPLE error 3200 queue=1 outstanding=16
+    SAMPLE error 3200 queue=4 outstanding=19
+    SAMPLE error 3200 queue=2 outstanding=17
+    SAMPLE error 3200 queue=6 outstanding=22
+    SAMPLE error 3200 queue=3 outstanding=17
+    SAMPLE error 3200 queue=4 outstanding=21
+    BACKLOG error 3200 queue=0 outstanding=4
+    DRAINED error 3200 stored=96000 accepted=96000
+    error           3200/s offered →  96000 ok,      0 429, depth     0, 3199 rows/s, 11908 MB allocated, 12272 store calls (p99 5 ms)
+    SAMPLE error 5000 queue=6 outstanding=48
+    SAMPLE error 5000 queue=132 outstanding=546
+    SAMPLE error 5000 queue=27 outstanding=97
+    SAMPLE error 5000 queue=4 outstanding=69
+    SAMPLE error 5000 queue=1 outstanding=67
+    SAMPLE error 5000 queue=8 outstanding=71
+    BACKLOG error 5000 queue=0 outstanding=62
+    DRAINED error 5000 stored=150000 accepted=150000
+    error           5000/s offered → 150000 ok,      0 429, depth     0, 4997 rows/s, 18343 MB allocated, 5480 store calls (p99 17 ms)
+BUILD SUCCESSFUL in 2m 57s
