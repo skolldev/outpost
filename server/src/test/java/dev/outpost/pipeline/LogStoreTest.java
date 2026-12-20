@@ -20,6 +20,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -42,15 +43,17 @@ class LogStoreTest {
 
 	@Test
 	void upsertsTheEnvironmentAndReleaseOncePerBatch() {
+		when(jdbc.execute(any(ConnectionCallback.class))).thenReturn(500L);
 		store.store(batch(500));
 
 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
-		verify(jdbc).batchUpdate(contains("INTO log_record"), any(List.class));
+		verify(jdbc).execute(any(ConnectionCallback.class));
 	}
 
 	@Test
 	void ensuresThePartitionForEveryRecordsWeekInOneCall() {
+		when(jdbc.execute(any(ConnectionCallback.class))).thenReturn(500L);
 		store.store(batch(500));
 
 		@SuppressWarnings("unchecked")
@@ -60,14 +63,25 @@ class LogStoreTest {
 	}
 
 	@Test
+	void retriesAShortCopyBeforePublishing() {
+		when(jdbc.execute(any(ConnectionCallback.class))).thenReturn(2L);
+		List<ProcessedLog> records = batch(3);
+
+		store.store(records);
+
+		verify(jdbc, times(3)).update(contains("INTO log_record"), any(Object[].class));
+		records.forEach(record -> verify(tail).publish(List.of(record)));
+	}
+
+	@Test
 	void theIndividualRetryDoesNotRecheckPartitions() {
-		when(jdbc.batchUpdate(contains("INTO log_record"), any(List.class)))
+		when(jdbc.execute(any(ConnectionCallback.class)))
 			.thenThrow(new DataIntegrityViolationException("poison record"));
 
 		store.store(batch(3));
 
 		verify(partitions, times(1)).ensurePartitions(eq(PartitionManager.LOG_RECORD), any(Collection.class));
-		verify(jdbc, times(4)).batchUpdate(contains("INTO log_record"), any(List.class));
+		verify(jdbc, times(3)).update(contains("INTO log_record"), any(Object[].class));
 	}
 
 	private List<ProcessedLog> batch(int size) {

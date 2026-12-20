@@ -6,6 +6,7 @@ import dev.outpost.db.PartitionManager;
 import dev.outpost.ingest.IngestMetrics;
 import java.sql.Timestamp;
 import java.util.List;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -62,12 +63,17 @@ public class LogStore {
 
 	private void storeAll(List<ProcessedLog> batch) {
 		origins.ensure(batch);
-		List<Object[]> rows = batch.stream()
-			.map(record -> new Object[] { record.id(), record.projectId(), record.environment(),
+		if (batch.size() == 1) {
+			ProcessedLog record = batch.getFirst();
+			jdbc.update(LOG_INSERT, record.id(), record.projectId(), record.environment(),
 					Timestamp.from(record.timestamp()), record.traceId(), record.spanId(), record.level(),
-					record.severityNumber(), record.body(), json(record), record.release() })
-			.toList();
-		jdbc.batchUpdate(LOG_INSERT, rows);
+					record.severityNumber(), record.body(), json(record), record.release());
+			return;
+		}
+		long copied = jdbc.execute((ConnectionCallback<Long>) connection -> LogRecordCopy.write(connection, batch, mapper));
+		if (copied != batch.size()) {
+			throw new IllegalStateException("PostgreSQL copied " + copied + " of " + batch.size() + " log records");
+		}
 	}
 
 	private String json(ProcessedLog record) {
