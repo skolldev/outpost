@@ -32,6 +32,22 @@ An item over 1 MiB fails the whole envelope with a `413`. An attachment over 1 M
 
 Telemetry with a timestamp outside these limits is stored with the time it arrived.
 
+:::since{version="next"}
+## Open connections
+
+Every open connection uses memory, so the limit follows the memory limit of the Outpost container:
+
+| Memory limit | Open connections |
+| ------------ | ---------------- |
+| 512 MB       | about 500        |
+| 1 GB         | about 1,000      |
+| 2 GB         | about 2,000      |
+| 8 GB or more | 8,192            |
+
+At the limit, up to 1,000 new connections wait until others close, and any beyond that fail. Once half of the
+limit is in use, Outpost closes each connection after its response, so that idle clients cannot use it up.
+:::
+
 ## Source maps
 
 | Limit                                       | Value   |

@@ -17,6 +17,10 @@ Both endpoints are on the main port, `8080`, and need no sign-in.
 They return `503` otherwise. An unreachable database fails `/readyz` but not `/healthz`, so it does not
 make an orchestrator restart Outpost.
 
+Under heavy load, a new connection to port `8080` can wait longer than a probe does. For a liveness probe that
+restarts Outpost, use `GET /actuator/health/liveness` on the [management port](#metrics) instead. It checks the
+same as `/healthz`.
+
 The image has no shell or `curl`, so a health check that runs a command inside the container does not
 work.
 
