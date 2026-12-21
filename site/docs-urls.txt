@@ -23,6 +23,7 @@
 /docs/features/performance/#next
 /docs/features/performance/#what-to-look-for
 /docs/features/releases/
+/docs/features/releases/#compare-two-versions
 /docs/features/releases/#get-data-into-outpost
 /docs/features/releases/#next
 /docs/features/releases/#what-to-look-for
@@ -38,6 +39,14 @@
 /docs/guides/running/back-up-and-restore/#back-up
 /docs/guides/running/back-up-and-restore/#next
 /docs/guides/running/back-up-and-restore/#restore
+/docs/guides/running/check-system-health/
+/docs/guides/running/check-system-health/#data-retention
+/docs/guides/running/check-system-health/#database
+/docs/guides/running/check-system-health/#discarded-by-sdks
+/docs/guides/running/check-system-health/#ingest
+/docs/guides/running/check-system-health/#next
+/docs/guides/running/check-system-health/#storage
+/docs/guides/running/check-system-health/#uptime-checker
 /docs/guides/running/deploy-docker-compose/
 /docs/guides/running/deploy-docker-compose/#next
 /docs/guides/running/deploy-docker-compose/#put-https-in-front
@@ -92,6 +101,7 @@
 /docs/guides/using/find-a-slow-request/#pick-a-transaction-group
 /docs/guides/using/investigate-a-regression/
 /docs/guides/using/investigate-a-regression/#compare-individual-events
+/docs/guides/using/investigate-a-regression/#compare-the-two-versions
 /docs/guides/using/investigate-a-regression/#establish-the-rollout-window
 /docs/guides/using/investigate-a-regression/#next
 /docs/guides/using/investigate-a-regression/#test-the-suspected-change
@@ -218,6 +228,7 @@
 /docs/learn/releases-and-symbolication/
 /docs/learn/releases-and-symbolication/#artifact-bundles
 /docs/learn/releases-and-symbolication/#debug-ids
+/docs/learn/releases-and-symbolication/#first-seen
 /docs/learn/releases-and-symbolication/#next
 /docs/learn/releases-and-symbolication/#releases
 /docs/learn/releases-and-symbolication/#when-the-map-arrives
@@ -352,6 +363,7 @@
 /docs/reference/configuration/#outpost_ingest_spool_directory
 /docs/reference/configuration/#outpost_ingest_spool_max_age
 /docs/reference/configuration/#outpost_ingest_spool_sweep_interval
+/docs/reference/configuration/#outpost_ingest_workers
 /docs/reference/configuration/#outpost_management_port
 /docs/reference/configuration/#outpost_mcp_query_timeout_seconds
 /docs/reference/configuration/#outpost_public_url
