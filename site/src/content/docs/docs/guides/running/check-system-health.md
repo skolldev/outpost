@@ -1,7 +1,7 @@
 ---
 title: Check system health
 description: See whether Outpost is keeping up with ingest, how big its database is, and whether cleanup ran.
-since: next
+since: "0.6"
 sidebar:
   order: 8
 ---

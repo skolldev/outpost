@@ -14,11 +14,7 @@ A release identifies one version of one project's code. Outpost creates the rele
 first names it or when `sentry-cli` creates it. A source map upload can arrive before any customer
 runs that version.
 
-:::until{version="next"}
-This is why **First seen** in [Releases](/docs/features/releases/) can precede the deployment.
-:::
-
-:::since{version="next"}
+:::since{version="0.6"}
 This is why **Created** in [Releases](/docs/features/releases/) can precede the deployment.
 
 ### First seen

@@ -14,12 +14,7 @@ Suppose customers see an invalid date in their invoice again after you deploy
 Check your deployment history for when the rollout started and finished. In **Releases**,
 select the billing project and check the exact version names.
 
-:::until{version="next"}
-**First seen** can reflect a [source map upload](/docs/learn/releases-and-symbolication/#releases)
-before the rollout.
-:::
-
-:::since{version="next"}
+:::since{version="0.6"}
 **Created** can reflect a [source map upload](/docs/learn/releases-and-symbolication/#releases)
 before the rollout. Select the version to see when it was
 [first seen](/docs/learn/releases-and-symbolication/#first-seen) in `production`. That is when
@@ -29,7 +24,7 @@ Outpost first received telemetry from it there, not when it was deployed.
 During a gradual rollout, both versions can serve requests at the same time. An error
 after the deploy started could still come from the old version.
 
-:::since{version="next"}
+:::since{version="0.6"}
 ## Compare the two versions
 
 1. In **Releases**, select the billing project and open `billing@2.8.0`. Choose `production` in the
@@ -53,7 +48,7 @@ and why **Not seen on this Release** does not mean fixed.
    beside each timestamp. Compare the release, failing function and input recorded in
    **Breadcrumbs**, if available.
 
-:::since{version="next"}
+:::since{version="0.6"}
 To list only the issues seen on one version, choose it in the **All releases** menu, or select the
 [**Issues** number](/docs/features/releases/#what-to-look-for) beside the version in **Releases**.
 With `production` selected, the list holds only issues that had an event on that version in

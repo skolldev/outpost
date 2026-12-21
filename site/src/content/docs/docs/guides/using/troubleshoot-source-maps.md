@@ -16,11 +16,7 @@ build output from that deploy so you can compare it with what the browser loaded
    **Missing debug IDs**. Note the entry for that file and its URL.
 3. Open **Releases** and select the same project.
 
-   :::until{version="next"}
-   Expand the matching **Version**.
-   :::
-
-   :::since{version="next"}
+   :::since{version="0.6"}
    Select the matching **Version** to open its page.
    :::
 

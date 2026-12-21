@@ -11,7 +11,7 @@ logs and traces.
 
 ## Measure database growth
 
-:::since{version="next"}
+:::since{version="0.6"}
 **Settings → System health** shows the database size and how much telemetry each recent week
 stored. [Check system health](/docs/guides/running/check-system-health/) explains it.
 :::

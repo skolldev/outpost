@@ -9,12 +9,7 @@ import GuideScreenshot from '../../../../docs/GuideScreenshot.astro';
 import light from '../../../../assets/screens/releases-light.png';
 import dark from '../../../../assets/screens/releases-dark.png';
 
-:::until{version="next"}
-Open **Releases** and choose a project to see its versions. Expand a version to check the files
-uploaded for that build. This is a good place to start when stack traces become unreadable after a deploy.
-:::
-
-:::since{version="next"}
+:::since{version="0.6"}
 Open **Releases** and choose a project to see its versions. Select a version to open its own page,
 which lists the files uploaded for that build and links to the issues, logs and performance data
 of that version. This is a good place to start when stack traces become unreadable after a deploy.
@@ -26,15 +21,7 @@ of that version. This is a good place to start when stack traces become unreadab
 
 ## What to look for
 
-:::until{version="next"}
-- **First seen** tells you when Outpost first learned about a version. Check your deployment history
-  for the actual rollout time.
-- **Issues** counts the issues reported for each version. To check for a regression, open the
-  [issue](/docs/features/issues/) and [compare events across releases](/docs/guides/using/investigate-an-error/#check-whos-affected).
-  An issue can span more than one release.
-:::
-
-:::since{version="next"}
+:::since{version="0.6"}
 - **Created** tells you when Outpost first learned about a version, which can be a source map
   upload. Check your deployment history for the actual rollout time.
 - **First seen**, on a version's own page, lists when Outpost first received telemetry from that
@@ -49,7 +36,7 @@ of that version. This is a good place to start when stack traces become unreadab
 - If a stack trace still points to a minified file, compare the [Debug IDs](/docs/learn/releases-and-symbolication/#debug-ids)
   on the uploaded files with the build you deployed.
 
-:::since{version="next"}
+:::since{version="0.6"}
 ## Compare two versions
 
 A version's page compares it with a baseline: another version of the same project. Outpost picks

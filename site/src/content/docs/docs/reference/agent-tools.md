@@ -57,15 +57,7 @@ Lists with pages, except `get_trace`, also return `returned`, the number of rows
 
 ### `list_projects`
 
-:::until{version="next"}
-Lists every project with its environment names and up to 10 recent release versions. The other tools
-filter by these values. It takes no inputs.
-
-It does not report when a release was created or deployed. Outpost often creates a release before it is
-deployed, for example when source maps are uploaded.
-:::
-
-:::since{version="next"}
+:::since{version="0.6"}
 Lists every project with its environment names and up to 10 recent releases. The other tools
 filter by these values. It takes no inputs.
 
@@ -95,12 +87,8 @@ and last seen after it starts.
 | `project_slugs`, `from`, `to`, `cursor` |             | see [shared inputs](#shared-inputs)                                              |
 
 - An issue can be listed without an event inside the window, when it occurred only before and after it.
-:::until{version="next"}
-- `environments` and `release` look at all of an issue's events, not only those in the window. One event
-  can match the environment and another the release.
-:::
 
-:::since{version="next"}
+:::since{version="0.6"}
 - `environments` looks at all of an issue's events, not only those in the window.
 - With `release`, an issue is listed when it has an event on that version, in one of `environments`
   when those are given. The window then applies to when the issue was first and last seen on that
