@@ -65,6 +65,12 @@ from; the ADRs it cites hold the reasons.
   methods on `core/api.ts` returning `Observable`; an endpoint read only
   through `httpResource` has no method there. Every response type is an
   interface in `core/models.ts` with **snake_case** fields matching the JSON.
+- Issue status: every change goes through `IssueTriage` (`core/issue-triage.ts`):
+  `plan()` says what Resolve or Mute would do, `apply()` does it. A page that shows
+  Issues registers `onChanged()` in its constructor and hears every change, Undo
+  included, whichever page made it. It applies the change to what it already
+  shows and otherwise loads again (`keysetList`'s `restart()`), because a request
+  in flight may predate the change.
 - Styling: Tailwind v4; semantic tokens only (`CODING_STANDARDS.md`); `pnpm lint` rejects a `var(--…)` that no stylesheet defines.
 - No charting library: sparklines/stripes are hand-rolled SVG or %-positioned
   divs (`shared/sparkline.ts`, trace waterfall + `hlm-popover` hover pattern

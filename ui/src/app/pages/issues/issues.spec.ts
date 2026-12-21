@@ -104,6 +104,16 @@ function issueLink(title: string): HTMLElement {
   return screen.getByRole('link', { name: title });
 }
 
+const isListStatus = (region: HTMLElement) => region.id !== 'issues-triage-announcement';
+
+function listStatus(): HTMLElement {
+  return screen.getAllByRole('status').find(isListStatus)!;
+}
+
+function triageStatus(): HTMLElement {
+  return screen.getAllByRole('status').find((region) => !isListStatus(region))!;
+}
+
 function shortcutRows(dialog: HTMLElement): string[] {
   return [...dialog.querySelectorAll('dt')].map((term) => {
     const keys = [...term.nextElementSibling!.querySelectorAll('kbd')].map((k) => k.textContent);
@@ -349,9 +359,7 @@ describe('IssuesPage', () => {
     await renderIssues();
 
     await waitFor(() =>
-      expect(screen.getByRole('status')).toHaveTextContent(
-        new RegExp(`^${label.replace('+', '\\+')}$`),
-      ),
+      expect(listStatus()).toHaveTextContent(new RegExp(`^${label.replace('+', '\\+')}$`)),
     );
   });
 
@@ -362,7 +370,7 @@ describe('IssuesPage', () => {
     await screen.findByRole('heading', {
       name: 'No unresolved issues match “boom” in the last 14 days.',
     });
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(listStatus()).toHaveTextContent(
       /^No unresolved issues match “boom” in the last 14 days\.$/,
     );
   });
@@ -372,7 +380,7 @@ describe('IssuesPage', () => {
     await renderIssues();
 
     await screen.findByRole('heading', { name: 'No issues yet.' });
-    expect(screen.getByRole('status')).toHaveTextContent(/^No issues yet\.$/);
+    expect(listStatus()).toHaveTextContent(/^No issues yet\.$/);
   });
 
   it('announces nothing while the list is still loading', async () => {
@@ -381,7 +389,7 @@ describe('IssuesPage', () => {
     await renderIssues();
 
     await list.requested;
-    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    expect(listStatus()).toHaveTextContent(/^$/);
     list.release();
   });
 
@@ -579,11 +587,11 @@ describe('IssuesPage', () => {
       await screen.findByRole('heading', { name: 'Couldn’t load issues.' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /No .*issues/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/^Couldn’t load issues\.$/);
+    expect(listStatus()).toHaveTextContent(/^Couldn’t load issues\.$/);
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('TypeError: cannot read x')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/^1 issue$/);
+    expect(listStatus()).toHaveTextContent(/^1 issue$/);
     expect(
       screen.queryByRole('heading', { name: 'Couldn’t load issues.' }),
     ).not.toBeInTheDocument();
@@ -1186,6 +1194,13 @@ describe('IssuesPage keyboard triage', () => {
     expect(trail.positionOf(3)).toMatchObject({ index: 2, total: 3 });
   });
 
+  it('stops waiting for an issue that was the last on the list and left it', async () => {
+    const trail = await renderReturningTo(2, [ISSUE], [1, 2]);
+
+    await waitFor(() => expect(trail.positionOf(1)).toMatchObject({ index: 0, total: 1 }));
+    expect(trail.returnCandidates()).toEqual([]);
+  });
+
   it('stops loading towards a returning issue the list no longer reaches', async () => {
     const requests = recordPages({ first: page([ISSUE], 'two'), two: page([SECOND], 'three') });
     const cursors: (string | null)[] = [];
@@ -1437,6 +1452,46 @@ describe('IssuesPage list triage', () => {
     await waitFor(() => expect(titles()).toEqual([ISSUE.title, SECOND.title, THIRD.title]));
   });
 
+  it('announces each change, a repeated one included, and its Undo', async () => {
+    const { user } = await renderThree();
+    const region = triageStatus();
+    const announced: string[] = [];
+    const observer = new MutationObserver(() => announced.push(region.textContent!.trim()));
+    observer.observe(region, { characterData: true, childList: true, subtree: true });
+    expect(region).toHaveTextContent(/^$/);
+
+    await user.keyboard('jr');
+    await waitFor(() => expect(titles()).toHaveLength(2));
+    await waitFor(() => expect(issueLink(SECOND.title)).toHaveFocus());
+    await user.keyboard('r');
+    await waitFor(() => expect(titles()).toHaveLength(1));
+    await user.keyboard('z');
+    await waitFor(() => expect(titles()).toHaveLength(2));
+    observer.disconnect();
+
+    const resolved = 'Issue resolved. It reopens if a new event arrives.';
+    expect(announced).toEqual([
+      resolved,
+      '',
+      resolved,
+      '',
+      'Status change undone. The issue is back as it was.',
+    ]);
+  });
+
+  it('announces nothing for a change that failed after one that worked', async () => {
+    const { user } = await renderThree();
+    await user.keyboard('jr');
+    await waitFor(() => expect(triageStatus()).toHaveTextContent('Issue resolved.'));
+    server.use(http.patch(`${BASE}/issues/:id`, () => new HttpResponse(null, { status: 500 })));
+
+    await user.keyboard('jr');
+
+    await waitFor(() => expect(feedback.error).toHaveBeenCalled());
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(triageStatus()).toHaveTextContent(/^$/);
+  });
+
   it('keeps an undone row out of a list searched for something else since', async () => {
     const { patched, user } = await renderThree();
     await user.keyboard('jjr');
@@ -1479,7 +1534,7 @@ describe('IssuesPage list triage', () => {
     expect(within(selectedBar()).getByText('1 selected')).toBeInTheDocument();
     await user.keyboard('{Shift>}J{/Shift}');
     expect(within(selectedBar()).getByText('2 selected')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('2 issues selected.');
+    expect(listStatus()).toHaveTextContent('2 issues selected.');
     await user.keyboard('r');
 
     await waitFor(() => expect(titles()).toEqual([THIRD.title]));
@@ -1623,6 +1678,34 @@ describe('IssuesPage list triage', () => {
     await user.keyboard('r');
 
     await waitFor(() => expect(patched).toEqual(['1:resolved']));
+    await waitFor(() => expect(selectedBar()).toHaveTextContent('2 selected'));
+  });
+
+  it('triages a listed row in place while a further page loads', async () => {
+    const pages = recordPages({ first: page([ISSUE, SECOND], 'two'), two: page([THIRD]) });
+    const patched = serveList([ISSUE, SECOND, THIRD]);
+    const cursors: (string | null)[] = [];
+    const further = held();
+    server.use(
+      http.get(`${BASE}/issues`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get('cursor');
+        cursors.push(cursor);
+        return cursor ? further.answer(() => pages(cursor)) : pages(null);
+      }),
+    );
+    await renderIssues();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Load more' }));
+    await further.requested;
+    issueLink(ISSUE.title).focus();
+
+    await user.keyboard('r');
+
+    await waitFor(() => expect(titles()).toEqual([SECOND.title]));
+    expect(patched).toEqual(['1:resolved']);
+    further.release();
+    await waitFor(() => expect(titles()).toEqual([SECOND.title, THIRD.title]));
+    expect(cursors).toEqual([null, 'two']);
   });
 
   it('keeps a triaged row on the All tab and shows its new status', async () => {

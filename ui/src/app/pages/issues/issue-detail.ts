@@ -49,15 +49,8 @@ import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
 import { GlobalFilters, environmentPhrase } from '../../core/filters';
 import { logContextParams, traceLogsParams } from '../../core/log-context';
-import {
-  DROPPING,
-  IssueStatusChanges,
-  MUTED,
-  RESOLVED,
-  UNRESOLVED,
-  statusOutcome,
-} from '../../core/issue-status';
 import { IssuePosition, IssueTrail } from '../../core/issue-trail';
+import { IssueTriage, TriageAction, TriageChange, TriagePlan } from '../../core/issue-triage';
 import { PageTitle } from '../../core/page-title';
 import { ProjectsStore } from '../../core/projects';
 import {
@@ -67,7 +60,6 @@ import {
   EventFrequencyFilters,
   EventPage,
   IssueDetail,
-  IssueState,
   LogFilters,
   LogRecord,
   SentryException,
@@ -140,7 +132,7 @@ export class IssueDetailPage {
   private readonly monitoring = inject(SelfMonitoring);
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
-  private readonly statusChanges = inject(IssueStatusChanges);
+  private readonly triage = inject(IssueTriage);
   readonly filters = inject(GlobalFilters);
   private readonly projects = inject(ProjectsStore);
   private readonly trail = inject(IssueTrail);
@@ -155,6 +147,7 @@ export class IssueDetailPage {
   private readonly url = urlState({ event: param.string() });
   readonly eventId = this.url.select('event');
   private loadedIssue: string | null = null;
+  private issueRequests = 0;
   private shownEventId: string | null = null;
   private eventRequests = 0;
   private revealOnLoad = false;
@@ -171,13 +164,13 @@ export class IssueDetailPage {
   readonly eventLogs = signal<LogRecord[] | null>(null);
   readonly logsFailed = signal(false);
   readonly announcement = signal('');
-  readonly statusPending = this.statusChanges.pending;
+  readonly statusPending = this.triage.pending;
+  readonly resolvePlan = computed(() => this.planFor('resolve'));
+  readonly mutePlan = computed(() => this.planFor('mute'));
   readonly dropConfirmOpen = signal(false);
   readonly shortcutsOpen = signal(false);
   readonly shortcuts = DETAIL_SHORTCUTS;
   readonly keys = DETAIL_KEYS;
-  readonly MUTED = MUTED;
-  readonly DROPPING = DROPPING;
   readonly ariaKeys = ariaKeys;
   readonly hint = hint;
   readonly loadingMoreIssues = signal(false);
@@ -215,6 +208,7 @@ export class IssueDetailPage {
   );
 
   constructor() {
+    this.triage.onChanged((change) => this.onTriaged(change));
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect(() => {
       const id = this.id();
@@ -251,7 +245,6 @@ export class IssueDetailPage {
   }
 
   private actionFor(command: DetailCommand): (() => void) | null {
-    const issue = this.issue();
     const event = this.event();
     const position = this.position();
     switch (command) {
@@ -266,13 +259,12 @@ export class IssueDetailPage {
         return link ? () => link.nativeElement.click() : null;
       }
       case 'resolve':
-        if (!issue || issue.status === 'muted') return null;
-        return () => this.setStatus(this.resolveTarget(issue));
-      case 'mute':
-        if (!issue) return null;
-        return () => this.setStatus(this.muteTarget(issue));
+      case 'mute': {
+        const plan = this.planFor(command);
+        return plan && (() => this.apply(plan));
+      }
       case 'undo':
-        return this.statusChanges.canUndo() ? () => void this.statusChanges.undo() : null;
+        return this.triage.canUndo() ? () => void this.triage.undo() : null;
       case 'newerEvent':
         return event?.next_event_id ? () => void this.goTo(event.next_event_id!) : null;
       case 'olderEvent':
@@ -449,6 +441,7 @@ export class IssueDetailPage {
   }
 
   private async loadIssue(issueId: number): Promise<void> {
+    const request = ++this.issueRequests;
     this.announcement.set('');
     this.eventRequests++;
     this.issue.set(null);
@@ -463,9 +456,12 @@ export class IssueDetailPage {
     try {
       issue = await firstValueFrom(this.api.issue(issueId));
     } catch (error) {
-      this.issueProblem.set(isNotFound(error) ? 'not-found' : 'failed');
+      if (request === this.issueRequests) {
+        this.issueProblem.set(isNotFound(error) ? 'not-found' : 'failed');
+      }
       return;
     }
+    if (request !== this.issueRequests) return;
     this.issue.set(issue);
     void this.placeInList(issue);
     await this.showEvent();
@@ -674,35 +670,35 @@ export class IssueDetailPage {
     }
   }
 
-  resolveTarget(issue: IssueState): IssueState {
-    return issue.status === 'resolved' ? UNRESOLVED : RESOLVED;
+  statusHint(plan: TriagePlan, shortcut: Shortcut): string {
+    return `${plan.outcome.consequence} Shortcut: ${shortcut.keys.map(keyLabel).join(' or ')}`;
   }
 
-  muteTarget(issue: IssueState): IssueState {
-    return issue.status === 'muted' ? UNRESOLVED : MUTED;
-  }
-
-  statusHint(from: IssueState, target: IssueState, shortcut: Shortcut): string {
-    const { consequence } = statusOutcome(target, [from]);
-    return `${consequence} Shortcut: ${shortcut.keys.map(keyLabel).join(' or ')}`;
+  apply(plan: TriagePlan): void {
+    void this.triage.apply(plan);
   }
 
   confirmDrop(): void {
     this.dropConfirmOpen.set(false);
-    this.setStatus(DROPPING);
+    this.setDropping(true);
   }
 
-  setStatus(target: IssueState): void {
+  setDropping(drops: boolean): void {
     const issue = this.issue();
-    if (!issue) return;
-    void this.statusChanges
-      .change([issue], target, (updated) => {
-        const mine = updated.find((candidate) => candidate.id === this.issue()?.id);
-        if (mine) this.issue.set(mine);
-      })
-      .then((outcome) => {
-        if (outcome) this.announcement.set(`${outcome.message} ${outcome.consequence}`);
-      });
+    if (issue) void this.triage.setDropping(issue, drops);
+  }
+
+  private planFor(action: TriageAction): TriagePlan | null {
+    const issue = this.issue();
+    return issue && this.triage.plan([issue], action);
+  }
+
+  private onTriaged({ issues, outcome }: TriageChange): void {
+    const mine = issues.find((issue) => issue.id === Number(this.id()));
+    if (!mine) return;
+    if (this.issue()) this.issue.set(mine);
+    else this.reload();
+    this.announcement.set(`${outcome.message} ${outcome.consequence}`);
   }
 }
 

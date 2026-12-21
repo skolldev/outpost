@@ -1534,8 +1534,9 @@ describe('IssueDetailPage', () => {
     const user = userEvent.setup();
 
     const region = await screen.findByRole('status');
+    const mute = await screen.findByRole('button', { name: 'Mute' });
     expect(region).toHaveTextContent(/^$/);
-    await user.click(screen.getByRole('button', { name: 'Mute' }));
+    await user.click(mute);
 
     await waitFor(() =>
       expect(region).toHaveTextContent(
@@ -1771,6 +1772,36 @@ describe('IssueDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Issue not found' })).toBeInTheDocument();
     expect(screen.queryByText('checkout')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['answer', () => HttpResponse.json(ISSUE)],
+    ['failure', () => new HttpResponse(null, { status: 500 })],
+  ])('ignores a late %s of the issue the page has left', async (_, respond) => {
+    seedHandlers();
+    const first = held();
+    const second = held();
+    server.use(
+      http.get(`${BASE}/issues/:id`, ({ params }) =>
+        params['id'] === '1'
+          ? first.answer(respond)
+          : second.answer(() =>
+              HttpResponse.json({ ...ISSUE, id: 2, title: 'RangeError: other issue' }),
+            ),
+      ),
+    );
+    const { rerender } = await renderDetail();
+    await first.requested;
+    await rerender({ inputs: { id: '2' }, partialUpdate: true });
+    await second.requested;
+
+    first.release();
+    await first.answered;
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
+    second.release();
+    expect(await screen.findByRole('heading', { name: /other issue/ })).toBeInTheDocument();
   });
 
   it('drops the previous issue’s event when the next issue’s events fail', async () => {

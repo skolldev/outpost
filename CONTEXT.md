@@ -164,6 +164,10 @@ _Avoid_: Ignored, suppressed, snoozed, archived
 A choice, made only for a muted Issue and confirmed separately, that Events with its Fingerprint are discarded at ingest instead of stored. Outpost counts what it dropped and when the last dropped Event occurred, but the dropped Events themselves cannot be recovered. Unmuting an Issue stops it dropping.
 _Avoid_: Ignoring, filtering, discarding (as the name of the choice)
 
+**Triage**:
+Deciding what an Issue needs by changing its Issue status: resolving it, muting it, or reversing either. Dropping new Events is a separate choice, not part of Triage.
+_Avoid_: Handling, processing
+
 **Event**:
 One captured error or error-like occurrence belonging to exactly one Issue and one Project.
 _Avoid_: Telemetry item, log

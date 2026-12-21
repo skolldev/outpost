@@ -53,4 +53,21 @@ describe('Feedback', () => {
     expect(error).toHaveBeenCalledWith('Failed.', { duration: 10_000 });
     error.mockRestore();
   });
+
+  it('emits an error toast whose button runs its action, and returns its id', () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('t2');
+    const run = vi.fn();
+
+    const id = new Feedback().error('Failed.', { label: 'Undo', run });
+
+    expect(id).toBe('t2');
+    expect(error).toHaveBeenCalledWith('Failed.', {
+      duration: 10_000,
+      action: { label: 'Undo', onClick: expect.any(Function) },
+    });
+    expect(run).not.toHaveBeenCalled();
+    error.mock.calls[0][1]!.action!.onClick(new MouseEvent('click'));
+    expect(run).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
 });
