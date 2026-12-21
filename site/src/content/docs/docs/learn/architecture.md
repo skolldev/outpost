@@ -1,5 +1,6 @@
 ---
 title: Architecture and deployment
+seoTitle: Outpost Architecture – One Container and PostgreSQL
 description: How one Outpost process accepts telemetry, queues work and stores it in PostgreSQL.
 sidebar:
   order: 1

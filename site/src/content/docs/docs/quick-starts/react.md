@@ -1,5 +1,6 @@
 ---
 title: Send errors from React
+seoTitle: React Error Tracking with the Sentry SDK
 description: Connect a React 19 browser app to Outpost with the Sentry SDK and check your first error.
 sidebar:
   label: React

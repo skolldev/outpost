@@ -1,0 +1,93 @@
+---
+import { GITHUB_URL } from '../consts';
+import DocsLink from './DocsLink.astro';
+
+const questions = [
+  {
+    question: 'Is Outpost a self-hosted alternative to Sentry?',
+    answer:
+      'Yes, for error tracking, logs, traces, releases and uptime monitoring. Outpost runs on your own server and accepts telemetry from Sentry SDKs. It leaves out some Sentry features, such as session replay, profiling and cron monitoring.',
+    link: { href: '/docs/learn/what-outpost-is/', label: 'What Outpost is, and what it leaves out' },
+  },
+  {
+    question: 'Can I keep my existing Sentry SDK?',
+    answer:
+      "Yes. Create an Outpost project and replace your app's Sentry DSN with the project's Outpost DSN. The rest of the SDK setup stays the same.",
+    link: { href: '/docs/quick-starts/connect-your-app/', label: 'Connect your app' },
+  },
+  {
+    question: 'What infrastructure does Outpost require?',
+    answer:
+      'One Outpost container and one PostgreSQL database. Outpost needs no Kafka, Redis, ClickHouse or object storage.',
+    link: { href: '/docs/learn/architecture/', label: 'How Outpost runs' },
+  },
+  {
+    question: 'Can I run Outpost on a small VPS?',
+    answer:
+      'Outpost and PostgreSQL can share one server. We have not published minimum hardware requirements yet. How much memory and disk you need depends on how much telemetry you send and how long you keep it.',
+    link: { href: '/docs/guides/running/estimate-storage/', label: 'Estimate storage requirements' },
+  },
+  {
+    question: 'Does Outpost support OpenTelemetry?',
+    answer:
+      'Yes, for logs and traces over OTLP/HTTP. Outpost does not accept OpenTelemetry metrics, and OpenTelemetry exceptions do not create issues. Use a Sentry SDK for error tracking.',
+    link: { href: '/docs/quick-starts/opentelemetry/', label: 'Send data with OpenTelemetry' },
+  },
+  {
+    question: 'Can I migrate historical events from Sentry?',
+    answer:
+      'No. Outpost starts with the first event each app sends to it, and your existing issues, events and settings stay in Sentry. Keep your Sentry account for as long as you need that history.',
+    link: { href: '/docs/guides/using/move-from-sentry/', label: 'How to move from Sentry' },
+  },
+  {
+    question: 'Does Outpost support session replay?',
+    answer:
+      'No. If an SDK still sends replays, Outpost ignores them without an error. Turn replay off in the SDK to save the traffic.',
+    link: { href: '/docs/reference/sentry-compatibility/', label: 'Sentry compatibility' },
+  },
+  {
+    question: 'Does Outpost support high availability?',
+    answer:
+      'No. Outpost runs as a single instance, so an upgrade or restart interrupts it. Telemetry sent in between is lost unless the SDK retries.',
+    link: { href: '/docs/reference/limits/', label: 'Limits' },
+  },
+  {
+    question: 'Is Outpost free and open source?',
+    answer:
+      'Yes. Outpost is free to run, and its source code is on GitHub under the AGPL-3.0 license.',
+    link: { href: GITHUB_URL, label: 'Outpost on GitHub' },
+  },
+];
+---
+
+<section id="faq" class="mx-auto max-w-6xl px-5 py-20">
+  <h2 class="max-w-2xl text-3xl font-semibold sm:text-4xl">Frequently asked questions</h2>
+
+  <div class="mt-10 max-w-3xl divide-y divide-border border-y border-border">
+    {
+      questions.map(({ question, answer, link }) => (
+        <details class="group">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <h3 class="font-medium text-foreground">{question}</h3>
+            <svg
+              class="size-5 shrink-0 text-muted-foreground transition group-open:rotate-180 motion-reduce:transition-none"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="pb-5">
+            <p class="text-muted-foreground">{answer}</p>
+            <DocsLink class="mt-3" {...link} />
+          </div>
+        </details>
+      ))
+    }
+  </div>
+</section>

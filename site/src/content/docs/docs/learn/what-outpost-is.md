@@ -1,16 +1,44 @@
 ---
 title: What Outpost is, and what it leaves out
+seoTitle: Outpost Features and Limits – Self-Hosted Error Tracking
 description: What you can monitor with Outpost, which data it accepts and what to check before moving from Sentry.
 sidebar:
   label: What Outpost is
   hidden: true
 ---
 
-Outpost is a self-hosted application for investigating errors, logs and slow requests.
-It also checks URLs for downtime. You run one container and one PostgreSQL database.
+Outpost is an open-source, self-hosted error tracking and observability platform for individuals and
+small teams. You use it to investigate errors, logs and slow requests, and to check URLs for downtime.
+You run one container and one PostgreSQL database.
 
 If you already use Sentry, you can [switch your apps to Outpost](/docs/guides/using/move-from-sentry/)
 by changing their DSNs. Your existing history stays in Sentry.
+
+## Capabilities
+
+| Capability                                                              | In Outpost                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Self-hosted                                                             | Yes                                                                      |
+| License                                                                 | AGPL-3.0, open source                                                    |
+| Application containers                                                  | One                                                                      |
+| Database                                                                | PostgreSQL                                                               |
+| Kafka, Redis or ClickHouse                                              | Not needed                                                               |
+| Object storage                                                          | Not needed                                                               |
+| Errors, logs and traces from Sentry SDKs                                | Yes, with [documented limits](/docs/reference/sentry-compatibility/)     |
+| [Source maps from `sentry-cli`](/docs/guides/using/upload-source-maps/) | Yes                                                                      |
+| [OpenTelemetry logs and traces](/docs/reference/opentelemetry/)         | Yes, over OTLP/HTTP                                                      |
+| OpenTelemetry metrics                                                   | No                                                                       |
+| Issues from OpenTelemetry exceptions                                    | No                                                                       |
+| [Uptime monitoring](/docs/features/uptime/)                             | Yes                                                                      |
+| Notifications                                                           | [Microsoft Teams and webhooks](/docs/guides/using/set-up-notifications/) |
+| [MCP server for coding agents](/docs/reference/agent-tools/)            | Yes, read-only                                                           |
+| [Terminal interface](/docs/quick-starts/outpost-tui/)                   | Yes                                                                      |
+| Session replay                                                          | No                                                                       |
+| Profiling                                                               | No                                                                       |
+| Cron monitoring                                                         | No                                                                       |
+| [Import of existing Sentry data](/docs/guides/using/move-from-sentry/)  | No                                                                       |
+| [Horizontal scaling](/docs/learn/architecture/)                         | No                                                                       |
+| [High availability](/docs/learn/architecture/)                          | No                                                                       |
 
 ## Telemetry
 

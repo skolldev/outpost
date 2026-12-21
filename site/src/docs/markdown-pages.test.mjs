@@ -128,12 +128,31 @@ const pages = new Map([
 
 test('llms.txt links each page as Markdown, by section in sidebar order', () => {
   assert.equal(
-    llmsTxt({ summary: 'Error tracking.', sections, pages, site: SITE }),
+    llmsTxt({
+      summary: 'Error tracking.',
+      details: ['One container.', 'License: AGPL-3.0'],
+      evaluate: [
+        '/docs/quick-starts/run-outpost/',
+        { title: 'Source code', url: 'https://example.com/code', description: 'The repository.' },
+      ],
+      sections,
+      pages,
+      site: SITE,
+    }),
     `# Outpost
 
 > Error tracking.
 
-Each page below is the Markdown of a page at https://getoutpost.dev/docs/. https://getoutpost.dev/llms-full.txt has all of them in one file.
+One container.
+
+License: AGPL-3.0
+
+The docs pages below link to the Markdown of the pages at https://getoutpost.dev/docs/. https://getoutpost.dev/llms-full.txt has all of them in one file.
+
+## Evaluate Outpost
+
+- [Run Outpost](https://getoutpost.dev/docs/quick-starts/run-outpost.md): Start it.
+- [Source code](https://example.com/code): The repository.
 
 ## Overview
 
@@ -152,10 +171,17 @@ Each page below is the Markdown of a page at https://getoutpost.dev/docs/. https
 });
 
 test('the Markdown index requires exactly one sidebar entry per article', () => {
-  const index = (groups) => llmsTxt({ summary: '', sections: groups, pages, site: SITE });
+  const index = (groups) => llmsTxt({ summary: '', details: [], evaluate: [], sections: groups, pages, site: SITE });
   assert.throws(() => index(sections.slice(1)), /Missing docs pages in sidebar: .*run-outpost/);
   assert.throws(() => index([...sections, sections[0]]), /Duplicate docs page in sidebar: .*run-outpost/);
   assert.throws(() => index([{ label: 'Old', pages: ['/docs/gone/'] }]), /Unknown docs page in sidebar/);
+});
+
+test('a page to evaluate Outpost with has to exist', () => {
+  assert.throws(
+    () => llmsTxt({ summary: '', details: [], evaluate: ['/docs/gone/'], sections, pages, site: SITE }),
+    /Unknown docs page: \/docs\/gone\//,
+  );
 });
 
 test('llms-full.txt has every page in reading order', () => {

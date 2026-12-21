@@ -1,5 +1,6 @@
 ---
 title: Send errors from Vue
+seoTitle: Vue Error Tracking with the Sentry SDK
 description: Connect a Vue 3 app to Outpost with the Sentry SDK and find your first error in Issues.
 sidebar:
   label: Vue

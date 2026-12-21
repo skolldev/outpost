@@ -15,9 +15,10 @@
 
 </div>
 
-Outpost speaks the Sentry SDK protocol, stores everything in one PostgreSQL database, and
-runs as a single container next to it, with no Kafka, Redis, ClickHouse or object store. It
-covers issues, logs, traces, performance, releases and uptime.
+Outpost is an open-source, self-hosted Sentry alternative for individuals and small teams.
+Keep your Sentry SDKs and get error tracking, logs, traces, performance, releases and uptime
+monitoring. It runs as one container next to one PostgreSQL database, with no Kafka, Redis,
+ClickHouse or object storage. It also accepts logs and traces from OpenTelemetry.
 
 You need Docker. The bundled `docker-compose.yml` pulls the published image and a local
 Postgres:
@@ -56,8 +57,13 @@ is a link.
 
 The docs at [getoutpost.dev/docs](https://getoutpost.dev/docs/) cover the rest:
 
-- [Quick starts](https://getoutpost.dev/docs/quick-starts/run-outpost/) for a Sentry SDK,
-  OpenTelemetry, a coding agent and the Outpost TUI
+- [What Outpost is, and what it leaves out](https://getoutpost.dev/docs/learn/what-outpost-is/)
+- [Run Outpost](https://getoutpost.dev/docs/quick-starts/run-outpost/), then
+  [connect your app](https://getoutpost.dev/docs/quick-starts/connect-your-app/) with a Sentry
+  SDK or OpenTelemetry
+- [Move from Sentry](https://getoutpost.dev/docs/guides/using/move-from-sentry/)
+- Connect [a coding agent](https://getoutpost.dev/docs/quick-starts/coding-agent/) or
+  [the Outpost TUI](https://getoutpost.dev/docs/quick-starts/outpost-tui/)
 - [Deploying](https://getoutpost.dev/docs/guides/running/deploy-docker-compose/) with Docker Compose
   or on Kubernetes, upgrading and backing up
 - [Configuration](https://getoutpost.dev/docs/reference/configuration/),
@@ -131,10 +137,11 @@ python3 demo/seed/seed.py           # add --live to keep traffic flowing
 
 [`demo/seed/README.md`](demo/seed/README.md) describes the data and where to look.
 
-**Throughput.** In local benchmarks from July and October 2026, Outpost sustained at least
-1,600 errors, 1,600 transactions and 32,000 log records a second, on a 14-core laptop with
-a 2 GB heap, PostgreSQL in a container, default settings and one project, with the load
-generator on the same machine. Your hardware will differ, so run the benchmark yourself:
+**Throughput.** In [local benchmarks from December 2026](site/benchmarks/ingest-2026-12-20/README.md),
+Outpost stored 5,000 errors, 1,600 transactions or 64,000 log records a second without a growing
+queue. Each ran separately for 30 seconds on a 14-core laptop with a 2 GB heap, PostgreSQL in a
+container, default settings and one project, with the load generator on the same machine. Your
+hardware will differ, so run the benchmark yourself:
 
 ```bash
 cd server && ./gradlew ingestBenchmark

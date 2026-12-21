@@ -92,6 +92,7 @@ export function brokenLinks(site, redirects) {
 export function markdownProblems(site) {
   const problems = [];
   if (!site.files.has('/llms.txt')) problems.push('Missing /llms.txt');
+  if (site.pages.get('/')?.index !== '/llms.txt') problems.push('/ should advertise /llms.txt');
   for (const [path, page] of site.pages) {
     if (!path.startsWith('/docs/')) continue;
     const expected = markdownPath(path);

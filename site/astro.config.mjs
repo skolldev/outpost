@@ -3,6 +3,7 @@ import { satteri } from "@astrojs/markdown-satteri";
 import starlight from "@astrojs/starlight";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
+import { llmsIntro } from "./src/docs/llms-intro.mjs";
 import { markdownPages } from "./src/docs/markdown-pages.mjs";
 import { versionBlocks } from "./src/docs/version-blocks.mjs";
 import { docsView } from "./src/docs/view.mjs";
@@ -19,6 +20,7 @@ const quickStart = (name) => ({ slug: `docs/quick-starts/${name}` });
 const docs = starlight({
   title: "Outpost Docs",
   disable404Route: true,
+  routeMiddleware: "./src/docs/route-data.ts",
   pagination: false,
   favicon: "/favicon.ico",
   customCss: ["./src/styles/docs.css"],
@@ -62,13 +64,13 @@ const docs = starlight({
     {
       label: "Integrations",
       items: [
-        { ...quickStart("sentry-sdk"), label: "Sentry SDK setup" },
+        quickStart("sentry-sdk"),
         quickStart("opentelemetry"),
         {
           label: "Frontend",
           collapsed: true,
           items: [
-            { label: "Angular", link: "/docs/quick-starts/sentry-sdk/#angular" },
+            quickStart("angular"),
             quickStart("react"),
             quickStart("nextjs"),
             quickStart("vue"),
@@ -78,7 +80,7 @@ const docs = starlight({
           label: "Backend",
           collapsed: true,
           items: [
-            { label: "Spring Boot", link: "/docs/quick-starts/sentry-sdk/#spring-boot" },
+            quickStart("spring-boot"),
             quickStart("go"),
             quickStart("nodejs"),
             quickStart("python"),
@@ -118,12 +120,7 @@ export default defineConfig({
   integrations: view
     ? [
         docs,
-        markdownPages({
-          summary:
-            "Outpost is self-hosted error tracking and observability. It receives telemetry from " +
-            "Sentry SDKs and OpenTelemetry exporters, and runs as one container next to one " +
-            "PostgreSQL database.",
-        }),
+        markdownPages(llmsIntro),
       ]
     : [],
   vite: {

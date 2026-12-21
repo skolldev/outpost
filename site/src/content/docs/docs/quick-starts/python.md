@@ -1,5 +1,6 @@
 ---
 title: Send an error from Python
+seoTitle: Python Error Tracking with sentry-sdk
 description: Send a Python exception to Outpost with sentry-sdk and find the event in Issues.
 sidebar:
   label: Python

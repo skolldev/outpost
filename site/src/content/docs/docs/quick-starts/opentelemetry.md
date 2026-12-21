@@ -1,5 +1,6 @@
 ---
 title: Send telemetry over OpenTelemetry
+seoTitle: Send OpenTelemetry Logs and Traces over OTLP/HTTP
 description: Send logs and traces to Outpost from an OpenTelemetry SDK over OTLP/HTTP.
 sidebar:
   label: OpenTelemetry
