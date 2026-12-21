@@ -40,6 +40,7 @@ Outpost queues up to [50,000 requests](/docs/reference/limits/#ingest), then ans
 With 1 GB for Outpost and half a CPU, 2,000 requests a second filled the queue. Outpost refused most of
 the rest, used at most 743 MB, and stored the backlog within 38 seconds.
 
+:::until{version="next"}
 With 512 MB for Outpost, the same load ran Java out of memory. The container kept running but stopped storing
 telemetry, and Docker did not restart it. If that happens, the log contains `OutOfMemoryError`. Restart Outpost,
 which loses what was queued, and raise its limit to 1 GB:
@@ -47,6 +48,13 @@ which loses what was queued, and raise its limit to 1 GB:
 ```bash
 docker compose restart outpost
 ```
+:::
+
+:::since{version="next"}
+With 512 MB for Outpost, the same load runs Java out of memory, largely because every open connection uses some.
+Outpost then exits, which loses what was queued, and the restart policy of the container starts it again. It can
+happen again for as long as the load lasts. If the log contains `OutOfMemoryError`, raise the limit to 1 GB.
+:::
 
 Java uses up to a quarter of the container's memory limit for its heap, or a quarter of the server's memory when
 the container has no limit.
