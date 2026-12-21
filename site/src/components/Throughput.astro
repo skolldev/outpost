@@ -1,5 +1,6 @@
 ---
 import CodeBlock from './CodeBlock.astro';
+import DocsLink from './DocsLink.astro';
 import { GITHUB_URL } from '../consts';
 
 const measurements = `${GITHUB_URL}/tree/main/site/benchmarks/ingest-2026-12-20`;
@@ -89,6 +90,7 @@ const conditions = [
           label="outpost/server"
           code="./gradlew ingestBenchmark"
         />
+        <DocsLink class="mt-4" href="/docs/guides/running/hardware-requirements/" label="What Outpost needs on a small server" />
         <p class="mt-4 text-sm text-muted-foreground">
           Watch queue depth in Prometheus. If it keeps rising, Outpost is receiving records
           faster than it can store them. When the queue fills, Outpost asks SDKs to slow down.

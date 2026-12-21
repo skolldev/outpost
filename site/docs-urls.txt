@@ -62,6 +62,12 @@
 /docs/guides/running/estimate-storage/#estimate-a-retention-period
 /docs/guides/running/estimate-storage/#measure-database-growth
 /docs/guides/running/estimate-storage/#next
+/docs/guides/running/hardware-requirements/
+/docs/guides/running/hardware-requirements/#disk
+/docs/guides/running/hardware-requirements/#next
+/docs/guides/running/hardware-requirements/#what-we-measured
+/docs/guides/running/hardware-requirements/#when-more-arrives-than-outpost-can-store
+/docs/guides/running/hardware-requirements/#when-to-use-a-larger-server
 /docs/guides/running/invite-users-and-reset-passwords/
 /docs/guides/running/invite-users-and-reset-passwords/#change-your-own-password
 /docs/guides/running/invite-users-and-reset-passwords/#invite-someone
@@ -357,6 +363,11 @@
 /docs/reference/agent-tools/#traces-and-performance
 /docs/reference/agent-tools/#uptime
 /docs/reference/agent-tools/#what-tools-report
+/docs/reference/benchmarks/
+/docs/reference/benchmarks/#highest-rates
+/docs/reference/benchmarks/#longer-runs
+/docs/reference/benchmarks/#next
+/docs/reference/benchmarks/#run-it-yourself
 /docs/reference/configuration/
 /docs/reference/configuration/#essential-settings
 /docs/reference/configuration/#next

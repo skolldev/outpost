@@ -1,0 +1,46 @@
+{
+  "synthetic": {
+    "event": {
+      "rows": 28066,
+      "megabytes": 141.7,
+      "bytes_per_row": 5292
+    },
+    "log_record": {
+      "rows": 280480,
+      "megabytes": 171.5,
+      "bytes_per_row": 641
+    },
+    "span": {
+      "rows": 175325,
+      "megabytes": 70.0,
+      "bytes_per_row": 418
+    },
+    "txn": {
+      "rows": 27988,
+      "megabytes": 23.8,
+      "bytes_per_row": 892
+    }
+  },
+  "demo": {
+    "event": {
+      "rows": 17203,
+      "megabytes": 72.4,
+      "bytes_per_row": 4412
+    },
+    "log_record": {
+      "rows": 482036,
+      "megabytes": 479.6,
+      "bytes_per_row": 1043
+    },
+    "span": {
+      "rows": 445929,
+      "megabytes": 189.8,
+      "bytes_per_row": 446
+    },
+    "txn": {
+      "rows": 138906,
+      "megabytes": 266.1,
+      "bytes_per_row": 2009
+    }
+  }
+}

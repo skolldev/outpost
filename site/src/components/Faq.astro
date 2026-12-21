@@ -7,7 +7,7 @@ const questions = [
     question: 'Is Outpost a self-hosted alternative to Sentry?',
     answer:
       'Yes, for error tracking, logs, traces, releases and uptime monitoring. Outpost runs on your own server and accepts telemetry from Sentry SDKs. It leaves out some Sentry features, such as session replay, profiling and cron monitoring.',
-    link: { href: '/docs/learn/what-outpost-is/', label: 'What Outpost is, and what it leaves out' },
+    link: { href: '/sentry-alternative/', label: 'Compare Outpost with self-hosted Sentry' },
   },
   {
     question: 'Can I keep my existing Sentry SDK?',
@@ -24,8 +24,8 @@ const questions = [
   {
     question: 'Can I run Outpost on a small VPS?',
     answer:
-      'Outpost and PostgreSQL can share one server. We have not published minimum hardware requirements yet. How much memory and disk you need depends on how much telemetry you send and how long you keep it.',
-    link: { href: '/docs/guides/running/estimate-storage/', label: 'Estimate storage requirements' },
+      'Yes. Start with 2 GB of memory and 2 CPUs for Outpost and PostgreSQL together. In our tests, Outpost kept up with 200 requests a second even with half a CPU for each container. Disk use depends on how much telemetry you keep.',
+    link: { href: '/docs/guides/running/hardware-requirements/', label: 'Hardware requirements' },
   },
   {
     question: 'Does Outpost support OpenTelemetry?',

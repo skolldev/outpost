@@ -25,6 +25,7 @@ export function readSeo(root) {
 const requiredTypes = (path) => {
   if (path === '/') return ['WebSite', 'SoftwareApplication', 'SoftwareSourceCode'];
   if (path === '/docs/') return ['BreadcrumbList'];
+  if (path.startsWith('/blog/')) return ['TechArticle'];
   return path.startsWith('/docs/') ? ['BreadcrumbList', 'TechArticle'] : [];
 };
 

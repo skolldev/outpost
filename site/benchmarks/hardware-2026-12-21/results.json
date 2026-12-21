@@ -1,0 +1,526 @@
+{
+  "profiles": {
+    "2gb": {
+      "profile": "2gb",
+      "cpus": "0-1",
+      "app_mb": 1024,
+      "db_mb": 512,
+      "start_seconds": 3.0,
+      "steps": [
+        {
+          "kind": "light",
+          "envelopes_per_second": 10,
+          "seconds": 30,
+          "statuses": {
+            "200": 300
+          },
+          "p95_ms": 16.833,
+          "average_body_bytes": 11605,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 130,
+            "log_record": 880,
+            "txn": 126,
+            "span": 775
+          },
+          "process_running": true,
+          "app_mb_peak": 282,
+          "db_mb_peak": 56,
+          "queue_peak": 0,
+          "app_cpus": 0.419,
+          "db_cpus": 0.018
+        },
+        {
+          "kind": "step",
+          "envelopes_per_second": 200,
+          "seconds": 20,
+          "statuses": {
+            "200": 4000
+          },
+          "p95_ms": 2.314,
+          "average_body_bytes": 11233,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 1603,
+            "log_record": 15120,
+            "txn": 1641,
+            "span": 10310
+          },
+          "process_running": true,
+          "app_mb_peak": 301,
+          "db_mb_peak": 90,
+          "queue_peak": 1,
+          "app_cpus": 0.472,
+          "db_cpus": 0.157
+        },
+        {
+          "kind": "step",
+          "envelopes_per_second": 800,
+          "seconds": 20,
+          "statuses": {
+            "200": 16000
+          },
+          "p95_ms": 1.561,
+          "average_body_bytes": 11202,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 6388,
+            "log_record": 61300,
+            "txn": 6547,
+            "span": 40980
+          },
+          "process_running": true,
+          "app_mb_peak": 309,
+          "db_mb_peak": 183,
+          "queue_peak": 1,
+          "app_cpus": 0.688,
+          "db_cpus": 0.426
+        },
+        {
+          "kind": "overload",
+          "envelopes_per_second": 2000,
+          "seconds": 30,
+          "statuses": {
+            "200": 60000
+          },
+          "p95_ms": 3.117,
+          "average_body_bytes": 11236,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 24022,
+            "log_record": 236080,
+            "txn": 24174,
+            "span": 150990
+          },
+          "process_running": true,
+          "app_mb_peak": 345,
+          "db_mb_peak": 185,
+          "queue_peak": 37,
+          "app_cpus": 1.058,
+          "db_cpus": 0.651
+        }
+      ],
+      "idle": {
+        "app_mb_peak": 234,
+        "db_mb_peak": 48,
+        "queue_peak": 0,
+        "app_cpus": 0.05,
+        "db_cpus": 0.006
+      },
+      "dropped": 0.0,
+      "restarts_or_oom": [
+        "false 0",
+        "false 0"
+      ]
+    },
+    "4gb": {
+      "profile": "4gb",
+      "cpus": "0-1",
+      "app_mb": 2048,
+      "db_mb": 1024,
+      "start_seconds": 3.3,
+      "steps": [
+        {
+          "kind": "light",
+          "envelopes_per_second": 10,
+          "seconds": 30,
+          "statuses": {
+            "200": 300
+          },
+          "p95_ms": 15.304,
+          "average_body_bytes": 11893,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 133,
+            "log_record": 940,
+            "txn": 120,
+            "span": 755
+          },
+          "process_running": true,
+          "app_mb_peak": 317,
+          "db_mb_peak": 56,
+          "queue_peak": 1,
+          "app_cpus": 0.379,
+          "db_cpus": 0.019
+        },
+        {
+          "kind": "step",
+          "envelopes_per_second": 200,
+          "seconds": 20,
+          "statuses": {
+            "200": 4000
+          },
+          "p95_ms": 2.359,
+          "average_body_bytes": 11382,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 1631,
+            "log_record": 15300,
+            "txn": 1604,
+            "span": 10125
+          },
+          "process_running": true,
+          "app_mb_peak": 323,
+          "db_mb_peak": 90,
+          "queue_peak": 1,
+          "app_cpus": 0.498,
+          "db_cpus": 0.161
+        },
+        {
+          "kind": "step",
+          "envelopes_per_second": 800,
+          "seconds": 20,
+          "statuses": {
+            "200": 16000
+          },
+          "p95_ms": 2.463,
+          "average_body_bytes": 11186,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 6365,
+            "log_record": 64020,
+            "txn": 6434,
+            "span": 39985
+          },
+          "process_running": true,
+          "app_mb_peak": 331,
+          "db_mb_peak": 188,
+          "queue_peak": 6,
+          "app_cpus": 0.816,
+          "db_cpus": 0.441
+        },
+        {
+          "kind": "overload",
+          "envelopes_per_second": 2000,
+          "seconds": 30,
+          "statuses": {
+            "200": 60000
+          },
+          "p95_ms": 3.159,
+          "average_body_bytes": 11275,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 24145,
+            "log_record": 238140,
+            "txn": 23948,
+            "span": 149340
+          },
+          "process_running": true,
+          "app_mb_peak": 371,
+          "db_mb_peak": 200,
+          "queue_peak": 86,
+          "app_cpus": 1.052,
+          "db_cpus": 0.672
+        }
+      ],
+      "idle": {
+        "app_mb_peak": 264,
+        "db_mb_peak": 48,
+        "queue_peak": 0,
+        "app_cpus": 0.059,
+        "db_cpus": 0.006
+      },
+      "dropped": 0.0,
+      "restarts_or_oom": [
+        "false 0",
+        "false 0"
+      ]
+    },
+    "1gb": {
+      "profile": "1gb",
+      "cpus": "0",
+      "app_mb": 512,
+      "db_mb": 256,
+      "start_seconds": 6.8,
+      "steps": [
+        {
+          "kind": "light",
+          "envelopes_per_second": 10,
+          "seconds": 30,
+          "statuses": {
+            "200": 300
+          },
+          "p95_ms": 18.783,
+          "average_body_bytes": 10914,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 115,
+            "log_record": 1200,
+            "txn": 125,
+            "span": 775
+          },
+          "process_running": true,
+          "app_mb_peak": 293,
+          "db_mb_peak": 58,
+          "queue_peak": 1,
+          "app_cpus": 0.351,
+          "db_cpus": 0.015
+        },
+        {
+          "kind": "step",
+          "envelopes_per_second": 200,
+          "seconds": 20,
+          "statuses": {
+            "200": 4000
+          },
+          "p95_ms": 3.621,
+          "average_body_bytes": 11260,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 1607,
+            "log_record": 15680,
+            "txn": 1609,
+            "span": 10065
+          },
+          "process_running": true,
+          "app_mb_peak": 302,
+          "db_mb_peak": 89,
+          "queue_peak": 1,
+          "app_cpus": 0.458,
+          "db_cpus": 0.15
+        },
+        {
+          "kind": "step",
+          "envelopes_per_second": 800,
+          "seconds": 20,
+          "statuses": {
+            "200": 16000
+          },
+          "p95_ms": 6.546,
+          "average_body_bytes": 11381,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 6512,
+            "log_record": 63980,
+            "txn": 6289,
+            "span": 39460
+          },
+          "process_running": true,
+          "app_mb_peak": 321,
+          "db_mb_peak": 178,
+          "queue_peak": 17,
+          "app_cpus": 0.647,
+          "db_cpus": 0.316
+        },
+        {
+          "kind": "overload",
+          "envelopes_per_second": 2000,
+          "seconds": 30,
+          "statuses": {
+            "200": 17837,
+            "ConnectException HTTP connect timed out": 11097,
+            "EOFException EOF reached while reading": 23,
+            "HttpTimeoutException request timed out": 2556,
+            "IOException Connection reset by peer": 42,
+            "SocketException Connection reset": 108
+          },
+          "p95_ms": 29999.734,
+          "average_body_bytes": 11251,
+          "queue_at_end": null,
+          "drain_seconds": null,
+          "recovered": false,
+          "out_of_memory": true,
+          "not_sent": 28337,
+          "stored": {
+            "event": 896,
+            "log_record": 9220,
+            "txn": 863,
+            "span": 5520
+          },
+          "process_running": true,
+          "app_mb_peak": 460,
+          "db_mb_peak": 179,
+          "queue_peak": 14636,
+          "app_cpus": 0.969,
+          "db_cpus": 0.013
+        }
+      ],
+      "idle": {
+        "app_mb_peak": 230,
+        "db_mb_peak": 48,
+        "queue_peak": 0,
+        "app_cpus": 0.04,
+        "db_cpus": 0.004
+      }
+    },
+    "2gb-slow": {
+      "profile": "2gb-slow",
+      "cpus": "0-1",
+      "app_mb": 1024,
+      "db_mb": 512,
+      "quota": 0.5,
+      "start_seconds": 18.2,
+      "steps": [
+        {
+          "kind": "light",
+          "envelopes_per_second": 10,
+          "seconds": 30,
+          "statuses": {
+            "200": 300
+          },
+          "p95_ms": 63.683,
+          "average_body_bytes": 11482,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 126,
+            "log_record": 1160,
+            "txn": 116,
+            "span": 700
+          },
+          "process_running": true,
+          "app_mb_peak": 285,
+          "db_mb_peak": 57,
+          "queue_peak": 0,
+          "app_cpus": 0.345,
+          "db_cpus": 0.015
+        },
+        {
+          "kind": "step",
+          "envelopes_per_second": 200,
+          "seconds": 20,
+          "statuses": {
+            "200": 4000
+          },
+          "p95_ms": 65.662,
+          "average_body_bytes": 11239,
+          "queue_at_end": 0.0,
+          "drain_seconds": 0.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 1610,
+            "log_record": 15440,
+            "txn": 1618,
+            "span": 10030
+          },
+          "process_running": true,
+          "app_mb_peak": 303,
+          "db_mb_peak": 90,
+          "queue_peak": 16,
+          "app_cpus": 0.445,
+          "db_cpus": 0.118
+        },
+        {
+          "kind": "step",
+          "envelopes_per_second": 800,
+          "seconds": 20,
+          "statuses": {
+            "200": 16000
+          },
+          "p95_ms": 150.103,
+          "average_body_bytes": 11309,
+          "queue_at_end": 5495.0,
+          "drain_seconds": 5.0,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 0,
+          "stored": {
+            "event": 6009,
+            "log_record": 63300,
+            "txn": 5831,
+            "span": 36740
+          },
+          "process_running": true,
+          "app_mb_peak": 498,
+          "db_mb_peak": 190,
+          "queue_peak": 5926,
+          "app_cpus": 0.493,
+          "db_cpus": 0.129
+        },
+        {
+          "kind": "overload",
+          "envelopes_per_second": 2000,
+          "seconds": 30,
+          "statuses": {
+            "200": 51835,
+            "429": 7362,
+            "EOFException EOF reached while reading": 9,
+            "IOException Connection reset by peer": 75,
+            "SocketException Connection reset": 568
+          },
+          "p95_ms": 10178.368,
+          "average_body_bytes": 11234,
+          "queue_at_end": 50000.0,
+          "drain_seconds": 37.8,
+          "recovered": true,
+          "out_of_memory": false,
+          "not_sent": 151,
+          "stored": {
+            "event": 20471,
+            "log_record": 204380,
+            "txn": 20339,
+            "span": 126785
+          },
+          "process_running": true,
+          "app_mb_peak": 743,
+          "db_mb_peak": 196,
+          "queue_peak": 50000,
+          "app_cpus": 0.495,
+          "db_cpus": 0.142
+        }
+      ],
+      "idle": {
+        "app_mb_peak": 235,
+        "db_mb_peak": 48,
+        "queue_peak": 0,
+        "app_cpus": 0.045,
+        "db_cpus": 0.001
+      },
+      "dropped": 0.0,
+      "restarts_or_oom": [
+        "false 0",
+        "false 0"
+      ]
+    }
+  },
+  "image": "ghcr.io/skolldev/outpost@sha256:0afd4eb3c8723b9816694e67ed761665f5d6347120ec8194125c24aabb7a5b05"
+}
