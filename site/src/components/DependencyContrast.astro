@@ -1,4 +1,6 @@
 ---
+import DocsLink from './DocsLink.astro';
+
 const needs = [
   { name: 'PostgreSQL', detail: 'every event, log, span and source map' },
   {
@@ -92,5 +94,6 @@ const avoids = [
     <p class="mt-8 text-sm text-muted-foreground">
       One database to back up. One process to restart.
     </p>
+    <DocsLink class="mt-3" href="/docs/learn/architecture/" label="Architecture and deployment" />
   </div>
 </section>

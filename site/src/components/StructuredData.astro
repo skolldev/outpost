@@ -1,0 +1,10 @@
+---
+interface Props {
+  data: object;
+}
+
+// Escaped, so that no text in the data can close the script element.
+const json = JSON.stringify(Astro.props.data).replaceAll('<', '\\u003c');
+---
+
+<script is:inline type="application/ld+json" set:html={json} />

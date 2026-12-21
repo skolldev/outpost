@@ -1,0 +1,13 @@
+---
+interface Props {
+  href: string;
+  label: string;
+  class?: string;
+}
+
+const { href, label, class: className = '' } = Astro.props;
+---
+
+<p class={`text-sm ${className}`}>
+  <a href={href} class="text-primary underline underline-offset-4">{label}</a>
+</p>

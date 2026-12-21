@@ -1,9 +1,14 @@
 ---
 import Default from '@astrojs/starlight/components/Head.astro';
+import StructuredData from '../components/StructuredData.astro';
+import { docsPage } from '../structured-data';
 import { markdownPath } from './markdown-path.mjs';
+
+const { title, description } = Astro.locals.starlightRoute.entry.data;
 ---
 
 <Default />
+<StructuredData data={docsPage({ path: Astro.url.pathname, title, description })} />
 {import.meta.env.PROD && (
   <>
     <link rel="alternate" type="text/markdown" href={markdownPath(Astro.url.pathname)} />

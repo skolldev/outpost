@@ -1,4 +1,5 @@
 ---
+import DocsLink from './DocsLink.astro';
 import Screenshot from './Screenshot.astro';
 import issuesLight from '../assets/screens/issues-light.png';
 import issuesDark from '../assets/screens/issues-dark.png';
@@ -11,8 +12,12 @@ import { GITHUB_URL, VERIFIED_SDKS } from '../consts';
       Error tracking you can actually host.
     </h1>
     <p class="mx-auto mt-6 max-w-2xl text-lg text-muted-foreground">
-      Outpost speaks the Sentry SDK protocol, stores everything in one PostgreSQL database,
-      and runs as a single container. No Kafka. No Redis. No ClickHouse. No object store.
+      Outpost is an open-source, self-hosted Sentry alternative for individuals and small teams.
+      Keep your Sentry SDKs and get error tracking, logs, traces and uptime monitoring with one
+      container and PostgreSQL.
+    </p>
+    <p class="mx-auto mt-3 max-w-2xl text-lg text-muted-foreground">
+      No Kafka. No Redis. No ClickHouse. No object storage.
     </p>
 
     <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -27,6 +32,7 @@ import { GITHUB_URL, VERIFIED_SDKS } from '../consts';
         >View on GitHub</a
       >
     </div>
+    <DocsLink class="mt-5" href="/docs/quick-starts/run-outpost/" label="Run Outpost step by step" />
   </div>
 
   <Screenshot

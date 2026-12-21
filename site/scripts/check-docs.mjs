@@ -1,12 +1,14 @@
 // Builds both views of the docs, checks their links, and checks that the
 // Reference pages cover the server's settings, Tools and Scopes. Once the docs are
 // launched it also checks docs-urls.txt; `--update` adds new URLs to that list.
+// Search metadata is checked on every page, including the landing page.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { LAUNCHED } from '../src/docs/view.mjs';
 import { coverageProblems } from './docs-coverage.mjs';
 import { brokenLinks, docsUrls, markdownProblems, readRedirects, readSite, urlProblems } from './docs-links.mjs';
+import { seoProblems } from './seo.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const URLS = at('docs-urls.txt');
@@ -70,7 +72,13 @@ if (problems.length > 0) {
       '<a id="old-name"></a> above it. `pnpm check:docs --update` lists new URLs.',
   );
 }
-if (uncovered.length + problems.length > 0) process.exit(1);
+
+const seo = [
+  ...seoProblems(published).map((problem) => `published: ${problem}`),
+  ...seoProblems(upcoming).map((problem) => `upcoming: ${problem}`),
+];
+if (seo.length > 0) console.error(`Search metadata:\n${seo.join('\n')}`);
+if (uncovered.length + problems.length + seo.length > 0) process.exit(1);
 
 const pages = [...published.pages.keys()].filter((path) => path.startsWith('/docs/')).length;
-console.log(`Docs links and coverage are fine (pages: ${pages}).${LAUNCHED ? '' : ' The URL list starts at launch.'}`);
+console.log(`Docs links, coverage and search metadata are fine (pages: ${pages}).${LAUNCHED ? '' : ' The URL list starts at launch.'}`);

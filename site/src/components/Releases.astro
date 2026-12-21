@@ -1,4 +1,5 @@
 ---
+import DocsLink from './DocsLink.astro';
 import Screenshot from './Screenshot.astro';
 import releasesLight from '../assets/screens/releases-light.png';
 import releasesDark from '../assets/screens/releases-dark.png';
@@ -17,6 +18,7 @@ import releasesDark from '../assets/screens/releases-dark.png';
       <span class="font-mono text-[13px] text-foreground">sentry-cli</span>. Outpost matches
       them to minified frames by Debug ID, so hashed filenames don't matter.
     </p>
+    <DocsLink class="mt-4" href="/docs/guides/using/upload-source-maps/" label="Upload source maps" />
   </div>
 
   <Screenshot

@@ -13,6 +13,8 @@ import Throughput from '../components/Throughput.astro';
 import Limits from '../components/Limits.astro';
 import Deploy from '../components/Deploy.astro';
 import Footer from '../components/Footer.astro';
+import { DESCRIPTION } from '../consts';
+import { landingPage } from '../structured-data';
 
 import issueDetailLight from '../assets/screens/issue-detail-light.png';
 import issueDetailDark from '../assets/screens/issue-detail-dark.png';
@@ -25,13 +27,10 @@ import performanceDark from '../assets/screens/performance-dark.png';
 import uptimeMonitorLight from '../assets/screens/uptime-monitor-light.png';
 import uptimeMonitorDark from '../assets/screens/uptime-monitor-dark.png';
 
-const title = 'Outpost - Error tracking you can actually host';
-const description =
-  'Self-hosted, Sentry SDK compatible observability: issues, logs, traces, performance, ' +
-  'releases and uptime, backed by one PostgreSQL database and a single container.';
+const title = 'Outpost – Self-Hosted Error Tracking for Sentry SDKs';
 ---
 
-<Base title={title} description={description}>
+<Base title={title} description={DESCRIPTION} structuredData={landingPage}>
   <Nav />
   <main id="main">
     <Hero />
@@ -49,6 +48,7 @@ const description =
           'Mute known noise, or drop its new events before they are stored',
           'Logs from around the time of the error',
         ]}
+        docs={{ href: '/docs/guides/using/investigate-an-error/', label: 'Investigate an error' }}
         light={issueDetailLight}
         dark={issueDetailDark}
         alt="An issue detail page for a TypeError: event and user counts, first and last release and an event frequency chart above the stack trace, resolved from a minified bundle back to product-detail.component.ts, with source context lines and the throwing line highlighted."
@@ -64,6 +64,7 @@ const description =
           'Attribute filters that suggest keys and values',
           'Each record linked to the trace it came from',
         ]}
+        docs={{ href: '/docs/guides/using/search-and-filter-logs/', label: 'Search and filter logs' }}
         light={logsLight}
         dark={logsDark}
         alt="The Logs page: level toggles, a search box, an attribute filter and a live tail toggle above a slim log volume chart stacked by level and a stream of log records from several projects."
@@ -79,6 +80,7 @@ const description =
           'Errors pinned to the span that raised them',
           'Hide asset loads to focus on your own code',
         ]}
+        docs={{ href: '/docs/guides/using/configure-distributed-tracing/', label: 'Configure distributed tracing' }}
         light={traceDetailLight}
         dark={traceDetailDark}
         alt="A trace waterfall for a failed checkout: three transactions across three services, colour-coded per service, with database spans nested underneath and three errors pinned to the spans that raised them."
@@ -94,6 +96,7 @@ const description =
           'Percentiles from every transaction',
           'Filter by release to see what a deploy changed',
         ]}
+        docs={{ href: '/docs/guides/using/find-a-slow-request/', label: 'Find a slow request' }}
         light={performanceLight}
         dark={performanceDark}
         alt="A transaction group page for GET /api/v2/search: p50, p95 and p99 tiles above a duration chart where p95 steps up partway through the month and stays up."
@@ -108,6 +111,7 @@ const description =
           '90 days of availability per monitor, with why each check failed, such as a timeout or an HTTP 502',
           'Webhook and Microsoft Teams notifications for new issues and incidents',
         ]}
+        docs={{ href: '/docs/guides/using/monitor-uptime/', label: 'Monitor uptime' }}
         light={uptimeMonitorLight}
         dark={uptimeMonitorDark}
         alt="An uptime monitor page: a monitor that is down, its 90-day availability stripe, and an incident timeline with an ongoing timeout incident above a resolved HTTP 502 one."

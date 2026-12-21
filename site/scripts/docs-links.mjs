@@ -1,13 +1,18 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { parse } from 'node-html-parser';
 import { markdownPath } from '../src/docs/markdown-path.mjs';
+import { ORIGIN, readSeo } from './seo.mjs';
 
-const ORIGIN = 'https://getoutpost.dev';
-
-/** A built site: its HTML pages by URL path, and the paths of its other files. */
+/** A built site: its HTML pages by URL path, the paths of its other files, and what crawlers read. */
 export function readSite(directory) {
-  const site = { pages: new Map(), files: new Set() };
+  const read = (file) => (existsSync(join(directory, file)) ? readFileSync(join(directory, file), 'utf8') : '');
+  const site = {
+    pages: new Map(),
+    files: new Set(),
+    robots: read('robots.txt'),
+    sitemap: [...read('sitemap-0.xml').matchAll(/<loc>(.*?)<\/loc>/g)].map(([, url]) => url),
+  };
   for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const file = join(entry.parentPath, entry.name);
@@ -25,6 +30,7 @@ export function readPage(html) {
   const root = parse(html);
   const content = root.querySelector('.sl-markdown-content');
   return {
+    seo: readSeo(root),
     markdown: root.querySelector('head link[rel="alternate"][type="text/markdown"]')?.getAttribute('href'),
     index: root.querySelector('head link[rel="describedby"]')?.getAttribute('href'),
     markdownLink: root.querySelector('footer a[type="text/markdown"]')?.getAttribute('href'),
