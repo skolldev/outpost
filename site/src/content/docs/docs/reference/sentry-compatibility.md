@@ -51,14 +51,7 @@ envelope itself.
 
 An envelope with items Outpost ignores still gets a `200`, so the SDK reports no error.
 
-:::until{version="next"}
-Outpost reads exception details from `exception.values`. The Go SDK (`sentry-go` v0.50.1) sends
-`exception` as an array. Outpost 0.5 stores the event, but cannot use those exceptions for the issue
-title or [grouping](/docs/learn/issues/#fingerprints). Without a message or custom fingerprint,
-unrelated errors can end up in the same issue under `<unlabeled event: error>`.
-:::
-
-:::since{version="next"}
+:::since{version="0.6"}
 Outpost reads exception details from `exception.values`, and from `exception` sent as an array, as the
 Go SDK (`sentry-go` v0.50.1) does. Both give the same issue title, stack trace and
 [grouping](/docs/learn/issues/#fingerprints). Events that an older version stored as

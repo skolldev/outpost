@@ -61,7 +61,7 @@ the capacity, senders are told to back off.
 | `outpost_ingest_spool_reaped_files_total` |                     | leftover spool files deleted; should stay at zero                                  |
 | `outpost_ingest_spool_reaped_bytes_total` |                     | size of those files                                                                |
 
-:::since{version="next"}
+:::since{version="0.6"}
 `outpost_ingest_spool_write_failures_total` counts requests answered `500` because Outpost could not
 write them to its spool directory. It should stay at zero.
 :::
@@ -83,7 +83,7 @@ and again as `malformed`.
 
 ## Next
 
-:::since{version="next"}
+:::since{version="0.6"}
 Admins can also [check system health](/docs/guides/running/check-system-health/) in Outpost itself.
 :::
 

@@ -19,7 +19,7 @@ spec:
       securityContext: { runAsNonRoot: true }
       containers:
         - name: outpost
-          image: ghcr.io/skolldev/outpost:0.5   # follows 0.5.x patch releases
+          image: ghcr.io/skolldev/outpost:0.6   # follows 0.6.x patch releases
           imagePullPolicy: Always
           ports: [{ name: http, containerPort: 8080 }]
           env:

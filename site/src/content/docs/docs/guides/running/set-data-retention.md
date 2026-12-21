@@ -18,7 +18,7 @@ Outpost deletes expired telemetry during the next daily cleanup. Deleted
 telemetry cannot be recovered, so [back up](/docs/guides/running/back-up-and-restore/) first if you
 may need it.
 
-:::since{version="next"}
+:::since{version="0.6"}
 **Settings → System health** shows when the last cleanup ran and what it removed, as
 [Check system health](/docs/guides/running/check-system-health/) explains.
 :::

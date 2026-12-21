@@ -104,7 +104,7 @@ Default: `50000`
 How many accepted requests may wait at once. When the queue is full, Outpost
 [tells senders to back off](/docs/reference/sentry-compatibility/#responses).
 
-:::since{version="next"}
+:::since{version="0.6"}
 ### `OUTPOST_INGEST_WORKERS`
 
 Default: `2`
