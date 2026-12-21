@@ -66,6 +66,7 @@ public class EnvelopeController {
 				log.debug("client stopped sending an envelope for project {}", projectId);
 			}
 			else {
+				metrics.spoolWriteFailed();
 				spoolFailures.suppressedSinceLastLine("spool")
 					.ifPresent(suppressed -> log.error(
 							"failed to spool envelope for project {} ({} similar lines suppressed)", projectId,

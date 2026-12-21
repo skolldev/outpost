@@ -44,6 +44,13 @@ export const SETTINGS_ROUTES: Routes = [
           import('./data-retention/data-retention').then((m) => m.DataRetentionSettings),
       },
       {
+        path: 'system-health',
+        title: 'System health',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./system-health/system-health').then((m) => m.SystemHealthSettings),
+      },
+      {
         path: 'api-tokens',
         title: 'API tokens',
         loadComponent: () => import('./api-tokens/api-tokens').then((m) => m.ApiTokensSettings),

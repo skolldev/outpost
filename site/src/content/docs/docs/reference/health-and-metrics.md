@@ -61,6 +61,11 @@ the capacity, senders are told to back off.
 | `outpost_ingest_spool_reaped_files_total` |                     | leftover spool files deleted; should stay at zero                                  |
 | `outpost_ingest_spool_reaped_bytes_total` |                     | size of those files                                                                |
 
+:::since{version="next"}
+`outpost_ingest_spool_write_failures_total` counts requests answered `500` because Outpost could not
+write them to its spool directory. It should stay at zero.
+:::
+
 `signal` is `error`, `log`, `transaction` or `span`. OpenTelemetry requests are only `log` or `span`.
 
 `outcome` is one of:
@@ -77,6 +82,10 @@ An OpenTelemetry request that turns out to be unreadable after the `200` was sen
 and again as `malformed`.
 
 ## Next
+
+:::since{version="next"}
+Admins can also [check system health](/docs/guides/running/check-system-health/) in Outpost itself.
+:::
 
 - [Monitor uptime](/docs/guides/using/monitor-uptime/)
 - [Troubleshoot missing telemetry](/docs/guides/using/troubleshoot-missing-telemetry/)

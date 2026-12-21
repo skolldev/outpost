@@ -179,7 +179,7 @@ public class PartitionManager {
 		return day.atStartOfDay(ZoneOffset.UTC).toInstant();
 	}
 
-	static LocalDate weekStart(Instant timestamp) {
+	public static LocalDate weekStart(Instant timestamp) {
 		return timestamp.atZone(ZoneOffset.UTC).toLocalDate().with(DayOfWeek.MONDAY);
 	}
 

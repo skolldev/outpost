@@ -8,6 +8,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +40,7 @@ public class UptimeScheduler implements SmartLifecycle {
 	private final LogThrottle behindLines = new LogThrottle(Duration.ofMinutes(1));
 	private long startedAt;
 	private int failedTicks;
+	private final AtomicLong failedTicksSinceStart = new AtomicLong();
 	private long firstFailedTickAt;
 	private volatile boolean running;
 
@@ -81,6 +83,14 @@ public class UptimeScheduler implements SmartLifecycle {
 		if (probes != null) {
 			probes.shutdownNow();
 		}
+	}
+
+	public boolean enabled() {
+		return enabled;
+	}
+
+	public long failedTicksSinceStart() {
+		return failedTicksSinceStart.get();
 	}
 
 	@Override
@@ -167,6 +177,7 @@ public class UptimeScheduler implements SmartLifecycle {
 		if (!running) {
 			return;
 		}
+		failedTicksSinceStart.incrementAndGet();
 		if (failedTicks++ == 0) {
 			firstFailedTickAt = System.nanoTime();
 			log.error("uptime tick failed; staying silent until ticks recover", failure);

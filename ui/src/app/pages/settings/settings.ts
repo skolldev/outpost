@@ -25,6 +25,7 @@ export class SettingsPage {
     { path: 'data-retention', label: 'Data retention', adminOnly: true },
     { path: 'api-tokens', label: 'API tokens', adminOnly: false },
     { path: 'outpost-users', label: 'Users', adminOnly: true },
+    { path: 'system-health', label: 'System health', adminOnly: true },
   ];
 
   readonly tabs = computed(() =>

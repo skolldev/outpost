@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.distribution.ValueAtPercentile;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
@@ -46,6 +47,10 @@ public class IngestMetrics {
 			this.tag = tag;
 		}
 
+		public String tag() {
+			return tag;
+		}
+
 	}
 
 	public enum DropStage {
@@ -58,6 +63,28 @@ public class IngestMetrics {
 			this.tag = tag;
 		}
 
+		public String tag() {
+			return tag;
+		}
+
+	}
+
+	public record Totals(Map<Outcome, Long> requests, Map<DropStage, Long> dropped, long spoolWriteFailures,
+			long spoolReapedFiles, long spoolReapedBytes) {
+
+		public Totals minus(Totals earlier) {
+			return new Totals(difference(requests, earlier.requests, Outcome.class),
+					difference(dropped, earlier.dropped, DropStage.class),
+					spoolWriteFailures - earlier.spoolWriteFailures, spoolReapedFiles - earlier.spoolReapedFiles,
+					spoolReapedBytes - earlier.spoolReapedBytes);
+		}
+
+		private static <K extends Enum<K>> Map<K, Long> difference(Map<K, Long> later, Map<K, Long> earlier,
+				Class<K> type) {
+			Map<K, Long> difference = new EnumMap<>(type);
+			later.forEach((key, count) -> difference.put(key, count - earlier.getOrDefault(key, 0L)));
+			return difference;
+		}
 	}
 
 	private final MeterRegistry registry;
@@ -83,6 +110,8 @@ public class IngestMetrics {
 	private final Counter reapedFiles;
 
 	private final Counter reapedBytes;
+
+	private final Counter spoolWriteFailures;
 
 	private final DistributionSummary batchSize;
 
@@ -129,6 +158,9 @@ public class IngestMetrics {
 		this.reapedBytes = Counter.builder("outpost.ingest.spool.reaped.bytes")
 			.description("Disk reclaimed by the spool sweep")
 			.baseUnit("bytes")
+			.register(registry);
+		this.spoolWriteFailures = Counter.builder("outpost.ingest.spool.write.failures")
+			.description("Requests answered 500 because their body could not be written to the spool")
 			.register(registry);
 		this.batchSize = DistributionSummary.builder("outpost.ingest.batch.size")
 			.description("Envelope references drained per worker batch")
@@ -211,6 +243,40 @@ public class IngestMetrics {
 	public void spoolReaped(int files, long bytes) {
 		reapedFiles.increment(files);
 		reapedBytes.increment(bytes);
+	}
+
+	public void spoolWriteFailed() {
+		spoolWriteFailures.increment();
+	}
+
+	public Totals totals() {
+		Map<Outcome, Long> requests = new EnumMap<>(Outcome.class);
+		for (Outcome outcome : Outcome.values()) {
+			double count = envelopes.get(outcome).count();
+			for (Map<Outcome, Counter> outcomes : otlpRequests.values()) {
+				count += outcomes.get(outcome).count();
+			}
+			requests.put(outcome, (long) count);
+		}
+		Map<DropStage, Long> drops = new EnumMap<>(DropStage.class);
+		dropped.forEach((stage, counter) -> drops.put(stage, (long) counter.count()));
+		return new Totals(requests, drops, (long) spoolWriteFailures.count(), (long) reapedFiles.count(),
+				(long) reapedBytes.count());
+	}
+
+	public Map<Signal, Duration> recentQueueWaitP95() {
+		Map<Signal, Duration> p95 = new EnumMap<>(Signal.class);
+		queueWait.forEach((signal, timer) -> {
+			if (timer.max(TimeUnit.NANOSECONDS) <= 0) {
+				return;
+			}
+			for (ValueAtPercentile value : timer.takeSnapshot().percentileValues()) {
+				if (value.percentile() == 0.95) {
+					p95.put(signal, Duration.ofNanos((long) value.value(TimeUnit.NANOSECONDS)));
+				}
+			}
+		});
+		return p95;
 	}
 
 }

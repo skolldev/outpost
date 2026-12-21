@@ -44,6 +44,11 @@ If you operate Outpost, compare [ingest metrics](/docs/reference/health-and-metr
 before and after another request. A rising queue suggests a delay. An increase in
 `outpost_ingest_dropped_total` means data was lost during processing or storage.
 
+:::since{version="next"}
+An admin can see the same counts for the last hour in **Settings → System health**, as
+[Check system health](/docs/guides/running/check-system-health/) explains.
+:::
+
 ## Next
 
 - [Inspect ingest metrics](/docs/reference/health-and-metrics/#ingest-metrics)

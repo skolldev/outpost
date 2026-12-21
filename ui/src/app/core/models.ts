@@ -657,3 +657,100 @@ export interface UiMonitoring {
   release: string;
   traces_sample_rate: number;
 }
+
+export type HealthStatus = 'ok' | 'attention' | 'problem' | 'unavailable';
+
+export interface SystemHealth {
+  generated_at: string;
+  started_at: string;
+  outpost_version: string;
+  window: HealthWindow;
+  ingest: IngestHealth;
+  sdk_discards: SdkDiscards;
+  database: DatabaseHealth;
+  storage: StorageHealth;
+  retention: RetentionHealth;
+  uptime: UptimeCheckerHealth;
+}
+
+export interface HealthWindow {
+  from: string;
+  minutes: number;
+  since_start: boolean;
+}
+
+export interface IngestHealth {
+  status: HealthStatus;
+  queue_depth: number;
+  queue_capacity: number;
+  alive_workers: number;
+  worker_count: number;
+  stalled_seconds: number | null;
+  rejected: { queue_full: number; oversize: number; malformed: number; forbidden: number };
+  dropped: { pipeline: number; store: number };
+  spool_write_failures: number;
+  spool_reaped_files: number;
+  spool_reaped_bytes: number;
+  queue_wait_p95_millis: Partial<Record<'error' | 'log' | 'transaction' | 'span', number>>;
+}
+
+export interface SdkDiscards {
+  total: number;
+  by_reason: { reason: string; count: number }[];
+  top_projects: {
+    project_id: number;
+    project_name: string | null;
+    project_slug: string | null;
+    count: number;
+  }[];
+}
+
+export interface DatabaseHealth {
+  status: HealthStatus;
+  reachable: boolean;
+}
+
+export interface StorageHealth {
+  status: HealthStatus;
+  measured_at: string | null;
+  database_bytes: number | null;
+  error_bytes: number | null;
+  log_bytes: number | null;
+  transaction_bytes: number | null;
+  span_bytes: number | null;
+  weeks: { week_start: string; bytes: number }[] | null;
+  oldest_week: string | null;
+}
+
+export interface RetentionRun {
+  finished_at: string;
+  duration_millis: number;
+  failed: boolean;
+  telemetry_expired: boolean;
+  events: number;
+  issues: number;
+  dropped_partitions: number;
+  logs: number;
+  transactions: number;
+  spans: number;
+  uptime_checks: number;
+  uptime_incidents: number;
+  notifications: number;
+  deferred_projects: number;
+  timed_out_steps: number;
+}
+
+export interface RetentionHealth {
+  status: HealthStatus;
+  enabled: boolean | null;
+  retention_days: number | null;
+  next_run_at: string;
+  last_run: RetentionRun | null;
+}
+
+export interface UptimeCheckerHealth {
+  status: HealthStatus;
+  enabled: boolean;
+  overdue_monitors: number | null;
+  failed_ticks: number;
+}

@@ -94,6 +94,7 @@ public class OtlpController {
 				log.debug("client stopped sending an OTLP {} request for project {}", signal.tag(), projectId);
 			}
 			else {
+				metrics.spoolWriteFailed();
 				spoolFailures.suppressedSinceLastLine(signal)
 					.ifPresent(suppressed -> log.error(
 							"failed to spool OTLP {} request for project {} ({} similar lines suppressed)", signal.tag(),

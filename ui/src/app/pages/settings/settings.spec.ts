@@ -24,6 +24,7 @@ describe('SettingsPage shell', () => {
       'Data retention',
       'API tokens',
       'Users',
+      'System health',
     ]) {
       expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
     }
@@ -33,7 +34,13 @@ describe('SettingsPage shell', () => {
     await renderSettings('member');
 
     expect(screen.getByRole('link', { name: 'API tokens' })).toBeInTheDocument();
-    for (const label of ['Projects', 'Uptime monitors', 'Data retention', 'Users']) {
+    for (const label of [
+      'Projects',
+      'Uptime monitors',
+      'Data retention',
+      'Users',
+      'System health',
+    ]) {
       expect(screen.queryByRole('link', { name: label })).not.toBeInTheDocument();
     }
   });
