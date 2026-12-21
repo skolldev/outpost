@@ -55,4 +55,53 @@ class DataRetentionSchedulerTest {
 		assertThat(recorded.getValue().telemetryExpired()).isTrue();
 		assertThat(recorded.getValue().finishedAt()).isEqualTo(runInstant.plusMillis(recorded.getValue().durationMillis()));
 	}
+
+	@Test
+	void recordsWhatARunThatExpiresTelemetryRemoved() {
+		DataRetentionSettings settings = mock(DataRetentionSettings.class);
+		DataRetentionService cleanup = mock(DataRetentionService.class);
+		RetentionRuns runs = mock(RetentionRuns.class);
+		when(settings.get()).thenReturn(new DataRetentionSettings.Policy(true, 30));
+		when(cleanup.timedOutStepsSinceStart()).thenReturn(2, 3);
+		when(cleanup.cleanupNotificationHistory(any())).thenReturn(9);
+		when(cleanup.cleanup(any())).thenReturn(new DataRetentionService.CleanupResult(10, 2, 3, 4, 5, 6, 7, 8, 1));
+		Instant runInstant = Instant.parse("2026-12-21T02:00:00Z");
+
+		new DataRetentionScheduler(settings, cleanup, runs).runOnce(runInstant);
+
+		ArgumentCaptor<RetentionRun> recorded = ArgumentCaptor.forClass(RetentionRun.class);
+		verify(runs).record(recorded.capture());
+		RetentionRun run = recorded.getValue();
+		assertThat(run.failed()).isFalse();
+		assertThat(run.telemetryExpired()).isTrue();
+		assertThat(run.finishedAt()).isEqualTo(runInstant.plusMillis(run.durationMillis()));
+		assertThat(run).extracting(RetentionRun::events, RetentionRun::issues, RetentionRun::logs,
+				RetentionRun::transactions, RetentionRun::spans, RetentionRun::droppedPartitions,
+				RetentionRun::uptimeChecks, RetentionRun::uptimeIncidents, RetentionRun::notifications)
+			.containsExactly(10L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L);
+		assertThat(run.deferredProjects()).isEqualTo(1);
+		assertThat(run.timedOutSteps()).isEqualTo(1);
+	}
+
+	@Test
+	void recordsWhatARunThatKeepsAllTelemetryRemoved() {
+		DataRetentionSettings settings = mock(DataRetentionSettings.class);
+		DataRetentionService cleanup = mock(DataRetentionService.class);
+		RetentionRuns runs = mock(RetentionRuns.class);
+		when(settings.get()).thenReturn(new DataRetentionSettings.Policy(false, 90));
+		when(cleanup.timedOutStepsSinceStart()).thenReturn(4, 6);
+		when(cleanup.cleanupNotificationHistory(any())).thenReturn(3);
+		when(cleanup.cleanupUptime(any())).thenReturn(new DataRetentionService.UptimeCleanup(11, 12));
+
+		new DataRetentionScheduler(settings, cleanup, runs).runOnce(Instant.parse("2026-12-21T02:00:00Z"));
+
+		ArgumentCaptor<RetentionRun> recorded = ArgumentCaptor.forClass(RetentionRun.class);
+		verify(runs).record(recorded.capture());
+		RetentionRun run = recorded.getValue();
+		assertThat(run.telemetryExpired()).isFalse();
+		assertThat(run).extracting(RetentionRun::events, RetentionRun::uptimeChecks, RetentionRun::uptimeIncidents,
+				RetentionRun::notifications)
+			.containsExactly(0L, 11L, 12L, 3L);
+		assertThat(run.timedOutSteps()).isEqualTo(2);
+	}
 }

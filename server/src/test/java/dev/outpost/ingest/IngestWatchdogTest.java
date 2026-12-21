@@ -15,7 +15,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 @ExtendWith(OutputCaptureExtension.class)
 class IngestWatchdogTest {
 
-	private final AtomicLong now = new AtomicLong();
+	private final AtomicLong now = new AtomicLong(Duration.ofHours(5).toNanos());
 
 	private final IngestWorkers workers = mock(IngestWorkers.class);
 

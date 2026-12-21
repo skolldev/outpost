@@ -60,6 +60,10 @@ export function formatBytes(bytes: number): string {
   return unit === 0 ? `${bytes} B` : `${value.toFixed(1)} ${units[unit]}`;
 }
 
+function plural(count: number, noun: string): string {
+  return `${formatCount(count)} ${noun}${count === 1 ? '' : 's'}`;
+}
+
 export function formatCount(count: number): string {
   return count.toLocaleString('en-US');
 }
@@ -140,7 +144,7 @@ export class SystemHealthSettings {
   outcome(run: RetentionRun): string {
     if (run.failed) return 'Failed, see the server log';
     if (run.deferred_projects > 0 || run.timed_out_steps > 0) {
-      return `Unfinished: ${run.deferred_projects} projects deferred, ${run.timed_out_steps} steps timed out`;
+      return `Unfinished: ${plural(run.deferred_projects, 'project')} deferred, ${plural(run.timed_out_steps, 'step')} timed out`;
     }
     return 'Succeeded';
   }

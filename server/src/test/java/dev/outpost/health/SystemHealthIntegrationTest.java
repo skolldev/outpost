@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.UserService;
 import dev.outpost.retention.DataRetentionScheduler;
+import dev.outpost.support.EnvelopeFactory;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
 import java.nio.charset.StandardCharsets;
@@ -15,6 +16,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,6 +89,8 @@ class SystemHealthIntegrationTest {
 		assertThat(health.get("outpost_version")).isInstanceOf(String.class);
 		assertThat(section(health, "database")).containsEntry("status", "ok").containsEntry("reachable", true);
 		assertThat(section(health, "window").get("since_start")).isEqualTo(true);
+		Instant startedAt = Instant.parse((String) health.get("started_at"));
+		assertThat(startedAt).isBeforeOrEqualTo(Instant.parse((String) health.get("generated_at")));
 	}
 
 	@Test
@@ -133,11 +137,12 @@ class SystemHealthIntegrationTest {
 
 	@Test
 	void listsWhatSdksReportedDiscardingByReasonAndProject() {
+		long quantity = System.currentTimeMillis();
 		ResponseEntity<String> response = postEnvelope("""
 				{}
 				{"type":"client_report"}
-				{"discarded_events":[{"reason":"queue_overflow","category":"error","quantity":1000000}]}
-				""", publicKey);
+				{"discarded_events":[{"reason":"queue_overflow","category":"error","quantity":%d}]}
+				""".formatted(quantity), publicKey);
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 
 		Map<String, Object> discards = section(health(), "sdk_discards");
@@ -146,13 +151,49 @@ class SystemHealthIntegrationTest {
 		assertThat(projects).first().satisfies(project -> {
 			assertThat(((Number) project.get("project_id")).longValue()).isEqualTo(projectId);
 			assertThat(project.get("project_name")).isEqualTo("Health " + suffix);
-			assertThat(((Number) project.get("count")).longValue()).isEqualTo(1_000_000L);
+			assertThat(project.get("project_slug")).isEqualTo("health-" + suffix);
+			assertThat(((Number) project.get("count")).longValue()).isEqualTo(quantity);
 		});
 		List<Map<String, Object>> reasons = cast(discards.get("by_reason"));
-		assertThat(reasons).anySatisfy(reason -> {
+		assertThat(reasons).first().satisfies(reason -> {
 			assertThat(reason.get("reason")).isEqualTo("queue_overflow");
-			assertThat(((Number) reason.get("count")).longValue()).isGreaterThanOrEqualTo(1_000_000L);
+			assertThat(((Number) reason.get("count")).longValue()).isGreaterThanOrEqualTo(quantity);
 		});
+		assertThat(reasons).allSatisfy(reason -> assertThat(((Number) reason.get("count")).longValue()).isPositive());
+	}
+
+	@Test
+	void countsOpenTelemetryRequestsWithAnInvalidKeyToo() {
+		long before = forbidden(health());
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("Content-Type", "application/json");
+		headers.set("Authorization", "Bearer ffffffffffffffffffffffffffffffff");
+
+		ResponseEntity<String> response = rest.exchange(
+				"http://localhost:" + port + "/api/" + projectId + "/integration/otlp/v1/logs", HttpMethod.POST,
+				new HttpEntity<>("{\"resourceLogs\":[]}".getBytes(StandardCharsets.UTF_8), headers), String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+		assertThat(forbidden(health())).isEqualTo(before + 1);
+	}
+
+	@Test
+	void reportsHowLongStoredTelemetryWaitedInTheQueue() throws InterruptedException {
+		assertThat(postEnvelope(new EnvelopeFactory().error("production"), publicKey).getStatusCode())
+			.isEqualTo(HttpStatus.OK);
+		awaitStoredEvent();
+
+		Map<String, Object> waits = cast(section(health(), "ingest").get("queue_wait_p95_millis"));
+
+		assertThat(waits).containsKey("error");
+		assertThat(((Number) waits.get("error")).longValue()).isNotNegative();
+	}
+
+	@Test
+	void reusesAStorageMeasurementForFiveMinutes() {
+		Object first = section(health(), "storage").get("measured_at");
+
+		assertThat(section(health(), "storage").get("measured_at")).isNotNull().isEqualTo(first);
 	}
 
 	@Test
@@ -163,6 +204,17 @@ class SystemHealthIntegrationTest {
 		assertThat(ingest.get("alive_workers")).isEqualTo(ingest.get("worker_count"));
 		assertThat(ingest.get("stalled_seconds")).isNull();
 		assertThat(section(health(), "uptime").get("overdue_monitors")).isInstanceOf(Number.class);
+	}
+
+	private void awaitStoredEvent() throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (System.nanoTime() < deadline) {
+			if (jdbc.sql("SELECT count(*) FROM event WHERE project_id = ?").param(projectId).query(Long.class).single() > 0) {
+				return;
+			}
+			Thread.sleep(50);
+		}
+		throw new AssertionError("the error envelope was never stored");
 	}
 
 	private long forbidden(Map<String, Object> health) {

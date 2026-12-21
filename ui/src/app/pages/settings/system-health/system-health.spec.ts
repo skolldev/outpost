@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw/http';
 import { server } from '../../../../mocks/node';
 import { watchNetwork } from '../../../../mocks/network';
 import { SystemHealth } from '../../../core/models';
-import { SystemHealthSettings } from './system-health';
+import { formatBytes, REFRESH_EVERY_MS, SystemHealthSettings } from './system-health';
 
 const URL = '*/api/internal/system-health';
 
@@ -242,5 +242,102 @@ describe('SystemHealthSettings', () => {
     await render(SystemHealthSettings, { providers: [provideHttpClient()] });
 
     expect(await screen.findByText('Could not load system health.')).toBeInTheDocument();
+  });
+
+  it('says 1 minute, not 1 minutes', async () => {
+    answer({
+      ...healthy(),
+      window: { from: '2026-12-21T10:14:30Z', minutes: 1, since_start: true },
+    });
+    await renderHealth();
+
+    expect(
+      screen.getByText(
+        'Counts cover the time since Outpost last started, 1 minute ago. They restart from zero with Outpost.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('names what an unfinished retention run left for the next one', async () => {
+    const health = healthy();
+    answer({
+      ...health,
+      retention: {
+        ...health.retention,
+        status: 'attention',
+        last_run: { ...health.retention.last_run!, deferred_projects: 2, timed_out_steps: 1 },
+      },
+    });
+    await renderHealth();
+
+    expect(
+      within(section('Data retention')).getByText(
+        'Unfinished: 2 projects deferred, 1 step timed out',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says when no telemetry waited in the queue recently', async () => {
+    const health = healthy();
+    answer({ ...health, ingest: { ...health.ingest, queue_wait_p95_millis: {} } });
+    await renderHealth();
+
+    expect(
+      within(section('Ingest')).getByText('No telemetry in the last 2 minutes'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows how much space deleted spool files took', async () => {
+    const health = healthy();
+    answer({
+      ...health,
+      ingest: { ...health.ingest, spool_reaped_files: 3, spool_reaped_bytes: 3072 },
+    });
+    await renderHealth();
+
+    expect(within(section('Ingest')).getByText(/3\s+\(3\.0 KB\)/)).toBeInTheDocument();
+  });
+
+  it('fetches again when the tab becomes visible', async () => {
+    answer(healthy());
+    await renderHealth();
+    const network = watchNetwork();
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await network.idle();
+
+    expect(network.paths).toEqual(['/system-health']);
+  });
+
+  it('fetches again every 30 seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      answer(healthy());
+      await renderHealth();
+      const network = watchNetwork();
+
+      vi.advanceTimersByTime(REFRESH_EVERY_MS - 1);
+      await network.idle();
+      expect(network.paths).toEqual([]);
+
+      vi.advanceTimersByTime(1);
+      await network.idle();
+      expect(network.paths).toEqual(['/system-health']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('formatBytes', () => {
+  it('keeps whole bytes below a kilobyte', () => {
+    expect(formatBytes(1023)).toBe('1023 B');
+  });
+
+  it('switches units at each 1024', () => {
+    expect(formatBytes(1024)).toBe('1.0 KB');
+    expect(formatBytes(1024 * 1024)).toBe('1.0 MB');
+    expect(formatBytes(1024 ** 4)).toBe('1.0 TB');
+    expect(formatBytes(1024 ** 5)).toBe('1024.0 TB');
   });
 });
