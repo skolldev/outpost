@@ -4,6 +4,7 @@ import dev.outpost.logging.LogThrottle;
 import tools.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import org.slf4j.Logger;
@@ -14,6 +15,13 @@ import org.springframework.stereotype.Component;
 public class ClientReportCounters {
 
 	private static final Logger log = LoggerFactory.getLogger(ClientReportCounters.class);
+
+	static final String OTHER_REASON = "other";
+
+	private static final Set<String> SDK_REASONS = Set.of("queue_overflow", "cache_overflow", "buffer_overflow",
+			"ratelimit_backoff", "network_error", "sample_rate", "before_send", "event_processor", "send_error",
+			"internal_sdk_error", "insufficient_data", "backpressure", "ignored", "invalid", "no_parent_span",
+			"callback_error");
 
 	private final LogThrottle reports = new LogThrottle(Duration.ofMinutes(10));
 
@@ -28,8 +36,8 @@ public class ClientReportCounters {
 		}
 		LongAdder pending = unreported.computeIfAbsent(projectId, id -> new LongAdder());
 		for (JsonNode entry : events) {
-			String key = projectId + ":" + entry.path("reason").asString("unknown") + ":"
-					+ entry.path("category").asString("unknown");
+			String reason = entry.path("reason").asString(OTHER_REASON);
+			String key = projectId + ":" + (SDK_REASONS.contains(reason) ? reason : OTHER_REASON);
 			long quantity = entry.path("quantity").asLong(1);
 			discarded.computeIfAbsent(key, k -> new LongAdder()).add(quantity);
 			pending.add(quantity);

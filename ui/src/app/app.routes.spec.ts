@@ -44,6 +44,7 @@ describe('the route table', () => {
       'uptime-monitors': 'Uptime monitors',
       'notification-channels': 'Notification channels',
       'data-retention': 'Data retention',
+      'system-health': 'System health',
       'api-tokens': 'API tokens',
       'outpost-users': 'Outpost users',
     });

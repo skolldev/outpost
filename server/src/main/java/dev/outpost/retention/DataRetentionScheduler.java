@@ -26,12 +26,14 @@ public class DataRetentionScheduler implements SmartLifecycle {
 
 	private final DataRetentionSettings settings;
 	private final DataRetentionService cleanup;
+	private final RetentionRuns runs;
 	private ScheduledExecutorService executor;
 	private volatile boolean running;
 
-	public DataRetentionScheduler(DataRetentionSettings settings, DataRetentionService cleanup) {
+	public DataRetentionScheduler(DataRetentionSettings settings, DataRetentionService cleanup, RetentionRuns runs) {
 		this.settings = settings;
 		this.cleanup = cleanup;
+		this.runs = runs;
 	}
 
 	@Override
@@ -47,7 +49,7 @@ public class DataRetentionScheduler implements SmartLifecycle {
 		});
 		Instant now = Instant.now();
 		long initialDelay = Math.max(0, Duration.between(now, nextRunAfter(now)).toMillis());
-		executor.scheduleAtFixedRate(this::runSafely, initialDelay, Duration.ofDays(1).toMillis(),
+		executor.scheduleAtFixedRate(() -> runSafely(Instant.now()), initialDelay, Duration.ofDays(1).toMillis(),
 				TimeUnit.MILLISECONDS);
 		log.info("data retention scheduler started: runs daily at {} UTC, next at {}", RUN_TIME, nextRunAfter(now));
 	}
@@ -65,7 +67,7 @@ public class DataRetentionScheduler implements SmartLifecycle {
 		return running;
 	}
 
-	void runOnce(Instant runInstant) {
+	public void runOnce(Instant runInstant) {
 		long startedAt = System.nanoTime();
 		int timedOutBefore = cleanup.timedOutStepsSinceStart();
 		int notifications = cleanup.cleanupNotificationHistory(runInstant.minus(NOTIFICATION_HISTORY_RETENTION));
@@ -74,33 +76,46 @@ public class DataRetentionScheduler implements SmartLifecycle {
 			DataRetentionService.CleanupResult result = cleanup
 				.cleanup(runInstant.minus(Duration.ofDays(policy.retentionDays())));
 			int timedOut = cleanup.timedOutStepsSinceStart() - timedOutBefore;
+			long took = millisSince(startedAt);
 			log.atLevel(finishedLevel(result.deferredProjects() + timedOut))
 				.log("data retention run finished in {} ms, keeping {} days: deleted {} events, {} issues; "
 						+ "dropped {} telemetry partitions; boundary-deleted {} logs, {} transactions, {} spans; "
 						+ "{} uptime checks, {} closed incidents, {} notifications; "
-						+ "{} projects deferred, {} steps timed out", millisSince(startedAt), policy.retentionDays(),
+						+ "{} projects deferred, {} steps timed out", took, policy.retentionDays(),
 						result.events(), result.issues(), result.droppedPartitions(), result.logs(),
 						result.transactions(), result.spans(), result.uptimeChecks(), result.uptimeIncidents(),
 						notifications, result.deferredProjects(), timedOut);
+			record(new RetentionRun(runInstant.plusMillis(took), took, false,
+					true, result.events(), result.issues(), result.droppedPartitions(), result.logs(),
+					result.transactions(), result.spans(), result.uptimeChecks(), result.uptimeIncidents(),
+					notifications, result.deferredProjects(), timedOut));
 		}
 		else {
 			int uptimeDays = DataRetentionSettings.DEFAULT.retentionDays();
 			DataRetentionService.UptimeCleanup result = cleanup
 				.cleanupUptime(runInstant.minus(Duration.ofDays(uptimeDays)));
 			int timedOut = cleanup.timedOutStepsSinceStart() - timedOutBefore;
+			long took = millisSince(startedAt);
 			log.atLevel(finishedLevel(timedOut))
 				.log("data retention run finished in {} ms, keeping all telemetry: deleted {} uptime checks, "
-						+ "{} closed incidents, {} notifications; {} steps timed out", millisSince(startedAt),
+						+ "{} closed incidents, {} notifications; {} steps timed out", took,
 						result.checks(), result.incidents(), notifications, timedOut);
+			record(new RetentionRun(runInstant.plusMillis(took), took, false,
+					false, 0, 0, 0, 0, 0, 0, result.checks(), result.incidents(), notifications, 0, timedOut));
 		}
 		warnAboutAbandonedUploads(runInstant);
 	}
 
 	private void warnAboutAbandonedUploads(Instant runInstant) {
-		long abandoned = cleanup.uploadChunksStagedBefore(runInstant.minus(UPLOAD_STAGING));
-		if (abandoned > 0) {
-			log.warn("{} upload chunks were staged over {} h ago and never assembled; nothing deletes them", abandoned,
-					UPLOAD_STAGING.toHours());
+		try {
+			long abandoned = cleanup.uploadChunksStagedBefore(runInstant.minus(UPLOAD_STAGING));
+			if (abandoned > 0) {
+				log.warn("{} upload chunks were staged over {} h ago and never assembled; nothing deletes them", abandoned,
+						UPLOAD_STAGING.toHours());
+			}
+		}
+		catch (RuntimeException e) {
+			log.warn("could not check for abandoned upload chunks after the data retention run", e);
 		}
 	}
 
@@ -112,7 +127,7 @@ public class DataRetentionScheduler implements SmartLifecycle {
 		return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - nanoTime);
 	}
 
-	static Instant nextRunAfter(Instant instant) {
+	public static Instant nextRunAfter(Instant instant) {
 		ZonedDateTime now = instant.atZone(ZoneOffset.UTC);
 		ZonedDateTime candidate = now.toLocalDate().atTime(RUN_TIME).atZone(ZoneOffset.UTC);
 		if (!candidate.toInstant().isAfter(instant)) {
@@ -121,10 +136,10 @@ public class DataRetentionScheduler implements SmartLifecycle {
 		return candidate.toInstant();
 	}
 
-	private void runSafely() {
+	void runSafely(Instant runInstant) {
 		long startedAt = System.nanoTime();
 		try {
-			runOnce(Instant.now());
+			runOnce(runInstant);
 		}
 		catch (Throwable wouldCancelEveryLaterRun) {
 			if (!running) {
@@ -133,6 +148,26 @@ public class DataRetentionScheduler implements SmartLifecycle {
 			}
 			log.error("data retention run failed after {} ms; will retry at the next daily run", millisSince(startedAt),
 					wouldCancelEveryLaterRun);
+			recordFailure(runInstant, millisSince(startedAt));
+		}
+	}
+
+	private void recordFailure(Instant runInstant, long durationMillis) {
+		try {
+			runs.record(new RetentionRun(runInstant.plusMillis(durationMillis), durationMillis, true,
+					settings.get().enabled(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
+		}
+		catch (RuntimeException e) {
+			log.warn("could not record that the data retention run failed", e);
+		}
+	}
+
+	private void record(RetentionRun finished) {
+		try {
+			runs.record(finished);
+		}
+		catch (RuntimeException e) {
+			log.warn("the data retention run finished, but its result could not be recorded", e);
 		}
 	}
 }

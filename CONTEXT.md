@@ -68,6 +68,18 @@ _Avoid_: OTel SDK, agent
 Outpost's ability to receive telemetry from Sentry SDKs and artifact uploads from `sentry-cli` through a supported subset of their protocols. It does not imply complete Sentry API or feature compatibility.
 _Avoid_: Sentry clone, drop-in Sentry replacement
 
+**Rejected Telemetry**:
+Telemetry Outpost refused at its door, so the sender was told and can retry or give up: the ingest queue was full, the request was too large or unreadable, or its Project Key was not valid.
+_Avoid_: Dropped, lost
+
+**Dropped Telemetry**:
+Telemetry Outpost accepted and then failed to store, after the sender was already told it succeeded. It should never happen, and it cannot be recovered. Events a muted Issue drops on purpose are Dropping new Events, not Dropped Telemetry.
+_Avoid_: Rejected, discarded
+
+**Discarded by SDK**:
+Telemetry an SDK threw away before sending it, for example to sampling, a full buffer or backing off after a rejection, which Outpost learns of only because the SDK reports the counts.
+_Avoid_: Dropped, rejected
+
 **API Token**:
 A named secret credential used by automation or developer tooling to perform explicitly scoped Outpost API actions. Every API Token is either a Personal Token or an Installation Token. It may carry an expiry, after which it no longer authenticates but stays listed until someone revokes it.
 _Avoid_: Project key, DSN

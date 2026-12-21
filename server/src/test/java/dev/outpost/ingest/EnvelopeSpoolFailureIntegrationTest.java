@@ -40,6 +40,9 @@ class EnvelopeSpoolFailureIntegrationTest {
 	@Autowired
 	JdbcClient jdbc;
 
+	@Autowired
+	IngestMetrics metrics;
+
 	final HttpTestClient rest = new HttpTestClient();
 
 	@BeforeEach
@@ -58,6 +61,7 @@ class EnvelopeSpoolFailureIntegrationTest {
 	void spoolWriteFailureReturns500AndLogsTheCause(CapturedOutput output) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/x-sentry-envelope");
+		long failuresBefore = metrics.totals().spoolWriteFailures();
 
 		ResponseEntity<String> response = rest.exchange("http://localhost:" + port + "/api/1/envelope/",
 				HttpMethod.POST, new HttpEntity<>("{}\n".getBytes(StandardCharsets.UTF_8), headers), String.class);
@@ -65,6 +69,7 @@ class EnvelopeSpoolFailureIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
 		assertThat(response.getBody()).contains("unable to spool envelope");
 		assertThat(output).contains("failed to spool envelope for project 1");
+		assertThat(metrics.totals().spoolWriteFailures()).isEqualTo(failuresBefore + 1);
 	}
 
 	@Test
@@ -80,6 +85,7 @@ class EnvelopeSpoolFailureIntegrationTest {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/json");
 		headers.set("Authorization", "Bearer " + suffix);
+		long failuresBefore = metrics.totals().spoolWriteFailures();
 
 		ResponseEntity<String> response = rest.exchange(
 				"http://localhost:" + port + "/api/" + projectId + "/integration/otlp/v1/logs", HttpMethod.POST,
@@ -88,5 +94,6 @@ class EnvelopeSpoolFailureIntegrationTest {
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
 		assertThat(response.getBody()).contains("unable to spool request body");
 		assertThat(output).contains("failed to spool OTLP log request for project " + projectId);
+		assertThat(metrics.totals().spoolWriteFailures()).isEqualTo(failuresBefore + 1);
 	}
 }

@@ -15,7 +15,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 @ExtendWith(OutputCaptureExtension.class)
 class IngestWatchdogTest {
 
-	private final AtomicLong now = new AtomicLong();
+	private final AtomicLong now = new AtomicLong(Duration.ofHours(5).toNanos());
 
 	private final IngestWorkers workers = mock(IngestWorkers.class);
 
@@ -65,6 +65,21 @@ class IngestWatchdogTest {
 		}
 
 		assertThat(output).doesNotContain("ingest stalled");
+	}
+
+	@Test
+	void statusReportsHowLongIngestHasBeenStalledAndClearsOnceItMovesAgain() {
+		when(queue.outstanding()).thenReturn(7);
+		checkAfterSeconds(15);
+		assertThat(watchdog.status()).isEqualTo(new IngestWatchdog.Status(false, null, 1, 2));
+
+		checkAfterSeconds(45);
+		now.addAndGet(Duration.ofSeconds(10).toNanos());
+		assertThat(watchdog.status()).isEqualTo(new IngestWatchdog.Status(true, 70L, 1, 2));
+
+		when(workers.progress()).thenReturn(1L);
+		checkAfterSeconds(15);
+		assertThat(watchdog.status().stalled()).isFalse();
 	}
 
 	private void checkAfterSeconds(long seconds) {

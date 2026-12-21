@@ -5,11 +5,13 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.distribution.ValueAtPercentile;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.ToDoubleFunction;
 import org.springframework.stereotype.Component;
 
@@ -46,6 +48,10 @@ public class IngestMetrics {
 			this.tag = tag;
 		}
 
+		public String tag() {
+			return tag;
+		}
+
 	}
 
 	public enum DropStage {
@@ -58,6 +64,28 @@ public class IngestMetrics {
 			this.tag = tag;
 		}
 
+		public String tag() {
+			return tag;
+		}
+
+	}
+
+	public record Totals(Map<Outcome, Long> requests, Map<DropStage, Long> dropped, long spoolWriteFailures,
+			long spoolReapedFiles, long spoolReapedBytes) {
+
+		public Totals minus(Totals earlier) {
+			return new Totals(difference(requests, earlier.requests, Outcome.class),
+					difference(dropped, earlier.dropped, DropStage.class),
+					spoolWriteFailures - earlier.spoolWriteFailures, spoolReapedFiles - earlier.spoolReapedFiles,
+					spoolReapedBytes - earlier.spoolReapedBytes);
+		}
+
+		private static <K extends Enum<K>> Map<K, Long> difference(Map<K, Long> later, Map<K, Long> earlier,
+				Class<K> type) {
+			Map<K, Long> difference = new EnumMap<>(type);
+			later.forEach((key, count) -> difference.put(key, count - earlier.getOrDefault(key, 0L)));
+			return difference;
+		}
 	}
 
 	private final MeterRegistry registry;
@@ -83,6 +111,10 @@ public class IngestMetrics {
 	private final Counter reapedFiles;
 
 	private final Counter reapedBytes;
+
+	private final Counter spoolWriteFailures;
+
+	private final LongAdder undecodableAfterAccepting = new LongAdder();
 
 	private final DistributionSummary batchSize;
 
@@ -130,6 +162,9 @@ public class IngestMetrics {
 			.description("Disk reclaimed by the spool sweep")
 			.baseUnit("bytes")
 			.register(registry);
+		this.spoolWriteFailures = Counter.builder("outpost.ingest.spool.write.failures")
+			.description("Requests answered 500 because their body could not be written to the spool")
+			.register(registry);
 		this.batchSize = DistributionSummary.builder("outpost.ingest.batch.size")
 			.description("Envelope references drained per worker batch")
 			.publishPercentiles(0.5, 0.95)
@@ -162,6 +197,11 @@ public class IngestMetrics {
 
 	public void otlpRequest(Signal signal, Outcome outcome) {
 		otlpRequests.get(signal).get(outcome).increment();
+	}
+
+	public void undecodableAfterAccepting(Signal signal) {
+		otlpRequest(signal, Outcome.MALFORMED);
+		undecodableAfterAccepting.increment();
 	}
 
 	public void itemQueued(Signal signal) {
@@ -211,6 +251,43 @@ public class IngestMetrics {
 	public void spoolReaped(int files, long bytes) {
 		reapedFiles.increment(files);
 		reapedBytes.increment(bytes);
+	}
+
+	public void spoolWriteFailed() {
+		spoolWriteFailures.increment();
+	}
+
+	public Totals totals() {
+		long acceptedThenLost = undecodableAfterAccepting.sum();
+		Map<Outcome, Long> requests = new EnumMap<>(Outcome.class);
+		for (Outcome outcome : Outcome.values()) {
+			double count = envelopes.get(outcome).count();
+			for (Map<Outcome, Counter> outcomes : otlpRequests.values()) {
+				count += outcomes.get(outcome).count();
+			}
+			requests.put(outcome, (long) count);
+		}
+		Map<DropStage, Long> drops = new EnumMap<>(DropStage.class);
+		dropped.forEach((stage, counter) -> drops.put(stage, (long) counter.count()));
+		requests.merge(Outcome.MALFORMED, -acceptedThenLost, Long::sum);
+		drops.merge(DropStage.PIPELINE, acceptedThenLost, Long::sum);
+		return new Totals(requests, drops, (long) spoolWriteFailures.count(), (long) reapedFiles.count(),
+				(long) reapedBytes.count());
+	}
+
+	public Map<Signal, Duration> recentQueueWaitP95() {
+		Map<Signal, Duration> p95 = new EnumMap<>(Signal.class);
+		queueWait.forEach((signal, timer) -> {
+			if (timer.max(TimeUnit.NANOSECONDS) <= 0) {
+				return;
+			}
+			for (ValueAtPercentile value : timer.takeSnapshot().percentileValues()) {
+				if (value.percentile() == 0.95) {
+					p95.put(signal, Duration.ofNanos((long) value.value(TimeUnit.NANOSECONDS)));
+				}
+			}
+		});
+		return p95;
 	}
 
 }

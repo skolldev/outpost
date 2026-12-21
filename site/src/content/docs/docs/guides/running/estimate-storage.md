@@ -11,6 +11,11 @@ logs and traces.
 
 ## Measure database growth
 
+:::since{version="next"}
+**Settings → System health** shows the database size and how much telemetry each recent week
+stored. [Check system health](/docs/guides/running/check-system-health/) explains it.
+:::
+
 Run this read-only query on the Outpost database. Record the date and the result in bytes.
 
 ```sql

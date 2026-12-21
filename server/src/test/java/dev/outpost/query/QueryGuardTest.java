@@ -45,6 +45,21 @@ class QueryGuardTest {
 		assertThat(QueryGuard.startOfPartitionHolding(monday)).isEqualTo(monday);
 	}
 
+	@Test
+	void anHourThatWouldStraddleAPartitionBoundaryEndsOnTheBoundary() {
+		Instant earlyMonday = Instant.parse("2026-12-21T00:49:52Z");
+
+		assertThat(QueryGuard.endOfLatestHourInsideOnePartition(earlyMonday))
+			.isEqualTo(Instant.parse("2026-12-21T00:00:00Z"));
+	}
+
+	@Test
+	void anHourThatStartsOnAPartitionBoundaryEndsNow() {
+		Instant oneOnMonday = Instant.parse("2026-12-21T01:00:00Z");
+
+		assertThat(QueryGuard.endOfLatestHourInsideOnePartition(oneOnMonday)).isEqualTo(oneOnMonday);
+	}
+
 	private static String fixture(String path) {
 		try (var in = QueryGuardTest.class.getClassLoader().getResourceAsStream(path)) {
 			return new String(in.readAllBytes(), StandardCharsets.UTF_8);

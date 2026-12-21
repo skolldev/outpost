@@ -14,6 +14,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class IngestWatchdog implements SmartLifecycle {
 
+	public record Status(boolean stalled, Long stalledSeconds, int aliveWorkers, int workerCount) {
+	}
+
 	private static final Logger log = LoggerFactory.getLogger(IngestWatchdog.class);
 	private static final long CHECK_SECONDS = 15;
 	private static final Duration STALLED_AFTER = Duration.ofSeconds(60);
@@ -53,7 +56,7 @@ public class IngestWatchdog implements SmartLifecycle {
 		checker.scheduleWithFixedDelay(this::check, CHECK_SECONDS, CHECK_SECONDS, TimeUnit.SECONDS);
 	}
 
-	void check() {
+	synchronized void check() {
 		long now = nanoTime.getAsLong();
 		long progress = workers.progress();
 		int outstanding = queue.outstanding();
@@ -72,6 +75,11 @@ public class IngestWatchdog implements SmartLifecycle {
 			log.error("ingest stalled: {} of {} workers alive, {} envelopes outstanding, nothing stored for {}s",
 					workers.aliveWorkers(), workers.workerCount(), outstanding, secondsSince(now));
 		}
+	}
+
+	public synchronized Status status() {
+		return new Status(stalled, stalled ? secondsSince(nanoTime.getAsLong()) : null, workers.aliveWorkers(),
+				workers.workerCount());
 	}
 
 	private long secondsSince(long now) {

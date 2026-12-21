@@ -1,0 +1,399 @@
+<div class="flex flex-col gap-6 text-sm">
+  <p role="status" class="sr-only">{{ announcement() }}</p>
+  <div class="flex flex-col gap-3">
+    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div class="flex flex-1 basis-80 flex-col gap-1">
+        <h2 class="flex items-center gap-2 text-xl font-semibold">
+          System health
+          @if (loading()) {
+            <hlm-spinner class="text-muted-foreground" aria-hidden="true" />
+          }
+        </h2>
+        <p class="text-muted-foreground">
+          How this Outpost installation is doing. The page refreshes every 30 seconds while it is
+          open.
+        </p>
+      </div>
+      <div class="flex items-center gap-4">
+        <a class="underline" [href]="docs + '/guides/running/check-system-health/'">
+          What each section means
+        </a>
+        <button hlmBtn variant="outline" type="button" (click)="refreshNow()">Refresh</button>
+      </div>
+    </div>
+    @if (concerns().length) {
+      <ul class="flex flex-wrap gap-x-6 gap-y-1">
+        @for (concern of concerns(); track concern.status) {
+          <li>
+            <span [class]="reasonClasses[concern.status]">{{ concern.label }}:</span>&ngsp;
+            @for (section of concern.sections; track section.id; let last = $last) {
+              <a class="underline" [href]="'#' + section.id" (click)="jumpTo($event, section.id)">{{
+                section.name
+              }}</a>{{ last ? '' : ', ' }}
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (health(); as h) {
+      <dl class="flex flex-wrap gap-x-6 gap-y-1">
+        <div class="flex gap-2">
+          <dt class="text-muted-foreground">Version</dt>
+          <dd>Outpost {{ h.outpost_version }}</dd>
+        </div>
+        <div class="flex gap-2">
+          <dt class="text-muted-foreground">Running since</dt>
+          <dd>{{ h.started_at | date: 'MMM d, y, HH:mm' }}</dd>
+        </div>
+        <div class="flex gap-2">
+          <dt class="text-muted-foreground">Last refreshed</dt>
+          <dd class="tabular-nums">{{ h.generated_at | date: 'HH:mm:ss' }}</dd>
+        </div>
+      </dl>
+      <p class="text-muted-foreground">{{ windowLabel() }}</p>
+    }
+  </div>
+
+  @if (failed()) {
+    @if (health(); as h) {
+      <div hlmAlert>
+        <p hlmAlertTitle>Could not refresh system health</p>
+        <p hlmAlertDescription>
+          Showing values from {{ h.generated_at | date: 'HH:mm:ss' }}. This page tries again every
+          30 seconds while it is open.
+        </p>
+      </div>
+    } @else {
+      <div hlmAlert variant="destructive">
+        <p hlmAlertTitle>Could not load system health</p>
+        <p hlmAlertDescription>
+          Check that Outpost is running and look for errors in its log. This page tries again every
+          30 seconds while it is open.
+        </p>
+      </div>
+    }
+  }
+
+  @if (health(); as h) {
+    <div class="divide-y divide-border rounded-lg border border-border bg-card">
+      <section
+        class="grid gap-x-6 gap-y-4 p-6 md:grid-cols-[11rem_minmax(0,1fr)]"
+        aria-labelledby="health-ingest"
+      >
+        <div
+          class="flex items-center justify-between gap-2 md:flex-col md:items-start md:justify-start"
+        >
+          <h3 id="health-ingest" tabindex="-1" class="font-semibold">Ingest</h3>
+          <app-health-status [status]="h.ingest.status" />
+        </div>
+        <div class="@container flex min-w-0 flex-col gap-4">
+          <app-health-reasons [reasons]="h.ingest.reasons" [health]="h" />
+          <dl class="grid gap-x-8 gap-y-1 @4xl:grid-cols-3 @4xl:gap-y-4">
+            <div
+              class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+            >
+              <dt class="text-muted-foreground">Queue</dt>
+              <dd [class]="highlight('queue_nearly_full')">
+                {{ count(h.ingest.queue_depth) }} of {{ count(h.ingest.queue_capacity) }} waiting
+              </dd>
+            </div>
+            <div
+              class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+            >
+              <dt class="text-muted-foreground">Workers</dt>
+              <dd [class]="highlight('ingest_stalled', 'worker_died')">{{ workers(h.ingest) }}</dd>
+            </div>
+            <div
+              class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+            >
+              <dt class="text-muted-foreground">Queue wait, 95th percentile</dt>
+              <dd>{{ queueWait(h.ingest) }}</dd>
+            </div>
+          </dl>
+          <div class="grid gap-x-8 gap-y-1 @lg:grid-cols-2 @4xl:grid-cols-3">
+            <dl class="grid grid-cols-[minmax(0,1fr)_max-content] content-start gap-x-6 gap-y-1">
+              <dt class="text-muted-foreground">Rejected, queue full (429)</dt>
+              <dd class="text-right tabular-nums" [class]="highlight('queue_full')">
+                {{ count(h.ingest.rejected.queue_full) }}
+              </dd>
+              <dt class="text-muted-foreground">Rejected, too large (413)</dt>
+              <dd class="text-right tabular-nums">{{ count(h.ingest.rejected.oversize) }}</dd>
+              <dt class="text-muted-foreground">Rejected, unreadable (400)</dt>
+              <dd class="text-right tabular-nums">{{ count(h.ingest.rejected.malformed) }}</dd>
+              <dt class="text-muted-foreground">Rejected, invalid project key (403)</dt>
+              <dd class="text-right tabular-nums">{{ count(h.ingest.rejected.forbidden) }}</dd>
+            </dl>
+            <dl class="grid grid-cols-[minmax(0,1fr)_max-content] content-start gap-x-6 gap-y-1">
+              <dt class="text-muted-foreground">Dropped while processing</dt>
+              <dd class="text-right tabular-nums" [class]="highlight('dropped_processing')">
+                {{ count(h.ingest.dropped.pipeline) }}
+              </dd>
+              <dt class="text-muted-foreground">Dropped while storing</dt>
+              <dd class="text-right tabular-nums" [class]="highlight('dropped_storing')">
+                {{ count(h.ingest.dropped.store) }}
+              </dd>
+              <dt class="text-muted-foreground">Spool write failures (500)</dt>
+              <dd class="text-right tabular-nums" [class]="highlight('spool_write_failed')">
+                {{ count(h.ingest.spool_write_failures) }}
+              </dd>
+              <dt class="text-muted-foreground">Leftover spool files deleted</dt>
+              <dd class="text-right tabular-nums">
+                {{ count(h.ingest.spool_reaped_files) }}
+                @if (h.ingest.spool_reaped_files > 0) {
+                  ({{ bytes(h.ingest.spool_reaped_bytes) }})
+                }
+              </dd>
+            </dl>
+            <p class="text-muted-foreground mt-3 @lg:col-span-2 @4xl:col-span-1 @4xl:mt-0">
+              Missing telemetry?
+              <a class="underline" [href]="docs + '/guides/using/troubleshoot-missing-telemetry/'"
+                >Troubleshoot missing telemetry</a
+              >
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section
+        class="grid gap-x-6 gap-y-4 p-6 md:grid-cols-[11rem_minmax(0,1fr)]"
+        aria-labelledby="health-sdk-discards"
+      >
+        <div
+          class="flex items-center justify-between gap-2 md:flex-col md:items-start md:justify-start"
+        >
+          <h3 id="health-sdk-discards" class="font-semibold">Discarded by SDKs</h3>
+        </div>
+        <div class="@container flex min-w-0 flex-col gap-4">
+          <p class="text-muted-foreground">
+            Telemetry that SDKs reported throwing away before sending it, often on purpose, such as
+            by sampling.
+          </p>
+          @if (h.sdk_discards.total === 0) {
+            <p class="text-muted-foreground">No SDK reported discarding anything.</p>
+          } @else {
+            <div class="grid gap-x-8 gap-y-4 @lg:grid-cols-2 @4xl:grid-cols-3">
+              <dl class="grid grid-cols-[minmax(0,1fr)_max-content] content-start gap-x-6 gap-y-1">
+                @for (reason of h.sdk_discards.by_reason; track reason.reason) {
+                  <dt class="font-mono wrap-anywhere text-muted-foreground">{{ reason.reason }}</dt>
+                  <dd class="text-right tabular-nums">{{ count(reason.count) }}</dd>
+                }
+              </dl>
+              <dl class="grid grid-cols-[minmax(0,1fr)_max-content] content-start gap-x-6 gap-y-1">
+                @for (project of h.sdk_discards.top_projects; track project.project_id) {
+                  <dt class="text-muted-foreground">
+                    {{ project.project_name ?? 'Project ' + project.project_id }}
+                  </dt>
+                  <dd class="text-right tabular-nums">{{ count(project.count) }}</dd>
+                }
+              </dl>
+            </div>
+          }
+        </div>
+      </section>
+
+      <section
+        class="grid gap-x-6 gap-y-4 p-6 md:grid-cols-[11rem_minmax(0,1fr)]"
+        aria-labelledby="health-database"
+      >
+        <div
+          class="flex items-center justify-between gap-2 md:flex-col md:items-start md:justify-start"
+        >
+          <h3 id="health-database" tabindex="-1" class="font-semibold">Database</h3>
+          <app-health-status [status]="h.database.status" />
+        </div>
+        <div class="@container flex min-w-0 flex-col gap-4">
+          <app-health-reasons [reasons]="h.database.reasons" [health]="h" />
+          @if (h.database.reachable) {
+            <p>Connected</p>
+          }
+        </div>
+      </section>
+
+      <section
+        class="grid gap-x-6 gap-y-4 p-6 md:grid-cols-[11rem_minmax(0,1fr)]"
+        aria-labelledby="health-storage"
+      >
+        <div
+          class="flex items-center justify-between gap-2 md:flex-col md:items-start md:justify-start"
+        >
+          <h3 id="health-storage" tabindex="-1" class="font-semibold">Storage</h3>
+          @if (h.storage.status === 'unavailable') {
+            <app-health-status status="unavailable" />
+          }
+        </div>
+        <div class="@container flex min-w-0 flex-col gap-4">
+          @if (h.storage.database_bytes !== null) {
+            <div class="grid gap-x-8 gap-y-4 @lg:grid-cols-2 @4xl:grid-cols-3">
+              <dl class="grid grid-cols-[minmax(0,1fr)_max-content] content-start gap-x-6 gap-y-1">
+                <dt class="text-muted-foreground">Database</dt>
+                <dd class="text-right tabular-nums">{{ bytes(h.storage.database_bytes) }}</dd>
+                <dt class="text-muted-foreground">Errors</dt>
+                <dd class="text-right tabular-nums">{{ bytes(h.storage.error_bytes ?? 0) }}</dd>
+                <dt class="text-muted-foreground">Logs</dt>
+                <dd class="text-right tabular-nums">{{ bytes(h.storage.log_bytes ?? 0) }}</dd>
+                <dt class="text-muted-foreground">Transactions</dt>
+                <dd class="text-right tabular-nums">
+                  {{ bytes(h.storage.transaction_bytes ?? 0) }}
+                </dd>
+                <dt class="text-muted-foreground">Spans</dt>
+                <dd class="text-right tabular-nums">{{ bytes(h.storage.span_bytes ?? 0) }}</dd>
+                @if (h.storage.oldest_week) {
+                  <dt class="text-muted-foreground">Oldest week kept</dt>
+                  <dd class="text-right tabular-nums">
+                    {{ h.storage.oldest_week | date: 'MMM d, y' }}
+                  </dd>
+                }
+              </dl>
+              @if (h.storage.weeks?.length) {
+                <div>
+                  <h4 class="mb-1 font-medium">Telemetry stored per week</h4>
+                  <ul class="flex flex-col gap-1">
+                    @for (week of h.storage.weeks; track week.week_start) {
+                      <li class="grid grid-cols-[3.5rem_minmax(0,1fr)_5rem] items-center gap-3">
+                        <span class="text-muted-foreground">{{
+                          week.week_start | date: 'MMM d'
+                        }}</span>
+                        <span class="h-2 rounded bg-muted" aria-hidden="true">
+                          <span
+                            class="block h-2 rounded bg-primary"
+                            [style.width.%]="(week.bytes / maxWeekBytes()) * 100"
+                          ></span>
+                        </span>
+                        <span class="text-right tabular-nums">{{ bytes(week.bytes) }}</span>
+                      </li>
+                    }
+                  </ul>
+                </div>
+              }
+              <p class="text-muted-foreground @lg:col-span-2 @4xl:col-span-1">
+                Measured {{ h.storage.measured_at | date: 'HH:mm' }}, at most every 5 minutes. This
+                is the space the database uses, not the free space on its disk.
+                <a class="underline" [href]="docs + '/guides/running/estimate-storage/'"
+                  >Estimate storage</a
+                >
+              </p>
+            </div>
+          } @else {
+            <p class="text-muted-foreground">Could not measure storage.</p>
+          }
+        </div>
+      </section>
+
+      <section
+        class="grid gap-x-6 gap-y-4 p-6 md:grid-cols-[11rem_minmax(0,1fr)]"
+        aria-labelledby="health-retention"
+      >
+        <div
+          class="flex items-center justify-between gap-2 md:flex-col md:items-start md:justify-start"
+        >
+          <h3 id="health-retention" tabindex="-1" class="font-semibold">Data retention</h3>
+          <app-health-status [status]="h.retention.status" />
+        </div>
+        <div class="@container flex min-w-0 flex-col gap-4">
+          <app-health-reasons [reasons]="h.retention.reasons" [health]="h" />
+          <dl class="grid gap-x-8 gap-y-1 @4xl:grid-cols-3 @4xl:gap-y-4">
+            @if (h.retention.enabled !== null) {
+              <div
+                class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+              >
+                <dt class="text-muted-foreground">Policy</dt>
+                <dd>
+                  {{
+                    h.retention.enabled
+                      ? 'Delete telemetry after ' + h.retention.retention_days + ' days'
+                      : 'Keep all telemetry'
+                  }}
+                </dd>
+              </div>
+            }
+            <div
+              class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+            >
+              <dt class="text-muted-foreground">Last run</dt>
+              <dd>
+                @if (h.retention.last_run; as run) {
+                  <span [class]="highlight('retention_failed', 'retention_unfinished')">{{
+                    outcome(run)
+                  }}</span>,
+                  <span [class]="highlight('retention_overdue')">{{
+                    run.finished_at | date: 'MMM d, HH:mm'
+                  }}</span>, took {{ count(run.duration_millis) }} ms
+                } @else if (h.retention.status === 'unavailable') {
+                  Unknown
+                } @else {
+                  No run recorded yet
+                }
+              </dd>
+            </div>
+            @if (h.retention.last_run; as run) {
+              @if (!run.failed) {
+                <div
+                  class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+                >
+                  <dt class="text-muted-foreground">Removed</dt>
+                  <dd>
+                    {{ count(run.events) }} events, {{ count(run.logs) }} logs,
+                    {{ count(run.transactions) }} transactions, {{ count(run.spans) }} spans,
+                    {{ count(run.dropped_partitions) }} weekly partitions
+                  </dd>
+                </div>
+              }
+            }
+            <div
+              class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+            >
+              <dt class="text-muted-foreground">Next run</dt>
+              <dd>{{ h.retention.next_run_at | date: 'MMM d, HH:mm' }}</dd>
+            </div>
+          </dl>
+          <p class="text-muted-foreground">
+            <a class="underline" [href]="docs + '/guides/running/set-data-retention/'"
+              >Set data retention</a
+            >
+          </p>
+        </div>
+      </section>
+
+      <section
+        class="grid gap-x-6 gap-y-4 p-6 md:grid-cols-[11rem_minmax(0,1fr)]"
+        aria-labelledby="health-uptime"
+      >
+        <div
+          class="flex items-center justify-between gap-2 md:flex-col md:items-start md:justify-start"
+        >
+          <h3 id="health-uptime" tabindex="-1" class="font-semibold">Uptime checker</h3>
+          <app-health-status [status]="h.uptime.status" />
+        </div>
+        <div class="@container flex min-w-0 flex-col gap-4">
+          <app-health-reasons [reasons]="h.uptime.reasons" [health]="h" />
+          @if (h.uptime.enabled) {
+            <dl class="grid gap-x-8 gap-y-1 @4xl:grid-cols-3 @4xl:gap-y-4">
+              <div
+                class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+              >
+                <dt class="text-muted-foreground">Monitors overdue for a check</dt>
+                <dd [class]="highlight('monitors_overdue')">
+                  {{
+                    h.uptime.overdue_monitors === null
+                      ? 'Unknown'
+                      : h.uptime.overdue_monitors === 0
+                        ? 'None'
+                        : count(h.uptime.overdue_monitors)
+                  }}
+                </dd>
+              </div>
+              <div
+                class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 @md:grid-cols-[13rem_minmax(0,1fr)] @4xl:block"
+              >
+                <dt class="text-muted-foreground">Failed scheduler runs</dt>
+                <dd [class]="highlight('uptime_run_failed')">{{ count(h.uptime.failed_ticks) }}</dd>
+              </div>
+            </dl>
+          } @else {
+            <p class="text-muted-foreground">Uptime checks are turned off on this server.</p>
+          }
+        </div>
+      </section>
+    </div>
+  }
+</div>
