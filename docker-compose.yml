@@ -4,6 +4,7 @@
 services:
   outpost: # UI + API in one image
     image: ghcr.io/skolldev/outpost:latest
+    restart: unless-stopped
     ports: ["8080:8080"]
     environment:
       OUTPOST_DB_URL: jdbc:postgresql://db:5432/outpost
@@ -23,6 +24,7 @@ services:
 
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     ports: ["5432:5432"] # published for local backend development (./gradlew bootRun)
     environment: { POSTGRES_DB: outpost, POSTGRES_USER: outpost, POSTGRES_PASSWORD: outpost }
     # Postgres still defaults random_page_cost to 4.0, a seek-to-scan ratio measured
