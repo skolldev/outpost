@@ -32,6 +32,12 @@ on a PR that only changes `server/`. It also fails when a URL in `docs-urls.txt`
 stops working, or when a new one is missing from it; `pnpm check:docs --update`
 adds the new ones.
 
+It checks search metadata too, on the landing page as well as the docs. Each page needs a
+unique title and description, its own canonical URL, one `h1`, sized images with `alt`, and
+the structured data from `src/structured-data.ts`. The sitemap has to list every page, and
+`public/robots.txt` has to name the sitemap. Cloudflare puts its managed crawler rules above
+that file on the live site, so change those in the dashboard.
+
 The sidebar in `astro.config.mjs` groups quick starts by task and platform. Add new quick starts to
 that list. Feature pages, concepts, guides and reference pages use their directory and
 `sidebar.order`. Concepts keep their published `/docs/learn/` paths. The Markdown index follows

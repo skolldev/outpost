@@ -1,5 +1,6 @@
 ---
 import CodeBlock from './CodeBlock.astro';
+import DocsLink from './DocsLink.astro';
 
 const config = `{
   "mcpServers": {
@@ -32,6 +33,7 @@ const config = `{
           It can find issues, search logs, fetch traces, compare transaction performance and
           check uptime.
         </p>
+        <DocsLink class="mt-6" href="/docs/quick-starts/coding-agent/" label="Connect a coding agent" />
       </div>
 
       <CodeBlock code={config} label="MCP client configuration" />

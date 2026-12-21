@@ -1,6 +1,6 @@
 ---
 import CodeBlock from './CodeBlock.astro';
-
+import DocsLink from './DocsLink.astro';
 
 const diff = `<span class="text-muted-foreground">  Sentry.init({</span>
 <span style="color: var(--level-error)">-   dsn: "https://abc123@o42.ingest.sentry.io/1337",</span>
@@ -28,10 +28,12 @@ const plain = `Sentry.init({
           <span class="font-mono text-[13px] text-foreground">sentry-cli</span> uploads, though not
           the whole Sentry API.
         </p>
-        <p class="mt-4 text-sm text-muted-foreground">
-          Already on OpenTelemetry? Outpost also accepts logs from its SDKs and Collectors over
-          OTLP/HTTP.
+        <DocsLink class="mt-3" href="/docs/guides/using/move-from-sentry/" label="Move from Sentry" />
+        <p class="mt-6 text-sm text-muted-foreground">
+          Already using OpenTelemetry? Send logs and traces directly to Outpost over OTLP/HTTP from
+          your SDK or Collector. Use a Sentry SDK for error tracking.
         </p>
+        <DocsLink class="mt-3" href="/docs/reference/opentelemetry/" label="OpenTelemetry support" />
       </div>
 
       <CodeBlock code={plain} html={diff} label="DSN change" />

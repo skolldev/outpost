@@ -1,12 +1,14 @@
 ---
 import '../styles/global.css';
+import StructuredData from '../components/StructuredData.astro';
 
 interface Props {
   title: string;
   description: string;
+  structuredData?: object;
 }
 
-const { title, description } = Astro.props;
+const { title, description, structuredData } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
@@ -30,6 +32,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={new URL('/og-image.png', Astro.site)} />
     <meta name="twitter:card" content="summary_large_image" />
+    {structuredData && <StructuredData data={structuredData} />}
 
     <!-- Before first paint. The same rule as Starlight's, so the docs and this page agree (scripts/theme.ts). -->
     <script is:inline>
