@@ -43,18 +43,20 @@ class LogTimelinePerformanceTest {
 		seeded = GuardDataset.seedUnlessUnwrittenSinceLastSeed(jdbc, partitions);
 	}
 
-	private record Shape(String name, List<Long> project, List<String> environment, Instant from) {
+	private record Shape(String name, List<Long> project, List<String> environment, Instant from, Instant to) {
 	}
 
 	private List<Shape> uiShapes(Instant since) {
 		List<Long> oneProject = List.of(seeded.projectId());
 		List<String> oneEnvironment = List.of(seeded.environment());
-		return List.of(new Shape("14d (the default)", null, null, since),
-				new Shape("All time", null, null, null),
-				new Shape("1h", null, null, Instant.now().minus(1, ChronoUnit.HOURS)),
-				new Shape("14d, one project", oneProject, null, since),
-				new Shape("All time, one project", oneProject, null, null),
-				new Shape("14d, one environment", null, oneEnvironment, since));
+		Instant now = Instant.now();
+		Instant hourEnd = QueryGuard.endOfLatestHourInsideOnePartition(now);
+		return List.of(new Shape("14d (the default)", null, null, since, now),
+				new Shape("All time", null, null, null, now),
+				new Shape("1h", null, null, hourEnd.minus(1, ChronoUnit.HOURS), hourEnd),
+				new Shape("14d, one project", oneProject, null, since, now),
+				new Shape("All time, one project", oneProject, null, null, now),
+				new Shape("14d, one environment", null, oneEnvironment, since, now));
 	}
 
 	@Test
@@ -117,7 +119,7 @@ class LogTimelinePerformanceTest {
 		Instant from = shape.from() != null ? shape.from()
 				: partitions.earliestPartitionStart(PartitionManager.LOG_RECORD).orElseThrow();
 		return QueryPlans.logTimeline(shape.project(), shape.environment(), null, null, null, null, null, from,
-				Instant.now());
+				shape.to());
 	}
 
 	private static Instant windowStart() {

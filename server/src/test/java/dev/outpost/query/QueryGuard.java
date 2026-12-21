@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.db.PartitionManager;
 import dev.outpost.support.PlanFacts;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -206,6 +207,11 @@ public final class QueryGuard {
 
 	static Instant startOfPartitionHolding(Instant timestamp) {
 		return weekStart(timestamp).atStartOfDay(ZoneOffset.UTC).toInstant();
+	}
+
+	static Instant endOfLatestHourInsideOnePartition(Instant now) {
+		Instant partitionStart = startOfPartitionHolding(now);
+		return now.minus(Duration.ofHours(1)).isBefore(partitionStart) ? partitionStart : now;
 	}
 
 	private static LocalDate weekStart(Instant timestamp) {
