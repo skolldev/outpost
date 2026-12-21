@@ -11,7 +11,6 @@ import {
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
-import { HlmCardImports } from '@spartan-ng/helm/card';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { API_BASE } from '../../../core/api-base';
@@ -77,7 +76,6 @@ export function formatCount(count: number): string {
     HlmAlertDescription,
     HlmAlertTitle,
     HlmButton,
-    ...HlmCardImports,
     HlmSpinner,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
