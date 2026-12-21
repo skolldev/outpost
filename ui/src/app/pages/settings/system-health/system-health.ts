@@ -92,9 +92,15 @@ export class SystemHealthSettings {
   readonly windowLabel = computed(() => {
     const window = this.health()?.window;
     if (!window) return '';
+    const span =
+      window.minutes < 1
+        ? 'less than a minute'
+        : window.minutes === 1
+          ? '1 minute'
+          : `${window.minutes} minutes`;
     return window.since_start
-      ? `Counts cover the ${window.minutes} minutes since Outpost last started. They restart from zero with Outpost.`
-      : `Counts cover the last ${window.minutes} minutes.`;
+      ? `Counts cover the time since Outpost last started, ${span} ago. They restart from zero with Outpost.`
+      : `Counts cover the last ${span}.`;
   });
 
   readonly maxWeekBytes = computed(() =>

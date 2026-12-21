@@ -135,7 +135,21 @@ describe('SystemHealthSettings', () => {
 
     expect(
       screen.getByText(
-        'Counts cover the 12 minutes since Outpost last started. They restart from zero with Outpost.',
+        'Counts cover the time since Outpost last started, 12 minutes ago. They restart from zero with Outpost.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says less than a minute right after Outpost starts', async () => {
+    answer({
+      ...healthy(),
+      window: { from: '2026-12-21T10:15:10Z', minutes: 0, since_start: true },
+    });
+    await renderHealth();
+
+    expect(
+      screen.getByText(
+        'Counts cover the time since Outpost last started, less than a minute ago. They restart from zero with Outpost.',
       ),
     ).toBeInTheDocument();
   });
