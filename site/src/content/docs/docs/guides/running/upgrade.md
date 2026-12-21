@@ -77,6 +77,20 @@ menu under your email address, lists what changed for Outpost users.
 A version is listed here when an upgrade to it needs steps of your own, newest first. Versions that
 are not listed need none.
 
+:::since{version="next"}
+### Restart policy
+
+Outpost now exits when Java runs out of memory, instead of staying up without working. A container without a
+restart policy then stays stopped. Before the upgrade, check that both services in your Compose file have this line:
+
+```yaml
+restart: unless-stopped
+```
+
+The Compose file in [Deploy with Docker Compose](/docs/guides/running/deploy-docker-compose/) already has it, and
+Kubernetes restarts the container by default.
+:::
+
 ### 0.5
 
 After the upgrade, several [Tools](/docs/reference/agent-tools/) have new names. Update coding agents'
