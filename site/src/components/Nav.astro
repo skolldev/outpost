@@ -4,11 +4,11 @@ import ThemeSelect from './ThemeSelect.astro';
 import { DOCS_URL, GITHUB_URL } from '../consts';
 
 const sections = [
-  { href: '#features', label: 'Features' },
-  { href: '#agents', label: 'Agents' },
-  { href: '#throughput', label: 'Throughput' },
-  { href: '#limits', label: 'Limits' },
-  { href: '#deploy', label: 'Deploy' },
+  { href: '/#features', label: 'Features' },
+  { href: '/#agents', label: 'Agents' },
+  { href: '/#throughput', label: 'Throughput' },
+  { href: '/#limits', label: 'Limits' },
+  { href: '/#deploy', label: 'Deploy' },
 ];
 const pages = [
   { href: DOCS_URL, label: 'Docs' },
@@ -21,7 +21,7 @@ const link = 'rounded-md px-3 py-1.5 text-muted-foreground transition hover:text
   class="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur supports-backdrop-filter:bg-background/70 translate-z-0 will-change-[transform,backdrop-filter]"
 >
   <nav class="mx-auto flex max-w-6xl items-center gap-6 px-5 py-3" aria-label="Primary">
-    <a href="#top" class="flex items-center gap-2 text-base font-semibold text-foreground">
+    <a href="/#top" class="flex items-center gap-2 text-base font-semibold text-foreground">
       <Logo class="size-6 text-primary" />
       Outpost
     </a>
@@ -32,7 +32,7 @@ const link = 'rounded-md px-3 py-1.5 text-muted-foreground transition hover:text
         <ThemeSelect />
       </div>
       <a
-        href="#deploy"
+        href="/#deploy"
         class="ml-1 whitespace-nowrap rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground transition hover:opacity-90"
         >Get started</a
       >

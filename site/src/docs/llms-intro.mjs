@@ -19,10 +19,17 @@ export const llmsIntro = {
     '/docs/learn/architecture/',
     '/docs/reference/opentelemetry/',
     '/docs/reference/limits/',
+    '/docs/guides/running/hardware-requirements/',
+    '/docs/reference/benchmarks/',
     {
-      title: 'Ingest benchmark',
-      url: 'https://github.com/skolldev/outpost/blob/main/site/benchmarks/ingest-2026-12-20/README.md',
-      description: 'Measured ingest rates, the test setup and how to reproduce them.',
+      title: 'Outpost compared with self-hosted Sentry',
+      url: 'https://getoutpost.dev/sentry-alternative/',
+      description: 'What each one needs to run, what keeps working and which features you give up.',
+    },
+    {
+      title: 'Error tracking on PostgreSQL, without Kafka or ClickHouse',
+      url: 'https://getoutpost.dev/blog/error-tracking-on-postgresql/',
+      description: 'How Outpost queues, stores and searches telemetry, and where the design stops working.',
     },
     {
       title: 'Source code',

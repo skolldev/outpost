@@ -1,0 +1,104 @@
+---
+import Base from './Base.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import { articlePage } from '../structured-data';
+
+interface Props {
+  frontmatter: { title: string; seoTitle: string; description: string; published?: string; checked?: string };
+}
+
+const { title, seoTitle, description, published, checked } = Astro.props.frontmatter;
+const day = (date: string) =>
+  new Date(date).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+---
+
+<Base
+  title={seoTitle}
+  description={description}
+  structuredData={articlePage({ path: Astro.url.pathname, title, description, published })}
+>
+  <Nav />
+  <main id="main" class="mx-auto max-w-3xl px-5 py-16 sm:py-24">
+    <h1 class="text-wrap text-4xl font-semibold sm:text-[2.75rem] sm:leading-tight">{title}</h1>
+    {published && <p class="mt-4 text-sm text-muted-foreground"><time datetime={published}>{day(published)}</time></p>}
+    {checked && (
+      <p class="mt-4 text-sm text-muted-foreground">
+        Facts about Sentry were checked on <time datetime={checked}>{day(checked)}</time>.
+      </p>
+    )}
+    <div class="article mt-10">
+      <slot />
+    </div>
+  </main>
+  <Footer />
+</Base>
+
+<style is:global>
+  .article {
+    line-height: 1.7;
+    color: var(--muted-foreground);
+  }
+
+  .article > * + * {
+    margin-top: 1.25rem;
+  }
+
+  .article h2 {
+    margin-top: 3rem;
+    font-size: 1.75rem;
+    line-height: 1.25;
+    color: var(--foreground);
+  }
+
+  .article strong {
+    font-weight: 600;
+    color: var(--foreground);
+  }
+
+  .article a {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .article ul,
+  .article ol {
+    padding-left: 1.25rem;
+    list-style: disc;
+  }
+
+  .article ol {
+    list-style: decimal;
+  }
+
+  .article li + li {
+    margin-top: 0.5rem;
+  }
+
+  .article :not(pre) > code {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    color: var(--foreground);
+  }
+
+  .article table {
+    display: block;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .article th,
+  .article td {
+    padding: 0.625rem 1.25rem 0.625rem 0;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .article th {
+    color: var(--foreground);
+  }
+</style>

@@ -60,6 +60,30 @@ export const landingPage = {
   ],
 };
 
+interface ArticlePage {
+  path: string;
+  title: string;
+  description: string;
+  published?: string;
+}
+
+/** A page outside the docs: an article when it has a date, otherwise a plain page. */
+export const articlePage = ({ path, title, description, published }: ArticlePage) => ({
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': published ? 'TechArticle' : 'WebPage',
+      ...(published ? { headline: title, datePublished: published } : { name: title }),
+      description,
+      url: url(path),
+      image: url('/og-image.png'),
+      inLanguage: 'en',
+      isPartOf: { '@type': 'WebSite', ...WEBSITE, name: 'Outpost', url: url('/') },
+      about: { '@type': 'SoftwareApplication', ...APPLICATION, name: 'Outpost', url: url('/') },
+    },
+  ],
+});
+
 interface DocsPage {
   path: string;
   title: string;
