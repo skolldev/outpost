@@ -625,6 +625,11 @@ jobs:
 
       - run: node site/scripts/release-docs.mjs "$VERSION"
 
+      # Publishing `next` blocks adds pages and headings, and the site check wants
+      # each in docs-urls.txt. A problem it finds is left to the PR's own checks.
+      - run: pnpm check:docs --update || echo "::warning::check:docs failed, so the docs PR will fail its site check."
+        working-directory: site
+
       # A PR opened with the workflow token starts no workflows, so CI is started
       # on the branch directly to report the required checks. The PR comes last:
       # once it exists, running this job again does nothing.
@@ -644,7 +649,7 @@ jobs:
           git switch -q -c "$branch"
           # The empty changelog entry every PR needs (.changelog/README.md).
           printf -- '---\n---\n' > ".changelog/docs-$VERSION.md"
-          git add .changelog README.md site/src
+          git add .changelog README.md site/src site/docs-urls.txt
           git commit -q -m "Update the docs for $VERSION"
           git push -q --force origin "$branch"
           gh workflow run ci.yml --ref "$branch"
