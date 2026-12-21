@@ -3,10 +3,12 @@ import { render, screen, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
+import { held } from '../../../../mocks/deferred';
 import { server } from '../../../../mocks/node';
 import { watchNetwork } from '../../../../mocks/network';
 import { SystemHealth } from '../../../core/models';
-import { formatBytes, REFRESH_EVERY_MS, SystemHealthSettings } from './system-health';
+import { formatBytes } from './health-format';
+import { REFRESH_EVERY_MS, SystemHealthSettings } from './system-health';
 
 const URL = '*/api/internal/system-health';
 
@@ -18,6 +20,7 @@ function healthy(): SystemHealth {
     window: { from: '2026-12-21T09:15:00Z', minutes: 60, since_start: false },
     ingest: {
       status: 'ok',
+      reasons: [],
       queue_depth: 120,
       queue_capacity: 50000,
       alive_workers: 2,
@@ -40,7 +43,7 @@ function healthy(): SystemHealth {
         { project_id: 7, project_name: 'Checkout', project_slug: 'checkout', count: 30 },
       ],
     },
-    database: { status: 'ok', reachable: true },
+    database: { status: 'ok', reasons: [], reachable: true },
     storage: {
       status: 'ok',
       measured_at: '2026-12-21T10:12:00Z',
@@ -58,6 +61,7 @@ function healthy(): SystemHealth {
     },
     retention: {
       status: 'ok',
+      reasons: [],
       enabled: true,
       retention_days: 30,
       next_run_at: '2026-12-22T02:00:00Z',
@@ -79,7 +83,7 @@ function healthy(): SystemHealth {
         timed_out_steps: 0,
       },
     },
-    uptime: { status: 'ok', enabled: true, overdue_monitors: 0, failed_ticks: 0 },
+    uptime: { status: 'ok', reasons: [], enabled: true, overdue_monitors: 0, failed_ticks: 0 },
   };
 }
 
@@ -89,6 +93,50 @@ function answer(health: SystemHealth) {
 
 function section(name: string): HTMLElement {
   return screen.getByRole('region', { name });
+}
+
+function fail() {
+  server.use(http.get(URL, () => new HttpResponse(null, { status: 500 })));
+}
+
+function overloaded(): SystemHealth {
+  const health = healthy();
+  return {
+    ...health,
+    ingest: {
+      ...health.ingest,
+      status: 'problem',
+      reasons: [
+        { code: 'dropped_storing', status: 'problem' },
+        { code: 'queue_full', status: 'attention' },
+      ],
+      dropped: { pipeline: 0, store: 2381 },
+      rejected: { ...health.ingest.rejected, queue_full: 1 },
+    },
+    uptime: {
+      status: 'attention',
+      reasons: [{ code: 'monitors_overdue', status: 'attention' }],
+      enabled: true,
+      overdue_monitors: 3,
+      failed_ticks: 0,
+    },
+  };
+}
+
+function valueOf(region: HTMLElement, label: string): HTMLElement {
+  return within(region).getByText(label).nextElementSibling as HTMLElement;
+}
+
+async function press(name: string) {
+  const network = watchNetwork();
+  await userEvent.setup().click(screen.getByRole('button', { name }));
+  await network.idle();
+}
+
+async function comeBackToTheTab() {
+  const network = watchNetwork();
+  document.dispatchEvent(new Event('visibilitychange'));
+  await network.idle();
 }
 
 async function renderHealth() {
@@ -170,7 +218,11 @@ describe('SystemHealthSettings', () => {
   it('shows unavailable rather than zero when the database cannot be reached', async () => {
     answer({
       ...healthy(),
-      database: { status: 'problem', reachable: false },
+      database: {
+        status: 'problem',
+        reasons: [{ code: 'database_unreachable', status: 'problem' }],
+        reachable: false,
+      },
       storage: {
         status: 'unavailable',
         measured_at: null,
@@ -184,16 +236,25 @@ describe('SystemHealthSettings', () => {
       },
       retention: {
         status: 'unavailable',
+        reasons: [],
         enabled: null,
         retention_days: null,
         next_run_at: '2026-12-22T02:00:00Z',
         last_run: null,
       },
-      uptime: { status: 'unavailable', enabled: true, overdue_monitors: null, failed_ticks: 0 },
+      uptime: {
+        status: 'unavailable',
+        reasons: [],
+        enabled: true,
+        overdue_monitors: null,
+        failed_ticks: 0,
+      },
     });
     await renderHealth();
 
-    expect(within(section('Database')).getByText('Cannot reach the database')).toBeInTheDocument();
+    expect(
+      within(section('Database')).getByText('Outpost cannot reach its database.'),
+    ).toBeInTheDocument();
     const storage = section('Storage');
     expect(within(storage).getByText('Unavailable')).toBeInTheDocument();
     expect(within(storage).queryByText(/ B$|KB|MB|GB/)).not.toBeInTheDocument();
@@ -222,7 +283,7 @@ describe('SystemHealthSettings', () => {
     await renderHealth();
 
     const retention = section('Data retention');
-    expect(within(retention).getByText('Failed, see the server log')).toBeInTheDocument();
+    expect(within(retention).getByText('Failed')).toBeInTheDocument();
     expect(within(retention).queryByText('Succeeded')).not.toBeInTheDocument();
   });
 
@@ -238,10 +299,10 @@ describe('SystemHealthSettings', () => {
   });
 
   it('says so when system health cannot be loaded', async () => {
-    server.use(http.get(URL, () => new HttpResponse(null, { status: 500 })));
+    fail();
     await render(SystemHealthSettings, { providers: [provideHttpClient()] });
 
-    expect(await screen.findByText('Could not load system health.')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load system health');
   });
 
   it('says 1 minute, not 1 minutes', async () => {
@@ -326,6 +387,180 @@ describe('SystemHealthSettings', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('causes', () => {
+    it('says what is wrong in a section and what to do', async () => {
+      answer(overloaded());
+      await renderHealth();
+
+      const causes = within(section('Ingest')).getAllByRole('listitem');
+      expect(causes.map((cause) => cause.textContent?.trim())).toEqual([
+        'Outpost lost 2,381 items while storing. Check the server log for database errors.',
+        'Outpost rejected 1 request because the queue was full. If the count keeps rising, check that the database is keeping up.',
+      ]);
+    });
+
+    it('lists no cause in a section that is OK', async () => {
+      answer(overloaded());
+      await renderHealth();
+
+      expect(within(section('Data retention')).queryByRole('listitem')).not.toBeInTheDocument();
+    });
+
+    it('marks only the values behind the status, in the colour of their own severity', async () => {
+      answer(overloaded());
+      await renderHealth();
+
+      const ingest = section('Ingest');
+      expect(valueOf(ingest, 'Dropped while storing')).toHaveClass('text-[var(--level-error)]');
+      expect(valueOf(ingest, 'Rejected, queue full (429)')).toHaveClass('text-[var(--level-warn)]');
+      expect(valueOf(ingest, 'Rejected, too large (413)')).not.toHaveClass('font-medium');
+    });
+
+    it('colours a value with two causes by the worse one', async () => {
+      const health = healthy();
+      answer({
+        ...health,
+        ingest: {
+          ...health.ingest,
+          status: 'problem',
+          reasons: [
+            { code: 'worker_died', status: 'attention' },
+            { code: 'ingest_stalled', status: 'problem' },
+          ],
+          alive_workers: 1,
+          stalled_seconds: 75,
+        },
+      });
+      await renderHealth();
+
+      expect(valueOf(section('Ingest'), 'Workers')).toHaveClass('text-[var(--level-error)]');
+    });
+  });
+
+  describe('summary', () => {
+    it('names the sections that are not OK', async () => {
+      answer(overloaded());
+      await renderHealth();
+
+      const summary = screen
+        .getAllByRole('listitem')
+        .slice(0, 2)
+        .map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
+      expect(summary).toEqual(['1 problem: Ingest', '1 needs attention: Uptime checker']);
+    });
+
+    it('moves focus to a section when its name is chosen', async () => {
+      answer(overloaded());
+      await renderHealth();
+
+      await userEvent.setup().click(screen.getByRole('link', { name: 'Uptime checker' }));
+
+      expect(screen.getByRole('heading', { name: 'Uptime checker' })).toHaveFocus();
+    });
+
+    it('stays away while every section is OK', async () => {
+      answer(healthy());
+      await renderHealth();
+
+      expect(screen.queryByText(/problem|needs? attention/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Ingest' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('a failed refresh', () => {
+    it('keeps the last values and says how old they are', async () => {
+      answer(healthy());
+      await renderHealth();
+      fail();
+
+      await press('Refresh');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Showing values from 15:45:30');
+      expect(within(section('Ingest')).getByText('120 of 50,000 waiting')).toBeInTheDocument();
+    });
+
+    it('keeps the alert up during the next try and drops it once one succeeds', async () => {
+      answer(healthy());
+      await renderHealth();
+      fail();
+      await press('Refresh');
+      await screen.findByRole('alert');
+      const retry = held();
+      server.use(http.get(URL, () => retry.answer(() => HttpResponse.json(healthy()))));
+
+      document.dispatchEvent(new Event('visibilitychange'));
+      await retry.requested;
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+
+      retry.release();
+      await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(screen.getByRole('status')).toHaveTextContent('System health refreshed.');
+    });
+
+    it('announces a second failure that Refresh asked for', async () => {
+      answer(healthy());
+      await renderHealth();
+      fail();
+      await press('Refresh');
+      await screen.findByRole('alert');
+      expect(screen.getByRole('status').textContent).toBe('');
+
+      await press('Refresh');
+
+      await vi.waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('Could not refresh system health.'),
+      );
+    });
+  });
+
+  describe('announcements', () => {
+    it('says what needs attention once loaded', async () => {
+      answer(overloaded());
+      await renderHealth();
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'System health loaded. 1 problem: Ingest. 1 needs attention: Uptime checker.',
+      );
+    });
+
+    it('confirms a refresh the reader asked for and leaves focus on the button', async () => {
+      answer(healthy());
+      await renderHealth();
+
+      await press('Refresh');
+
+      await vi.waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('System health refreshed.'),
+      );
+      expect(screen.getByRole('button', { name: 'Refresh' })).toHaveFocus();
+    });
+
+    it('stays silent when a background refresh changes no status', async () => {
+      answer(healthy());
+      await renderHealth();
+      answer({ ...healthy(), outpost_version: '1.8.1' });
+
+      await comeBackToTheTab();
+
+      await screen.findByText('Outpost 1.8.1');
+      expect(screen.getByRole('status')).toHaveTextContent(/^System health loaded\.$/);
+    });
+
+    it('names the sections whose status a background refresh changed', async () => {
+      answer(healthy());
+      await renderHealth();
+      answer(overloaded());
+
+      await comeBackToTheTab();
+
+      await vi.waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent(
+          /^Ingest: Problem\. Uptime checker: Needs attention\.$/,
+        ),
+      );
+    });
   });
 });
 

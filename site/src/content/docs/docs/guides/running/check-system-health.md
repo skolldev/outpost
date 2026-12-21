@@ -23,15 +23,23 @@ Each section shows one of these statuses:
 
 Unavailable is not the same as zero: the page does not know the value.
 
+When a section is a Problem or Needs attention, the top of the page names it, and the section says what
+caused the status and what to check. If a refresh fails, the page keeps the last values and shows when
+they were read.
+
 ## Ingest
 
-| Status          | When                                                                          |
-| --------------- | ----------------------------------------------------------------------------- |
-| Problem         | the workers stalled, telemetry was dropped, or a spool write failed           |
-| Needs attention | the queue is more than 80% full, or any request got `429` because it was full |
+| Status          | When                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| Problem         | the workers stalled, telemetry was dropped, or a spool write failed                          |
+| Needs attention | a worker died, the queue is more than 80% full, or any request got `429` because it was full |
+
+Outpost does not replace a worker that died. The others carry on, but ingest is slower until you
+restart Outpost.
 
 Rejected requests were refused with `429`, `413`, `400` or `403`, so the sender knows. Dropped
-telemetry was lost after Outpost answered `200`, and cannot be recovered. A spool write failure
+telemetry was lost after Outpost answered `200`, and cannot be recovered. That includes an
+OpenTelemetry request that Outpost accepted but could not decode. A spool write failure
 answers `500` and usually means the disk holding the spool directory is full or not writable.
 
 Queue wait is the 95th percentile of how long telemetry waited in the queue over the last two
@@ -43,8 +51,8 @@ If an SDK got `200` but the data never appeared, see
 ## Discarded by SDKs
 
 SDKs report telemetry they threw away before sending it, for example by sampling or because their
-buffer was full. Outpost lists the reasons and the five projects that discarded most. This section
-has no status: discarding is often intended.
+buffer was full. Outpost lists the reasons and the five projects that discarded most. Reasons that
+are not part of the Sentry SDK protocol count as `other`. This section has no status: discarding is often intended.
 
 ## Database
 
@@ -53,7 +61,8 @@ has no status: discarding is often intended.
 ## Storage
 
 The size of the database, of each kind of telemetry, and of the telemetry stored in each of the
-last eight weeks. Outpost measures it at most every five minutes. It is the space the database
+last eight weeks. Outpost measures it at most every five minutes. If a measurement fails, the page
+keeps the previous one for up to an hour. It is the space the database
 uses, not the free space on its disk.
 [Estimate storage requirements](/docs/guides/running/estimate-storage/) explains how to plan for
 growth.

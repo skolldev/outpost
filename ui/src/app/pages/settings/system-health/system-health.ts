@@ -5,8 +5,12 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
+  linkedSignal,
+  signal,
+  untracked,
 } from '@angular/core';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 import { HlmBadge } from '@spartan-ng/helm/badge';
@@ -14,8 +18,17 @@ import { HlmButton } from '@spartan-ng/helm/button';
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { API_BASE } from '../../../core/api-base';
-import { HealthStatus, IngestHealth, RetentionRun, SystemHealth } from '../../../core/models';
+import {
+  HealthReason,
+  HealthReasonCode,
+  HealthStatus,
+  IngestHealth,
+  RetentionRun,
+  SystemHealth,
+} from '../../../core/models';
 import { valueOr } from '../../../core/value-or';
+import { formatBytes, formatCount, plural } from './health-format';
+import { HealthReasons } from './health-reasons';
 
 export const REFRESH_EVERY_MS = 30_000;
 const DOCS = 'https://getoutpost.dev/docs';
@@ -48,29 +61,52 @@ export class HealthStatusBadge {
   readonly classes = computed(() => STATUS_CLASSES[this.status()]);
 }
 
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return unit === 0 ? `${bytes} B` : `${value.toFixed(1)} ${units[unit]}`;
+const REASON_CLASSES: Record<HealthReason['status'], string> = {
+  attention: 'font-medium text-[var(--level-warn)]',
+  problem: 'font-medium text-[var(--level-error)]',
+};
+
+const SECTIONS = [
+  { key: 'ingest', id: 'health-ingest', name: 'Ingest' },
+  { key: 'database', id: 'health-database', name: 'Database' },
+  { key: 'storage', id: 'health-storage', name: 'Storage' },
+  { key: 'retention', id: 'health-retention', name: 'Data retention' },
+  { key: 'uptime', id: 'health-uptime', name: 'Uptime checker' },
+] as const;
+
+interface Concern {
+  status: HealthReason['status'];
+  label: string;
+  sections: { id: string; name: string }[];
 }
 
-function plural(count: number, noun: string): string {
-  return `${formatCount(count)} ${noun}${count === 1 ? '' : 's'}`;
+function concernsIn(health: SystemHealth): Concern[] {
+  const having = (status: HealthStatus) =>
+    SECTIONS.filter((section) => health[section.key].status === status);
+  const problems = having('problem');
+  const attention = having('attention');
+  const concerns: Concern[] = [
+    { status: 'problem', label: plural(problems.length, 'problem'), sections: problems },
+    {
+      status: 'attention',
+      label: `${attention.length} ${attention.length === 1 ? 'needs' : 'need'} attention`,
+      sections: attention,
+    },
+  ];
+  return concerns.filter((concern) => concern.sections.length > 0);
 }
 
-export function formatCount(count: number): string {
-  return count.toLocaleString('en-US');
+function spoken(concerns: Concern[]): string {
+  return concerns
+    .map(({ label, sections }) => ` ${label}: ${sections.map(({ name }) => name).join(', ')}.`)
+    .join('');
 }
 
 @Component({
   selector: 'app-system-health-settings',
   imports: [
     DatePipe,
+    HealthReasons,
     HealthStatusBadge,
     HlmAlert,
     HlmAlertDescription,
@@ -85,11 +121,40 @@ export class SystemHealthSettings {
   readonly docs = DOCS;
   readonly bytes = formatBytes;
   readonly count = formatCount;
+  readonly reasonClasses = REASON_CLASSES;
 
   private readonly resource = httpResource<SystemHealth>(() => `${API_BASE}/system-health`);
-  readonly health = valueOr<SystemHealth | null>(this.resource, null);
+  private readonly received = valueOr<SystemHealth | null>(this.resource, null);
+  readonly health = linkedSignal<SystemHealth | null, SystemHealth | null>({
+    source: this.received,
+    computation: (received, shown) => received ?? shown?.value ?? null,
+  });
   readonly loading = this.resource.isLoading;
-  readonly failed = computed(() => this.resource.error() !== undefined);
+  readonly failed = linkedSignal<{ loading: boolean; failed: boolean }, boolean>({
+    source: () => ({
+      loading: this.resource.isLoading(),
+      failed: this.resource.error() !== undefined,
+    }),
+    computation: (next, shown) => (next.loading && shown ? shown.value : next.failed),
+  });
+  readonly concerns = computed(() => {
+    const health = this.health();
+    return health ? concernsIn(health) : [];
+  });
+  readonly announcement = signal('');
+
+  private readonly reasonStatuses = computed(() => {
+    const health = this.health();
+    if (!health) return new Map<HealthReasonCode, HealthReason['status']>();
+    const { ingest, database, retention, uptime } = health;
+    return new Map(
+      [ingest, database, retention, uptime]
+        .flatMap((section) => section.reasons)
+        .map(({ code, status }) => [code, status]),
+    );
+  });
+  private refreshAsked = false;
+  private lastSettled: { health: SystemHealth | null; failed: boolean } | null = null;
 
   readonly windowLabel = computed(() => {
     const window = this.health()?.window;
@@ -110,6 +175,11 @@ export class SystemHealthSettings {
   );
 
   constructor() {
+    effect(() => {
+      if (this.loading()) return;
+      const settled = { health: this.health(), failed: this.failed() };
+      untracked(() => this.announce(settled));
+    });
     const refreshIfVisible = () => {
       if (document.visibilityState === 'visible') this.refresh();
     };
@@ -123,6 +193,48 @@ export class SystemHealthSettings {
 
   refresh(): void {
     this.resource.reload();
+  }
+
+  refreshNow(): void {
+    this.refreshAsked = true;
+    this.announcement.set('');
+    this.refresh();
+  }
+
+  jumpTo(event: Event, id: string): void {
+    event.preventDefault();
+    const heading = document.getElementById(id);
+    heading?.closest('section')?.scrollIntoView?.({ block: 'start' });
+    heading?.focus({ preventScroll: true });
+  }
+
+  highlight(...codes: HealthReasonCode[]): string {
+    const statuses = codes.map((code) => this.reasonStatuses().get(code));
+    const worst = statuses.includes('problem') ? 'problem' : statuses.find(Boolean);
+    return worst ? REASON_CLASSES[worst] : '';
+  }
+
+  private announce(settled: { health: SystemHealth | null; failed: boolean }): void {
+    const before = this.lastSettled;
+    const asked = this.refreshAsked;
+    this.lastSettled = settled;
+    this.refreshAsked = false;
+    const { health, failed } = settled;
+    if (failed) {
+      if (asked && before?.failed) this.announcement.set('Could not refresh system health.');
+      return;
+    }
+    if (!health) return;
+    const shown = before?.health;
+    if (!shown || asked || before.failed) {
+      const verb = shown ? 'refreshed' : 'loaded';
+      this.announcement.set(`System health ${verb}.${spoken(concernsIn(health))}`);
+      return;
+    }
+    const changes = SECTIONS.filter(({ key }) => health[key].status !== shown[key].status).map(
+      ({ key, name }) => `${name}: ${STATUS_LABELS[health[key].status]}.`,
+    );
+    if (changes.length) this.announcement.set(changes.join(' '));
   }
 
   workers(ingest: IngestHealth): string {
@@ -140,7 +252,7 @@ export class SystemHealthSettings {
   }
 
   outcome(run: RetentionRun): string {
-    if (run.failed) return 'Failed, see the server log';
+    if (run.failed) return 'Failed';
     if (run.deferred_projects > 0 || run.timed_out_steps > 0) {
       return `Unfinished: ${plural(run.deferred_projects, 'project')} deferred, ${plural(run.timed_out_steps, 'step')} timed out`;
     }

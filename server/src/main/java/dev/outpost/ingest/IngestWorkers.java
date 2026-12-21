@@ -144,7 +144,7 @@ public class IngestWorkers implements SmartLifecycle {
 					}
 				}
 				catch (MalformedOtlpException e) {
-					metrics.otlpRequest(envelope.format().signal(), IngestMetrics.Outcome.MALFORMED);
+					metrics.undecodableAfterAccepting(envelope.format().signal());
 					undecodable.suppressedSinceLastLine(envelope.projectId())
 						.ifPresent(suppressed -> log.warn(
 								"dropping undecodable OTLP {} {} request for project {} ({} similar lines suppressed)",

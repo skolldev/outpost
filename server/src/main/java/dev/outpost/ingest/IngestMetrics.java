@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.ToDoubleFunction;
 import org.springframework.stereotype.Component;
 
@@ -113,6 +114,8 @@ public class IngestMetrics {
 
 	private final Counter spoolWriteFailures;
 
+	private final LongAdder undecodableAfterAccepting = new LongAdder();
+
 	private final DistributionSummary batchSize;
 
 	private final DistributionSummary flushRows;
@@ -196,6 +199,11 @@ public class IngestMetrics {
 		otlpRequests.get(signal).get(outcome).increment();
 	}
 
+	public void undecodableAfterAccepting(Signal signal) {
+		otlpRequest(signal, Outcome.MALFORMED);
+		undecodableAfterAccepting.increment();
+	}
+
 	public void itemQueued(Signal signal) {
 		itemsQueued.get(signal).increment();
 	}
@@ -250,6 +258,7 @@ public class IngestMetrics {
 	}
 
 	public Totals totals() {
+		long acceptedThenLost = undecodableAfterAccepting.sum();
 		Map<Outcome, Long> requests = new EnumMap<>(Outcome.class);
 		for (Outcome outcome : Outcome.values()) {
 			double count = envelopes.get(outcome).count();
@@ -260,6 +269,8 @@ public class IngestMetrics {
 		}
 		Map<DropStage, Long> drops = new EnumMap<>(DropStage.class);
 		dropped.forEach((stage, counter) -> drops.put(stage, (long) counter.count()));
+		requests.merge(Outcome.MALFORMED, -acceptedThenLost, Long::sum);
+		drops.merge(DropStage.PIPELINE, acceptedThenLost, Long::sum);
 		return new Totals(requests, drops, (long) spoolWriteFailures.count(), (long) reapedFiles.count(),
 				(long) reapedBytes.count());
 	}

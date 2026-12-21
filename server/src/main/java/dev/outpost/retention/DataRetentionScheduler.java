@@ -85,7 +85,7 @@ public class DataRetentionScheduler implements SmartLifecycle {
 						result.events(), result.issues(), result.droppedPartitions(), result.logs(),
 						result.transactions(), result.spans(), result.uptimeChecks(), result.uptimeIncidents(),
 						notifications, result.deferredProjects(), timedOut);
-			runs.record(new RetentionRun(runInstant.plusMillis(took), took, false,
+			record(new RetentionRun(runInstant.plusMillis(took), took, false,
 					true, result.events(), result.issues(), result.droppedPartitions(), result.logs(),
 					result.transactions(), result.spans(), result.uptimeChecks(), result.uptimeIncidents(),
 					notifications, result.deferredProjects(), timedOut));
@@ -100,17 +100,22 @@ public class DataRetentionScheduler implements SmartLifecycle {
 				.log("data retention run finished in {} ms, keeping all telemetry: deleted {} uptime checks, "
 						+ "{} closed incidents, {} notifications; {} steps timed out", took,
 						result.checks(), result.incidents(), notifications, timedOut);
-			runs.record(new RetentionRun(runInstant.plusMillis(took), took, false,
+			record(new RetentionRun(runInstant.plusMillis(took), took, false,
 					false, 0, 0, 0, 0, 0, 0, result.checks(), result.incidents(), notifications, 0, timedOut));
 		}
 		warnAboutAbandonedUploads(runInstant);
 	}
 
 	private void warnAboutAbandonedUploads(Instant runInstant) {
-		long abandoned = cleanup.uploadChunksStagedBefore(runInstant.minus(UPLOAD_STAGING));
-		if (abandoned > 0) {
-			log.warn("{} upload chunks were staged over {} h ago and never assembled; nothing deletes them", abandoned,
-					UPLOAD_STAGING.toHours());
+		try {
+			long abandoned = cleanup.uploadChunksStagedBefore(runInstant.minus(UPLOAD_STAGING));
+			if (abandoned > 0) {
+				log.warn("{} upload chunks were staged over {} h ago and never assembled; nothing deletes them", abandoned,
+						UPLOAD_STAGING.toHours());
+			}
+		}
+		catch (RuntimeException e) {
+			log.warn("could not check for abandoned upload chunks after the data retention run", e);
 		}
 	}
 
@@ -154,6 +159,15 @@ public class DataRetentionScheduler implements SmartLifecycle {
 		}
 		catch (RuntimeException e) {
 			log.warn("could not record that the data retention run failed", e);
+		}
+	}
+
+	private void record(RetentionRun finished) {
+		try {
+			runs.record(finished);
+		}
+		catch (RuntimeException e) {
+			log.warn("the data retention run finished, but its result could not be recorded", e);
 		}
 	}
 }

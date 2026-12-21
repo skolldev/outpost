@@ -2,6 +2,7 @@ package dev.outpost.retention;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -81,6 +82,45 @@ class DataRetentionSchedulerTest {
 			.containsExactly(10L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L);
 		assertThat(run.deferredProjects()).isEqualTo(1);
 		assertThat(run.timedOutSteps()).isEqualTo(1);
+	}
+
+	@Test
+	void aFailedUploadCheckLeavesTheRecordedResultAlone() {
+		RetentionRuns runs = mock(RetentionRuns.class);
+
+		runWithPolicyOff(runs, new IllegalStateException("database went away"));
+
+		ArgumentCaptor<RetentionRun> recorded = ArgumentCaptor.forClass(RetentionRun.class);
+		verify(runs).record(recorded.capture());
+		assertThat(recorded.getValue().failed()).isFalse();
+	}
+
+	@Test
+	void aResultThatCannotBeStoredIsNotReplacedByAFailure() {
+		RetentionRuns runs = mock(RetentionRuns.class);
+		doThrow(new IllegalStateException("database went away")).when(runs).record(any());
+
+		runWithPolicyOff(runs, null);
+
+		verify(runs).record(any());
+	}
+
+	private static void runWithPolicyOff(RetentionRuns runs, RuntimeException uploadCheckFailure) {
+		DataRetentionSettings settings = mock(DataRetentionSettings.class);
+		DataRetentionService cleanup = mock(DataRetentionService.class);
+		when(settings.get()).thenReturn(new DataRetentionSettings.Policy(false, 90));
+		when(cleanup.cleanupUptime(any())).thenReturn(new DataRetentionService.UptimeCleanup(1, 2));
+		if (uploadCheckFailure != null) {
+			when(cleanup.uploadChunksStagedBefore(any())).thenThrow(uploadCheckFailure);
+		}
+		DataRetentionScheduler scheduler = new DataRetentionScheduler(settings, cleanup, runs);
+		scheduler.start();
+		try {
+			scheduler.runSafely(Instant.parse("2026-12-21T02:00:00Z"));
+		}
+		finally {
+			scheduler.stop();
+		}
 	}
 
 	@Test

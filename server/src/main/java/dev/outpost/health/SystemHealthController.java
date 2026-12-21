@@ -36,12 +36,19 @@ public class SystemHealthController {
 			Uptime uptime) {
 	}
 
+	public record Reason(String code, HealthStatus status) {
+
+		static List<Reason> of(List<HealthReason> reasons) {
+			return reasons.stream().map(reason -> new Reason(reason.code(), reason.status())).toList();
+		}
+	}
+
 	public record Window(Instant from, long minutes, boolean sinceStart) {
 	}
 
-	public record Ingest(HealthStatus status, int queueDepth, int queueCapacity, int aliveWorkers, int workerCount,
-			Long stalledSeconds, Rejected rejected, Dropped dropped, long spoolWriteFailures, long spoolReapedFiles,
-			long spoolReapedBytes, Map<String, Long> queueWaitP95Millis) {
+	public record Ingest(HealthStatus status, List<Reason> reasons, int queueDepth, int queueCapacity,
+			int aliveWorkers, int workerCount, Long stalledSeconds, Rejected rejected, Dropped dropped,
+			long spoolWriteFailures, long spoolReapedFiles, long spoolReapedBytes, Map<String, Long> queueWaitP95Millis) {
 	}
 
 	public record Rejected(long queueFull, long oversize, long malformed, long forbidden) {
@@ -59,7 +66,7 @@ public class SystemHealthController {
 	public record ProjectCount(long projectId, String projectName, String projectSlug, long count) {
 	}
 
-	public record Database(HealthStatus status, boolean reachable) {
+	public record Database(HealthStatus status, List<Reason> reasons, boolean reachable) {
 	}
 
 	public record Storage(HealthStatus status, Instant measuredAt, Long databaseBytes, Long errorBytes, Long logBytes,
@@ -69,8 +76,8 @@ public class SystemHealthController {
 	public record Week(LocalDate weekStart, long bytes) {
 	}
 
-	public record Retention(HealthStatus status, Boolean enabled, Integer retentionDays, Instant nextRunAt,
-			LastRun lastRun) {
+	public record Retention(HealthStatus status, List<Reason> reasons, Boolean enabled, Integer retentionDays,
+			Instant nextRunAt, LastRun lastRun) {
 	}
 
 	public record LastRun(Instant finishedAt, long durationMillis, boolean failed, boolean telemetryExpired,
@@ -86,7 +93,8 @@ public class SystemHealthController {
 		}
 	}
 
-	public record Uptime(HealthStatus status, boolean enabled, Long overdueMonitors, long failedTicks) {
+	public record Uptime(HealthStatus status, List<Reason> reasons, boolean enabled, Long overdueMonitors,
+			long failedTicks) {
 	}
 
 	private record ProjectLabel(String name, String slug) {
@@ -104,6 +112,7 @@ public class SystemHealthController {
 	private final IngestMetrics metrics;
 	private final IngestQueue queue;
 	private final IngestWatchdog watchdog;
+	private final DatabaseProbe databaseProbe;
 	private final StorageProbe storage;
 	private final DataRetentionSettings retentionSettings;
 	private final RetentionRuns retentionRuns;
@@ -111,8 +120,8 @@ public class SystemHealthController {
 
 	public SystemHealthController(JdbcClient jdbc, PlatformTransactionManager transactionManager, BuildProperties build,
 			HealthSampler sampler, IngestMetrics metrics, IngestQueue queue, IngestWatchdog watchdog,
-			StorageProbe storage, DataRetentionSettings retentionSettings, RetentionRuns retentionRuns,
-			UptimeScheduler uptime) {
+			DatabaseProbe databaseProbe, StorageProbe storage, DataRetentionSettings retentionSettings,
+			RetentionRuns retentionRuns, UptimeScheduler uptime) {
 		this.jdbc = jdbc;
 		this.quickRead = new TransactionTemplate(transactionManager);
 		this.quickRead.setReadOnly(true);
@@ -122,6 +131,7 @@ public class SystemHealthController {
 		this.metrics = metrics;
 		this.queue = queue;
 		this.watchdog = watchdog;
+		this.databaseProbe = databaseProbe;
 		this.storage = storage;
 		this.retentionSettings = retentionSettings;
 		this.retentionRuns = retentionRuns;
@@ -133,21 +143,16 @@ public class SystemHealthController {
 		Instant now = Instant.now();
 		CounterWindow.Windowed<HealthTotals> recent = sampler.recent(now);
 		HealthTotals counts = recent.counts();
-		boolean reachable = databaseReachable();
+		boolean reachable = databaseProbe.reachable();
 		return new SystemHealth(now, sampler.startedAt(), build.getVersion(),
 				new Window(recent.from(), Duration.between(recent.from(), now).toMinutes(), recent.sinceStart()),
-				ingest(counts), sdkDiscards(counts, reachable), new Database(HealthRules.database(reachable), reachable),
+				ingest(counts), sdkDiscards(counts, reachable), database(reachable),
 				storage(now, reachable), retention(now, reachable), uptime(counts, reachable));
 	}
 
-	private boolean databaseReachable() {
-		try {
-			return Integer.valueOf(1).equals(quickRead.execute(status -> jdbc.sql("SELECT 1").query(Integer.class).single()));
-		}
-		catch (RuntimeException e) {
-			warn("the database", e);
-			return false;
-		}
+	private static Database database(boolean reachable) {
+		List<HealthReason> reasons = HealthRules.database(reachable);
+		return new Database(HealthReason.worst(reasons), Reason.of(reasons), reachable);
 	}
 
 	private Ingest ingest(HealthTotals counts) {
@@ -160,13 +165,14 @@ public class SystemHealthController {
 		Dropped dropped = new Dropped(drops.get(IngestMetrics.DropStage.PIPELINE),
 				drops.get(IngestMetrics.DropStage.STORE));
 		int depth = queue.size();
-		HealthStatus status = HealthRules.ingest(new HealthRules.IngestFacts(workers.stalled(),
-				dropped.pipeline() + dropped.store(), counts.ingest().spoolWriteFailures(), depth, queue.capacity(),
-				rejected.queueFull()));
+		List<HealthReason> reasons = HealthRules.ingest(new HealthRules.IngestFacts(workers.stalled(),
+				workers.aliveWorkers(), workers.workerCount(), dropped.pipeline(), dropped.store(),
+				counts.ingest().spoolWriteFailures(), depth, queue.capacity(), rejected.queueFull()));
 		Map<String, Long> p95 = new LinkedHashMap<>();
 		metrics.recentQueueWaitP95().forEach((signal, wait) -> p95.put(signal.tag(), wait.toMillis()));
-		return new Ingest(status, depth, queue.capacity(), workers.aliveWorkers(), workers.workerCount(),
-				workers.stalledSeconds(), rejected, dropped, counts.ingest().spoolWriteFailures(),
+		return new Ingest(HealthReason.worst(reasons), Reason.of(reasons), depth, queue.capacity(),
+				workers.aliveWorkers(), workers.workerCount(), workers.stalledSeconds(), rejected, dropped,
+				counts.ingest().spoolWriteFailures(),
 				counts.ingest().spoolReapedFiles(), counts.ingest().spoolReapedBytes(), p95);
 	}
 
@@ -174,10 +180,9 @@ public class SystemHealthController {
 		Map<String, Long> byReason = new HashMap<>();
 		Map<Long, Long> byProject = new HashMap<>();
 		counts.sdkDiscards().forEach((key, count) -> {
-			int first = key.indexOf(':');
-			int last = key.lastIndexOf(':');
-			byProject.merge(Long.parseLong(key.substring(0, first)), count, Long::sum);
-			byReason.merge(key.substring(first + 1, last), count, Long::sum);
+			int separator = key.indexOf(':');
+			byProject.merge(Long.parseLong(key.substring(0, separator)), count, Long::sum);
+			byReason.merge(key.substring(separator + 1), count, Long::sum);
 		});
 		Map<Long, ProjectLabel> labels = reachable && !byProject.isEmpty() ? projectLabels() : Map.of();
 		List<ReasonCount> reasons = byReason.entrySet()
@@ -230,26 +235,29 @@ public class SystemHealthController {
 			try {
 				DataRetentionSettings.Policy policy = retentionSettings.get();
 				RetentionRun lastRun = retentionRuns.last().orElse(null);
-				return new Retention(HealthRules.retention(policy.enabled(), lastRun, now, sampler.startedAt()),
-						policy.enabled(), policy.retentionDays(), nextRun, LastRun.of(lastRun));
+				List<HealthReason> reasons = HealthRules.retention(policy.enabled(), lastRun, now,
+						sampler.startedAt());
+				return new Retention(HealthReason.worst(reasons), Reason.of(reasons), policy.enabled(),
+						policy.retentionDays(), nextRun, LastRun.of(lastRun));
 			}
 			catch (RuntimeException e) {
 				warn("the data retention state", e);
 			}
 		}
-		return new Retention(HealthStatus.UNAVAILABLE, null, null, nextRun, null);
+		return new Retention(HealthStatus.UNAVAILABLE, List.of(), null, null, nextRun, null);
 	}
 
 	private Uptime uptime(HealthTotals counts, boolean reachable) {
 		long failedTicks = counts.uptimeFailedTicks();
 		if (!uptime.enabled()) {
-			return new Uptime(HealthStatus.OK, false, null, failedTicks);
+			return new Uptime(HealthStatus.OK, List.of(), false, null, failedTicks);
 		}
 		Long overdue = reachable ? overdueMonitors() : null;
 		if (overdue == null) {
-			return new Uptime(HealthStatus.UNAVAILABLE, true, null, failedTicks);
+			return new Uptime(HealthStatus.UNAVAILABLE, List.of(), true, null, failedTicks);
 		}
-		return new Uptime(HealthRules.uptime(overdue, failedTicks), true, overdue, failedTicks);
+		List<HealthReason> reasons = HealthRules.uptime(overdue, failedTicks);
+		return new Uptime(HealthReason.worst(reasons), Reason.of(reasons), true, overdue, failedTicks);
 	}
 
 	private Long overdueMonitors() {

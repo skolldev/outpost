@@ -45,6 +45,18 @@ class IngestMetricsTest {
 	}
 
 	@Test
+	void totalsCountAnAcceptedRequestThatCannotBeDecodedAsDroppedNotRejected() {
+		metrics.otlpRequest(Signal.LOG, Outcome.MALFORMED);
+		metrics.undecodableAfterAccepting(Signal.LOG);
+		metrics.undecodableAfterAccepting(Signal.SPAN);
+
+		IngestMetrics.Totals totals = metrics.totals();
+
+		assertThat(totals.requests()).containsEntry(Outcome.MALFORMED, 1L);
+		assertThat(totals.dropped()).containsEntry(DropStage.PIPELINE, 2L);
+	}
+
+	@Test
 	void totalsMinusAnEarlierReadingLeaveWhatHappenedSince() {
 		IngestMetrics.Totals later = new IngestMetrics.Totals(Map.of(Outcome.REJECTED, 9L, Outcome.MALFORMED, 4L),
 				Map.of(DropStage.PIPELINE, 7L, DropStage.STORE, 5L), 6, 8, 900);

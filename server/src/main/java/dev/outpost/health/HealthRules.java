@@ -3,11 +3,13 @@ package dev.outpost.health;
 import dev.outpost.retention.RetentionRun;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 final class HealthRules {
 
-	record IngestFacts(boolean stalled, long dropped, long spoolWriteFailures, long queueDepth, long queueCapacity,
-			long turnedAwayByFullQueue) {
+	record IngestFacts(boolean stalled, int aliveWorkers, int workerCount, long droppedProcessing, long droppedStoring,
+			long spoolWriteFailures, long queueDepth, long queueCapacity, long turnedAwayByFullQueue) {
 	}
 
 	static final Duration RETENTION_OVERDUE_AFTER = Duration.ofHours(26);
@@ -15,38 +17,62 @@ final class HealthRules {
 	private HealthRules() {
 	}
 
-	static HealthStatus ingest(IngestFacts facts) {
-		if (facts.stalled() || facts.dropped() > 0 || facts.spoolWriteFailures() > 0) {
-			return HealthStatus.PROBLEM;
+	static List<HealthReason> ingest(IngestFacts facts) {
+		List<HealthReason> reasons = new ArrayList<>();
+		if (facts.stalled()) {
+			reasons.add(HealthReason.INGEST_STALLED);
 		}
-		if (facts.queueDepth() * 5 > facts.queueCapacity() * 4 || facts.turnedAwayByFullQueue() > 0) {
-			return HealthStatus.ATTENTION;
+		if (facts.droppedProcessing() > 0) {
+			reasons.add(HealthReason.DROPPED_PROCESSING);
 		}
-		return HealthStatus.OK;
+		if (facts.droppedStoring() > 0) {
+			reasons.add(HealthReason.DROPPED_STORING);
+		}
+		if (facts.spoolWriteFailures() > 0) {
+			reasons.add(HealthReason.SPOOL_WRITE_FAILED);
+		}
+		if (facts.aliveWorkers() < facts.workerCount()) {
+			reasons.add(HealthReason.WORKER_DIED);
+		}
+		if (facts.queueDepth() * 5 > facts.queueCapacity() * 4) {
+			reasons.add(HealthReason.QUEUE_NEARLY_FULL);
+		}
+		if (facts.turnedAwayByFullQueue() > 0) {
+			reasons.add(HealthReason.QUEUE_FULL);
+		}
+		return List.copyOf(reasons);
 	}
 
-	static HealthStatus database(boolean reachable) {
-		return reachable ? HealthStatus.OK : HealthStatus.PROBLEM;
+	static List<HealthReason> database(boolean reachable) {
+		return reachable ? List.of() : List.of(HealthReason.DATABASE_UNREACHABLE);
 	}
 
-	static HealthStatus retention(boolean enabled, RetentionRun lastRun, Instant now, Instant startedAt) {
+	static List<HealthReason> retention(boolean enabled, RetentionRun lastRun, Instant now, Instant startedAt) {
 		if (!enabled) {
-			return HealthStatus.OK;
+			return List.of();
 		}
-		Instant overdueBefore = now.minus(RETENTION_OVERDUE_AFTER);
-		if (lastRun == null) {
-			return startedAt.isBefore(overdueBefore) ? HealthStatus.ATTENTION : HealthStatus.OK;
+		if (lastRun != null && lastRun.failed()) {
+			return List.of(HealthReason.RETENTION_FAILED);
 		}
-		if (lastRun.failed()) {
-			return HealthStatus.PROBLEM;
+		List<HealthReason> reasons = new ArrayList<>();
+		if (lastRun != null && (lastRun.deferredProjects() > 0 || lastRun.timedOutSteps() > 0)) {
+			reasons.add(HealthReason.RETENTION_UNFINISHED);
 		}
-		if (lastRun.deferredProjects() > 0 || lastRun.timedOutSteps() > 0 || lastRun.finishedAt().isBefore(overdueBefore)) {
-			return HealthStatus.ATTENTION;
+		Instant lastSign = lastRun == null ? startedAt : lastRun.finishedAt();
+		if (lastSign.isBefore(now.minus(RETENTION_OVERDUE_AFTER))) {
+			reasons.add(HealthReason.RETENTION_OVERDUE);
 		}
-		return HealthStatus.OK;
+		return List.copyOf(reasons);
 	}
 
-	static HealthStatus uptime(long overdueMonitors, long failedTicks) {
-		return overdueMonitors > 0 || failedTicks > 0 ? HealthStatus.ATTENTION : HealthStatus.OK;
+	static List<HealthReason> uptime(long overdueMonitors, long failedTicks) {
+		List<HealthReason> reasons = new ArrayList<>();
+		if (overdueMonitors > 0) {
+			reasons.add(HealthReason.MONITORS_OVERDUE);
+		}
+		if (failedTicks > 0) {
+			reasons.add(HealthReason.UPTIME_RUN_FAILED);
+		}
+		return List.copyOf(reasons);
 	}
 }

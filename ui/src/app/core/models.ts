@@ -660,6 +660,26 @@ export interface UiMonitoring {
 
 export type HealthStatus = 'ok' | 'attention' | 'problem' | 'unavailable';
 
+export type HealthReasonCode =
+  | 'ingest_stalled'
+  | 'dropped_processing'
+  | 'dropped_storing'
+  | 'spool_write_failed'
+  | 'worker_died'
+  | 'queue_nearly_full'
+  | 'queue_full'
+  | 'database_unreachable'
+  | 'retention_failed'
+  | 'retention_unfinished'
+  | 'retention_overdue'
+  | 'monitors_overdue'
+  | 'uptime_run_failed';
+
+export interface HealthReason {
+  code: HealthReasonCode;
+  status: 'attention' | 'problem';
+}
+
 export interface SystemHealth {
   generated_at: string;
   started_at: string;
@@ -681,6 +701,7 @@ export interface HealthWindow {
 
 export interface IngestHealth {
   status: HealthStatus;
+  reasons: HealthReason[];
   queue_depth: number;
   queue_capacity: number;
   alive_workers: number;
@@ -707,6 +728,7 @@ export interface SdkDiscards {
 
 export interface DatabaseHealth {
   status: HealthStatus;
+  reasons: HealthReason[];
   reachable: boolean;
 }
 
@@ -742,6 +764,7 @@ export interface RetentionRun {
 
 export interface RetentionHealth {
   status: HealthStatus;
+  reasons: HealthReason[];
   enabled: boolean | null;
   retention_days: number | null;
   next_run_at: string;
@@ -750,6 +773,7 @@ export interface RetentionHealth {
 
 export interface UptimeCheckerHealth {
   status: HealthStatus;
+  reasons: HealthReason[];
   enabled: boolean;
   overdue_monitors: number | null;
   failed_ticks: number;

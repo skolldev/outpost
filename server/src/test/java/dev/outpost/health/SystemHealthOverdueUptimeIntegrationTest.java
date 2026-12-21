@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,7 @@ class SystemHealthOverdueUptimeIntegrationTest {
 		assertThat(((Number) after.get("overdue_monitors")).longValue())
 			.isEqualTo(((Number) before.get("overdue_monitors")).longValue() + 1);
 		assertThat(after.get("status")).isEqualTo("attention");
+		assertThat(after.get("reasons")).isEqualTo(List.of(Map.of("code", "monitors_overdue", "status", "attention")));
 	}
 
 	private void insertMonitor(long projectId, String nextCheckAt) {

@@ -178,7 +178,7 @@ class IngestBackpressureIntegrationTest {
 		for (int i = 0; i < CAPACITY; i++) {
 			post(envelopes.error("prod"));
 		}
-		String key = projectId + ":queue_overflow:error";
+		String key = projectId + ":queue_overflow";
 		long before = clientReports.snapshot().getOrDefault(key, 0L);
 		String report = """
 				{}
@@ -196,7 +196,7 @@ class IngestBackpressureIntegrationTest {
 
 	@Test
 	void clientReportOnlyEnvelopeDoesNotUseTheQueue() {
-		String key = projectId + ":queue_overflow:error";
+		String key = projectId + ":queue_overflow";
 		long before = clientReports.snapshot().getOrDefault(key, 0L);
 		String report = """
 				{}

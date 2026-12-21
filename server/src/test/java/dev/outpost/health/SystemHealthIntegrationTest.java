@@ -163,6 +163,19 @@ class SystemHealthIntegrationTest {
 	}
 
 	@Test
+	void groupsDiscardReasonsNoSdkDefinesAsOther() {
+		assertThat(postEnvelope("""
+				{}
+				{"type":"client_report"}
+				{"discarded_events":[{"reason":"made-up-%s","category":"error","quantity":2}]}
+				""".formatted(suffix), publicKey).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+		List<Map<String, Object>> reasons = cast(section(health(), "sdk_discards").get("by_reason"));
+
+		assertThat(reasons).extracting(reason -> reason.get("reason")).contains("other").doesNotContain("made-up-" + suffix);
+	}
+
+	@Test
 	void countsOpenTelemetryRequestsWithAnInvalidKeyToo() {
 		long before = forbidden(health());
 		HttpHeaders headers = new HttpHeaders();

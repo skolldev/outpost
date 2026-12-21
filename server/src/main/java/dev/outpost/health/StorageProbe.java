@@ -32,6 +32,7 @@ public class StorageProbe {
 
 	private static final Logger log = LoggerFactory.getLogger(StorageProbe.class);
 	static final Duration CACHED_FOR = Duration.ofMinutes(5);
+	static final Duration SHOWN_FOR = Duration.ofHours(1);
 	static final int WEEKS_SHOWN = 8;
 	private static final int TIMEOUT_SECONDS = 10;
 
@@ -39,6 +40,7 @@ public class StorageProbe {
 	private final TransactionTemplate transaction;
 	private final LogThrottle failures = new LogThrottle(Duration.ofMinutes(10));
 	private Storage cached;
+	private Instant attemptedAt;
 
 	public StorageProbe(JdbcClient jdbc, PlatformTransactionManager transactionManager) {
 		this.jdbc = jdbc;
@@ -48,7 +50,8 @@ public class StorageProbe {
 	}
 
 	public synchronized Storage storage(Instant now) {
-		if (cached == null || !cached.measuredAt().plus(CACHED_FOR).isAfter(now)) {
+		if (attemptedAt == null || !attemptedAt.plus(CACHED_FOR).isAfter(now)) {
+			attemptedAt = now;
 			try {
 				cached = transaction.execute(status -> measure(now));
 			}
@@ -57,10 +60,9 @@ public class StorageProbe {
 					.ifPresent(suppressed -> log.warn(
 							"could not measure the database size for the system health page ({} similar lines suppressed)",
 							suppressed, e));
-				return null;
 			}
 		}
-		return cached;
+		return cached != null && cached.measuredAt().plus(SHOWN_FOR).isAfter(now) ? cached : null;
 	}
 
 	private Storage measure(Instant now) {

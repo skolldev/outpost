@@ -11,6 +11,7 @@ import dev.outpost.ingest.IngestMetrics;
 import dev.outpost.ingest.IngestQueue;
 import dev.outpost.ingest.IngestWatchdog;
 import dev.outpost.retention.DataRetentionSettings;
+import dev.outpost.retention.RetentionRun;
 import dev.outpost.retention.RetentionRuns;
 import dev.outpost.uptime.UptimeScheduler;
 import java.time.Instant;
@@ -32,6 +33,7 @@ class SystemHealthControllerTest {
 	private final IngestMetrics metrics = mock(IngestMetrics.class);
 	private final IngestQueue queue = mock(IngestQueue.class);
 	private final IngestWatchdog watchdog = mock(IngestWatchdog.class);
+	private final DatabaseProbe databaseProbe = mock(DatabaseProbe.class);
 	private final StorageProbe storage = mock(StorageProbe.class);
 	private final DataRetentionSettings retentionSettings = mock(DataRetentionSettings.class);
 	private final RetentionRuns retentionRuns = mock(RetentionRuns.class);
@@ -55,6 +57,8 @@ class SystemHealthControllerTest {
 
 		assertThat(health.database().reachable()).isFalse();
 		assertThat(health.database().status()).isEqualTo(HealthStatus.PROBLEM);
+		assertThat(health.database().reasons())
+			.containsExactly(new SystemHealthController.Reason("database_unreachable", HealthStatus.PROBLEM));
 		assertThat(health.storage().status()).isEqualTo(HealthStatus.UNAVAILABLE);
 		assertThat(health.storage().databaseBytes()).isNull();
 		assertThat(health.retention().status()).isEqualTo(HealthStatus.UNAVAILABLE);
@@ -118,6 +122,8 @@ class SystemHealthControllerTest {
 
 		assertThat(ingest.dropped()).isEqualTo(new SystemHealthController.Dropped(0, 3));
 		assertThat(ingest.status()).isEqualTo(HealthStatus.PROBLEM);
+		assertThat(ingest.reasons())
+			.containsExactly(new SystemHealthController.Reason("dropped_storing", HealthStatus.PROBLEM));
 	}
 
 	@Test
@@ -125,7 +131,36 @@ class SystemHealthControllerTest {
 		databaseAnswers();
 		recentCounts(totals(2, 0));
 
-		assertThat(controller().systemHealth().ingest().status()).isEqualTo(HealthStatus.PROBLEM);
+		SystemHealthController.Ingest ingest = controller().systemHealth().ingest();
+
+		assertThat(ingest.status()).isEqualTo(HealthStatus.PROBLEM);
+		assertThat(ingest.reasons())
+			.containsExactly(new SystemHealthController.Reason("dropped_processing", HealthStatus.PROBLEM));
+	}
+
+	@Test
+	void aDeadWorkerNeedsAttentionAndIsNamedAsTheReason() {
+		databaseAnswers();
+		when(watchdog.status()).thenReturn(new IngestWatchdog.Status(false, null, 1, 2));
+
+		SystemHealthController.Ingest ingest = controller().systemHealth().ingest();
+
+		assertThat(ingest.status()).isEqualTo(HealthStatus.ATTENTION);
+		assertThat(ingest.reasons())
+			.containsExactly(new SystemHealthController.Reason("worker_died", HealthStatus.ATTENTION));
+	}
+
+	@Test
+	void aFailedRetentionRunIsNamedAsTheReason() {
+		databaseAnswers();
+		when(retentionRuns.last()).thenReturn(Optional
+			.of(new RetentionRun(Instant.now(), 1200, true, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)));
+
+		SystemHealthController.Retention retention = controller().systemHealth().retention();
+
+		assertThat(retention.status()).isEqualTo(HealthStatus.PROBLEM);
+		assertThat(retention.reasons())
+			.containsExactly(new SystemHealthController.Reason("retention_failed", HealthStatus.PROBLEM));
 	}
 
 	private void recentCounts(IngestMetrics.Totals ingest) {
@@ -134,11 +169,7 @@ class SystemHealthControllerTest {
 	}
 
 	private void databaseAnswers() {
-		JdbcClient.StatementSpec select = mock(JdbcClient.StatementSpec.class);
-		JdbcClient.MappedQuerySpec<Integer> one = mock();
-		when(jdbc.sql("SELECT 1")).thenReturn(select);
-		when(select.query(Integer.class)).thenReturn(one);
-		when(one.single()).thenReturn(1);
+		when(databaseProbe.reachable()).thenReturn(true);
 	}
 
 	private static IngestMetrics.Totals totals(long droppedWhileProcessing, long droppedWhileStoring) {
@@ -154,6 +185,6 @@ class SystemHealthControllerTest {
 		Properties build = new Properties();
 		build.setProperty("version", "1.8.0");
 		return new SystemHealthController(jdbc, mock(PlatformTransactionManager.class), new BuildProperties(build),
-				sampler, metrics, queue, watchdog, storage, retentionSettings, retentionRuns, uptime);
+				sampler, metrics, queue, watchdog, databaseProbe, storage, retentionSettings, retentionRuns, uptime);
 	}
 }

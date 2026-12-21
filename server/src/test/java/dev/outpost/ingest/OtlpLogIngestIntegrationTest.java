@@ -69,6 +69,9 @@ class OtlpLogIngestIntegrationTest {
 	@Autowired
 	MeterRegistry meters;
 
+	@Autowired
+	IngestMetrics metrics;
+
 	final HttpTestClient rest = new HttpTestClient();
 
 	long projectId;
@@ -239,6 +242,7 @@ class OtlpLogIngestIntegrationTest {
 	@Test
 	void aBodyThatOnlyFailsToDecodeInTheWorkerIsCountedMalformedAndStoresNothing() {
 		double malformedBefore = outcome("malformed");
+		long droppedBefore = metrics.totals().dropped().get(IngestMetrics.DropStage.PIPELINE);
 
 		ResponseEntity<byte[]> undecodable = post("{\"resourceLogs\":7}".getBytes(StandardCharsets.UTF_8),
 				"application/json", false);
@@ -247,6 +251,7 @@ class OtlpLogIngestIntegrationTest {
 		assertThat(undecodable.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(awaitLogs("", 1)).extracting(row -> row.get("body")).containsExactly("decodable");
 		assertThat(outcome("malformed")).isEqualTo(malformedBefore + 1);
+		assertThat(metrics.totals().dropped()).containsEntry(IngestMetrics.DropStage.PIPELINE, droppedBefore + 1);
 	}
 
 	@Test
