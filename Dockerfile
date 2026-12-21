@@ -47,4 +47,8 @@ LABEL org.opencontainers.image.source=https://github.com/skolldev/outpost
 WORKDIR /app
 COPY --from=server /workspace/build/libs/outpost.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Without this flag the process outlives an OutOfMemoryError. The container
+# still counts as running, but it can stop answering, or answer without storing
+# anything. Exiting hands it to the restart policy. The flag is here rather than
+# in JAVA_TOOL_OPTIONS, which stays free for operators.
+ENTRYPOINT ["java", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]
