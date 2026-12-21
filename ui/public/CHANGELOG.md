@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.6.0 — 2026-12-21
+
+### Added
+
+- Select a version on Releases to see its artifacts and open its Issues, Logs and Performance. Compare it with an earlier release to see New, Returning and Ongoing Issues and which Issues were absent from the selected release.
+- Each release shows when Outpost first received telemetry from it in each environment. On Releases, First seen is now called Created because a source map upload can create a release before deployment.
+- With one project selected, filter Issues by Release and environment to find Issues that occurred on that release in that environment. The time range applies to events on the selected release.
+- Uptime incidents now show the date and time of the first failed check. Use View logs, View issues or View traces to investigate the period from shortly before that failure until recovery.
+- In Settings → System health, admins can check whether ingest is keeping up, how large the database is and whether the last data retention run succeeded.
+- The server log now records sign-ins, refused API tokens, Incidents, data retention runs, failed notification deliveries and admin changes to Projects, users and tokens.
+
+### Changed
+
+- In burst benchmarks with the default worker settings, Outpost stored **2.2× as many log records per second**, up from about 42,000 to 92,000.
+- In burst benchmarks, Outpost stored **3.2–4.6× as many small error events per second**, depending on how the SDK framed each event. With 12–18 million events already stored, the highest sustained rate measured rose from 4,000 to 6,000 errors per second.
+- Agents and scripts that read recent releases from `list_projects` **must now read each release’s `version` field**. Each release also reports when Outpost first saw it in each environment.
+- `list_issues` now returns only Issues seen on the selected release in the selected environments within the time window.
+- The Issues count on a release’s page now follows the environments selected in the header. On Releases, selecting the count opens exactly the Issues it counts.
+- Logs now keeps the time window selected on its chart when you switch projects or environments.
+
+### Fixed
+
+- **After upgrading, some open JavaScript Issues may appear once more as new Issues.** After that, the same error no longer opens a new Issue on each release when a filename hash contains a dash, as in `chunk-D-6wp3BR.js`.
+- Issues now shows the error message and stack trace for exceptions sent by the Go SDK. Exceptions from different locations in your code open separate Issues.
+- Uptime monitors no longer miss failed checks when a site’s response contains a NUL character.
+- The sign-in page no longer reports invalid credentials when the server fails or is unreachable. If Outpost is restarting, you can retry instead of signing in again.
+- The setup instructions in Settings → Projects and on the empty Logs page now work with version 11 of Sentry’s Angular SDK. They also explain that Spring Boot apps need `sentry-logback` to send logs.
+
 ## 0.5.0 — 2026-12-17
 
 ### Added
