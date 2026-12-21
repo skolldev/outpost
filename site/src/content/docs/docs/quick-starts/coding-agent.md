@@ -1,5 +1,6 @@
 ---
 title: Connect a coding agent
+seoTitle: Connect Coding Agents to Outpost via MCP
 description: Give a coding agent read access to Outpost's telemetry, over MCP or the Agent API.
 sidebar:
   order: 10

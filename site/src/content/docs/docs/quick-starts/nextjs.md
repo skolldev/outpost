@@ -1,5 +1,6 @@
 ---
 title: Send a browser error from Next.js
+seoTitle: Next.js Browser Error Tracking
 description: Use the Sentry SDK with the Next.js App Router to send a browser error to Outpost and find it in Issues.
 sidebar:
   label: Next.js

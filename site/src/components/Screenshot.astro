@@ -15,7 +15,8 @@ const shared = {
   alt,
   widths: [640, 960, 1280, 1600],
   sizes: '(max-width: 1024px) 100vw, 960px',
-  loading: eager ? ('eager' as const) : ('lazy' as const),
+  loading: 'lazy' as const,
+  ...(eager && { fetchpriority: 'high' as const }),
   densities: undefined,
 };
 ---
@@ -30,4 +31,14 @@ const shared = {
   </div>
   <Image src={light} {...shared} class="block w-full dark:hidden" />
   <Image src={dark} {...shared} class="hidden w-full dark:block" />
+  {/* A lazy image that is hidden is not downloaded, so only the current theme's image loads early. */}
+  {
+    eager && (
+      <script is:inline>
+        for (const image of document.currentScript.parentElement.querySelectorAll('img')) {
+          if (getComputedStyle(image).display !== 'none') image.loading = 'eager';
+        }
+      </script>
+    )
+  }
 </figure>

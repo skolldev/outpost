@@ -1,5 +1,6 @@
 ---
 title: Send an error from Node.js
+seoTitle: Node.js Error Tracking with the Sentry SDK
 description: Use the Sentry SDK for Node.js to send a test error to Outpost and find it in Issues.
 sidebar:
   label: Node.js

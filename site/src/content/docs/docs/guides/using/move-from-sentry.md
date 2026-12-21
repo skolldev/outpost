@@ -1,5 +1,6 @@
 ---
 title: Move from Sentry
+seoTitle: Migrate from Sentry to Outpost
 description: Switch apps that report to Sentry over to Outpost by changing their DSN, and what to check first.
 sidebar:
   hidden: true

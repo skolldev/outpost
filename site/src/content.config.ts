@@ -21,6 +21,7 @@ const docs = defineCollection({
   },
   schema: docsSchema({
     extend: z.object({
+      seoTitle: z.string().optional(),
       since: z.string().refine(isSince, 'Use next or a version such as "0.6".').optional(),
     }),
   }),

@@ -43,13 +43,17 @@ that list. Feature pages, concepts, guides and reference pages use their directo
 `sidebar.order`. Concepts keep their published `/docs/learn/` paths. The Markdown index follows
 the sidebar, with one entry per page. Links to headings are shortcuts and do not add another entry.
 
+`title` is a page's heading. Add `seoTitle` when search results need more words than that, such as
+"Self-Hosted Uptime Monitoring" for **Uptime**. It gets ` | Outpost Docs` unless it names Outpost.
+
 End an article with `## Next` and a list of links to related tasks. Use one link per item,
 with the whole label inside the link. The site styles these as cards and the Markdown export
 keeps the list.
 
 The build also writes each page as Markdown, at its URL with `.md` instead of the
 trailing slash (`/docs/learn/issues.md`), and lists them in `/llms.txt`, with all
-of them in `/llms-full.txt`. `src/docs/markdown-pages.mjs` converts the built
+of them in `/llms-full.txt`. `src/docs/llms-intro.mjs` has the text and links that `/llms.txt` starts with.
+`src/docs/markdown-pages.mjs` converts the built
 pages, so they match what readers see. Only `pnpm build` writes them, not `pnpm dev`.
 Use `pnpm build && pnpm preview` to try the Markdown links and copy button locally.
 

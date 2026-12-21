@@ -108,8 +108,8 @@ export function sidebarSections(html) {
 /** The pages in reading order: the docs home, then the sidebar. */
 const inOrder = (sections) => ['/docs/', ...sections.flatMap(({ pages }) => pages)];
 
-/** `llms.txt`: what Outpost is, and a link to each page's Markdown in sidebar order. */
-export function llmsTxt({ summary, sections, pages, site }) {
+/** `llms.txt`: what Outpost is, what to read to evaluate it, and a link to each page's Markdown in sidebar order. */
+export function llmsTxt({ summary, details, evaluate, sections, pages, site }) {
   const remaining = new Set(pages.keys());
   for (const path of inOrder(sections)) {
     if (!pages.has(path)) throw new Error(`Unknown docs page in sidebar: ${path}`);
@@ -117,16 +117,18 @@ export function llmsTxt({ summary, sections, pages, site }) {
   }
   if (remaining.size) throw new Error(`Missing docs pages in sidebar: ${[...remaining].join(', ')}`);
 
+  const link = ({ title, url, description }) => `- [${title}](${url})${description ? `: ${description}` : ''}`;
   const line = (path) => {
-    const { title, description } = pages.get(path);
-    const url = new URL(markdownPath(path), site).href;
-    return `- [${title}](${url})${description ? `: ${description}` : ''}`;
+    if (!pages.has(path)) throw new Error(`Unknown docs page: ${path}`);
+    return link({ ...pages.get(path), url: new URL(markdownPath(path), site).href });
   };
   return [
     '# Outpost',
     `> ${summary}`,
-    `Each page below is the Markdown of a page at ${new URL('/docs/', site).href}. ` +
+    ...details,
+    `The docs pages below link to the Markdown of the pages at ${new URL('/docs/', site).href}. ` +
       `${new URL('/llms-full.txt', site).href} has all of them in one file.`,
+    ['## Evaluate Outpost', evaluate.map((page) => (typeof page === 'string' ? line(page) : link(page))).join('\n')].join('\n\n'),
     ['## Overview', line('/docs/')].join('\n\n'),
     ...sections.map(({ label, pages }) => [`## ${label}`, pages.map(line).join('\n')].join('\n\n')),
   ].join('\n\n') + '\n';
@@ -141,7 +143,7 @@ export const llmsFullTxt = (sections, pages) =>
  * `llms-full.txt` at the root. It works on the built pages, so hidden `next`
  * blocks stay hidden.
  */
-export function markdownPages({ summary }) {
+export function markdownPages(intro) {
   let site;
   return {
     name: 'outpost-markdown-pages',
@@ -161,7 +163,7 @@ export function markdownPages({ summary }) {
         }
 
         const sections = sidebarSections(readFileSync(join(root, 'docs/index.html'), 'utf8'));
-        writeFileSync(join(root, 'llms.txt'), llmsTxt({ summary, sections, pages, site }));
+        writeFileSync(join(root, 'llms.txt'), llmsTxt({ ...intro, sections, pages, site }));
         writeFileSync(join(root, 'llms-full.txt'), llmsFullTxt(sections, pages));
       },
     },

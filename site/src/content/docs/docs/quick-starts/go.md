@@ -1,5 +1,6 @@
 ---
 title: Send a message from Go
+seoTitle: Go Error Tracking with sentry-go
 description: Use sentry-go to send a test message to Outpost and find it in Issues.
 sidebar:
   label: Go
