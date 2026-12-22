@@ -1,0 +1,55 @@
+@if (list.items().length > 0) {
+  <ul
+    class="flex w-full flex-col gap-2"
+    [attr.aria-label]="inIncident() ? 'Failed checks in this incident' : 'Failed checks'"
+  >
+    @for (check of list.items(); track check.id) {
+      @if (inIncident()) {
+        <li class="rounded border border-border p-2">
+          <ng-container
+            [ngTemplateOutlet]="checkRow"
+            [ngTemplateOutletContext]="{ $implicit: check }"
+          />
+        </li>
+      } @else {
+        <li hlmCard class="p-3">
+          <ng-container
+            [ngTemplateOutlet]="checkRow"
+            [ngTemplateOutletContext]="{ $implicit: check }"
+          />
+        </li>
+      }
+    }
+  </ul>
+}
+
+@if (list.loading()) {
+  <hlm-spinner class="size-4 text-muted-foreground" aria-label="Loading failed checks" />
+} @else if (list.failed()) {
+  <div class="flex items-center gap-3 text-sm text-muted-foreground">
+    <p>Couldn’t load {{ list.items().length > 0 ? 'more ' : '' }}failed checks.</p>
+    <button hlmBtn variant="outline" size="sm" type="button" (click)="list.retry()">
+      Try again
+    </button>
+  </div>
+} @else if (list.nextCursor()) {
+  <button hlmBtn variant="outline" size="sm" type="button" (click)="list.loadMore()">
+    Load more
+  </button>
+} @else if (list.items().length === 0) {
+  <p class="text-sm text-muted-foreground">No failed checks {{ scopeLabel() }}.</p>
+}
+
+<ng-template #checkRow let-check>
+  <div class="mb-1 flex flex-wrap items-center gap-2 text-sm">
+    <span class="font-medium text-destructive">{{ failureHeadline(check) }}</span>
+    <span class="text-muted-foreground">{{ check.checked_at | date: 'medium' }}</span>
+    <span class="text-xs text-muted-foreground">{{ check.latency_ms }} ms</span>
+    @if (!inIncident()) {
+      <span hlmBadge variant="outline" class="ml-auto">
+        {{ check.incident_id === null ? 'Lone failure' : 'Part of an incident' }}
+      </span>
+    }
+  </div>
+  <app-failure-details [details]="check" />
+</ng-template>

@@ -23,7 +23,6 @@ import {
   ProjectKey,
   SessionUser,
   TokenScope,
-  UptimeFailedCheckPage,
   UptimeIncidentHistory,
   UptimeMonitor,
   UptimeMonitorOverview,
@@ -191,22 +190,6 @@ export class Api {
     return this.http.get<UptimeIncidentHistory>(`${this.base}/uptime/monitors/${id}/incidents`, {
       params,
     });
-  }
-
-  uptimeFailedChecks(
-    id: number,
-    filter: { day?: string | null; incidentId?: number; cursor?: string | null },
-  ): Observable<UptimeFailedCheckPage> {
-    let params = new HttpParams();
-    if (filter.day) params = params.set('day', filter.day);
-    if (filter.incidentId !== undefined) params = params.set('incident_id', filter.incidentId);
-    if (filter.cursor) params = params.set('cursor', filter.cursor);
-    return this.http.get<UptimeFailedCheckPage>(
-      `${this.base}/uptime/monitors/${id}/failed-checks`,
-      {
-        params,
-      },
-    );
   }
 
   notificationChannels(): Observable<NotificationChannel[]> {
