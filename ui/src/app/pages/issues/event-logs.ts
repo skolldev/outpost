@@ -38,6 +38,7 @@ export function eventLogs(event: Signal<EventDetail | null>): EventLogs {
     if (!shown || !wanted()) return undefined;
     return { url: `${API_BASE}/logs`, params: toQueryParams<LogFilters>(logsAround(shown)) };
   });
+  const failed = computed(() => page.status() === 'error');
   const loaded = valueOr<LogPage | null>(page, null);
 
   return {
@@ -47,10 +48,12 @@ export function eventLogs(event: Signal<EventDetail | null>): EventLogs {
     }),
     open: open.asReadonly(),
     records: computed(() => loaded()?.logs ?? null),
-    failed: computed(() => page.status() === 'error'),
+    failed,
     toggle() {
       open.update((shown) => !shown);
-      if (open()) wanted.set(true);
+      if (!open()) return;
+      if (failed()) page.reload();
+      else wanted.set(true);
     },
     retry() {
       page.reload();

@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Latest on an issue's page now works when the event you are viewing is outside the selected environments.
+Latest on an issue's page is no longer greyed out when the issue's newest event is on screen but outside the selected environments.

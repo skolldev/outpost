@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -41,7 +42,6 @@ import {
 } from '@spartan-ng/helm/empty';
 
 import { Clipboard } from '../../core/clipboard';
-import { SelfMonitoring } from '../../core/self-monitoring';
 import { Api } from '../../core/api';
 import { API_BASE } from '../../core/api-base';
 import { Feedback } from '../../core/feedback';
@@ -116,7 +116,6 @@ import { eventViewing } from './event-viewing';
 })
 export class IssueDetailPage {
   private readonly clipboard = inject(Clipboard);
-  private readonly monitoring = inject(SelfMonitoring);
   private readonly api = inject(Api);
   private readonly feedback = inject(Feedback);
   private readonly triage = inject(IssueTriage);
@@ -136,7 +135,10 @@ export class IssueDetailPage {
   private revealOnLoad = false;
   private destroyed = false;
 
-  readonly issue = signal<IssueDetail | null>(null);
+  readonly issue = linkedSignal<string, IssueDetail | null>({
+    source: this.id,
+    computation: () => null,
+  });
   readonly issueProblem = signal<'not-found' | 'failed' | null>(null);
   readonly viewing = eventViewing(computed(() => this.issue()?.id ?? null));
   readonly logs = this.viewing.logs;

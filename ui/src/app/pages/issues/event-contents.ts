@@ -72,8 +72,9 @@ export function eventContents(event: EventDetail): EventContents {
   };
 }
 
-function listed<T>(raw: { values?: T[] } | T[] | undefined): T[] {
-  return [...(Array.isArray(raw) ? raw : (raw?.values ?? []))];
+function listed<T extends object>(raw: { values?: T[] } | T[] | undefined): T[] {
+  const values = Array.isArray(raw) ? raw : raw?.values;
+  return Array.isArray(values) ? values.filter((value) => value && typeof value === 'object') : [];
 }
 
 function symbolicationWarning(event: EventDetail): SymbolicationWarning | null {
@@ -86,7 +87,7 @@ function symbolicationWarning(event: EventDetail): SymbolicationWarning | null {
 }
 
 function stack(exception: SentryException): Stack {
-  const newestFirst = [...(exception.stacktrace?.frames ?? [])].reverse();
+  const newestFirst = listed(exception.stacktrace?.frames).reverse();
   return { exception, rows: foldVendorRuns(newestFirst) };
 }
 

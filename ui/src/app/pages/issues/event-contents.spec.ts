@@ -182,6 +182,7 @@ describe('the breadcrumbs of an Event', () => {
     [{ category: 'x'.repeat(14), message: 'y'.repeat(40) }, false],
     [{ category: 'x'.repeat(15) }, true],
     [{ message: 'y'.repeat(41) }, true],
+    [{ data: { url: 'y'.repeat(40) } }, true],
     [{}, false],
   ])('expands only what a row cannot hold: %o', (raw, expandable) => {
     expect(crumb(raw).expandable).toBe(expandable);
@@ -236,6 +237,27 @@ describe('the tags and contexts of an Event', () => {
       contentsOf({ user: {}, request: { headers: {} }, contexts: null as never }).contexts,
     ).toEqual([]);
   });
+});
+
+it.each([[null], { values: {} }, { values: null }])(
+  'skips malformed lists and keeps the rest of the Event: %o',
+  (malformed) => {
+    const contents = contentsOf({
+      exception: malformed as never,
+      breadcrumbs: malformed as never,
+      tags: { release: '1.0' },
+    });
+
+    expect(contents).toMatchObject({
+      stacks: [],
+      breadcrumbs: [],
+      tags: [['release', '1.0']],
+    });
+  },
+);
+
+it('skips a malformed frame', () => {
+  expect(framesOf([null as never, app('run')]).stacks[0].rows.map(named)).toEqual(['run']);
 });
 
 describe('the symbolication warning', () => {

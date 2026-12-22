@@ -5,7 +5,7 @@ import { Api } from '../../core/api';
 import { Feedback } from '../../core/feedback';
 import { GlobalFilters, environmentPhrase } from '../../core/filters';
 import { isNotFound } from '../../core/is-not-found';
-import { EventDetail } from '../../core/models';
+import { EventDetail, EventPage } from '../../core/models';
 import { SelfMonitoring } from '../../core/self-monitoring';
 import { param, urlState } from '../../core/url-state';
 import { EventLogs, eventLogs } from './event-logs';
@@ -33,8 +33,6 @@ interface Target {
 
 type Answer = { readonly event: EventDetail } | { readonly problem: EventProblem };
 
-const NONE: Answer = { problem: 'none' };
-
 export function eventViewing(issueId: Signal<number | null>): EventViewing {
   const api = inject(Api);
   const feedback = inject(Feedback);
@@ -46,6 +44,7 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
   const event = signal<EventDetail | null>(null);
   const problem = signal<EventProblem | null>(null);
   let followed: Target | null = null;
+  let pending: Target | null = null;
   let requests = 0;
 
   const noneFound = computed(() => {
@@ -70,29 +69,33 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
     const request = ++requests;
     const isCurrent = () => request === requests && untracked(issueId) === target.issueId;
     if (!event()) problem.set(null);
-    let eventId: string | undefined = target.eventId;
-    if (eventId === LATEST) {
-      try {
-        const page = await firstValueFrom(
-          api.issueEvents(target.issueId, [...target.environments]),
-        );
-        eventId = page.events[0]?.id;
-      } catch {
-        return isCurrent() ? { problem: 'failed' } : null;
-      }
-      if (!isCurrent()) return null;
+    if (target.eventId !== LATEST) return fetchEvent(target.issueId, target.eventId, isCurrent);
+    let page: EventPage;
+    try {
+      page = await firstValueFrom(api.issueEvents(target.issueId, [...target.environments]));
+    } catch {
+      return isCurrent() ? { problem: 'failed' } : null;
     }
-    const answer = eventId ? await fetchEvent(target.issueId, eventId) : NONE;
-    return isCurrent() ? answer : null;
+    if (!isCurrent()) return null;
+    const latest = page.events.at(0);
+    if (!latest) return { problem: 'none' };
+    const shown = event();
+    if (shown?.id === latest.id) return { event: shown };
+    return fetchEvent(target.issueId, latest.id, isCurrent);
   }
 
-  async function fetchEvent(issue: number, eventId: string): Promise<Answer> {
+  async function fetchEvent(
+    issue: number,
+    eventId: string,
+    isCurrent: () => boolean,
+  ): Promise<Answer | null> {
     let found: EventDetail;
     try {
       found = await firstValueFrom(api.event(eventId));
     } catch (error) {
-      return { problem: isNotFound(error) ? 'missing' : 'failed' };
+      return isCurrent() ? { problem: isNotFound(error) ? 'missing' : 'failed' } : null;
     }
+    if (!isCurrent()) return null;
     if (found.issue_id === issue) return { event: found };
     monitoring.log('warn', 'Event belongs to another Issue', {
       issue_id: issue,
@@ -101,16 +104,18 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
     return { problem: 'missing' };
   }
 
-  function show(answer: Answer, keepShown: boolean): void {
+  function show(answer: Answer, keepShown: boolean): boolean {
     if ('event' in answer) {
       problem.set(null);
       event.set(answer.event);
     } else if (event() && keepShown) {
       feedback.error(complaint(answer.problem));
+      return false;
     } else {
       event.set(null);
       problem.set(answer.problem);
     }
+    return true;
   }
 
   function complaint(reason: EventProblem): string {
@@ -121,21 +126,28 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
   }
 
   async function follow(target: Target): Promise<void> {
-    const environmentChanged = followed?.eventId === LATEST && target.eventId === LATEST;
+    const staysOnLatest = followed?.eventId === LATEST && target.eventId === LATEST;
     followed = target;
+    pending = target;
     const answer = await load(target);
-    if (answer) show(answer, !environmentChanged);
+    if (!answer) return;
+    pending = null;
+    show(answer, !staysOnLatest);
   }
 
   async function goTo(eventId: string): Promise<void> {
     const issue = issueId();
     if (issue === null) return;
     const target = targetFor(issue, eventId);
+    if (same(target, pending)) return;
     const answer = await load(target);
     if (!answer) return;
-    const leavesUrl = !('event' in answer) && event() !== null;
-    show(answer, true);
-    if (leavesUrl) return;
+    if (!same(target, targetFor(issue, eventId))) return goTo(eventId);
+    if (!show(answer, true)) {
+      if (pending) void follow(pending);
+      return;
+    }
+    pending = null;
     followed = target;
     url.set({ event: eventId });
   }
@@ -143,6 +155,7 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
   function clear(): void {
     requests++;
     followed = null;
+    pending = null;
     event.set(null);
     problem.set(null);
   }
@@ -152,7 +165,7 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
     const target = issue === null ? null : targetFor(issue, named());
     untracked(() => {
       if (target?.issueId !== followed?.issueId) clear();
-      if (target && JSON.stringify(target) !== JSON.stringify(followed)) void follow(target);
+      if (target && !same(target, followed)) void follow(target);
     });
   });
   inject(DestroyRef).onDestroy(() => requests++);
@@ -170,4 +183,8 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
       if (issue !== null) void follow(targetFor(issue, named()));
     },
   };
+}
+
+function same(a: Target, b: Target | null): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }

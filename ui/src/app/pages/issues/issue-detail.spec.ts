@@ -685,6 +685,13 @@ describe('IssueDetailPage', () => {
       expect(screen.queryByRole('button', { name: /ok/ })).not.toBeInTheDocument();
     });
 
+    it('expands a breadcrumb whose message hides its data, however short', async () => {
+      seedCrumbs([{ category: 'http', message: 'ok', data: { url: '/a' } }]);
+      await renderDetail();
+
+      expect(await screen.findByRole('button', { name: /ok/ })).toBeInTheDocument();
+    });
+
     it('collapses expanded breadcrumbs when another event is shown', async () => {
       const older: EventDetail = { ...EVENT, id: 'evt-0', next_event_id: 'evt-1' };
       const long = { category: 'navigation.history', message: 'x' };
@@ -3124,6 +3131,7 @@ describe('IssueDetailPage opened without a list', () => {
     expect(url()).toBe('/issues/1');
     expect(await screen.findByText('checkout')).toBeInTheDocument();
     expect(asked.at(-1)).toBeNull();
+    expect(asked.length).toBeLessThanOrEqual(2);
   });
 
   it('keeps the shown event when widening leaves the environments alone', async () => {

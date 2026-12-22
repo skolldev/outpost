@@ -18,6 +18,7 @@ import { watchNetwork } from '../../../mocks/network';
 import { server } from '../../../mocks/node';
 import { Feedback } from '../../core/feedback';
 import { EventDetail, IssueDetail } from '../../core/models';
+import { SelfMonitoring } from '../../core/self-monitoring';
 import { IssueDetailPage } from './issue-detail';
 
 const BASE = '*/api/internal';
@@ -67,6 +68,12 @@ const STAGING: EventDetail = {
   message: 'staging boom',
 };
 
+const NEWER_EXISTS = { next_event_id: 'evt-newer' };
+const CRUMBLED_PROD: EventDetail = {
+  ...PROD,
+  data: { breadcrumbs: [{ category: 'http', message: 'GET /cart', data: { status: 500 } }] },
+};
+
 @Component({
   imports: [RouterOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -93,7 +100,9 @@ function serve(latest: Latest, stored: EventDetail[] = [PROD, STAGING]): void {
     http.get(`${BASE}/projects`, () => HttpResponse.json([])),
     http.get(`${BASE}/logs`, () => HttpResponse.json({ logs: [], next_cursor: null })),
     http.get(`${BASE}/issues`, () => HttpResponse.json({ issues: [], next_cursor: null })),
-    http.get(`${BASE}/issues/:id`, () => HttpResponse.json(ISSUE)),
+    http.get(`${BASE}/issues/:id`, ({ params }) =>
+      HttpResponse.json({ ...ISSUE, id: Number(params['id']) }),
+    ),
     http.get(`${BASE}/issues/:id/frequency`, () =>
       HttpResponse.json({ from: '', to: '', bucket_seconds: 1, buckets: [] }),
     ),
@@ -212,6 +221,7 @@ describe('the Event an Issue page shows when the Environment filter changes', ()
   });
 
   it('ignores a late answer for the Environment picked before', async () => {
+    const network = watchNetwork();
     const staging = held();
     serve((environment) =>
       environment === 'staging' ? staging.answer(() => list(STAGING)) : list(PROD),
@@ -223,9 +233,29 @@ describe('the Event an Issue page shows when the Environment filter changes', ()
     expect(await screen.findByText('prod boom')).toBeInTheDocument();
     staging.release();
     await staging.answered;
+    await network.idle();
 
     expect(screen.getByText('prod boom')).toBeInTheDocument();
     expect(screen.queryByText('staging boom')).not.toBeInTheDocument();
+  });
+
+  it('leaves the shown Event as it is when it is the latest in the new filter too', async () => {
+    const network = watchNetwork();
+    serve(() => list(PROD), [CRUMBLED_PROD]);
+    await open({});
+    const crumb = await screen.findByRole('button', { name: /GET \/cart/ });
+    await userEvent.click(crumb);
+    await network.idle();
+    network.clear();
+
+    await pickEnvironment('prod');
+    await network.idle();
+
+    expect(asked).toEqual(['', 'prod']);
+    expect(crumb).toBeInTheDocument();
+    expect(crumb).toHaveAttribute('aria-expanded', 'true');
+    expect(network.paths).not.toContain('/events/evt-prod');
+    expect(network.paths).not.toContain('/logs');
   });
 
   it('keeps the Event the URL names, whatever its Environment', async () => {
@@ -244,7 +274,133 @@ describe('the Event an Issue page shows when the Environment filter changes', ()
   });
 });
 
+describe('paging while the Environment filter’s latest Event loads', () => {
+  it('lets Latest wait for the answer already on its way', async () => {
+    const prod = held();
+    serve(
+      (environment) =>
+        environment === 'prod' ? prod.answer(() => list()) : list({ ...STAGING, ...NEWER_EXISTS }),
+      [{ ...STAGING, ...NEWER_EXISTS }],
+    );
+    await open({ environment: 'staging' });
+    await screen.findByText('staging boom');
+    await pickEnvironment('prod');
+    await prod.requested;
+
+    await userEvent.click(screen.getByRole('button', { name: '« Latest' }));
+    prod.release();
+
+    expect(await screen.findByText('No events in prod.')).toBeInTheDocument();
+    expect(screen.queryByText('staging boom')).not.toBeInTheDocument();
+    expect(asked).toEqual(['staging', 'prod']);
+    expect(feedback.error).not.toHaveBeenCalled();
+  });
+
+  it('goes back to the filter’s latest when paging fails', async () => {
+    const prod = held();
+    let first = true;
+    serve(
+      (environment) => {
+        if (environment !== 'prod') return list(STAGING);
+        if (!first) return list(PROD);
+        first = false;
+        return prod.answer(() => list(PROD));
+      },
+      [PROD, { ...STAGING, prev_event_id: 'evt-gone' }],
+    );
+    await open({ environment: 'staging' });
+    await screen.findByText('staging boom');
+    await pickEnvironment('prod');
+    await prod.requested;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Older ›' }));
+
+    expect(await screen.findByText('prod boom')).toBeInTheDocument();
+    expect(feedback.error).toHaveBeenCalledWith('That event isn’t stored any more.');
+    prod.release();
+    await prod.answered;
+    expect(screen.getByText('prod boom')).toBeInTheDocument();
+  });
+});
+
+describe('the Event when the page moves to another Issue', () => {
+  function openIssue(path: string): Promise<boolean> {
+    return TestBed.inject(Router).navigateByUrl(path);
+  }
+
+  it('asks nothing more about the Issue it left', async () => {
+    const network = watchNetwork();
+    serve(latestStored);
+    await open({ event: 'evt-prod' });
+    await screen.findByText('prod boom');
+    await network.idle();
+    network.clear();
+
+    await openIssue('/issues/2');
+    await network.idle();
+
+    expect(network.paths).not.toContain('/issues/1/events');
+    expect(network.paths).toContain('/issues/2/events');
+  });
+
+  it('loads a named Event once on the way back, and reports nothing wrong', async () => {
+    const network = watchNetwork();
+    serve(latestStored);
+    await open({ event: 'evt-prod' });
+    await screen.findByText('prod boom');
+    await openIssue('/issues/2');
+    await network.idle();
+    network.clear();
+    const logged = vi.spyOn(TestBed.inject(SelfMonitoring), 'log');
+
+    await openIssue('/issues/1?event=evt-prod');
+    await network.idle();
+
+    expect(await screen.findByText('prod boom')).toBeInTheDocument();
+    expect(network.paths.filter((path) => path === '/events/evt-prod')).toHaveLength(1);
+    expect(logged).not.toHaveBeenCalledWith('warn', expect.anything(), expect.anything());
+  });
+});
+
+describe('the logs around an Event', () => {
+  it('load again on reopening after they failed', async () => {
+    let attempts = 0;
+    serve(latestStored);
+    server.use(
+      http.get(`${BASE}/logs`, () =>
+        ++attempts === 1 ? failure() : HttpResponse.json({ logs: [], next_cursor: null }),
+      ),
+    );
+    await open({});
+    await screen.findByText('Couldn’t load the logs around this event.');
+    const toggle = screen.getByRole('button', { name: /logs around this event/i });
+
+    await userEvent.click(toggle);
+    await userEvent.click(toggle);
+
+    expect(await screen.findByText(/No log records found/)).toBeInTheDocument();
+  });
+});
+
 describe('Latest', () => {
+  it('answers for the filter as it is when the Environment changes meanwhile', async () => {
+    const staging = held();
+    serve(
+      (environment) => (environment === 'staging' ? staging.answer(() => list()) : list(PROD)),
+      [PROD, { ...STAGING, ...NEWER_EXISTS }],
+    );
+    await open({ environment: 'staging', event: 'evt-staging' });
+    await userEvent.click(await screen.findByRole('button', { name: '« Latest' }));
+    await staging.requested;
+
+    await pickEnvironment('prod');
+    staging.release();
+
+    expect(await screen.findByText('prod boom')).toBeInTheDocument();
+    expect(asked).toEqual(['staging', 'prod']);
+    expect(feedback.error).not.toHaveBeenCalled();
+  });
+
   it('leaves a newest Event outside the Environment filter for the latest inside it', async () => {
     serve(latestStored);
     await open({ environment: 'prod', event: 'evt-staging' });
