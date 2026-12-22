@@ -20,13 +20,15 @@ class OpenConnectionLimitIntegrationTest {
 	ServletWebServerApplicationContext context;
 
 	@Test
-	void outpostLimitsItsConnectionsByItsOwnHeapAndLetsABurstWaitInTheKernel() {
+	void outpostStartsWithTheConnectionLimitAndTimeoutsInPlace() {
 		TomcatWebServer server = (TomcatWebServer) context.getWebServer();
 		AbstractProtocol<?> protocol = (AbstractProtocol<?>) server.getTomcat().getConnector().getProtocolHandler();
 
 		assertThat(protocol.getMaxConnections())
-			.isEqualTo(OpenConnectionLimit.forHeap(Runtime.getRuntime().maxMemory()));
+			.isEqualTo(OpenConnectionLimit.connectionsForHeap(Runtime.getRuntime().maxMemory()));
 		assertThat(protocol.getAcceptCount()).isEqualTo(1000);
+		assertThat(protocol.getConnectionTimeout()).isEqualTo(20_000);
+		assertThat(protocol.getKeepAliveTimeout()).isEqualTo(60_000);
 		assertThat(server.getTomcat().getEngine().getPipeline().getValves())
 			.hasAtLeastOneElementOfType(CrowdedConnectionValve.class);
 	}

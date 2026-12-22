@@ -42,10 +42,10 @@ class OpenConnectionLimit implements WebServerFactoryCustomizer<ConfigurableTomc
 	}
 
 	private void limit(Connector connector) {
-		((AbstractProtocol<?>) connector.getProtocolHandler()).setMaxConnections(forHeap(maxHeapBytes));
+		((AbstractProtocol<?>) connector.getProtocolHandler()).setMaxConnections(connectionsForHeap(maxHeapBytes));
 	}
 
-	static int forHeap(long maxHeapBytes) {
+	static int connectionsForHeap(long maxHeapBytes) {
 		return (int) Math.min(TOMCAT_DEFAULT, maxHeapBytes / HEAP_SHARE_FOR_BUFFERS / BUFFER_BYTES_PER_CONNECTION);
 	}
 }

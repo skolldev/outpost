@@ -94,6 +94,8 @@ server:
   shutdown: graceful
   tomcat:
     accept-count: 1000
+    connection-timeout: 20s
+    keep-alive-timeout: 60s
   compression:
     enabled: true
     mime-types: text/html,text/css,text/javascript,application/javascript,application/json,image/svg+xml

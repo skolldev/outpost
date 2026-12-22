@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-A limit can be changed where a table links to its setting. All others are fixed.
+A limit can be changed where a setting is linked or named. All others are fixed.
 
 ## Installation
 
@@ -35,7 +35,8 @@ Telemetry with a timestamp outside these limits is stored with the time it arriv
 :::since{version="next"}
 ## Open connections
 
-Every open connection uses memory, so the limit follows the memory limit of the Outpost container:
+Every open connection uses memory, so the limit follows the maximum heap of Java. By default that is a quarter of the
+container's memory limit, which gives:
 
 | Memory limit | Open connections |
 | ------------ | ---------------- |
@@ -44,8 +45,11 @@ Every open connection uses memory, so the limit follows the memory limit of the 
 | 2 GB         | about 2,000      |
 | 8 GB or more | 8,192            |
 
+To set another limit, use the environment variable `SERVER_TOMCAT_MAX_CONNECTIONS`.
+
 At the limit, up to 1,000 new connections wait until others close, and any beyond that fail. Once half of the
-limit is in use, Outpost closes each connection after its response, so that idle clients cannot use it up.
+limit is in use, Outpost closes each connection after its response, so that clients do not keep it while they are
+idle. A connection that never sends a request closes after 20 seconds.
 :::
 
 ## Source maps

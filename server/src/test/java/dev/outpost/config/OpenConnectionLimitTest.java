@@ -14,17 +14,26 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.tomcat.autoconfigure.servlet.TomcatServletWebServerAutoConfiguration;
 import org.springframework.boot.tomcat.servlet.TomcatServletWebServerFactory;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Import;
 import org.springframework.mock.env.MockEnvironment;
 
 class OpenConnectionLimitTest {
 
+	@ImportAutoConfiguration(TomcatServletWebServerAutoConfiguration.class)
+	@Import(OpenConnectionLimit.class)
+	static class TomcatWithTheLimit {
+	}
+
 	static final long MIB = 1024 * 1024;
 
 	static final long HEAP_FOR_TEN_CONNECTIONS = 10L * 16 * 16 * 1024;
-
-	final MockEnvironment environment = new MockEnvironment();
 
 	final List<Socket> sockets = new ArrayList<>();
 
@@ -44,23 +53,24 @@ class OpenConnectionLimitTest {
 	@ParameterizedTest
 	@CsvSource({ "128, 512", "256, 1024", "2047, 8188", "2048, 8192", "16384, 8192" })
 	void socketBuffersMayFillASixteenthOfTheHeapUpToTomcatsOwnDefault(long heapMib, int connections) {
-		assertThat(OpenConnectionLimit.forHeap(heapMib * MIB)).isEqualTo(connections);
+		assertThat(OpenConnectionLimit.connectionsForHeap(heapMib * MIB)).isEqualTo(connections);
 	}
 
 	@Test
 	void theLimitFollowsTheHeap() {
 		start(128 * MIB);
 
-		assertThat(protocol().getMaxConnections()).isEqualTo(512);
+		assertThat(protocol(server).getMaxConnections()).isEqualTo(512);
 	}
 
 	@Test
-	void aLimitSetByTheOperatorWins() {
-		environment.setProperty("server.tomcat.max-connections", "3000");
+	void aLimitSetByTheOperatorApplies() {
+		try (ConfigurableApplicationContext application = new SpringApplicationBuilder(TomcatWithTheLimit.class)
+			.run("--server.port=0", "--server.tomcat.max-connections=3000", "--spring.main.banner-mode=off")) {
+			TomcatWebServer started = (TomcatWebServer) ((ServletWebServerApplicationContext) application).getWebServer();
 
-		start(128 * MIB);
-
-		assertThat(protocol().getMaxConnections()).isEqualTo(8192);
+			assertThat(protocol(started).getMaxConnections()).isEqualTo(3000);
+		}
 	}
 
 	@Test
@@ -97,18 +107,18 @@ class OpenConnectionLimitTest {
 	}
 
 	@Test
-	void liveTailCanStillAnswerAsynchronously() {
+	void theValveSupportsAsynchronousResponses() {
 		assertThat(new CrowdedConnectionValve().isAsyncSupported()).isTrue();
 	}
 
 	private void start(long maxHeapBytes) {
 		TomcatServletWebServerFactory factory = new TomcatServletWebServerFactory(0);
-		new OpenConnectionLimit(environment, maxHeapBytes).customize(factory);
+		new OpenConnectionLimit(new MockEnvironment(), maxHeapBytes).customize(factory);
 		server = (TomcatWebServer) factory.getWebServer();
 		server.start();
 	}
 
-	private AbstractProtocol<?> protocol() {
+	private static AbstractProtocol<?> protocol(TomcatWebServer server) {
 		return (AbstractProtocol<?>) server.getTomcat().getConnector().getProtocolHandler();
 	}
 
