@@ -335,15 +335,15 @@ public class IssueController {
 	static SearchQuery buildNeighbourQuery(long issueId, Instant ts, UUID id, boolean newer,
 			@Nullable List<String> environment) {
 		List<Object> params = new ArrayList<>(List.of(issueId, java.sql.Timestamp.from(ts), id));
-		StringBuilder sql = new StringBuilder(newer ? EVENTS_NEWER : EVENTS_OLDER);
-		if (environment != null && !environment.isEmpty()) {
-			QuerySupport.appendInClause(sql, "environment", environment, params);
-			sql.append(" AND \"timestamp\" <= (SELECT max(last_seen) FROM issue_env_stats WHERE issue_id = ?");
-			params.add(issueId);
-			QuerySupport.appendInClause(sql, "environment", environment, params);
-			sql.append(") ");
+		if (environment == null || environment.isEmpty()) {
+			return new SearchQuery(newer ? NEWER_EVENT_IN_ISSUE : OLDER_EVENT_IN_ISSUE, params);
 		}
-		sql.append(newer ? CLOSEST_NEWER : CLOSEST_OLDER);
+		StringBuilder sql = new StringBuilder(newer ? EVENTS_NEWER : EVENTS_OLDER);
+		QuerySupport.appendInClause(sql, "environment", environment, params);
+		sql.append(" AND \"timestamp\" <= (SELECT max(last_seen) FROM issue_env_stats WHERE issue_id = ?");
+		params.add(issueId);
+		QuerySupport.appendInClause(sql, "environment", environment, params);
+		sql.append(") ").append(newer ? CLOSEST_NEWER : CLOSEST_OLDER);
 		return new SearchQuery(sql.toString(), params);
 	}
 

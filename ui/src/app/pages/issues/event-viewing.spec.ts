@@ -609,6 +609,22 @@ describe('Newer and Older', () => {
     expect(feedback.error).toHaveBeenCalledTimes(1);
   });
 
+  it('stay as they are when the URL moves to an Event that is gone', async () => {
+    const network = watchNetwork();
+    serveHistory();
+    await open({});
+    await screen.findByText('prod six');
+
+    await TestBed.inject(Router).navigate([], { queryParams: { event: 'evt-gone' } });
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith('That event isn’t stored any more.'),
+    );
+    await network.idle();
+
+    expect(detailsAsked).toEqual(['prod-6', 'evt-gone']);
+    expect(older()).toBeEnabled();
+  });
+
   it('are not asked for when the Event the URL names is gone', async () => {
     const network = watchNetwork();
     serveHistory();
