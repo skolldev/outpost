@@ -1,0 +1,49 @@
+{
+ "issues": "MjAyNi0wMS0wOVQyMzowMDowMC4wMDcwMTJafDEy",
+ "issues-by-count": "MjAyNi0wMS0wOVQyMzowMDowMC4wMDcwMTJafDEy",
+ "issues-by-first": "MjAyNi0wMS0wOFQwMDowMDowMC4wMDEwMTFafDEx",
+ "issue-events": "MjAyNi0wMS0wOFQyMDowMDowMC4wMTEwMDFafGYxMmRiYzM1LTFiMzctOTAxNS1lYTYwLWE1YmM4ZDY0MWVhOQ",
+ "logs": "MjAyNi0wMS0wOVQxMzoxNzowMC4wMDAxNjFafDdlMDYzMWIzLTEzZDEtMTY5YS04M2Y2LTQ0OGI3MzVhOTIzYw",
+ "logs-asc": "MjAyNi0wMS0wN1QyMzo0MDowMC4wMDAxMDBafDMyMjQ3NTZjLWFhOTQtYmJjNC0xZGE4LTIxMmQ3NzUxYWY4MQ",
+ "traces": "MjAyNi0wMS0wNlQwOTo1ODowMFp8ZGU0YWRmNDEtNjg1ZC1hZjRlLTVkYWMtODRmYjQ4Y2M1NmE0",
+ "agent": {
+  "issues": [
+   "list_issues",
+   {
+    "from": "2026-01-05T00:00:00Z",
+    "to": "2026-01-20T00:00:00Z",
+    "limit": 3,
+    "cursor": "eJzLySwuic8sLi5NLa4xTTMzSDNPTasxMjAy0zUw1DUyDTEwsAKjqBrfLMdKv0yDct9gg0pft8AK35D8cl8XIHY2KfcN8S33CwlKTHMJNQAATnQaWQ"
+   }
+  ],
+  "logs": [
+   "list_log_records",
+   {
+    "from": "2026-01-05T00:00:00Z",
+    "to": "2026-01-20T00:00:00Z",
+    "limit": 5,
+    "cursor": "eJwdydEKgjAUgOEnEs5WSXUnjbrpLMoptBuRbLmTMlBhKnv4RvBf_V9nx6nq3Kca3i83NGNgJjVQ7w-BA08TYAnfKYDjPx2QskVa8JjDjOV9wdUxJOfxtPUooildm8u5v4kHaWr7qyo2mrJJrsX8zIFpIeOT0csvitaikCT9D3KIK_Q"
+   }
+  ],
+  "performance": [
+   "performance_overview",
+   {
+    "from": "2026-01-05T00:00:00Z",
+    "to": "2026-01-20T00:00:00Z",
+    "limit": 2,
+    "cursor": "eJwdyUEOgjAQQNG7zLpIqQG053Dlppm0o8EA0wylLKh3tzH5q_cjyYtlwdWT40ySJzrKMI4a_RWL0WZodNeY_qG1_fcsJ2wsyWWcdwLbGXO7X3oFUfhDPrkpVFSw4lIvtJXD7tPW2joUcKwY8U0zY4DvD2HSKMo"
+   }
+  ],
+  "transactions": [
+   "list_transactions",
+   {
+    "project_slug": "shop",
+    "name": "GET /orders/{id}",
+    "limit": 2,
+    "from": "2026-01-05T00:00:00Z",
+    "to": "2026-01-20T00:00:00Z",
+    "cursor": "eJzLySwuiS8pSswrTkwuyczPK64xNjc3Sk02T6kxMjAy0zUw1DUyDTEwsAKjqBq_rFADnyxPwzSXSBM_l6BsXyDtE5Jd4VvlWOJn5JcRlWlg4B_iW-ET4mgalZWRHZkbWh4VEmoaWQ4ALukiJQ"
+   }
+  ]
+ }
+}

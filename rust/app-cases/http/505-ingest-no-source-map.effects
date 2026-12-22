@@ -1,0 +1,9 @@
+db
+- telemetry|504|260|150|450
++ event|dd3020c4-040a-96e0-5614-7f8e3888f7c6|2|production|shop@2.0.0|NULL|error|NULL|TypeError|NULL|missing_sourcemap|t|{"release": "shop@2.0.0", "event_id": "dd3020c4040a96e056147f8e3888f7c6", "platform": "javascript", "exception": {"values": [{"type": "TypeError", "value": "y", "stacktrace": {"frames": [{"colno": 5, "in_app": true, "lineno": 1, "filename": "https://web.example/other.js", "function": "t"}]}}]}, "timestamp": "2026-01-10T10:00:00Z", "debug_meta": {"images": [{"type": "sourcemap", "debug_id": "22222222222222222222222222222222", "code_file": "https://web.example/other.js"}]}, "environment": "production", "_outpost_symbolication": {"status": "missing_sourcemap", "missing": [{"abs_path": "https://web.example/other.js", "debug_id": "22222222-2222-2222-2222-222222222222"}]}}
++ first_seen|2|shop@2.0.0|production
++ issue_env|b94ca8f159b379128207b79fe0c66dce3c4813201550239183b054ba6c76062b|production|1
++ issue_release|b94ca8f159b379128207b79fe0c66dce3c4813201550239183b054ba6c76062b|shop@2.0.0|production|1
++ issue|89|2|b94ca8f159b379128207b79fe0c66dce3c4813201550239183b054ba6c76062b|TypeError: y|https://web.example/other.js in t|error|unresolved|1|0|f|0
++ release|2|shop@2.0.0|f
++ telemetry|505|260|150|450

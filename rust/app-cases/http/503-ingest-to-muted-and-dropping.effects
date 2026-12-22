@@ -1,0 +1,7 @@
+db
+- telemetry|502|260|150|450
++ event|905b141c-042f-299d-14e7-0bcdd430ef6d|1|production|shop@2.0.0|NULL|error|not the seed|NULL|NULL|none|t|{"message": "not the seed", "release": "shop@2.0.0", "event_id": "905b141c042f299d14e70bcdd430ef6d", "platform": "java", "timestamp": "2026-01-10T10:00:00Z", "environment": "production", "fingerprint": ["seed-3"]}
++ issue_env|06a8db106a32a00f305948a18f7c301fe27f780eb07fa61b5e664d51c1011718|production|1
++ issue_release|06a8db106a32a00f305948a18f7c301fe27f780eb07fa61b5e664d51c1011718|shop@2.0.0|production|1
++ issue|87|1|06a8db106a32a00f305948a18f7c301fe27f780eb07fa61b5e664d51c1011718|not the seed|NULL|error|unresolved|1|0|f|0
++ telemetry|503|260|150|450

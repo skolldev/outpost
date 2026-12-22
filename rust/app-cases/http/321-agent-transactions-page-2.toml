@@ -1,0 +1,22 @@
+[request]
+method = "POST"
+path = "/api/agent/tools/list_transactions"
+body = '{"project_slug": "shop", "name": "GET /orders/{id}", "limit": 2, "from": "2026-01-05T00:00:00Z", "to": "2026-01-20T00:00:00Z", "cursor": "eJzLySwuiS8pSswrTkwuyczPK64xNjc3Sk02T6kxMjAy0zUw1DUyDTEwsAKjqBq_rFADnyxPwzSXSBM_l6BsXyDtE5Jd4VvlWOJn5JcRlWlg4B_iW-ET4mgalZWRHZkbWh4VEmoaWQ4ALukiJQ"}'
+
+[request.headers]
+Authorization = "Bearer outpost_recording_read"
+Content-Type = "application/json"
+
+[response]
+status = 200
+literal = ["body"]
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

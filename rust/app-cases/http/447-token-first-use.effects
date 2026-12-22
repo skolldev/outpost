@@ -1,0 +1,3 @@
+db
+- token|5|never used|{telemetry:read}|1|NULL|f
++ token|5|never used|{telemetry:read}|1|NULL|t

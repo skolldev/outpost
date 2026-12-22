@@ -1,0 +1,5 @@
+db
+- telemetry|513|263|150|450
++ span|1|99999999999999999999999999999999|2222222222222222|1111111111111111|db.sql.query|SELECT 1|0|ok|{"data": {"db.system": "postgresql"}}|1111111111111111
++ telemetry|513|263|151|451
++ txn|1|production|shop@2.0.0|99999999999999999999999999999999|1111111111111111|NULL|GET /pay/{id}|http.server|0|ok|{"type": "transaction", "release": "shop@2.0.0", "contexts": {"trace": {"op": "http.server", "status": "ok", "span_id": "1111111111111111", "trace_id": "99999999999999999999999999999999"}}, "event_id": "e45229a5f4ff5b90103c8eb1b03eac34", "platform": "java", "timestamp": 1768039200.12, "environment": "production", "transaction": "GET /pay/{id}", "start_timestamp": 1768039200}

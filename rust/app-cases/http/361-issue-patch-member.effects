@@ -1,0 +1,2 @@
+db
++ issue|8|2|seed-8|IllegalStateException: order 8|dev.shop.OrderService in load8|warning|resolved|10|7|f|0

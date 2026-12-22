@@ -1,0 +1,2 @@
+db
++ channel|3|Hook|generic_json|https://hooks.invalid/a|t|{incident_started}|{}|{}

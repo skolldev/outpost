@@ -1,0 +1,1 @@
+{"id":7,"project_id":1,"project_slug":"shop","environment":"production","url":"https://new.invalid/up","interval_seconds":60,"timeout_seconds":10,"consecutive_failures":0,"created_at":"[..]"}

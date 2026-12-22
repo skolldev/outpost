@@ -1,0 +1,1 @@
+{"error":"event_id must be a UUID: 32 hex characters, with or without dashes; got 'nope'."}

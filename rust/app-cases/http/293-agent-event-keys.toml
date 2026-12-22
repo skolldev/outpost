@@ -1,0 +1,22 @@
+[request]
+method = "POST"
+path = "/api/agent/tools/get_event_payload"
+body = '{"event_id": "ff7c1d01-1a84-944b-cb74-45a0e57977d9", "keys": ["exception", "big", "nope"]}'
+
+[request.headers]
+Authorization = "Bearer outpost_recording_read"
+Content-Type = "application/json"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

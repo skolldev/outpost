@@ -1,0 +1,7 @@
+db
+- telemetry|486|260|150|450
++ event|c2552471-dfdb-f0f3-43f5-ddeaf197315d|1|production|shop@2.0.0|NULL|error|NULL|E|NULL|none|t|{"release": "shop@2.0.0", "event_id": "c2552471dfdbf0f343f5ddeaf197315d", "platform": "java", "exception": {"values": [{"type": "E", "value": "x", "stacktrace": {"frames": [{"in_app": true, "lineno": 5, "module": "dev.shop.OrderService", "function": "load"}]}}]}, "timestamp": "2026-01-10T10:00:00Z", "environment": "production", "fingerprint": ["{{ default }}", "more"]}
++ issue_env|5dd2179c75ec1ab3111db888c3cba115c46aca9522e88c6ed7c54a7734c6deed|production|1
++ issue_release|5dd2179c75ec1ab3111db888c3cba115c46aca9522e88c6ed7c54a7734c6deed|shop@2.0.0|production|1
++ issue|71|1|5dd2179c75ec1ab3111db888c3cba115c46aca9522e88c6ed7c54a7734c6deed|E: x|dev.shop.OrderService in load|error|unresolved|1|0|f|0
++ telemetry|487|260|150|450

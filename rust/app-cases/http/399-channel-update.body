@@ -1,0 +1,1 @@
+{"id":3,"name":"Hook 2","type":"generic_json","url":"https://hooks.invalid/a","enabled":true,"triggers":["incident_resolved","incident_started"],"project_filter":[],"environment_filter":[],"created_at":"[..]","last_status":null,"last_delivery_at":null}

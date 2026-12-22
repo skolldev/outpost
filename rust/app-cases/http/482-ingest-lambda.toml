@@ -1,0 +1,22 @@
+[request]
+method = "POST"
+path = "/api/1/envelope/"
+body_base64 = "e30KeyJ0eXBlIjogImV2ZW50In0KeyJldmVudF9pZCI6ICI5NDVmM2ZjNDQ5NTE4YTczYjlmNWYzMjg2OGRiNDY2YyIsICJ0aW1lc3RhbXAiOiAiMjAyNi0wMS0xMFQxMDowMDowMFoiLCAicGxhdGZvcm0iOiAiamF2YSIsICJlbnZpcm9ubWVudCI6ICJwcm9kdWN0aW9uIiwgInJlbGVhc2UiOiAic2hvcEAyLjAuMCIsICJleGNlcHRpb24iOiB7InZhbHVlcyI6IFt7InR5cGUiOiAiRSIsICJ2YWx1ZSI6ICJ4IiwgInN0YWNrdHJhY2UiOiB7ImZyYW1lcyI6IFt7Im1vZHVsZSI6ICJhLkIkJExhbWJkYSQxNC8weDAwMDAwMSIsICJmdW5jdGlvbiI6ICJsYW1iZGEkcnVuJDMiLCAiaW5fYXBwIjogdHJ1ZSwgImxpbmVubyI6IDV9XX19XX19Cg=="
+
+[request.headers]
+Content-Type = "application/x-sentry-envelope"
+X-Sentry-Auth = "Sentry sentry_version=7, sentry_key=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1, sentry_client=recording/1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "origin,access-control-request-method,access-control-request-headers,accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

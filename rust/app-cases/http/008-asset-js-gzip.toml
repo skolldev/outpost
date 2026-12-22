@@ -1,0 +1,22 @@
+[request]
+method = "GET"
+path = "/main-TESTHASH.js"
+
+[request.headers]
+Accept-Encoding = "gzip"
+
+[response]
+status = 200
+binary = true
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "max-age=31536000, immutable"
+content-encoding = "gzip"
+content-type = "text/javascript"
+last-modified = "[..]"
+vary = "accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

@@ -1,0 +1,20 @@
+[request]
+method = "GET"
+path = "/api/0/organizations/outpost/chunk-upload/"
+
+[request.headers]
+Authorization = "Bearer outpost_recording_artifacts"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

@@ -1,0 +1,24 @@
+db
+- log_key|1|order.id|130
+- telemetry|513|263|152|452
++ first_seen|1|1.4.2|staging
++ log_key|1|cart.gift|1
++ log_key|1|cart.items|1
++ log_key|1|cart.total|1
++ log_key|1|code.file.path|3
++ log_key|1|code.function.name|3
++ log_key|1|code.line.number|3
++ log_key|1|deployment.environment.name|3
++ log_key|1|order.id|132
++ log_key|1|provider.latency_ms|1
++ log_key|1|service.instance.id|3
++ log_key|1|service.name|3
++ log_key|1|service.version|3
++ log_key|1|telemetry.sdk.language|3
++ log_key|1|telemetry.sdk.name|3
++ log_key|1|telemetry.sdk.version|3
++ log|1|staging|NULL|NULL|error|17|1.4.2|payment declined|{"order.id": "ord-1002", "service.name": "checkout", "code.file.path": "/private/tmp/otlp-capture/scripts/sdk_emit.py", "service.version": "1.4.2", "code.line.number": 19, "code.function.name": "<module>", "telemetry.sdk.name": "opentelemetry", "service.instance.id": "bd9d5ea2-7560-4a0e-8f9b-b09e2b4796c7", "telemetry.sdk.version": "1.45.3", "telemetry.sdk.language": "python", "deployment.environment.name": "staging"}
++ log|1|staging|NULL|NULL|warn|13|1.4.2|payment provider slow|{"service.name": "checkout", "code.file.path": "/private/tmp/otlp-capture/scripts/sdk_emit.py", "service.version": "1.4.2", "code.line.number": 18, "code.function.name": "<module>", "telemetry.sdk.name": "opentelemetry", "provider.latency_ms": 1840, "service.instance.id": "bd9d5ea2-7560-4a0e-8f9b-b09e2b4796c7", "telemetry.sdk.version": "1.45.3", "telemetry.sdk.language": "python", "deployment.environment.name": "staging"}
++ log|1|staging|a64ac74ba3c7d316cd4d7f3a80015a22|f9d0452f9888600b|info|9|1.4.2|charging card for order ord-1001|{"order.id": "ord-1001", "cart.gift": true, "cart.items": 3, "cart.total": 59.9, "service.name": "checkout", "code.file.path": "/private/tmp/otlp-capture/scripts/sdk_emit.py", "service.version": "1.4.2", "code.line.number": 17, "code.function.name": "<module>", "telemetry.sdk.name": "opentelemetry", "service.instance.id": "bd9d5ea2-7560-4a0e-8f9b-b09e2b4796c7", "telemetry.sdk.version": "1.45.3", "telemetry.sdk.language": "python", "deployment.environment.name": "staging"}
++ release|1|1.4.2|f
++ telemetry|513|266|152|452

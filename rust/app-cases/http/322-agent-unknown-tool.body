@@ -1,0 +1,1 @@
+{"error":"No Tool is named 'nope'. Tools: list_projects, list_issues, get_issue, get_event_payload, list_log_records, list_log_attribute_keys, list_log_attribute_values, get_trace, performance_overview, list_transactions, list_uptime_monitors, list_uptime_incidents, list_failed_uptime_checks."}

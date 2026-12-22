@@ -1,0 +1,22 @@
+[request]
+method = "POST"
+path = "/api/1/envelope/"
+body_base64 = "e30KeyJ0eXBlIjogImxvZyIsICJpdGVtX2NvdW50IjogMywgImNvbnRlbnRfdHlwZSI6ICJhcHBsaWNhdGlvbi92bmQuc2VudHJ5Lml0ZW1zLmxvZytqc29uIn0KeyJpdGVtcyI6IFt7InRpbWVzdGFtcCI6IDE3NjgwMzkyMDAuNSwgInRyYWNlX2lkIjogImVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlIiwgInNwYW5faWQiOiAiZmZmZmZmZmZmZmZmZmZmZiIsICJsZXZlbCI6ICJpbmZvIiwgInNldmVyaXR5X251bWJlciI6IDksICJib2R5IjogIm9uZSIsICJhdHRyaWJ1dGVzIjogeyJzZW50cnkuZW52aXJvbm1lbnQiOiB7InZhbHVlIjogInN0YWdpbmciLCAidHlwZSI6ICJzdHJpbmcifSwgInNlbnRyeS5yZWxlYXNlIjogeyJ2YWx1ZSI6ICJzaG9wQDIuMC4wIiwgInR5cGUiOiAic3RyaW5nIn0sICJuIjogeyJ2YWx1ZSI6IDUsICJ0eXBlIjogImludGVnZXIifSwgImYiOiB7InZhbHVlIjogMS41LCAidHlwZSI6ICJkb3VibGUifSwgImIiOiB7InZhbHVlIjogdHJ1ZSwgInR5cGUiOiAiYm9vbGVhbiJ9fX0sIHsidGltZXN0YW1wIjogMTc2ODAzOTIwMCwgImxldmVsIjogIndhcm5pbmciLCAiYm9keSI6ICJ0d28iLCAiYXR0cmlidXRlcyI6IHsibGlzdCI6IHsidmFsdWUiOiBbMSwgMl0sICJ0eXBlIjogImFycmF5In0sICJwbGFpbiI6ICJ0ZXh0In19LCB7InRpbWVzdGFtcCI6IDE3NjgwMzkyMDAsICJsZXZlbCI6ICJub3BlIiwgImF0dHJpYnV0ZXMiOiB7fX1dfQo="
+
+[request.headers]
+Content-Type = "application/x-sentry-envelope"
+X-Sentry-Auth = "Sentry sentry_version=7, sentry_key=a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1, sentry_client=recording/1"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "origin,access-control-request-method,access-control-request-headers,accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

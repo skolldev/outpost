@@ -1,0 +1,1 @@
+{"from":"2026-01-05T00:00:00Z","to":"2026-01-20T00:00:00Z","range_clamped":false,"distinct_groups":1,"truncated":false,"groups":[{"project_id":1,"name":"GET /orders/{id}","op":"http.server","count":30,"last_seen":"2026-01-10T21:44:00Z","total_ms":9907.5,"avg_ms":330.25,"max_ms":686.25,"p50_ms":300.25,"p95_ms":645.25,"p99_ms":676.97}]}

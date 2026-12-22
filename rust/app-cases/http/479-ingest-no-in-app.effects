@@ -1,0 +1,7 @@
+db
+- telemetry|479|260|150|450
++ event|c5448c30-a794-8cc3-011b-cc48f4886c51|1|production|shop@2.0.0|NULL|error|NULL|IOException|NULL|none|t|{"release": "shop@2.0.0", "event_id": "c5448c30a7948cc3011bcc48f4886c51", "platform": "java", "exception": {"values": [{"type": "IOException", "value": "x", "stacktrace": {"frames": [{"in_app": false, "lineno": 9, "module": "org.lib.Thing", "function": "run"}]}}]}, "timestamp": "2026-01-10T10:00:00Z", "environment": "production"}
++ issue_env|9fe1338714f1a58c846a3f5fabcff837c1cd58dd4c01456fd8ec96583b78304a|production|1
++ issue_release|9fe1338714f1a58c846a3f5fabcff837c1cd58dd4c01456fd8ec96583b78304a|shop@2.0.0|production|1
++ issue|64|1|9fe1338714f1a58c846a3f5fabcff837c1cd58dd4c01456fd8ec96583b78304a|IOException: x|org.lib.Thing in run|error|unresolved|1|0|f|0
++ telemetry|480|260|150|450

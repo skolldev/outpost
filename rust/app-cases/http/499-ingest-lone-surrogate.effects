@@ -1,0 +1,6 @@
+db
+- telemetry|498|260|150|450
++ event|b9161b22-ab47-8b6b-6734-5edcea53cd74|1|production|NULL|NULL|error|a?b|NULL|NULL|none|t|{"message": "a?b", "event_id": "b9161b22ab478b6b67345edcea53cd74"}
++ issue_env|e2ede218a0a63ced10d8e280b6207061aeaa624e4d822321b202e497af62b687|production|1
++ issue|83|1|e2ede218a0a63ced10d8e280b6207061aeaa624e4d822321b202e497af62b687|a?b|NULL|error|unresolved|1|0|f|0
++ telemetry|499|260|150|450

@@ -1,0 +1,17 @@
+[request]
+method = "GET"
+path = "/"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "no-cache"
+content-language = "en-US"
+content-type = "text/html;charset=UTF-8"
+last-modified = "[..]"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

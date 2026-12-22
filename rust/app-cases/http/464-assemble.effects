@@ -1,0 +1,8 @@
+db
+- chunk|24547b8f9bdcdfd2a6a0aab517e7369c5043cbf4|6347
+- chunk|6cd1f2ebbaad9da6ac34aced1f8b31ad7fbb1475|6347
++ artifact|1|1|aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee|minified_source|~/chunk.js|{"Debug-Id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "sourcemap": "chunk.js.map"}
++ artifact|2|1|aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee|source_map|~/chunk.js.map|{"debug-id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"}
++ bundle_release|1|2|web@8
++ bundle|1|0a85f413662c28afb78ce73a04cb5d11cbe041d9|12694
++ release|2|web@8|f

@@ -1,0 +1,1 @@
+{"window":{"from":"[..]","to":"[..]"},"matched":0,"returned":0,"issues":[],"caveats":["No Issue matched. An Issue is in the window when it was last seen after [..] and first seen before [..], so an older Issue that has gone quiet is outside it rather than absent.","Issues of another status match the other filters: 1 muted (all time). Pass that status to list them."]}

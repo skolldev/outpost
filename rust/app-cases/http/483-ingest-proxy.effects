@@ -1,0 +1,7 @@
+db
+- telemetry|483|260|150|450
++ event|431387eb-7262-e1cf-c79b-125eb8a67c60|1|production|shop@2.0.0|NULL|error|NULL|E|NULL|none|t|{"release": "shop@2.0.0", "event_id": "431387eb7262e1cfc79b125eb8a67c60", "platform": "java", "exception": {"values": [{"type": "E", "value": "x", "stacktrace": {"frames": [{"in_app": true, "lineno": 5, "module": "a.B$$SpringCGLIB$$0", "function": "load"}]}}]}, "timestamp": "2026-01-10T10:00:00Z", "environment": "production"}
++ issue_env|25c09e5496720545f1cde3f7fb45de59a3235fb2e6b96da3c47b8befad055114|production|1
++ issue_release|25c09e5496720545f1cde3f7fb45de59a3235fb2e6b96da3c47b8befad055114|shop@2.0.0|production|1
++ issue|68|1|25c09e5496720545f1cde3f7fb45de59a3235fb2e6b96da3c47b8befad055114|E: x|a.B$$SpringCGLIB$$0 in load|error|unresolved|1|0|f|0
++ telemetry|484|260|150|450

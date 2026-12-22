@@ -1,0 +1,7 @@
+db
+- telemetry|482|260|150|450
++ event|945f3fc4-4951-8a73-b9f5-f32868db466c|1|production|shop@2.0.0|NULL|error|NULL|E|NULL|none|t|{"release": "shop@2.0.0", "event_id": "945f3fc449518a73b9f5f32868db466c", "platform": "java", "exception": {"values": [{"type": "E", "value": "x", "stacktrace": {"frames": [{"in_app": true, "lineno": 5, "module": "a.B$$Lambda$14/0x000001", "function": "lambda$run$3"}]}}]}, "timestamp": "2026-01-10T10:00:00Z", "environment": "production"}
++ issue_env|a71063ab71de0ddfb8783eda1e40454490df2c8523e660d5302d475b80a36a11|production|1
++ issue_release|a71063ab71de0ddfb8783eda1e40454490df2c8523e660d5302d475b80a36a11|shop@2.0.0|production|1
++ issue|67|1|a71063ab71de0ddfb8783eda1e40454490df2c8523e660d5302d475b80a36a11|E: x|a.B$$Lambda$14/0x000001 in lambda$run$3|error|unresolved|1|0|f|0
++ telemetry|483|260|150|450

@@ -1,0 +1,22 @@
+[request]
+method = "POST"
+path = "/api/agent/tools/list_uptime_monitors"
+body = '{"days": 30, "project_slugs": ["web"]}'
+
+[request.headers]
+Authorization = "Bearer outpost_recording_read"
+Content-Type = "application/json"
+
+[response]
+status = 200
+literal = ["body"]
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

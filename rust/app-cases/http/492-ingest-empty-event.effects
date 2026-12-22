@@ -1,0 +1,7 @@
+db
+- telemetry|492|260|150|450
++ event|12ff7387-498b-8734-e88b-7580cefcd9b7|1|production|shop@2.0.0|NULL|error|NULL|NULL|NULL|none|t|{"release": "shop@2.0.0", "event_id": "12ff7387498b8734e88b7580cefcd9b7", "platform": "java", "timestamp": "2026-01-10T10:00:00Z", "environment": "production"}
++ issue_env|b58d3a8f292c29af94c1f30f46b2692f7b7915f8d532890d8dac339dc9daf90c|production|1
++ issue_release|b58d3a8f292c29af94c1f30f46b2692f7b7915f8d532890d8dac339dc9daf90c|shop@2.0.0|production|1
++ issue|77|1|b58d3a8f292c29af94c1f30f46b2692f7b7915f8d532890d8dac339dc9daf90c|<unlabeled event: error>|NULL|error|unresolved|1|0|f|0
++ telemetry|493|260|150|450

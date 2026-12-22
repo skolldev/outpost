@@ -2,7 +2,7 @@
 
 **Goal:** a standalone Rust server that replaces `server/`, uses less memory, and can be swapped with the Java server on the same database.
 
-**State:** decisions settled (ADR-001 to ADR-014). Next: record the Java server, then the front door.
+**State:** the Java server is recorded (567 requests, 86 of 88 routes) and the front door in `app/` passes all of them. Every request still goes to Java. No unit is ported.
 
 Read [DECISIONS.md](DECISIONS.md) first, then [GLOSSARY.md](GLOSSARY.md), then the file in `research/` for the unit you take.
 
@@ -23,6 +23,14 @@ Lines are the analyzer's count. A unit in a later wave depends on units in earli
 | 3 | `retention/` | 496 | open |
 | 4 | `query/` and `uptime/`, one piece | 7,331 | open |
 | 5 | `health/` | 655 | open |
+
+## Known behaviour to copy
+
+Faults the recording shows. They are fixed on `main`, not here (ADR-008), so record again after a merge that fixes one.
+
+- Malformed cursors, a key for a missing Project, and a chunk upload that is not multipart answer 500.
+- An Event with a NUL character is answered with 200 and then lost.
+- More than 50 parts in a chunk upload are refused, though 64 are advertised. Not recorded.
 
 ## Open questions
 

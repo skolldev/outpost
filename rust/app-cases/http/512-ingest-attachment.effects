@@ -1,0 +1,7 @@
+db
+- telemetry|509|260|150|450
++ event|871e3311-400f-ec61-1e1c-2ae01acd3717|1|production|shop@2.0.0|NULL|error|attached|NULL|NULL|none|t|{"message": "attached", "release": "shop@2.0.0", "event_id": "871e3311400fec611e1c2ae01acd3717", "platform": "java", "timestamp": "2026-01-10T10:00:00Z", "environment": "production", "_outpost_attachments": [{"data": "YQpi/yE=", "size": 5, "filename": "a.txt", "content_type": "text/plain"}]}
++ issue_env|c6c2f7eb80ec220b25932a35c2bbaf120f280155abe04355cc7a57992274b267|production|1
++ issue_release|c6c2f7eb80ec220b25932a35c2bbaf120f280155abe04355cc7a57992274b267|shop@2.0.0|production|1
++ issue|94|1|c6c2f7eb80ec220b25932a35c2bbaf120f280155abe04355cc7a57992274b267|attached|NULL|error|unresolved|1|0|f|0
++ telemetry|510|260|150|450

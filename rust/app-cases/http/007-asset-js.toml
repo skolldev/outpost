@@ -1,0 +1,17 @@
+[request]
+method = "GET"
+path = "/main-TESTHASH.js"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+accept-ranges = "bytes"
+cache-control = "max-age=31536000, immutable"
+content-type = "text/javascript"
+last-modified = "[..]"
+vary = "accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

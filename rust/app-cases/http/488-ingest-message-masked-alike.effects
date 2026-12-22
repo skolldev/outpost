@@ -1,0 +1,10 @@
+db
+- issue_env|a12987b9be2e5eda8693664c0573d4ee850a9de17ee019fa0be850ea349fa7e4|production|1
+- issue_release|a12987b9be2e5eda8693664c0573d4ee850a9de17ee019fa0be850ea349fa7e4|shop@2.0.0|production|1
+- issue|72|1|a12987b9be2e5eda8693664c0573d4ee850a9de17ee019fa0be850ea349fa7e4|User 42 failed after 3.5s for 0xDEADBEEF and 550e8400-e29b-41d4-a716-446655440000|NULL|error|unresolved|1|0|f|0
+- telemetry|488|260|150|450
++ event|5124eb09-cf8d-5a2c-4bc1-2fe5b56af93a|1|production|shop@2.0.0|NULL|error|User 7 failed after 9.1s for 0xCAFE and 650e8400-e29b-41d4-a716-446655440000|NULL|NULL|none|t|{"message": "User 7 failed after 9.1s for 0xCAFE and 650e8400-e29b-41d4-a716-446655440000", "release": "shop@2.0.0", "event_id": "5124eb09cf8d5a2c4bc12fe5b56af93a", "platform": "java", "timestamp": "2026-01-10T10:00:00Z", "environment": "production"}
++ issue_env|a12987b9be2e5eda8693664c0573d4ee850a9de17ee019fa0be850ea349fa7e4|production|2
++ issue_release|a12987b9be2e5eda8693664c0573d4ee850a9de17ee019fa0be850ea349fa7e4|shop@2.0.0|production|2
++ issue|72|1|a12987b9be2e5eda8693664c0573d4ee850a9de17ee019fa0be850ea349fa7e4|User 7 failed after 9.1s for 0xCAFE and 650e8400-e29b-41d4-a716-446655440000|NULL|error|unresolved|2|0|f|0
++ telemetry|489|260|150|450

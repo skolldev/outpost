@@ -1,0 +1,23 @@
+[request]
+method = "POST"
+path = "/mcp"
+body = '{"jsonrpc": "2.0", "id": 1, "method": "ping"}'
+
+[request.headers]
+Authorization = "Bearer nope"
+Content-Type = "application/json"
+
+[response]
+status = 401
+literal = ["body"]
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

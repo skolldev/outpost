@@ -1,0 +1,16 @@
+[request]
+method = "PUT"
+path = "/api/0/organizations/outpost/releases/a%2Fb/"
+body = '{"projects": ["web"]}'
+
+[request.headers]
+Authorization = "Bearer outpost_recording_artifacts"
+Content-Type = "application/json"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+content-language = "en"
+content-type = "text/html;charset=utf-8"

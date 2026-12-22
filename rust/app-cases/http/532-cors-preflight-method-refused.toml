@@ -1,0 +1,20 @@
+[request]
+method = "OPTIONS"
+path = "/api/1/envelope/"
+
+[request.headers]
+Access-Control-Request-Method = "PUT"
+Origin = "https://shop.example"
+
+[response]
+status = 403
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+expires = "0"
+pragma = "no-cache"
+vary = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

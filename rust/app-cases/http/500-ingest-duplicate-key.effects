@@ -1,0 +1,6 @@
+db
+- telemetry|499|260|150|450
++ event|0e9f1e8e-40bb-79e8-00b0-cc9433830cf4|1|production|NULL|NULL|error|two|NULL|NULL|none|t|{"message": "two", "event_id": "0e9f1e8e40bb79e800b0cc9433830cf4"}
++ issue_env|7b9394bb6969833d99b1cb496c148457e269410d4b40ae9e273439965247ea20|production|1
++ issue|84|1|7b9394bb6969833d99b1cb496c148457e269410d4b40ae9e273439965247ea20|two|NULL|error|unresolved|1|0|f|0
++ telemetry|500|260|150|450

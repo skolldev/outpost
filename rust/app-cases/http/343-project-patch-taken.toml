@@ -1,0 +1,22 @@
+[request]
+method = "PATCH"
+path = "/api/internal/projects/3"
+body = '{"name": "shop"}'
+
+[request.headers]
+Content-Type = "application/json"
+Cookie = "outpost_session=YWRtaW5AbG9jYWw.YWRtaW4.4102444800.qrcbJYLMfpUy6BeHxcoO4y3X_Go4YV3xbF0BucTJ0NI"
+
+[response]
+status = 409
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

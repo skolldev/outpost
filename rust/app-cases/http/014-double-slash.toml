@@ -1,0 +1,12 @@
+[request]
+method = "GET"
+path = "//api/internal/projects"
+
+[response]
+status = 400
+literal = ["body"]
+optional_headers = []
+
+[response.headers]
+content-type = "application/json"
+vary = "accept-encoding"

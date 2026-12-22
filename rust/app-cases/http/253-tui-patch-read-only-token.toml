@@ -1,0 +1,24 @@
+[request]
+method = "PATCH"
+path = "/api/tui/issues/2"
+body = '{"status": "resolved"}'
+
+[request.headers]
+Authorization = "Bearer outpost_recording_read"
+Content-Type = "application/json"
+
+[response]
+status = 403
+literal = ["body"]
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "accept-encoding"
+www-authenticate = 'Bearer error="insufficient_scope", scope="telemetry:read issues:write"'
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

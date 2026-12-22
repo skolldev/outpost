@@ -1,0 +1,1 @@
+{"logs":[{"id":"[..]","project_id":1,"environment":"staging","timestamp":"[..]","trace_id":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","span_id":"ffffffffffffffff","level":"info","severity_number":9,"body":"one","attributes":{"b":true,"f":1.5,"n":5,"sentry.release":"shop@2.0.0","sentry.environment":"staging"},"release":"shop@2.0.0"}],"next_cursor":null}

@@ -1,0 +1,22 @@
+[request]
+method = "POST"
+path = "/api/0/organizations/outpost/artifactbundle/assemble/"
+body = '{"checksum": "da39a3ee5e6b4b0d3255bfef95601890afd80709"}'
+
+[request.headers]
+Authorization = "Bearer outpost_recording_artifacts"
+Content-Type = "application/json"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "origin,access-control-request-method,access-control-request-headers,accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

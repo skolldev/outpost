@@ -1,0 +1,22 @@
+[request]
+method = "PATCH"
+path = "/api/tui/issues/9"
+body = '{"status": "unresolved"}'
+
+[request.headers]
+Authorization = "Bearer outpost_recording_tui"
+Content-Type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

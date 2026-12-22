@@ -1,0 +1,15 @@
+db
+- log_key|1|deployment.environment.name|3
+- log_key|1|n|1
+- log_key|1|service.name|6
+- log_key|1|service.version|6
+- telemetry|513|269|155|456
++ first_seen|1|pay@1|production
++ log_key|1|deployment.environment.name|4
++ log_key|1|d|1
++ log_key|1|n|2
++ log_key|1|service.name|7
++ log_key|1|service.version|7
++ log|1|production|77777777777777777777777777777777|6666666666666666|error|17|pay@1|otlp json|{"d": 1.5, "l": ["a"], "n": 12, "service.name": "pay", "service.version": "pay@1", "deployment.environment.name": "production"}
++ release|1|pay@1|f
++ telemetry|513|270|155|456

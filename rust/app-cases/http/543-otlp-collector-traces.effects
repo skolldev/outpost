@@ -1,0 +1,5 @@
+db
+- telemetry|513|269|154|455
++ span|1|5b8efff798038103d269b633813fc60c|eee19b7ec3c1b173|eee19b7ec3c1b174|client|redis SET|12|unset|{"data": {"service.name": "inventory", "db.system.name": "redis", "deployment.environment.name": "qa"}}|eee19b7ec3c1b174
++ telemetry|513|269|155|456
++ txn|1|qa|NULL|5b8efff798038103d269b633813fc60c|eee19b7ec3c1b174|NULL|POST /reserve|server|180|ok|{"data": {"service.name": "inventory", "http.request.method": "POST", "deployment.environment.name": "qa"}}

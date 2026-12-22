@@ -1,0 +1,22 @@
+[request]
+method = "POST"
+path = "/api/1/integration/otlp/v1/logs"
+body = '{"resourceLogs": [{"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "pay"}}, {"key": "deployment.environment.name", "value": {"stringValue": "production"}}, {"key": "service.version", "value": {"stringValue": "pay@1"}}]}, "scopeLogs": [{"scope": {"name": "lib"}, "logRecords": [{"timeUnixNano": "1768039200123456789", "severityNumber": 17, "severityText": "ERROR", "body": {"stringValue": "otlp json"}, "traceId": "77777777777777777777777777777777", "spanId": "6666666666666666", "attributes": [{"key": "n", "value": {"intValue": "12"}}, {"key": "d", "value": {"doubleValue": 1.5}}, {"key": "l", "value": {"arrayValue": {"values": [{"stringValue": "a"}]}}}]}]}]}]}'
+
+[request.headers]
+Authorization = "Bearer a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+Content-Type = "application/json"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

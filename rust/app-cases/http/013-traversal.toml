@@ -1,0 +1,11 @@
+[request]
+method = "GET"
+path = "/..%2f..%2fetc/passwd"
+
+[response]
+status = 400
+optional_headers = []
+
+[response.headers]
+content-language = "en"
+content-type = "text/html;charset=utf-8"

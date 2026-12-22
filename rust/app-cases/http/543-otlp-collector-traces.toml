@@ -1,0 +1,17 @@
+[request]
+method = "POST"
+path = "/api/1/integration/otlp/v1/traces"
+body_base64 = "H4sIAAAAAAAA/+JaxCR0m1EopYpJgtFLVoiNiyXAPziESzijpKRAryi1sDS1uEQvN7UkIz/F8YbBLNFjZh8kLG/Mvs8FYhgwafGClCvoF6UWpxaVpSoxCHG8ezi77vDBjSVcAtF9/7/PYG5kvpS5zbjR/hiPUFIVg5ekEDsXa1FqSmYxF19Kkl5xZXFJaq5eXmJuquONx8d5QMZa3jghAGYYMGtxgpUqBLuGKMFNhttRjGkHFz8Xb2ZeWWpeSX5RpV5iQSaXE5e0EDcXJ1yQiwfk1MzkVLClXMpCLFxMhYlc0impBTn5lbmpeSV6qXllmUX5ebmpeSV6eYm5qYABACC4/cIlAQAA"
+
+[request.headers]
+Authorization = "Bearer a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+Content-Encoding = "gzip"
+Content-Type = "application/x-protobuf"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/x-protobuf"
+vary = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"

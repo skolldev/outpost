@@ -1,0 +1,5 @@
+db
+- telemetry|513|270|155|456
++ span|1|77777777777777777777777777777777|7777777777777777|6666666666666666|client|SELECT|0|unset|{"data": {"service.name": "pay", "service.version": "pay@1", "deployment.environment.name": "production"}}|6666666666666666
++ telemetry|513|270|156|457
++ txn|1|production|pay@1|77777777777777777777777777777777|6666666666666666|NULL|GET /pay|server|0|error|{"data": {"service.name": "pay", "service.version": "pay@1", "otel.status_description": "boom", "deployment.environment.name": "production"}}

@@ -1,0 +1,1 @@
+{"window":{"from":"[..]","to":"[..]"},"matched":1,"returned":1,"incidents":[{"id":2,"monitor_id":2,"opened_at":"[..]","first_failed_at":"[..]","last_error":"request timed out","checks_failed":4}],"caveats":[]}

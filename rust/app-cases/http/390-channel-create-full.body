@@ -1,0 +1,1 @@
+{"id":4,"name":"Hook","type":"teams","url":"https://hooks.invalid/a","enabled":false,"triggers":["incident_started"],"project_filter":[1,2],"environment_filter":["eu","west","production"],"created_at":"[..]","last_status":null,"last_delivery_at":null}

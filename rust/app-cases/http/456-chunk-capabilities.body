@@ -1,0 +1,1 @@
+{"url":"/api/0/organizations/outpost/chunk-upload/","chunkSize":8388608,"chunksPerRequest":64,"maxFileSize":33554432,"maxRequestSize":33554432,"concurrency":4,"hashAlgorithm":"sha1","accept":["artifact_bundles","release_files"],"compression":["gzip"]}

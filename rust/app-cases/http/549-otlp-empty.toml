@@ -1,0 +1,16 @@
+[request]
+method = "POST"
+path = "/api/1/integration/otlp/v1/traces"
+body_base64 = ""
+
+[request.headers]
+Authorization = "Bearer a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+Content-Type = "application/x-protobuf"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+content-type = "application/x-protobuf"
+vary = "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"

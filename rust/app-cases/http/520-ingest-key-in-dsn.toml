@@ -1,0 +1,21 @@
+[request]
+method = "POST"
+path = "/api/1/envelope/"
+body_base64 = "eyJkc24iOiAiaHR0cHM6Ly9hMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMUBlcnJvcnMuZXhhbXBsZS50ZXN0LzEifQp7InR5cGUiOiAiZXZlbnQifQp7ImV2ZW50X2lkIjogImRhNTMyYmY4MDZkZWZhMjZmZGJlZWU1ZGQyZTBkNjhmIiwgInRpbWVzdGFtcCI6ICIyMDI2LTAxLTEwVDEwOjAwOjAwWiIsICJwbGF0Zm9ybSI6ICJqYXZhIiwgImVudmlyb25tZW50IjogInByb2R1Y3Rpb24iLCAicmVsZWFzZSI6ICJzaG9wQDIuMC4wIiwgIm1lc3NhZ2UiOiAiZHNuIn0K"
+
+[request.headers]
+Content-Type = "application/x-sentry-envelope"
+
+[response]
+status = 200
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "origin,access-control-request-method,access-control-request-headers,accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

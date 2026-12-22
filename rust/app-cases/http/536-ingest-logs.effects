@@ -1,0 +1,13 @@
+db
+- telemetry|513|260|150|450
++ first_seen|1|shop@2.0.0|staging
++ log_key|1|b|1
++ log_key|1|f|1
++ log_key|1|n|1
++ log_key|1|plain|1
++ log_key|1|sentry.environment|1
++ log_key|1|sentry.release|1
++ log|1|production|NULL|NULL|nope|NULL|NULL||{}
++ log|1|production|NULL|NULL|warning|NULL|NULL|two|{"list": [1, 2], "plain": "text"}
++ log|1|staging|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|ffffffffffffffff|info|9|shop@2.0.0|one|{"b": true, "f": 1.5, "n": 5, "sentry.release": "shop@2.0.0", "sentry.environment": "staging"}
++ telemetry|513|263|150|450

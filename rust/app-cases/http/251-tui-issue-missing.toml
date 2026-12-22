@@ -1,0 +1,18 @@
+[request]
+method = "GET"
+path = "/api/tui/issues/999"
+
+[request.headers]
+Authorization = "Bearer outpost_recording_tui"
+
+[response]
+status = 404
+optional_headers = []
+
+[response.headers]
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+expires = "0"
+pragma = "no-cache"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

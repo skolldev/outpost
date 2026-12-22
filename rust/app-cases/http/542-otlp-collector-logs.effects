@@ -1,0 +1,37 @@
+db
+- log_key|1|cart.gift|1
+- log_key|1|cart.items|1
+- log_key|1|cart.total|1
+- log_key|1|code.file.path|3
+- log_key|1|code.function.name|3
+- log_key|1|code.line.number|3
+- log_key|1|order.id|132
+- log_key|1|provider.latency_ms|1
+- log_key|1|service.instance.id|3
+- log_key|1|service.name|3
+- log_key|1|service.version|3
+- log_key|1|telemetry.sdk.language|3
+- log_key|1|telemetry.sdk.name|3
+- log_key|1|telemetry.sdk.version|3
+- telemetry|513|266|154|455
++ environment|1|qa
++ first_seen|1|1.4.2|qa
++ log_key|1|cart.gift|2
++ log_key|1|cart.items|2
++ log_key|1|cart.total|2
++ log_key|1|code.file.path|6
++ log_key|1|code.function.name|6
++ log_key|1|code.line.number|6
++ log_key|1|deployment.environment|3
++ log_key|1|order.id|134
++ log_key|1|provider.latency_ms|2
++ log_key|1|service.instance.id|6
++ log_key|1|service.name|6
++ log_key|1|service.version|6
++ log_key|1|telemetry.sdk.language|6
++ log_key|1|telemetry.sdk.name|6
++ log_key|1|telemetry.sdk.version|6
++ log|1|qa|644e6a3c8d256394d4d8a1e09c4b8333|2e8a739c2490f5d8|info|9|1.4.2|charging card for order ord-1001|{"order.id": "ord-1001", "cart.gift": true, "cart.items": 3, "cart.total": 59.9, "service.name": "inventory", "code.file.path": "/private/tmp/otlp-capture/scripts/sdk_emit.py", "service.version": "1.4.2", "code.line.number": 17, "code.function.name": "<module>", "telemetry.sdk.name": "opentelemetry", "service.instance.id": "0ab8a64d-5039-4664-a383-27b2662ac0cb", "telemetry.sdk.version": "1.45.3", "deployment.environment": "qa", "telemetry.sdk.language": "python"}
++ log|1|qa|NULL|NULL|error|17|1.4.2|payment declined|{"order.id": "ord-1002", "service.name": "inventory", "code.file.path": "/private/tmp/otlp-capture/scripts/sdk_emit.py", "service.version": "1.4.2", "code.line.number": 19, "code.function.name": "<module>", "telemetry.sdk.name": "opentelemetry", "service.instance.id": "0ab8a64d-5039-4664-a383-27b2662ac0cb", "telemetry.sdk.version": "1.45.3", "deployment.environment": "qa", "telemetry.sdk.language": "python"}
++ log|1|qa|NULL|NULL|warn|13|1.4.2|payment provider slow|{"service.name": "inventory", "code.file.path": "/private/tmp/otlp-capture/scripts/sdk_emit.py", "service.version": "1.4.2", "code.line.number": 18, "code.function.name": "<module>", "telemetry.sdk.name": "opentelemetry", "provider.latency_ms": 1840, "service.instance.id": "0ab8a64d-5039-4664-a383-27b2662ac0cb", "telemetry.sdk.version": "1.45.3", "deployment.environment": "qa", "telemetry.sdk.language": "python"}
++ telemetry|513|269|154|455

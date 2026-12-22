@@ -1,0 +1,1 @@
+{"id":10,"project_id":3,"public_key":"[..]","is_active":true,"created_at":"[..]","dsn":"https://[..]@errors.example.test/outpost/3","otlp_endpoint":"https://errors.example.test/outpost/api/3/integration/otlp"}

@@ -1,0 +1,19 @@
+[request]
+method = "GET"
+path = "/api/1/envelope/"
+
+[response]
+status = 405
+literal = ["body"]
+optional_headers = []
+
+[response.headers]
+allow = "POST"
+cache-control = "no-cache, no-store, max-age=0, must-revalidate"
+content-type = "application/json"
+expires = "0"
+pragma = "no-cache"
+vary = "origin,access-control-request-method,access-control-request-headers,accept-encoding"
+x-content-type-options = "nosniff"
+x-frame-options = "DENY"
+x-xss-protection = "0"

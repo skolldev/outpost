@@ -1,0 +1,7 @@
+db
+- telemetry|484|260|150|450
++ event|83ba859f-f765-ce95-09d8-d7d331e6349a|1|production|shop@2.0.0|NULL|error|NULL|TypeError|NULL|none|t|{"release": "shop@2.0.0", "event_id": "83ba859ff765ce9509d8d7d331e6349a", "platform": "java", "exception": {"values": [{"type": "TypeError", "value": "x", "stacktrace": {"frames": [{"in_app": true, "filename": "https://x/chunk-D-6wp3BR.js", "function": "f"}]}}]}, "timestamp": "2026-01-10T10:00:00Z", "environment": "production"}
++ issue_env|adfd016c3a3d56cea22dbdcda35a738588f521ac291bb6e9b192f49d82544019|production|1
++ issue_release|adfd016c3a3d56cea22dbdcda35a738588f521ac291bb6e9b192f49d82544019|shop@2.0.0|production|1
++ issue|69|1|adfd016c3a3d56cea22dbdcda35a738588f521ac291bb6e9b192f49d82544019|TypeError: x|https://x/chunk-D-6wp3BR.js in f|error|unresolved|1|0|f|0
++ telemetry|485|260|150|450

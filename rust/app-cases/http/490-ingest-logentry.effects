@@ -1,0 +1,7 @@
+db
+- telemetry|490|260|150|450
++ event|eec2aa3e-1406-9a29-4ce7-e34729404529|1|production|shop@2.0.0|NULL|error|Hello %s|NULL|NULL|none|t|{"release": "shop@2.0.0", "event_id": "eec2aa3e14069a294ce7e34729404529", "logentry": {"params": ["Kim"], "message": "Hello %s"}, "platform": "java", "timestamp": "2026-01-10T10:00:00Z", "environment": "production"}
++ issue_env|c60d53cc2c36e78090463b161de128dd76b50307dd8c12403031d8ebcef19125|production|1
++ issue_release|c60d53cc2c36e78090463b161de128dd76b50307dd8c12403031d8ebcef19125|shop@2.0.0|production|1
++ issue|75|1|c60d53cc2c36e78090463b161de128dd76b50307dd8c12403031d8ebcef19125|Hello %s|NULL|error|unresolved|1|0|f|0
++ telemetry|491|260|150|450

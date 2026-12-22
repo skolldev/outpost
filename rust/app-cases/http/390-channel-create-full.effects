@@ -1,0 +1,2 @@
+db
++ channel|4|Hook|teams|https://hooks.invalid/a|f|{incident_started}|{1,2}|{eu,west,production}

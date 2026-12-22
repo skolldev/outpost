@@ -1,0 +1,2 @@
+db
++ monitor|5|1|production|https://new.invalid/up|300|30|0

@@ -1,0 +1,3 @@
+db
+- monitor|3|2|preview|http://preview.invalid/|3600|30|0
++ monitor|3|2|preview|https://new.invalid/up|900|10|0
