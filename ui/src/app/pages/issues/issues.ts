@@ -315,12 +315,12 @@ export class IssuesPage {
     const missing = unlisted.find((issue) => this.belongs(issue));
     const answerMayPredateChange =
       this.list.loadingFirstPage() || (this.loading() && unlisted.length > 0);
-    if (missing || answerMayPredateChange) this.reloadShowing(missing);
-    else this.applyUpdates(issues);
+    const focused = this.focusedIssueId();
+    this.applyUpdates(issues);
+    if (missing || answerMayPredateChange) this.reloadShowing(missing, focused);
   }
 
-  private reloadShowing(missing: IssueDetail | undefined): void {
-    const focused = this.focusedIssueId();
+  private reloadShowing(missing: IssueDetail | undefined, focused: number | null): void {
     const returnTo = missing?.id ?? focused;
     if (returnTo !== null) this.trail.leftFrom(returnTo);
     this.triageReload = { request: this.request(), focused };

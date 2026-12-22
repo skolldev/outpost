@@ -1,6 +1,6 @@
 import { toast } from '@spartan-ng/brain/sonner';
 
-import { Feedback } from './feedback';
+import { Feedback, UNDO_WINDOW_MS } from './feedback';
 
 describe('Feedback', () => {
   it('emits a success toast with sonner’s default lifetime', () => {
@@ -54,20 +54,20 @@ describe('Feedback', () => {
     error.mockRestore();
   });
 
-  it('emits an error toast whose button runs its action, and returns its id', () => {
+  it('emits an error toast that offers Undo for as long as Undo works, and returns its id', () => {
     const error = vi.spyOn(toast, 'error').mockReturnValue('t2');
-    const run = vi.fn();
+    const undo = vi.fn();
 
-    const id = new Feedback().error('Failed.', { label: 'Undo', run });
+    const id = new Feedback().error('Failed.', undo);
 
     expect(id).toBe('t2');
     expect(error).toHaveBeenCalledWith('Failed.', {
-      duration: 10_000,
+      duration: UNDO_WINDOW_MS,
       action: { label: 'Undo', onClick: expect.any(Function) },
     });
-    expect(run).not.toHaveBeenCalled();
+    expect(undo).not.toHaveBeenCalled();
     error.mock.calls[0][1]!.action!.onClick(new MouseEvent('click'));
-    expect(run).toHaveBeenCalledOnce();
+    expect(undo).toHaveBeenCalledOnce();
     error.mockRestore();
   });
 });

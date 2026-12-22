@@ -308,16 +308,16 @@ describe('IssueTriage', () => {
 
       await triage.undo();
 
-      expect(feedback.error).toHaveBeenCalledWith('Couldn’t undo the status change.', {
-        label: 'Undo',
-        run: expect.any(Function),
-      });
+      expect(feedback.error).toHaveBeenCalledWith(
+        'Couldn’t undo the status change.',
+        expect.any(Function),
+      );
       expect(feedback.success).not.toHaveBeenCalled();
       expect(heard).toHaveLength(1);
       vi.setSystemTime(Date.now() + 9_000);
       expect(triage.canUndo()).toBe(true);
 
-      feedback.error.mock.lastCall![1].run();
+      (feedback.error.mock.lastCall![1] as () => void)();
 
       await vi.waitFor(() => expect(heard).toHaveLength(2));
       expect(sent).toEqual(['1:resolved', '1:unresolved', '1:unresolved']);

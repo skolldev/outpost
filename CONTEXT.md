@@ -165,7 +165,7 @@ A choice, made only for a muted Issue and confirmed separately, that Events with
 _Avoid_: Ignoring, filtering, discarding (as the name of the choice)
 
 **Triage**:
-Deciding what an Issue needs by changing its Issue status: resolving it, muting it, or reversing either. Dropping new Events is a separate choice, not part of Triage.
+Deciding what an Issue needs by changing its Issue status: resolving it, muting it, or reversing either. Dropping new Events is part of Triage too, but always a separate, confirmed choice.
 _Avoid_: Handling, processing
 
 **Event**:

@@ -1120,6 +1120,7 @@ describe('IssuesPage keyboard triage', () => {
     const trail = TestBed.inject(IssueTrail);
     if (listedBefore) trail.record(listedBefore, null);
     trail.leftFrom(id);
+    expect(trail.returnCandidates()).toContain(id);
     list.release();
     await list.answered;
     return trail;

@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterOutlet, provideRouter, withComponentInputBinding } from '@angular/router';
-import { render, screen, waitFor } from '@testing-library/angular';
+import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 import type { Mock } from 'vitest';
@@ -376,6 +376,41 @@ describe('Triage across the Issues pages', () => {
 
       await waitFor(() => expect(screen.getByRole('link', { name: 'Issue 5' })).toHaveFocus());
       expect(titles()).toEqual([1, 2, 3, 4, 5, 6].map((id) => `Issue ${id}`));
+    });
+
+    it('restores the listed rows of a bulk change at once, before the list loads again', async () => {
+      const user = await open('/issues', '');
+      await screen.findByRole('link', { name: 'Issue 1' });
+      await user.click(screen.getByRole('button', { name: 'Load more' }));
+      await user.click(await screen.findByRole('checkbox', { name: 'Select Issue 3' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Select Issue 1' }));
+      await user.keyboard('r');
+      await waitFor(() => expect(patched).toHaveLength(2));
+      await user.click(screen.getByRole('link', { name: 'Issue 1' }));
+      await issueHeading(issue(1));
+      await user.keyboard('u');
+      await waitFor(() => expect(titles()).toEqual(['Issue 1', 'Issue 2']));
+      const firstRow = () => screen.getByRole('row', { name: /Issue 1/ });
+      expect(within(firstRow()).getByText('resolved')).toBeInTheDocument();
+      const reload = held();
+      server.use(
+        http.get(
+          `${BASE}/issues`,
+          ({ request }) => reload.answer(() => HttpResponse.json(listed(request))),
+          { once: true },
+        ),
+      );
+
+      await user.keyboard('z');
+      await reload.requested;
+
+      await waitFor(() =>
+        expect(within(firstRow()).queryByText('resolved')).not.toBeInTheDocument(),
+      );
+      reload.release();
+      await reload.answered;
+      expect(titles()).toEqual(['Issue 1', 'Issue 2']);
+      expect(screen.getByRole('link', { name: 'Issue 1' })).toHaveFocus();
     });
 
     it('loads again when a change is saved while a further page is on its way', async () => {

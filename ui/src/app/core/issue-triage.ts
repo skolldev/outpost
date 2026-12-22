@@ -105,7 +105,7 @@ export class IssueTriage {
           : `Couldn’t undo the status change of ${failedIds.size} of ${last.before.length} issues.`;
       this.offerUndo(
         last.before.filter((issue) => failedIds.has(issue.id)),
-        this.feedback.error(message, { label: 'Undo', run: () => void this.undo() }),
+        this.feedback.error(message, () => void this.undo()),
       );
     }
     if (updated.length === 0) return;
@@ -159,8 +159,8 @@ function resolvePlan(issues: readonly TriageSubject[]): TriagePlan | null {
 
 function mutePlan(issues: readonly TriageSubject[]): TriagePlan | null {
   if (issues.length === 0) return null;
-  const audible = issues.filter((issue) => issue.status !== 'muted');
-  return audible.length === 0 ? planFor(issues, UNRESOLVED) : planFor(audible, MUTED);
+  const unmuted = issues.filter((issue) => issue.status !== 'muted');
+  return unmuted.length === 0 ? planFor(issues, UNRESOLVED) : planFor(unmuted, MUTED);
 }
 
 function statusOutcome(target: IssueState, from: readonly IssueState[]): Outcome {
