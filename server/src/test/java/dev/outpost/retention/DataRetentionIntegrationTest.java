@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.UserService;
 import dev.outpost.db.PartitionManager;
-import dev.outpost.pipeline.EventIssueLock;
 import dev.outpost.pipeline.EventStore;
+import dev.outpost.pipeline.HeldEventLock;
 import dev.outpost.pipeline.ProcessedEvent;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
@@ -72,9 +72,6 @@ class DataRetentionIntegrationTest {
 
 	@Autowired
 	DataRetentionService cleanup;
-
-	@Autowired
-	EventIssueLock eventIssueLock;
 
 	@Autowired
 	EventStore eventStore;
@@ -362,7 +359,7 @@ class DataRetentionIntegrationTest {
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			CompletableFuture<ResponseEntity<Void>> deletion = new TransactionTemplate(transactionManager)
 				.execute(status -> {
-					eventIssueLock.acquire(projectId);
+					HeldEventLock.untilTheTransactionEnds(jdbc, projectId);
 					CompletableFuture<ResponseEntity<Void>> request = CompletableFuture.supplyAsync(
 							() -> rest.exchange(url("/api/internal/projects/" + projectId), HttpMethod.DELETE,
 									new HttpEntity<>(headers(adminCookie)), Void.class),
@@ -870,7 +867,7 @@ class DataRetentionIntegrationTest {
 	private CompletableFuture<Void> holdProjectLock(long projectId, CountDownLatch acquired, CountDownLatch release,
 			ExecutorService executor) {
 		return CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-			eventIssueLock.acquire(projectId);
+			HeldEventLock.untilTheTransactionEnds(jdbc, projectId);
 			acquired.countDown();
 			await(release);
 		}), executor);
