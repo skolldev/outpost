@@ -51,9 +51,14 @@ docker compose restart outpost
 :::
 
 :::since{version="next"}
-With 512 MB for Outpost, the same load runs Java out of memory. Outpost then exits, which loses what was queued.
-Docker starts it again only if the container has a [restart policy](/docs/guides/running/upgrade/#restart-policy). It
-can happen again for as long as the load lasts. If the log contains `OutOfMemoryError`, raise the limit to 1 GB.
+Outpost [limits open connections](/docs/reference/limits/#open-connections) to what its memory allows. With that limit
+and 512 MB for Outpost, Java did not run out of memory in three runs of the same load. Outpost accepted more than half of
+the requests and stored all of those. The others failed.
+
+That leaves little memory to spare. When a longer load filled the queue, one of six runs still ran out of memory, and
+larger events need more. Outpost then exits, which loses what was queued. Docker starts it again only if the container has a
+[restart policy](/docs/guides/running/upgrade/#restart-policy). If the log contains `OutOfMemoryError`, raise the
+limit to 1 GB.
 :::
 
 Java uses up to a quarter of the container's memory limit for its heap, or a quarter of the server's memory when

@@ -89,6 +89,15 @@ restart: unless-stopped
 
 The Compose file in [Deploy with Docker Compose](/docs/guides/running/deploy-docker-compose/) already has it, and
 Kubernetes restarts the container by default.
+
+### Liveness probe on Kubernetes
+
+Under heavy load, `/healthz` on port `8080` can answer too late, and Kubernetes then restarts a working Outpost. In your
+manifest, add the port `{ name: management, containerPort: 9090 }` to the container and point its liveness probe there:
+
+```yaml
+livenessProbe: { httpGet: { path: /actuator/health/liveness, port: management } }
+```
 :::
 
 ### 0.5
