@@ -9,6 +9,7 @@ import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.HeldEventLock;
 import dev.outpost.pipeline.ProcessedEvent;
 import dev.outpost.support.HttpTestClient;
+import dev.outpost.support.PlanRecorder;
 import dev.outpost.support.TestSessions;
 import dev.outpost.support.UptimeDailyRollup;
 import java.sql.Timestamp;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -41,6 +43,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -679,6 +682,26 @@ class DataRetentionIntegrationTest {
 		assertThat(count("span")).isEqualTo(1);
 		assertThat(jdbc.sql("SELECT count(*) FROM span s WHERE NOT EXISTS (SELECT 1 FROM txn t WHERE t.id = s.txn_id)")
 			.query(Long.class).single()).isZero();
+	}
+
+	@Test
+	void boundaryDeletesReadOnlyTheWeekTheCutoffFallsIn(@Autowired JdbcConnectionDetails database) {
+		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
+		List<String> tables = List.of(PartitionManager.LOG_RECORD, PartitionManager.TXN, PartitionManager.SPAN);
+		for (String table : tables) {
+			partitions.ensurePartitions(table, List.of(cutoff, cutoff.plus(Duration.ofDays(7))));
+		}
+
+		try (var recorder = new PlanRecorder(database)) {
+			new DataRetentionService(JdbcClient.create(recorder.jdbc()),
+					new DataSourceTransactionManager(recorder.dataSource()), partitions, eventStore, 2, 30)
+				.cleanup(cutoff);
+
+			for (String table : tables) {
+				assertThat(recorder.deletesFrom(table)).as("deletes from %s", table).isNotEmpty()
+					.allSatisfy(delete -> assertThat(delete.partitionsScanned(table)).containsExactly(table + "_p20260518"));
+			}
+		}
 	}
 
 	@Test

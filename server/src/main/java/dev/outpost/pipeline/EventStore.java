@@ -68,6 +68,9 @@ public class EventStore {
 	private static final String DELETE_EXPIRED_EVENTS = """
 			DELETE FROM event e USING retention_expired_event expired
 			WHERE e.id = expired.id AND e."timestamp" = expired."timestamp"
+			  AND e.project_id = ?
+			  AND e."timestamp" >= (SELECT min("timestamp") FROM retention_expired_event)
+			  AND e."timestamp" <= (SELECT max("timestamp") FROM retention_expired_event)
 			""";
 
 	private static final String REMOVE_EVENTS_FROM_PARTITION = """
@@ -134,7 +137,7 @@ public class EventStore {
 			}
 			jdbc.update(CREATE_EXPIRED_EVENTS);
 			jdbc.update(SELECT_EXPIRED_EVENTS, projectId, Timestamp.from(cutoff), atMost);
-			int events = jdbc.update(DELETE_EXPIRED_EVENTS);
+			int events = jdbc.update(DELETE_EXPIRED_EVENTS, projectId);
 			return new ExpiredEvents(events, issues.rebuildAfterExpiry(projectId), false);
 		}));
 	}

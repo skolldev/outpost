@@ -6,6 +6,7 @@ import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.db.PartitionManager;
 import dev.outpost.ingest.IngestMetrics;
 import dev.outpost.notifications.NotificationOccurrence;
+import dev.outpost.support.PlanRecorder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -16,6 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -61,7 +63,10 @@ class EventStoreBatchIntegrationTest {
 	}
 
 	private EventStore storeOn(DataSource dataSource) {
-		JdbcTemplate template = new JdbcTemplate(dataSource);
+		return storeOn(new JdbcTemplate(dataSource), dataSource);
+	}
+
+	private EventStore storeOn(JdbcTemplate template, DataSource dataSource) {
 		return new EventStore(template, new DataSourceTransactionManager(dataSource), partitions, new EventIssueLock(JdbcClient.create(template)), published::add, new IngestMetrics(meters),
 				new TelemetryOrigins(template));
 	}
@@ -241,6 +246,27 @@ class EventStoreBatchIntegrationTest {
 		assertThat(jdbc.sql("SELECT seq_scan FROM pg_stat_user_tables WHERE relname = 'event_p20310113'")
 			.query(Long.class).single()).as("a scan per probe would be hundreds").isLessThan(100);
 		connectionWithoutCachedPlans.destroy();
+	}
+
+	@Test
+	void expiringAChunkReadsOnlyThePartitionsItsEventsAreIn(@Autowired JdbcConnectionDetails database) {
+		long project = project();
+		Instant firstWeek = Instant.parse("2031-02-05T12:00:00Z");
+		Instant secondWeek = firstWeek.plus(7, ChronoUnit.DAYS);
+		Instant cutoff = firstWeek.plus(14, ChronoUnit.DAYS);
+		store.store(Stream.of(firstWeek, secondWeek, cutoff).flatMap(week -> events(project, week, 3).stream()).toList());
+
+		try (var recorder = new PlanRecorder(database)) {
+			EventStore expiring = storeOn(recorder.jdbc(), recorder.dataSource());
+			List<Integer> expired = Stream.generate(() -> expiring.expireEvents(project, cutoff, 2).events()).limit(4)
+				.toList();
+
+			assertThat(expired).containsExactly(2, 2, 2, 0);
+			assertThat(recorder.deletesFrom(PartitionManager.EVENT))
+				.extracting(delete -> delete.partitionsScanned(PartitionManager.EVENT))
+				.containsExactly(Set.of("event_p20310203"), Set.of("event_p20310203", "event_p20310210"),
+						Set.of("event_p20310210"), Set.of());
+		}
 	}
 
 	private void recreatePartition(String name, String monday, String nextMonday) {
