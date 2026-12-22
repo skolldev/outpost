@@ -4,7 +4,9 @@ Tomcat allows 8,192 open connections and keeps two 8 KB buffers for each, 128 MB
 
 ## Decisions
 
-- **Connection buffers may fill a sixteenth of the maximum heap, up to Tomcat's 8,192 connections.** That is about 500 connections at 512 MB, 1,000 at 1 GB and 8,192 from 8 GB. 200 threads do the work, so every further connection only waits. `server.tomcat.max-connections` overrides the limit.
+- **Connection buffers may fill a sixteenth of the maximum heap, up to Tomcat's 8,192 connections.** That is about 500 connections at 512 MB, 1,000 at 1 GB and 8,192 from 8 GB. 200 threads do the work, so every further connection only waits.
+- **`OUTPOST_MAX_CONNECTIONS` overrides the limit.** It is named after what it limits, not after Tomcat, so it outlives a change of web server. Outpost does not start with a value below 1: Tomcat reads -1 as no limit, which is what this decision prevents.
+- **`server.tomcat.max-connections` still applies when `OUTPOST_MAX_CONNECTIONS` is not set.** Spring already honoured it in Outpost 0.6, so an installation that uses it keeps its limit after an upgrade. It is not documented, and `OUTPOST_MAX_CONNECTIONS` wins when both are set.
 - **Up to 1,000 more connections wait in the kernel** (`server.tomcat.accept-count`), where they use no heap. With Tomcat's default of 100, a burst that 1 GB can absorb overflowed that queue, and 8 to 16% of its requests failed.
 - **Once half the limit is in use, a response closes its connection.** Idle keep-alive connections count towards the limit, and 990 idle clients locked everyone else out for the 60 seconds Tomcat keeps them. This also makes connections take turns under load, so a health probe gets one.
 - **The keep-alive timeout stays at 60 seconds.** A shorter one makes it more likely that a reverse proxy reuses a connection at the moment Outpost closes it, which fails a request. An announced close has no such race.

@@ -77,6 +77,16 @@ The port that serves [metrics](/docs/reference/health-and-metrics/#metrics). It 
 not publish it to the internet. Do not set it to `8080` either, because the metrics would then be
 public.
 
+:::since{version="next"}
+### `OUTPOST_MAX_CONNECTIONS`
+
+Default: follows the maximum heap of Java, up to `8192`
+
+How many connections may be open at once, at least `1`. Every open connection uses memory, so a higher limit
+needs more of it. [Open connections](/docs/reference/limits/#open-connections) lists the default for common
+memory limits and says what happens at the limit.
+:::
+
 ### `OUTPOST_INGEST_MAX_ENVELOPE_WIRE_BYTES`
 
 Default: `4194304` (4 MiB)

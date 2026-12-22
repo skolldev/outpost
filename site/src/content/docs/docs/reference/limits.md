@@ -45,7 +45,7 @@ container's memory limit, which gives:
 | 2 GB         | about 2,000      |
 | 8 GB or more | 8,192            |
 
-To set another limit, use the environment variable `SERVER_TOMCAT_MAX_CONNECTIONS`.
+To set another limit, use [`OUTPOST_MAX_CONNECTIONS`](/docs/reference/configuration/#outpost_max_connections).
 
 At the limit, up to 1,000 new connections wait until others close, and any beyond that fail. Once half of the
 limit is in use, Outpost closes each connection after its response, so that clients do not keep it while they are
