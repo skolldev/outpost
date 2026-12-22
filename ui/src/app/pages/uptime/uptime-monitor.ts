@@ -7,19 +7,11 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Params, RouterLink } from '@angular/router';
-import {
-  catchError,
-  distinctUntilChanged,
-  firstValueFrom,
-  forkJoin,
-  map,
-  of,
-  switchMap,
-} from 'rxjs';
+import { catchError, distinctUntilChanged, forkJoin, map, of, switchMap } from 'rxjs';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -33,15 +25,9 @@ import {
 import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { Api } from '../../core/api';
-import { Feedback } from '../../core/feedback';
 import { GlobalFilters } from '../../core/filters';
-import {
-  UptimeFailedCheck,
-  UptimeFailedCheckPage,
-  UptimeIncidentEntry,
-  UptimeMonitorOverview,
-} from '../../core/models';
-import { FailureDetailsView, failureHeadline } from './failure-details';
+import { UptimeIncidentEntry, UptimeMonitorOverview } from '../../core/models';
+import { FailedChecks } from './failed-checks';
 import { firstFailure, incidentScope } from './incident-window';
 import {
   UptimeStripes,
@@ -52,12 +38,6 @@ import {
 } from './uptime-stripes';
 
 const MINUTE_MS = 60_000;
-
-interface CheckList {
-  checks: UptimeFailedCheck[];
-  nextCursor: string | null;
-  loadingMore: boolean;
-}
 
 interface IncidentLink {
   label: string;
@@ -70,7 +50,6 @@ type Loaded =
       kind: 'loaded';
       monitor: UptimeMonitorOverview;
       incidents: UptimeIncidentEntry[];
-      page: UptimeFailedCheckPage;
     }
   | { kind: 'not-found' }
   | { kind: 'error' };
@@ -89,7 +68,6 @@ export function formatSpan(ms: number): string {
   selector: 'app-uptime-monitor',
   imports: [
     DatePipe,
-    NgTemplateOutlet,
     RouterLink,
     HlmAlert,
     HlmAlertTitle,
@@ -102,7 +80,7 @@ export function formatSpan(ms: number): string {
     HlmEmptyTitle,
     HlmEmptyDescription,
     HlmSpinner,
-    FailureDetailsView,
+    FailedChecks,
     UptimeStripes,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -110,7 +88,6 @@ export function formatSpan(ms: number): string {
 })
 export class UptimeMonitorPage {
   private readonly api = inject(Api);
-  private readonly feedback = inject(Feedback);
   private readonly destroyRef = inject(DestroyRef);
   private readonly filters = inject(GlobalFilters);
 
@@ -124,13 +101,11 @@ export class UptimeMonitorPage {
     return day ? formatUtcDay(day) : null;
   });
 
-  readonly loading = signal(true);
   readonly notFound = signal(false);
   readonly error = signal(false);
   readonly monitor = signal<UptimeMonitorOverview | null>(null);
   readonly incidents = signal<UptimeIncidentEntry[]>([]);
-  readonly failed = signal<CheckList>({ checks: [], nextCursor: null, loadingMore: false });
-  readonly expanded = signal<Record<number, CheckList>>({});
+  readonly expanded = signal<ReadonlySet<number>>(new Set());
 
   private readonly now = signal(Date.now());
 
@@ -153,7 +128,6 @@ export class UptimeMonitorPage {
     );
   });
 
-  readonly failureHeadline = failureHeadline;
   readonly firstFailure = firstFailure;
 
   constructor() {
@@ -163,18 +137,15 @@ export class UptimeMonitorPage {
     toObservable(computed(() => ({ id: this.monitorId(), day: this.selectedDay() })))
       .pipe(
         distinctUntilChanged((a, b) => a.id === b.id && a.day === b.day),
-        switchMap(({ id, day }) => {
-          this.loading.set(true);
-          return forkJoin({
+        switchMap(({ id, day }) =>
+          forkJoin({
             monitor: this.api.uptimeMonitorOverview(id),
             incidents: this.api.uptimeIncidents(id, day),
-            page: this.api.uptimeFailedChecks(id, { day }),
           }).pipe(
-            map(({ monitor, incidents, page }): Loaded => ({
+            map(({ monitor, incidents }): Loaded => ({
               kind: 'loaded',
               monitor,
               incidents: incidents.incidents,
-              page,
             })),
             catchError((e: unknown) =>
               of<Loaded>(
@@ -183,8 +154,8 @@ export class UptimeMonitorPage {
                   : { kind: 'error' },
               ),
             ),
-          );
-        }),
+          ),
+        ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((result) => this.apply(result));
@@ -199,73 +170,21 @@ export class UptimeMonitorPage {
     return formatSpan(end - Date.parse(incident.opened_at));
   }
 
-  async loadMore(): Promise<void> {
-    const list = this.failed();
-    if (!list.nextCursor) return;
-    this.failed.set({ ...list, loadingMore: true });
-    const page = await this.fetch({ day: this.selectedDay(), cursor: list.nextCursor });
-    this.failed.set(this.grow(list, page));
-  }
-
-  async toggleIncident(incident: UptimeIncidentEntry): Promise<void> {
-    const current = this.expanded();
-    if (current[incident.id]) {
-      const rest = { ...current };
-      delete rest[incident.id];
-      this.expanded.set(rest);
-      return;
-    }
-    const empty: CheckList = { checks: [], nextCursor: null, loadingMore: true };
-    this.expanded.set({ ...current, [incident.id]: empty });
-    const page = await this.fetch({ incidentId: incident.id });
-    this.expanded.update((all) => ({ ...all, [incident.id]: this.grow(empty, page) }));
-  }
-
-  async loadMoreForIncident(incidentId: number): Promise<void> {
-    const list = this.expanded()[incidentId];
-    if (!list?.nextCursor) return;
-    this.expanded.update((all) => ({ ...all, [incidentId]: { ...list, loadingMore: true } }));
-    const page = await this.fetch({ incidentId, cursor: list.nextCursor });
-    this.expanded.update((all) => ({ ...all, [incidentId]: this.grow(list, page) }));
-  }
-
-  private async fetch(filter: {
-    day?: string | null;
-    incidentId?: number;
-    cursor?: string | null;
-  }): Promise<UptimeFailedCheckPage | null> {
-    try {
-      return await firstValueFrom(this.api.uptimeFailedChecks(this.monitorId(), filter));
-    } catch {
-      this.feedback.error('Could not load more failed checks. Try again.');
-      return null;
-    }
-  }
-
-  private grow(list: CheckList, page: UptimeFailedCheckPage | null): CheckList {
-    if (page === null) return { ...list, loadingMore: false };
-    return {
-      checks: [...list.checks, ...page.failed_checks],
-      nextCursor: page.next_cursor,
-      loadingMore: false,
-    };
+  toggleIncident(incidentId: number): void {
+    const expanded = new Set(this.expanded());
+    if (!expanded.delete(incidentId)) expanded.add(incidentId);
+    this.expanded.set(expanded);
   }
 
   private apply(result: Loaded): void {
-    this.loading.set(false);
     this.notFound.set(result.kind === 'not-found');
     this.error.set(result.kind === 'error');
-    this.expanded.set({});
+    this.expanded.set(new Set());
     if (result.kind !== 'loaded') {
       this.monitor.set(null);
       return;
     }
     this.monitor.set(result.monitor);
     this.incidents.set(result.incidents);
-    this.failed.set({
-      checks: result.page.failed_checks,
-      nextCursor: result.page.next_cursor,
-      loadingMore: false,
-    });
   }
 }
