@@ -29,11 +29,13 @@ function loadFailure(error: unknown): LoadFailure {
 export interface KeysetList<T> {
   readonly items: WritableSignal<T[]>;
   readonly loading: Signal<boolean>;
+  readonly loadingFirstPage: Signal<boolean>;
   readonly nextCursor: Signal<string | null>;
   readonly failed: Signal<boolean>;
   readonly failure: Signal<LoadFailure | null>;
   loadMore(): void;
   retry(): void;
+  restart(): void;
 }
 
 export function keysetList<P extends { next_cursor: string | null }, T>(options: {
@@ -49,7 +51,10 @@ export function keysetList<P extends { next_cursor: string | null }, T>(options:
     computation: () => undefined,
   });
 
+  const restarts = signal(0);
+
   const page = httpResource<P>(() => {
+    restarts();
     const current = request();
     const after = cursor();
     if (!current || !after) return current;
@@ -77,6 +82,7 @@ export function keysetList<P extends { next_cursor: string | null }, T>(options:
   return {
     items,
     loading: page.isLoading,
+    loadingFirstPage: computed(() => page.isLoading() && cursor() === undefined),
     nextCursor: computed(() => loaded()?.next_cursor ?? null),
     failed,
     failure: computed(() => (failed() ? loadFailure(page.error()) : null)),
@@ -86,6 +92,10 @@ export function keysetList<P extends { next_cursor: string | null }, T>(options:
     },
     retry() {
       page.reload();
+    },
+    restart() {
+      cursor.set(undefined);
+      restarts.update((count) => count + 1);
     },
   };
 }

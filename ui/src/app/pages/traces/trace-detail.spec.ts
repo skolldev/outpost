@@ -119,7 +119,7 @@ describe('TraceDetailPage', () => {
   it('says so when the trace ID could not be copied', async () => {
     await renderTrace();
     const user = userEvent.setup();
-    const error = vi.spyOn(TestBed.inject(Feedback), 'error').mockImplementation(() => undefined);
+    const error = vi.spyOn(TestBed.inject(Feedback), 'error').mockReturnValue(0);
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
 
     await user.click(await screen.findByRole('button', { name: 'Copy trace ID' }));
