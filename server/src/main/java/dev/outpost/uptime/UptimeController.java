@@ -2,7 +2,6 @@ package dev.outpost.uptime;
 
 import dev.outpost.uptime.UptimeProber.ProbeResult;
 import dev.outpost.uptime.UptimeStatusService.IncidentHistory;
-import dev.outpost.query.KeysetPage.InvalidCursorException;
 import dev.outpost.uptime.UptimeStatusService.Monitor;
 import dev.outpost.uptime.UptimeStatusService.MonitorOverview;
 import dev.outpost.uptime.UptimeStatusService.Overview;
@@ -181,12 +180,7 @@ public class UptimeController {
 		if (status.monitor(id).isEmpty()) {
 			return ResponseEntity.notFound().build();
 		}
-		try {
-			return ResponseEntity.ok(status.failedChecks(id, day, incidentId, cursor));
-		}
-		catch (InvalidCursorException e) {
-			return ResponseEntity.badRequest().body(Map.of("detail", "invalid cursor"));
-		}
+		return ResponseEntity.ok(status.failedChecks(id, day, incidentId, cursor));
 	}
 
 	private Monitor get(long id) {

@@ -32,6 +32,16 @@ An item over 1 MiB fails the whole envelope with a `413`. An attachment over 1 M
 
 Telemetry with a timestamp outside these limits is stored with the time it arrived.
 
+:::until{version="next"}
+Outpost cannot store the NUL character (`U+0000`). An event, transaction, span or log record with one in its
+text is lost, although the sender gets a `200`.
+:::
+
+:::since{version="next"}
+Outpost cannot store the NUL character (`U+0000`), so it replaces each one in the text of an event, transaction,
+span or log record with the replacement character `�` (`U+FFFD`).
+:::
+
 :::since{version="next"}
 ## Open connections
 

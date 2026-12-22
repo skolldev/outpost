@@ -1,5 +1,6 @@
 package dev.outpost.symbolication;
 
+import dev.outpost.db.StorableText;
 import tools.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,8 @@ public final class SourceMapConsumer {
 	private final List<String> sourcesContent;
 	private final List<String> names;
 
-	public static SourceMapConsumer parse(JsonNode map) {
+	public static SourceMapConsumer parse(JsonNode received) {
+		JsonNode map = StorableText.withoutNul(received);
 		Builder builder = new Builder();
 		if (map.path("sections").isArray()) {
 			for (JsonNode section : map.get("sections")) {

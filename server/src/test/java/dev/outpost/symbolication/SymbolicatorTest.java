@@ -335,6 +335,23 @@ class SymbolicatorTest {
 		return topFrame(event);
 	}
 
+	@Test
+	void aSourceMapsNulDoesNotReachTheEvent() {
+		artifacts.byRelease.put("chunk-X.js", SourceMapConsumer.parse(mapper.readTree("""
+				{"version":3,"sources":["\\u0000vite/preload-helper"],"names":["lo\\u0000ad"],"mappings":"AACAA",\
+				"sourcesContent":["be\\u0000fore\\nli\\u0000ne\\naf\\u0000ter"]}""")));
+		ObjectNode event = event(RELEASE, frame(CHUNK_URL, 1, 1));
+
+		assertThat(symbolicator.symbolicate(event, PROJECT_ID)).isEqualTo(Symbolicator.STATUS_SYMBOLICATED);
+
+		ObjectNode frame = topFrame(event);
+		assertThat(frame.get("filename").asString()).isEqualTo("\uFFFDvite/preload-helper");
+		assertThat(frame.get("function").asString()).isEqualTo("lo\uFFFDad");
+		assertThat(frame.get("context_line").asString()).isEqualTo("li\uFFFDne");
+		assertThat(frame.get("pre_context").get(0).asString()).isEqualTo("be\uFFFDfore");
+		assertThat(frame.get("post_context").get(0).asString()).isEqualTo("af\uFFFDter");
+	}
+
 	private SourceMapConsumer map(String source, String mappings, String content) {
 		String sourcesContent = content == null ? "" : ",\"sourcesContent\":[\"" + content + "\"]";
 		return SourceMapConsumer.parse(mapper.readTree("""

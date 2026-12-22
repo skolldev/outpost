@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import dev.outpost.db.StorableText;
 import dev.outpost.ingest.IngestItem;
 import dev.outpost.symbolication.Symbolicator;
 import java.io.ByteArrayOutputStream;
@@ -30,7 +31,7 @@ public class ErrorPipeline {
 
 	public ProcessedEvent process(IngestItem.ErrorEvent item) {
 		byte[] rawGzip = gzip(item.event());
-		ObjectNode event = (ObjectNode) item.event().deepCopy();
+		ObjectNode event = (ObjectNode) StorableText.withoutNul(item.event()).deepCopy();
 		String symbolicationStatus = symbolicator.symbolicate(event, item.projectId());
 		JsonNode data = withAttachments(event, item);
 
@@ -119,8 +120,8 @@ public class ErrorPipeline {
 		ArrayNode attachments = copy.putArray("_outpost_attachments");
 		for (IngestItem.Attachment attachment : item.attachments()) {
 			attachments.addObject()
-				.put("filename", attachment.filename())
-				.put("content_type", attachment.contentType())
+				.put("filename", StorableText.withoutNul(attachment.filename()))
+				.put("content_type", StorableText.withoutNul(attachment.contentType()))
 				.put("size", attachment.content().length)
 				.put("data", Base64.getEncoder().encodeToString(attachment.content()));
 		}

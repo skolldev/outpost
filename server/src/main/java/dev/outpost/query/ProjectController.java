@@ -107,7 +107,7 @@ public class ProjectController {
 		catch (DuplicateKeyException e) {
 			return conflict(e);
 		}
-		Key key = createKey(project.id());
+		Key key = createKey(project.id()).orElseThrow();
 		actions.completed(authentication, "project {} created with project key {}", project.id(), key.id());
 		return ResponseEntity.status(HttpStatus.CREATED).body(project);
 	}
@@ -229,8 +229,12 @@ public class ProjectController {
 
 	@PostMapping("/{id}/keys")
 	@PreAuthorize("hasRole('ADMIN')")
-	public ResponseEntity<Key> addKey(@PathVariable long id, Authentication authentication) {
-		Key key = createKey(id);
+	public ResponseEntity<?> addKey(@PathVariable long id, Authentication authentication) {
+		Optional<Key> created = createKey(id);
+		if (created.isEmpty()) {
+			return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("detail", "This project no longer exists."));
+		}
+		Key key = created.get();
 		actions.completed(authentication, "project key {} created for project {}", key.id(), id);
 		return ResponseEntity.status(HttpStatus.CREATED).body(key);
 	}
@@ -261,13 +265,14 @@ public class ProjectController {
 			.orElse(ResponseEntity.notFound().build());
 	}
 
-	private Key createKey(long projectId) {
+	private Optional<Key> createKey(long projectId) {
 		byte[] bytes = new byte[16];
 		RANDOM.nextBytes(bytes);
-		Key key = jdbc.sql("""
-				INSERT INTO project_key (project_id, public_key) VALUES (?, ?)
+		Optional<Key> key = jdbc.sql("""
+				INSERT INTO project_key (project_id, public_key)
+				SELECT id, ? FROM project WHERE id = ? FOR KEY SHARE
 				RETURNING id, project_id, public_key, is_active, created_at
-				""").param(projectId).param(HexFormat.of().formatHex(bytes)).query(this::mapKey).single();
+				""").param(HexFormat.of().formatHex(bytes)).param(projectId).query(this::mapKey).optional();
 		ingestAuthenticator.invalidateProjectKeys(projectId);
 		return key;
 	}

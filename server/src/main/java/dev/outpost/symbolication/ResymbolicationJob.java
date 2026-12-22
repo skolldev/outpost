@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 import dev.outpost.artifacts.BundleAssembledEvent;
+import dev.outpost.db.StorableText;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -107,7 +108,7 @@ public class ResymbolicationJob {
 	}
 
 	private boolean resymbolicate(FlaggedEvent flagged) {
-		ObjectNode event = (ObjectNode) mapper.readTree(gunzip(flagged.rawGzip()));
+		ObjectNode event = (ObjectNode) StorableText.withoutNul(mapper.readTree(gunzip(flagged.rawGzip())));
 		String status = symbolicator.symbolicate(event, flagged.projectId());
 		if (status.equals(Symbolicator.STATUS_MISSING_SOURCEMAP)) {
 			return false;

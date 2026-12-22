@@ -622,8 +622,10 @@ class UptimeIntegrationTest {
 		assertThat(onDay.get(0).get("status_code")).isEqualTo(503);
 		assertThat(onDay.get(0).get("requested_url")).isNull();
 
-		assertThat(exchange(HttpMethod.GET, "/api/internal/uptime/monitors/" + id + "/failed-checks?cursor=nonsense",
-				null, adminCookie).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		ResponseEntity<Map> malformed = exchange(HttpMethod.GET,
+				"/api/internal/uptime/monitors/" + id + "/failed-checks?cursor=nonsense", null, adminCookie);
+		assertThat(malformed.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+		assertThat(malformed.getBody()).isEqualTo(Map.of("detail", "invalid cursor"));
 	}
 
 	@Test

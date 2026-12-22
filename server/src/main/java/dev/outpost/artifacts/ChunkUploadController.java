@@ -1,5 +1,6 @@
 package dev.outpost.artifacts;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
@@ -12,6 +13,8 @@ import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,9 +32,12 @@ public class ChunkUploadController {
 	static final int MAX_REQUEST_SIZE = 32 * 1024 * 1024;
 
 	private final ArtifactBundleService artifacts;
+	private final int chunksPerRequest;
 
-	public ChunkUploadController(ArtifactBundleService artifacts) {
+	public ChunkUploadController(ArtifactBundleService artifacts,
+			@Value("${server.tomcat.max-part-count}") int chunksPerRequest) {
 		this.artifacts = artifacts;
+		this.chunksPerRequest = chunksPerRequest;
 	}
 
 	@GetMapping("/api/0/organizations/{org}/chunk-upload/")
@@ -39,7 +45,7 @@ public class ChunkUploadController {
 		Map<String, Object> response = new LinkedHashMap<>();
 		response.put("url", "/api/0/organizations/" + org + "/chunk-upload/");
 		response.put("chunkSize", CHUNK_SIZE);
-		response.put("chunksPerRequest", 64);
+		response.put("chunksPerRequest", chunksPerRequest);
 		response.put("maxFileSize", MAX_REQUEST_SIZE);
 		response.put("maxRequestSize", MAX_REQUEST_SIZE);
 		response.put("concurrency", 4);
@@ -50,7 +56,11 @@ public class ChunkUploadController {
 	}
 
 	@PostMapping("/api/0/organizations/{org}/chunk-upload/")
-	public ResponseEntity<?> upload(@PathVariable String org, MultipartHttpServletRequest request) throws IOException {
+	public ResponseEntity<?> upload(@PathVariable String org, HttpServletRequest received) throws IOException {
+		if (!(received instanceof MultipartHttpServletRequest request)) {
+			return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+				.body(Map.of("detail", "chunks must be sent as multipart/form-data"));
+		}
 		int chunks = 0;
 		long uploadedBytes = 0;
 		for (MultipartFile part : request.getFiles("file")) {
