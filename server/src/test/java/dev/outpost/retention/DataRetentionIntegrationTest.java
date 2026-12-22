@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.auth.UserService;
 import dev.outpost.db.PartitionManager;
-import dev.outpost.pipeline.EventIssueLock;
 import dev.outpost.pipeline.EventStore;
+import dev.outpost.pipeline.HeldEventLock;
 import dev.outpost.pipeline.ProcessedEvent;
 import dev.outpost.support.HttpTestClient;
 import dev.outpost.support.TestSessions;
@@ -71,9 +71,6 @@ class DataRetentionIntegrationTest {
 
 	@Autowired
 	DataRetentionService cleanup;
-
-	@Autowired
-	EventIssueLock eventIssueLock;
 
 	@Autowired
 	EventStore eventStore;
@@ -314,7 +311,7 @@ class DataRetentionIntegrationTest {
 			.containsEntry("title", "Preserved title")
 			.containsEntry("culprit", "preserved culprit")
 			.containsEntry("status", "resolved")
-			.containsEntry("level", "warning")
+			.containsEntry("level", "fatal")
 			.containsEntry("event_count", 2L)
 			.containsEntry("first_seen", at)
 			.containsEntry("last_seen", after);
@@ -358,7 +355,7 @@ class DataRetentionIntegrationTest {
 		try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
 			CompletableFuture<ResponseEntity<Void>> deletion = new TransactionTemplate(transactionManager)
 				.execute(status -> {
-					eventIssueLock.acquire(projectId);
+					HeldEventLock.untilTheTransactionEnds(jdbc, projectId);
 					CompletableFuture<ResponseEntity<Void>> request = CompletableFuture.supplyAsync(
 							() -> rest.exchange(url("/api/internal/projects/" + projectId), HttpMethod.DELETE,
 									new HttpEntity<>(headers(adminCookie)), Void.class),
@@ -374,6 +371,61 @@ class DataRetentionIntegrationTest {
 		}
 		assertThat(count("event")).isZero();
 		assertThat(count("project")).isZero();
+	}
+
+	@Test
+	void projectDeleteReleasesTheEventIssueLockBetweenChunks() {
+		Instant seen = Instant.parse("2026-07-19T01:00:00Z");
+		long projectId = insertProject();
+		Instant nextWeek = seen.plus(Duration.ofDays(7));
+		partitions.ensurePartition(PartitionManager.EVENT, seen);
+		partitions.ensurePartition(PartitionManager.EVENT, nextWeek);
+		long issueId = insertIssue(projectId, "large", "Large", null, "unresolved", seen);
+		for (Instant timestamp : List.of(seen, seen.plusSeconds(1), seen.plusSeconds(2), nextWeek, nextWeek.plusSeconds(1))) {
+			insertEvent(projectId, issueId, timestamp, "prod", "error");
+		}
+		jdbc.sql("CREATE TABLE deleting_transaction (id xid8)").update();
+		jdbc.sql("""
+				CREATE FUNCTION note_deleting_transaction() RETURNS trigger LANGUAGE plpgsql AS $function$
+				BEGIN
+				    INSERT INTO deleting_transaction VALUES (pg_current_xact_id());
+				    RETURN OLD;
+				END
+				$function$
+				""").update();
+		jdbc.sql("""
+				CREATE TRIGGER note_deleting_transaction BEFORE DELETE ON event
+				FOR EACH ROW EXECUTE FUNCTION note_deleting_transaction()
+				""").update();
+		try {
+			assertThat(rest.exchange(url("/api/internal/projects/" + projectId), HttpMethod.DELETE,
+					new HttpEntity<>(headers(adminCookie)), Void.class).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+			assertThat(jdbc.sql("SELECT count(*) FROM deleting_transaction GROUP BY id ORDER BY 1 DESC")
+				.query(Long.class).list()).containsExactly(2L, 2L, 1L);
+		}
+		finally {
+			jdbc.sql("DROP FUNCTION note_deleting_transaction() CASCADE").update();
+			jdbc.sql("DROP TABLE deleting_transaction").update();
+		}
+	}
+
+	@Test
+	void aRebuildGivesABlankReleaseNoEvidenceJustAsIngestDoes() {
+		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
+		long projectId = insertProject();
+		partitions.ensurePartition(PartitionManager.EVENT, cutoff);
+		long issueId = insertIssue(projectId, "blank", "Blank", null, "unresolved", cutoff);
+		insertEvent(projectId, issueId, cutoff.minusSeconds(1), "prod", "error");
+		insertEvent(projectId, issueId, cutoff.plusSeconds(1), "prod", "error");
+		insertEvent(projectId, issueId, cutoff.plusSeconds(2), "prod", "error");
+		jdbc.sql("UPDATE event SET release = ? WHERE \"timestamp\" = ?").param("\t")
+			.param(timestamp(cutoff.plusSeconds(2))).update();
+
+		cleanup.cleanup(cutoff);
+
+		assertThat(jdbc.sql("SELECT release FROM issue_release_env_stats WHERE issue_id = ?").param(issueId)
+			.query(String.class).list()).containsExactly("shop@1.0.0");
 	}
 
 	@Test
@@ -549,30 +601,36 @@ class DataRetentionIntegrationTest {
 		insertEvent(slowProject, slowIssue, expired, "prod", "error");
 		long availableIssue = insertIssue(availableProject, "available", "Available", null, "unresolved", expired);
 		insertEvent(availableProject, availableIssue, expired, "prod", "error");
-		jdbc.sql("""
-				CREATE FUNCTION retention_test_delay() RETURNS trigger LANGUAGE plpgsql AS $function$
-				BEGIN
-				    IF OLD.project_id = %d THEN
-				        PERFORM pg_sleep(2);
-				    END IF;
-				    RETURN OLD;
-				END
-				$function$
-				""".formatted(slowProject)).update();
-		jdbc.sql("""
-				CREATE TRIGGER retention_test_delay_before_delete BEFORE DELETE ON event
-				FOR EACH ROW EXECUTE FUNCTION retention_test_delay()
-				""").update();
+		deletingEventsTakesTooLongFor(slowProject);
 		try {
 			DataRetentionService.CleanupResult result = cleanup.cleanup(cutoff);
 			assertThat(result.events()).isEqualTo(1);
+			assertThat(result.issues()).isEqualTo(1);
 			assertThat(result.deferredProjects()).isEqualTo(1);
 			assertThat(eventCount(slowProject)).isEqualTo(1);
 			assertThat(eventCount(availableProject)).isZero();
 		}
 		finally {
-			jdbc.sql("DROP TRIGGER retention_test_delay_before_delete ON event").update();
-			jdbc.sql("DROP FUNCTION retention_test_delay()").update();
+			deletingEventsIsFastAgain();
+		}
+	}
+
+	@Test
+	void projectDeleteGivesUpOnAChunkThatTakesTooLong() {
+		Instant seen = Instant.parse("2026-07-19T01:00:00Z");
+		long projectId = insertProject();
+		partitions.ensurePartition(PartitionManager.EVENT, seen);
+		insertEvent(projectId, insertIssue(projectId, "slow", "Slow", null, "unresolved", seen), seen, "prod", "error");
+		deletingEventsTakesTooLongFor(projectId);
+		try {
+			assertThat(rest.exchange(url("/api/internal/projects/" + projectId), HttpMethod.DELETE,
+					new HttpEntity<>(headers(adminCookie)), String.class).getStatusCode())
+				.isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+			assertThat(eventCount(projectId)).isEqualTo(1);
+			assertThat(count("project")).isEqualTo(1);
+		}
+		finally {
+			deletingEventsIsFastAgain();
 		}
 	}
 
@@ -695,6 +753,27 @@ class DataRetentionIntegrationTest {
 			.single();
 	}
 
+	private void deletingEventsTakesTooLongFor(long projectId) {
+		jdbc.sql("""
+				CREATE FUNCTION retention_test_delay() RETURNS trigger LANGUAGE plpgsql AS $function$
+				BEGIN
+				    IF OLD.project_id = %d THEN
+				        PERFORM pg_sleep(2);
+				    END IF;
+				    RETURN OLD;
+				END
+				$function$
+				""".formatted(projectId)).update();
+		jdbc.sql("""
+				CREATE TRIGGER retention_test_delay_before_delete BEFORE DELETE ON event
+				FOR EACH ROW EXECUTE FUNCTION retention_test_delay()
+				""").update();
+	}
+
+	private void deletingEventsIsFastAgain() {
+		jdbc.sql("DROP FUNCTION retention_test_delay() CASCADE").update();
+	}
+
 	private void seedRetainedConfiguration(long projectId) {
 		jdbc.sql("INSERT INTO project_key (project_id, public_key) VALUES (?, '0123456789abcdef0123456789abcdef')")
 			.param(projectId).update();
@@ -811,7 +890,7 @@ class DataRetentionIntegrationTest {
 	private CompletableFuture<Void> holdProjectLock(long projectId, CountDownLatch acquired, CountDownLatch release,
 			ExecutorService executor) {
 		return CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-			eventIssueLock.acquire(projectId);
+			HeldEventLock.untilTheTransactionEnds(jdbc, projectId);
 			acquired.countDown();
 			await(release);
 		}), executor);

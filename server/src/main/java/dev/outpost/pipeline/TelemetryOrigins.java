@@ -1,14 +1,17 @@
 package dev.outpost.pipeline;
 
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -43,6 +46,11 @@ public class TelemetryOrigins {
 			WHERE EXCLUDED.first_seen < release_first_seen.first_seen
 			""";
 
+	private static final String HOLD_PROJECTS = """
+			WITH held AS (SELECT id FROM project WHERE id = ANY (?) ORDER BY id FOR KEY SHARE)
+			SELECT wanted FROM unnest(?) AS wanted WHERE wanted NOT IN (SELECT id FROM held)
+			""";
+
 	private record Ref(long projectId, String name) {
 	}
 
@@ -62,6 +70,7 @@ public class TelemetryOrigins {
 	}
 
 	public void ensure(Collection<? extends ProcessedTelemetry> batch) {
+		holdProjects(batch.stream().map(ProcessedTelemetry::projectId));
 		for (Ref environment : distinct(batch, ProcessedTelemetry::environment)) {
 			jdbc.update(ENVIRONMENT_UPSERT, environment.projectId(), environment.name());
 		}
@@ -72,6 +81,19 @@ public class TelemetryOrigins {
 		}
 		earliest(batch).forEach((seen, at) -> jdbc.update(FIRST_SEEN_UPSERT, seen.projectId(), seen.release(),
 				seen.environment(), Timestamp.from(at)));
+	}
+
+	void holdProjects(Stream<Long> projectIds) {
+		Long[] wanted = projectIds.distinct().toArray(Long[]::new);
+		List<Long> gone = jdbc.query(connection -> {
+			PreparedStatement statement = connection.prepareStatement(HOLD_PROJECTS);
+			statement.setArray(1, connection.createArrayOf("bigint", wanted));
+			statement.setArray(2, connection.createArrayOf("bigint", wanted));
+			return statement;
+		}, (rs, row) -> rs.getLong(1));
+		if (!gone.isEmpty()) {
+			throw new IllegalStateException("no such project: " + gone);
+		}
 	}
 
 	private static Map<ReleaseInEnvironment, Instant> earliest(Collection<? extends ProcessedTelemetry> batch) {

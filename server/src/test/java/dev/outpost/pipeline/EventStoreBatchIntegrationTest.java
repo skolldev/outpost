@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -106,6 +107,30 @@ class EventStoreBatchIntegrationTest {
 			setStatus(batched, fingerprint, status);
 			setStatus(oneByOne, fingerprint, status);
 		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(longs = { 1, 2, 3, 4, 5, 6, 7, 8 })
+	void expiringEventsLeavesTheSameNumbersAsNeverStoringThem(long seed) {
+		long expired = project();
+		long neverStored = project();
+		Random random = new Random(seed);
+		Instant cutoff = SEEN.plusSeconds(1800);
+		for (int round = 0; round < 3; round++) {
+			List<ProcessedEvent> batch = randomBatch(random, expired);
+			store.store(batch);
+			store.store(batch.stream().filter(event -> !event.timestamp().isBefore(cutoff))
+				.map(event -> copyTo(neverStored, event)).toList());
+		}
+
+		int atMost = 7;
+		int expiredInChunk;
+		do {
+			expiredInChunk = store.expireEvents(expired, cutoff, atMost).events();
+		}
+		while (expiredInChunk == atMost);
+
+		assertThat(numbers(expired)).isNotEmpty().isEqualTo(numbers(neverStored));
 	}
 
 	@Test
@@ -255,6 +280,13 @@ class EventStoreBatchIntegrationTest {
 				SELECT i.fingerprint, s.release, s.environment, s.event_count, s.first_seen, s.last_seen
 				FROM issue_release_env_stats s JOIN issue i ON i.id = s.issue_id WHERE i.project_id = ? ORDER BY 1, 2, 3
 				""").map(sql -> jdbc.sql(sql).param(project).query().listOfRows()).toList();
+	}
+
+	private List<List<Map<String, Object>>> numbers(long project) {
+		List<List<Map<String, Object>>> numbers = aggregates(project);
+		numbers.getFirst().forEach(issue -> issue.keySet().removeAll(List.of("title", "culprit", "level")));
+		numbers.getFirst().sort(Comparator.comparing(issue -> (String) issue.get("fingerprint")));
+		return numbers;
 	}
 
 	private List<ProcessedEvent> randomBatch(Random random, long project) {

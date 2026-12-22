@@ -84,7 +84,7 @@ public class PartitionManager {
 			dropTransaction.setTimeout(lockTimeoutSeconds);
 		}
 		String prefix = table + "_p";
-		List<String> partitions = childPartitions(table);
+		List<String> partitions = partitionsOf(table);
 		int dropped = 0;
 		for (String partition : partitions) {
 			LocalDate weekStart = weekStartOf(partition, prefix);
@@ -117,14 +117,14 @@ public class PartitionManager {
 
 	public Optional<Instant> earliestPartitionStart(String table) {
 		String prefix = table + "_p";
-		return childPartitions(table).stream()
+		return partitionsOf(table).stream()
 			.map(partition -> weekStartOf(partition, prefix))
 			.filter(Objects::nonNull)
 			.min(LocalDate::compareTo)
 			.map(week -> week.atStartOfDay(ZoneOffset.UTC).toInstant());
 	}
 
-	private List<String> childPartitions(String table) {
+	public List<String> partitionsOf(String table) {
 		return jdbc.sql("""
 				SELECT c.relname
 				FROM pg_inherits i
