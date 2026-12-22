@@ -51,7 +51,7 @@ final class Processing {
 		sink.accept(processed);
 	}
 
-	<S extends IngestItem.ItemArray<S>, T> void inSlices(S array, RowBudget budget, Function<S, T> pipeline,
+	<S extends IngestItem.ItemArray<S>, T> void inSlices(S array, BatchBudget budget, Function<S, T> pipeline,
 			Consumer<T> sink) {
 		int count = array.itemCount();
 		if (count <= budget.capacity()) {

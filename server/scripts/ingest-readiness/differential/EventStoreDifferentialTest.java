@@ -68,7 +68,7 @@ class EventStoreDifferentialTest {
 			IngestMetrics metrics = new IngestMetrics(meters);
 			store = baseline
 					? new BaselineEventStore(jdbc, transactions, partitions, mapper, lock, publisher, metrics, origins)::store
-					: new EventStore(jdbc, transactions, partitions, mapper, lock, publisher, metrics, origins)::store;
+					: new EventStore(jdbc, transactions, partitions, lock, publisher, metrics, origins)::store;
 		}
 
 		ProcessedEvent mine(ProcessedEvent e) {
@@ -178,7 +178,7 @@ class EventStoreDifferentialTest {
 				pick(random, ENVIRONMENTS), bad && field == 0 ? "nul\0" : pick(random, RELEASES), timestamp, random.nextBoolean() ? null : "trace",
 				pick(random, LEVELS), bad && field == 1 ? "nul\0" : pick(random, TEXT), random.nextBoolean() ? null : "Boom",
 				bad && field == 2 ? "nul\0" : pick(random, TEXT), random.nextInt(3) == 0 ? null : pick(random, TEXT),
-				fingerprint(random.nextInt(fingerprints)), pick(random, USERS), mapper.createObjectNode().put("n", random.nextInt()), new byte[] { 1 }, "none");
+				fingerprint(random.nextInt(fingerprints)), pick(random, USERS), mapper.createObjectNode().put("n", random.nextInt()).toString(), new byte[] { 1 }, "none");
 	}
 
 	private static ProcessedEvent withTimestamp(ProcessedEvent e, Instant timestamp) {

@@ -10,7 +10,7 @@ tar -C "$repo" --exclude=server/build --exclude=server/.gradle --exclude=server/
 
 main="server/src/main/java/dev/outpost"
 tests="$work/server/src/test/java/dev/outpost"
-git -C "$repo" show "$base:$main/pipeline/EventStore.java" | sed 's/\bEventStore\b/BaselineEventStore/g; s/[[:<:]]EventStore[[:>:]]/BaselineEventStore/g; /^@Component/d' >"$tests/pipeline/BaselineEventStore.java"
+git -C "$repo" show "$base:$main/pipeline/EventStore.java" | sed 's/\bEventStore\b/BaselineEventStore/g; s/[[:<:]]EventStore[[:>:]]/BaselineEventStore/g; s/mapper\.writeValueAsString(event\.data())/event.data()/; /^@Component/d' >"$tests/pipeline/BaselineEventStore.java"
 git -C "$repo" show "$base:$main/ingest/EnvelopeParser.java" | sed 's/[[:<:]]EnvelopeParser[[:>:]]/BaselineEnvelopeParser/g; /^@Component/d' >"$tests/ingest/BaselineEnvelopeParser.java"
 cp "$repo/server/scripts/ingest-readiness/differential/EventStoreDifferentialTest.java" "$tests/pipeline/"
 cp "$repo/server/scripts/ingest-readiness/differential/EnvelopeParserDifferentialTest.java" "$tests/ingest/"

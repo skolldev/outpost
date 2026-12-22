@@ -296,7 +296,7 @@ class ProjectRemovalIntegrationTest {
 
 	private ProcessedEvent event(long project, Instant at) {
 		return new ProcessedEvent(UUID.randomUUID(), project, "prod", "shop@1", at, null, "error", "boom",
-				"RuntimeException", "boom", null, "fingerprint", null, mapper.createObjectNode(), new byte[0], "none");
+				"RuntimeException", "boom", null, "fingerprint", null, "{}", new byte[0], "none");
 	}
 
 	private ProcessedLog log(long project, Instant at) {

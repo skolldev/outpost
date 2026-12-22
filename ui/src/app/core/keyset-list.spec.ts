@@ -4,6 +4,7 @@ import { render, screen, waitFor } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
+import { held } from '../../mocks/deferred';
 import { server } from '../../mocks/node';
 import { API_BASE } from './api-base';
 import { keysetList } from './keyset-list';
@@ -157,5 +158,75 @@ describe('keysetList', () => {
 
     expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(rows()).toEqual(['a1', 'a2']);
+  });
+
+  it('restarts from page one, keeping its rows until the answer lands', async () => {
+    const seen = serveThings();
+    const host = await renderHost();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Load more' }));
+    await waitFor(() => expect(rows()).toEqual(['a1', 'a2', 'a3']));
+
+    host.list.restart();
+
+    expect(host.list.loadingFirstPage()).toBe(true);
+    expect(rows()).toEqual(['a1', 'a2', 'a3']);
+    await waitFor(() => expect(rows()).toEqual(['a1', 'a2']));
+    expect(host.list.loadingFirstPage()).toBe(false);
+    expect(seen).toEqual(['a', 'a@2', 'a']);
+  });
+
+  it('fetches page one again on every restart', async () => {
+    const seen = serveThings();
+    const host = await renderHost();
+    await waitFor(() => expect(rows()).toEqual(['a1', 'a2']));
+
+    for (const fetched of [2, 3]) {
+      host.list.restart();
+      await waitFor(() => expect(host.list.loading()).toBe(false));
+      expect(seen).toHaveLength(fetched);
+    }
+  });
+
+  it('drops the answer it was waiting for when it restarts', async () => {
+    const stale = held();
+    server.use(
+      http.get(
+        '*/api/internal/things',
+        () => stale.answer(() => HttpResponse.json({ things: ['stale'], next_cursor: null })),
+        { once: true },
+      ),
+    );
+    const host = await renderHost();
+    await stale.requested;
+    serveThings();
+
+    host.list.restart();
+    await waitFor(() => expect(rows()).toEqual(['a1', 'a2']));
+    stale.release();
+    await stale.answered;
+
+    expect(rows()).toEqual(['a1', 'a2']);
+  });
+
+  it('tells loading a further page from loading the first', async () => {
+    serveThings();
+    const host = await renderHost();
+    expect(host.list.loadingFirstPage()).toBe(true);
+    const button = await screen.findByRole('button', { name: 'Load more' });
+    const next = held();
+    server.use(
+      http.get('*/api/internal/things', () =>
+        next.answer(() => HttpResponse.json({ things: ['a3'], next_cursor: null })),
+      ),
+    );
+
+    await userEvent.setup().click(button);
+    await next.requested;
+
+    expect(host.list.loading()).toBe(true);
+    expect(host.list.loadingFirstPage()).toBe(false);
+    next.release();
+    await waitFor(() => expect(rows()).toEqual(['a1', 'a2', 'a3']));
   });
 });

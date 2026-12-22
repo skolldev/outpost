@@ -35,7 +35,6 @@ import {
 
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters, environmentPhrase } from '../../core/filters';
-import { IssueStatusChanges, MUTED, RESOLVED, UNRESOLVED } from '../../core/issue-status';
 import {
   ISSUE_LIST_PARAMS,
   IssueListSort,
@@ -45,8 +44,9 @@ import {
   issueTimeFilters,
 } from '../../core/issue-list';
 import { IssueTrail } from '../../core/issue-trail';
+import { IssueTriage, TriageAction, TriageChange } from '../../core/issue-triage';
 import { KeysetRequest, keysetList } from '../../core/keyset-list';
-import { Issue, IssueDetail, IssueFilters, IssuePage, IssueState } from '../../core/models';
+import { Issue, IssueDetail, IssueFilters, IssuePage } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
 import { releaseOptions } from '../../core/release-options';
 import { toQueryParams } from '../../core/query-params';
@@ -114,7 +114,7 @@ export class IssuesPage {
   private readonly projects = inject(ProjectsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly trail = inject(IssueTrail);
-  private readonly statusChanges = inject(IssueStatusChanges);
+  private readonly issueTriage = inject(IssueTriage);
   private readonly injector = inject(Injector);
   private readonly searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
 
@@ -169,10 +169,17 @@ export class IssuesPage {
   readonly nextCursor = this.list.nextCursor;
   readonly failed = this.list.failed;
 
-  readonly statusPending = this.statusChanges.pending;
+  readonly statusPending = this.issueTriage.pending;
   private readonly removed = linkedSignal<unknown, Map<number, RemovedRow>>({
     source: () => this.request(),
     computation: () => new Map(),
+  });
+
+  private triageReload: TriageReload | null = null;
+
+  readonly triageAnnouncement = linkedSignal({
+    source: this.statusPending,
+    computation: () => '',
   });
 
   readonly selected = linkedSignal<unknown, ReadonlySet<number>>({
@@ -190,8 +197,8 @@ export class IssuesPage {
     if (count === 0) return '';
     return count === 1 ? '1 issue selected.' : `${count} issues selected.`;
   });
-  readonly resolvePlan = computed(() => resolvePlan(this.selectedIssues()));
-  readonly mutePlan = computed(() => mutePlan(this.selectedIssues()));
+  readonly resolvePlan = computed(() => this.issueTriage.plan(this.selectedIssues(), 'resolve'));
+  readonly mutePlan = computed(() => this.issueTriage.plan(this.selectedIssues(), 'mute'));
 
   private readonly anyIssue = httpResource<IssuePage>(() =>
     this.issues().length === 0 && !this.loading()
@@ -245,12 +252,14 @@ export class IssuesPage {
   });
 
   constructor() {
+    this.issueTriage.onChanged((change) => this.onTriaged(change));
     afterRenderEffect(() => {
       const issues = this.issues();
       const nextPage = this.nextPage();
-      if (issues.length === 0 || this.loading()) return;
+      if (this.loading()) return;
       untracked(() => {
-        if (this.stillLoadingTowardsReturn()) return;
+        if (this.triageReload && this.triageReload.request !== this.request()) this.endReturn();
+        if (issues.length === 0 || this.stillLoadingTowardsReturn()) return;
         this.trail.record(
           issues.map((issue) => issue.id),
           nextPage,
@@ -293,13 +302,52 @@ export class IssuesPage {
     this.selected.set(new Set());
   }
 
-  triage(kind: 'resolve' | 'mute'): void {
-    const targets = this.triageTargets();
-    const plan = kind === 'resolve' ? resolvePlan(targets) : mutePlan(targets);
-    if (!plan) return;
-    void this.statusChanges.change(plan.issues, plan.target, (updated) =>
-      this.applyUpdates(updated),
+  triage(action: TriageAction): void {
+    const plan = this.issueTriage.plan(this.triageTargets(), action);
+    if (plan) void this.issueTriage.apply(plan);
+  }
+
+  private onTriaged({ issues, outcome }: TriageChange): void {
+    this.triageAnnouncement.set(`${outcome.message} ${outcome.consequence}`);
+    const changed = new Set(issues.map((issue) => issue.id));
+    this.selected.update((current) => new Set([...current].filter((id) => !changed.has(id))));
+    const unlisted = issues.filter((issue) => !this.holdsRowOf(issue));
+    const missing = unlisted.find((issue) => this.belongs(issue));
+    const answerMayPredateChange =
+      this.list.loadingFirstPage() || (this.loading() && unlisted.length > 0);
+    const focused = this.focusedIssueId();
+    this.applyUpdates(issues);
+    if (missing || answerMayPredateChange) this.reloadShowing(missing, focused);
+  }
+
+  private reloadShowing(missing: IssueDetail | undefined, focused: number | null): void {
+    const returnTo = missing?.id ?? focused;
+    if (returnTo !== null) this.trail.leftFrom(returnTo);
+    this.triageReload = { request: this.request(), focused };
+    this.list.restart();
+  }
+
+  private belongs(issue: IssueDetail): boolean {
+    const status = this.status();
+    return status === '' || issue.status === status;
+  }
+
+  private holdsRowOf(issue: IssueDetail): boolean {
+    return this.removed().has(issue.id) || this.issues().some((row) => row.id === issue.id);
+  }
+
+  private focusIsFree(): boolean {
+    const active = document.activeElement;
+    return (
+      active === null ||
+      active === document.body ||
+      active.matches('a[data-issue-link], [data-sonner-toaster] *')
     );
+  }
+
+  private endReturn(): void {
+    this.trail.returned();
+    this.triageReload = null;
   }
 
   private triageTargets(): Issue[] {
@@ -315,8 +363,6 @@ export class IssuesPage {
   }
 
   private applyUpdates(updated: readonly IssueDetail[]): void {
-    const status = this.status();
-    const belongs = (issue: IssueDetail) => status === '' || issue.status === status;
     const focusedId = this.focusedIssueId();
     const original = this.issues();
     const rows = [...original];
@@ -328,7 +374,7 @@ export class IssuesPage {
     );
     for (const issue of byOriginalPlace) {
       const index = rows.findIndex((row) => row.id === issue.id);
-      if (index >= 0 && belongs(issue)) {
+      if (index >= 0 && this.belongs(issue)) {
         rows[index] = withState(rows[index], issue);
       } else if (index >= 0) {
         this.removed().set(issue.id, {
@@ -337,7 +383,7 @@ export class IssuesPage {
         });
         rows.splice(index, 1);
         focusLost ||= issue.id === focusedId;
-      } else if (belongs(issue)) {
+      } else if (this.belongs(issue)) {
         const gone = this.removed().get(issue.id);
         if (!gone) continue;
         this.removed().delete(issue.id);
@@ -346,8 +392,6 @@ export class IssuesPage {
       }
     }
     this.issues.set(rows);
-    const changed = new Set(updated.map((issue) => issue.id));
-    this.selected.update((current) => new Set([...current].filter((id) => !changed.has(id))));
     if (reinserted.length > 0) {
       this.afterRender(() => this.focusIssue(reinserted[0]));
     } else if (focusLost) {
@@ -433,7 +477,7 @@ export class IssuesPage {
       case 'mute':
         return () => this.triage('mute');
       case 'undo':
-        return this.statusChanges.canUndo() ? () => void this.statusChanges.undo() : null;
+        return this.issueTriage.canUndo() ? () => void this.issueTriage.undo() : null;
       case 'clearSelection':
         return this.selected().size > 0 ? () => this.clearSelection() : null;
       case 'unresolvedTab':
@@ -463,18 +507,17 @@ export class IssuesPage {
 
   private stillLoadingTowardsReturn(): boolean {
     const candidates = this.trail.returnCandidates();
-    if (candidates.length === 0) return false;
     const links = this.rowLinks();
-    const link = candidates
-      .map((id) => links.find((l) => l.dataset['issueId'] === String(id)))
-      .find((found) => found !== undefined);
-    if (link) {
-      link.focus();
-    } else if (this.nextCursor() && links.length < this.trail.returnDepth()) {
+    const linkTo = (id: number | null | undefined) =>
+      links.find((link) => link.dataset['issueId'] === String(id));
+    const link = candidates.map(linkTo).find((found) => found !== undefined);
+    if (!link && this.nextCursor() && links.length < this.trail.returnDepth()) {
       this.list.loadMore();
       return true;
     }
-    this.trail.returned();
+    const target = link ?? linkTo(this.triageReload?.focused);
+    if (!this.triageReload || this.focusIsFree()) target?.focus();
+    this.endReturn();
     return false;
   }
 
@@ -579,32 +622,14 @@ const LIST_SHORTCUTS: readonly ShortcutGroup[] = [
   { title: 'Help', shortcuts: [LIST_KEYS.help] },
 ];
 
-interface TriagePlan {
-  readonly issues: readonly Issue[];
-  readonly target: IssueState;
-}
-
 interface RemovedRow {
   readonly row: Issue;
   readonly index: number;
 }
 
-function resolvePlan(issues: readonly Issue[]): TriagePlan | null {
-  const candidates = issues.filter((issue) => issue.status !== 'muted');
-  if (candidates.length === 0) return null;
-  if (candidates.every((issue) => issue.status === 'resolved')) {
-    return { issues: candidates, target: UNRESOLVED };
-  }
-  return {
-    issues: candidates.filter((issue) => issue.status !== 'resolved'),
-    target: RESOLVED,
-  };
-}
-
-function mutePlan(issues: readonly Issue[]): TriagePlan | null {
-  if (issues.length === 0) return null;
-  if (issues.every((issue) => issue.status === 'muted')) return { issues, target: UNRESOLVED };
-  return { issues: issues.filter((issue) => issue.status !== 'muted'), target: MUTED };
+interface TriageReload {
+  readonly request: KeysetRequest;
+  readonly focused: number | null;
 }
 
 function withState(row: Issue, updated: IssueDetail): Issue {

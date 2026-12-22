@@ -7,6 +7,7 @@ export interface Outcome {
 }
 
 export const UNDO_WINDOW_MS = 10_000;
+const ERROR_MS = 10_000;
 
 @Injectable({ providedIn: 'root' })
 export class Feedback {
@@ -18,7 +19,7 @@ export class Feedback {
     return toast.success(message, {
       description: consequence,
       duration: UNDO_WINDOW_MS,
-      action: { label: 'Undo', onClick: () => undo() },
+      action: undoButton(undo),
     });
   }
 
@@ -26,7 +27,14 @@ export class Feedback {
     toast.dismiss(id);
   }
 
-  error(message: string): void {
-    toast.error(message, { duration: 10_000 });
+  error(message: string, undo?: () => void): string | number {
+    return toast.error(
+      message,
+      undo ? { duration: UNDO_WINDOW_MS, action: undoButton(undo) } : { duration: ERROR_MS },
+    );
   }
+}
+
+function undoButton(undo: () => void) {
+  return { label: 'Undo', onClick: () => undo() };
 }

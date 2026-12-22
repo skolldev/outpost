@@ -48,7 +48,7 @@ class TransactionsTest {
 
 	@Test
 	void aTransactionCostsItsOwnRowPlusOnePerChildSpan() {
-		RowBudget budget = budget(10);
+		BatchBudget budget = budget(10);
 
 		pending.add(transaction(4));
 
@@ -58,7 +58,7 @@ class TransactionsTest {
 
 	@Test
 	void aTransactionThatDoesNotFitWhatIsLeftFlushesFirstRatherThanSplitting() {
-		RowBudget budget = budget(10);
+		BatchBudget budget = budget(10);
 		pending.add(transaction(4));
 
 		pending.add(transaction(6));
@@ -70,7 +70,7 @@ class TransactionsTest {
 
 	@Test
 	void aTransactionThatExactlyFillsWhatIsLeftIsHeldAndFlushedWithTheRest() {
-		RowBudget budget = budget(10);
+		BatchBudget budget = budget(10);
 		pending.add(transaction(4));
 
 		pending.add(transaction(4));
@@ -82,7 +82,7 @@ class TransactionsTest {
 
 	@Test
 	void aTransactionLargerThanTheBudgetIsStoredWithItsFirstSpansAndTheRestAsSpans() {
-		RowBudget budget = budget(4);
+		BatchBudget budget = budget(4);
 
 		pending.add(transaction(10));
 		budget.flush();
@@ -98,7 +98,7 @@ class TransactionsTest {
 
 	@Test
 	void aBudgetOfOneStillStoresATransactionAndEverySpan() {
-		RowBudget budget = budget(1);
+		BatchBudget budget = budget(1);
 
 		pending.add(transaction(2));
 		budget.flush();
@@ -110,7 +110,7 @@ class TransactionsTest {
 
 	@Test
 	void streamedSegmentsAreStoredAsTransactionsAndTheirSpansAsSpansInOneFlush() {
-		RowBudget budget = budget(100);
+		BatchBudget budget = budget(100);
 
 		pending.add(spanBatch(5));
 		budget.flush();
@@ -125,7 +125,7 @@ class TransactionsTest {
 
 	@Test
 	void aSpanBatchLargerThanWhatIsLeftIsProcessedInSlicesSizedToFit() {
-		RowBudget budget = budget(4);
+		BatchBudget budget = budget(4);
 		pending.add(transaction(0));
 
 		pending.add(spanBatch(10));
@@ -137,7 +137,7 @@ class TransactionsTest {
 
 	@Test
 	void anUnprocessableTransactionIsCountedAsAPipelineDropAndNothingIsHeld() {
-		RowBudget budget = budget(10);
+		BatchBudget budget = budget(10);
 		ObjectNode payload = JsonNodeFactory.instance.objectNode();
 		payload.put("transaction", "no trace context");
 
@@ -161,7 +161,7 @@ class TransactionsTest {
 
 	@Test
 	void aStoreFailureDropsTheWholeBatchWithoutThrowing() {
-		RowBudget budget = budget(10);
+		BatchBudget budget = budget(10);
 		doThrow(new IllegalStateException("database unavailable")).when(store).store(any());
 
 		pending.add(transaction(0));
@@ -172,8 +172,36 @@ class TransactionsTest {
 		assertThat(timerCount("outpost.ingest.store", "transaction")).isZero();
 	}
 
-	private RowBudget budget(int maxRows) {
-		RowBudget budget = new RowBudget(maxRows, rows -> {
+	@Test
+	void transactionsAreStoredEarlyOnceTheyAndTheirSpansHoldTooMuchHeap() {
+		ProcessedTransaction processed = new TransactionPipeline().process(transaction(20));
+		budget(new BatchLimits(1_000, 2 * processed.heapBytes()));
+
+		pending.add(transaction(20));
+		assertThat(flushes).isEmpty();
+		pending.add(transaction(20));
+
+		assertThat(flushes).containsExactly(42);
+	}
+
+	@Test
+	void streamedSpansAreStoredEarlyOnceTheyHoldTooMuchHeap() {
+		BatchBudget budget = budget(new BatchLimits(1_000, 1));
+
+		pending.add(spanBatch(4));
+		budget.flush();
+
+		assertThat(flushes).containsExactly(1, 1, 1, 1);
+		assertThat(storedTransactions).hasSize(1);
+		assertThat(storedSpans).hasSize(3);
+	}
+
+	private BatchBudget budget(int maxRows) {
+		return budget(new BatchLimits(maxRows, Long.MAX_VALUE));
+	}
+
+	private BatchBudget budget(BatchLimits limits) {
+		BatchBudget budget = new BatchBudget(limits, rows -> {
 			flushes.add(rows);
 			pending.store();
 		});

@@ -1,3 +1,4 @@
+<p role="status" class="sr-only">{{ announcement() }}</p>
 @if (issue(); as issue) {
   <div class="mb-6">
     <div class="flex items-center justify-between gap-4">
@@ -212,50 +213,37 @@
         } @else if (eventProblem() === null) {
           <ng-container [ngTemplateOutlet]="relatedSkeleton" />
         }
-        <p role="status" class="sr-only">{{ announcement() }}</p>
       </div>
       <div
         class="flex shrink-0 items-center gap-2 self-start lg:col-start-2 lg:row-start-1 lg:justify-self-end"
       >
-        @if (issue.status === 'muted') {
-          <button
-            hlmBtn
-            size="sm"
-            variant="outline"
-            [attr.aria-keyshortcuts]="ariaKeys(keys.mute)"
-            [hlmTooltip]="statusHint(issue, muteTarget(issue), keys.mute)"
-            [attr.aria-description]="statusHint(issue, muteTarget(issue), keys.mute)"
-            [disabled]="statusPending()"
-            (click)="setStatus(muteTarget(issue))"
-          >
-            Unmute
-            <kbd hlmKbd aria-hidden="true">{{ keys.mute.keys[0] }}</kbd>
-          </button>
-        } @else {
+        @if (resolvePlan(); as plan) {
           <button
             hlmBtn
             size="sm"
             [variant]="issue.status === 'resolved' ? 'outline' : 'default'"
             [attr.aria-keyshortcuts]="ariaKeys(keys.resolve)"
-            [hlmTooltip]="statusHint(issue, resolveTarget(issue), keys.resolve)"
-            [attr.aria-description]="statusHint(issue, resolveTarget(issue), keys.resolve)"
+            [hlmTooltip]="statusHint(plan, keys.resolve)"
+            [attr.aria-description]="statusHint(plan, keys.resolve)"
             [disabled]="statusPending()"
-            (click)="setStatus(resolveTarget(issue))"
+            (click)="apply(plan)"
           >
             {{ issue.status === 'resolved' ? 'Unresolve' : 'Resolve' }}
             <kbd hlmKbd aria-hidden="true">{{ keys.resolve.keys[0] }}</kbd>
           </button>
+        }
+        @if (mutePlan(); as plan) {
           <button
             hlmBtn
             size="sm"
             variant="outline"
             [attr.aria-keyshortcuts]="ariaKeys(keys.mute)"
-            [hlmTooltip]="statusHint(issue, muteTarget(issue), keys.mute)"
-            [attr.aria-description]="statusHint(issue, muteTarget(issue), keys.mute)"
+            [hlmTooltip]="statusHint(plan, keys.mute)"
+            [attr.aria-description]="statusHint(plan, keys.mute)"
             [disabled]="statusPending()"
-            (click)="setStatus(muteTarget(issue))"
+            (click)="apply(plan)"
           >
-            Mute
+            {{ issue.status === 'muted' ? 'Unmute' : 'Mute' }}
             <kbd hlmKbd aria-hidden="true">{{ keys.mute.keys[0] }}</kbd>
           </button>
         }
@@ -272,7 +260,7 @@
         <ng-template #statusMenu>
           <hlm-dropdown-menu class="w-52">
             @if (issue.drops_new_events) {
-              <button hlmDropdownMenuItem (triggered)="setStatus(MUTED)">
+              <button hlmDropdownMenuItem (triggered)="setDropping(false)">
                 Store new events again
               </button>
             } @else {

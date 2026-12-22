@@ -132,6 +132,11 @@ Default: `5000`
 How many rows one database transaction writes at most. Each event, log record, transaction and span is
 one row.
 
+:::since{version="next"}
+A worker also writes earlier when the telemetry it holds takes too much memory. All workers together hold
+at most a sixteenth of the Java heap.
+:::
+
 ### `OUTPOST_INGEST_SHUTDOWN_TIMEOUT`
 
 Default: `25s`

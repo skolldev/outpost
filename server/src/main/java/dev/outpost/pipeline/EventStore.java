@@ -1,7 +1,5 @@
 package dev.outpost.pipeline;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import dev.outpost.db.PartitionManager;
 import dev.outpost.ingest.IngestMetrics;
 import dev.outpost.notifications.NotificationOccurrence;
@@ -100,7 +98,6 @@ public class EventStore {
 	private final JdbcTemplate jdbc;
 	private final TransactionTemplate transaction;
 	private final PartitionManager partitions;
-	private final ObjectMapper mapper;
 	private final EventIssueLock eventIssueLock;
 	private final NotificationPublisher notifications;
 	private final IngestMetrics metrics;
@@ -108,12 +105,11 @@ public class EventStore {
 	private final IssueAggregates issues;
 
 	public EventStore(JdbcTemplate jdbc, PlatformTransactionManager transactionManager, PartitionManager partitions,
-			ObjectMapper mapper, EventIssueLock eventIssueLock, NotificationPublisher notifications,
-			IngestMetrics metrics, TelemetryOrigins origins) {
+			EventIssueLock eventIssueLock, NotificationPublisher notifications, IngestMetrics metrics,
+			TelemetryOrigins origins) {
 		this.jdbc = jdbc;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.partitions = partitions;
-		this.mapper = mapper;
 		this.eventIssueLock = eventIssueLock;
 		this.notifications = notifications;
 		this.metrics = metrics;
@@ -194,7 +190,7 @@ public class EventStore {
 		List<Object[]> eventRows = batch.stream()
 			.map(event -> new Object[] { event.id(), event.projectId(), issueIds.get(event.fingerprint()),
 					event.environment(), event.release(), Timestamp.from(event.timestamp()), event.traceId(),
-					event.level(), event.message(), event.exceptionType(), event.userIdent(), json(event),
+					event.level(), event.message(), event.exceptionType(), event.userIdent(), event.data(),
 					event.rawGzip(), event.symbolicationStatus() })
 			.toList();
 		jdbc.batchUpdate(EVENT_INSERT, eventRows);
@@ -265,14 +261,5 @@ public class EventStore {
 			jdbc.execute("SET LOCAL plan_cache_mode = DEFAULT");
 		}
 		return stored;
-	}
-
-	private String json(ProcessedEvent event) {
-		try {
-			return mapper.writeValueAsString(event.data());
-		}
-		catch (JacksonException e) {
-			throw new IllegalStateException("event data not serializable", e);
-		}
 	}
 }

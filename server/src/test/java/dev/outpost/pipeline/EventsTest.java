@@ -39,7 +39,7 @@ class EventsTest {
 
 	@Test
 	void eachEventCostsOneRowAndIsStoredWhenTheBudgetFlushes() {
-		RowBudget budget = budget(2);
+		BatchBudget budget = budget(2);
 		ProcessedEvent first = processed();
 		ProcessedEvent second = processed();
 		when(pipeline.process(any())).thenReturn(first, second);
@@ -55,7 +55,7 @@ class EventsTest {
 
 	@Test
 	void anUnprocessableEventIsCountedAsAPipelineDropAndNothingIsHeld() {
-		RowBudget budget = budget(5);
+		BatchBudget budget = budget(5);
 		when(pipeline.process(any())).thenThrow(new IllegalArgumentException("bad event"));
 
 		pending.add(item());
@@ -66,8 +66,26 @@ class EventsTest {
 		verifyNoInteractions(store);
 	}
 
-	private RowBudget budget(int maxRows) {
-		RowBudget budget = new RowBudget(maxRows, rows -> pending.store());
+	@Test
+	void eventsAreStoredEarlyOnceTheirJsonAndRawPayloadHoldTooMuchHeap() {
+		budget(new BatchLimits(100, 10_000));
+		ProcessedEvent json = processed("x".repeat(4_000), null);
+		ProcessedEvent raw = processed("{}", new byte[5_500]);
+		when(pipeline.process(any())).thenReturn(json, raw);
+
+		pending.add(item());
+		assertThat(stored).isEmpty();
+		pending.add(item());
+
+		assertThat(stored).containsExactly(List.of(json, raw));
+	}
+
+	private BatchBudget budget(int maxRows) {
+		return budget(new BatchLimits(maxRows, Long.MAX_VALUE));
+	}
+
+	private BatchBudget budget(BatchLimits limits) {
+		BatchBudget budget = new BatchBudget(limits, rows -> pending.store());
 		pending = events.pending(budget);
 		return budget;
 	}
@@ -77,8 +95,12 @@ class EventsTest {
 	}
 
 	private static ProcessedEvent processed() {
+		return processed("{}", null);
+	}
+
+	private static ProcessedEvent processed(String data, byte[] rawGzip) {
 		return new ProcessedEvent(UUID.randomUUID(), 1, "production", null, NOW, null, "error", "m", null, "t", null,
-				"fp", null, null, null, null);
+				"fp", null, data, rawGzip, null);
 	}
 
 }
