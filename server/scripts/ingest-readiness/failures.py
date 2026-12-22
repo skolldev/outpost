@@ -38,7 +38,7 @@ def facts(b, load, before):
 
 def ready():
     try:
-        return urllib.request.urlopen("http://127.0.0.1:18080/readyz", timeout=5).status
+        return urllib.request.urlopen(host_url(8080, "/readyz"), timeout=5).status
     except urllib.error.HTTPError as e:
         return e.code
     except Exception as e:
@@ -46,19 +46,19 @@ def ready():
 
 
 def errors_logged():
-    log = subprocess.run(["docker", "logs", "or-app"], capture_output=True, text=True).stdout
+    log = subprocess.run(["docker", "logs", APP], capture_output=True, text=True).stdout
     return [re.sub(r"^\S+\s+", "", l)[:220] for l in log.splitlines() if " WARN " in l or " ERROR " in l]
 
 
 def database_paused(b):
     b.reset(); before = scrape(); seen = []
-    load = under_load(b, {"rate": 500, "seconds": 40}, [(2, lambda: sh("docker", "pause", "or-pg")), (12, lambda: seen.append((ready(), scrape()["depth"]))), (22, lambda: sh("docker", "unpause", "or-pg"))])
+    load = under_load(b, {"rate": 500, "seconds": 40}, [(2, lambda: sh("docker", "pause", PG)), (12, lambda: seen.append((ready(), scrape()["depth"]))), (22, lambda: sh("docker", "unpause", PG))])
     report(b.variant, "database paused 20 s", during=seen, **facts(b, load, before))
 
 
 def database_restarted(b):
     b.reset(); before = scrape(); seen = []
-    load = under_load(b, {"rate": 500, "seconds": 45}, [(2, lambda: sh("docker", "kill", "or-pg")), (8, lambda: seen.append((ready(), scrape()["depth"]))), (17, lambda: sh("docker", "start", "or-pg"))])
+    load = under_load(b, {"rate": 500, "seconds": 45}, [(2, lambda: sh("docker", "kill", PG)), (8, lambda: seen.append((ready(), scrape()["depth"]))), (17, lambda: sh("docker", "start", PG))])
     time.sleep(5); b.connect()
     began = time.time(); f = facts(b, load, before)
     report(b.variant, "database killed for 15 s", during=seen, drain_after_load_s=time.time() - began, log=errors_logged()[-4:], **f)
@@ -66,14 +66,14 @@ def database_restarted(b):
 
 def long_outage(b):
     b.reset(); before = scrape(); seen = []
-    load = under_load(b, {"rate": 300, "seconds": 110}, [(2, lambda: sh("docker", "kill", "or-pg")), (60, lambda: seen.append((ready(), scrape()["depth"]))), (77, lambda: sh("docker", "start", "or-pg"))])
+    load = under_load(b, {"rate": 300, "seconds": 110}, [(2, lambda: sh("docker", "kill", PG)), (60, lambda: seen.append((ready(), scrape()["depth"]))), (77, lambda: sh("docker", "start", PG))])
     time.sleep(5); b.connect()
     report(b.variant, "database killed for 75 s", during=seen, **facts(b, load, before))
 
 
 def slow_database(b):
     b.reset(); before = scrape(); depth = []
-    load = under_load(b, {"rate": 1500, "seconds": 35}, [(1, lambda: sh("docker", "update", "--cpus", "0.15", "or-pg")), (24, lambda: depth.append(scrape()["depth"])), (25, lambda: sh("docker", "update", "--cpus", "3", "or-pg"))])
+    load = under_load(b, {"rate": 1500, "seconds": 35}, [(1, lambda: sh("docker", "update", "--cpus", "0.15", PG)), (24, lambda: depth.append(scrape()["depth"])), (25, lambda: sh("docker", "update", "--cpus", "3", PG))])
     report(b.variant, "database throttled to 0.15 CPU for 24 s", depth_at_end_of_throttle=depth, **facts(b, load, before))
 
 
@@ -87,7 +87,7 @@ def saturated(variant):
         pid, key = b.projects[0].split(":")
         for _ in range(200):
             try:
-                urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:18080/api/{pid}/envelope/?sentry_key={key}", body, {"Content-Type": "application/x-sentry-envelope"}), timeout=5).read()
+                urllib.request.urlopen(urllib.request.Request(host_url(8080, f"/api/{pid}/envelope/?sentry_key={key}"), body, {"Content-Type": "application/x-sentry-envelope"}), timeout=5).read()
             except urllib.error.HTTPError as e:
                 headers.append((e.code, e.headers.get("Retry-After"), e.headers.get("X-Sentry-Rate-Limits"))); return
     load = under_load(b, {"rate": 1500, "seconds": 20}, [(0, lambda: hold.ask("BEGIN; LOCK TABLE issue IN ACCESS EXCLUSIVE MODE;")), (12, probe), (12.5, lambda: headers.append(("readyz", ready()))), (13, lambda: hold.ask("COMMIT;"))])
@@ -98,7 +98,7 @@ def saturated(variant):
 def malformed(b):
     b.reset(); before = scrape()
     pid, key = b.projects[0].split(":")
-    url = f"http://127.0.0.1:18080/api/{pid}/envelope/?sentry_key={key}"
+    url = host_url(8080, f"/api/{pid}/envelope/?sentry_key={key}")
 
     def post(body, gz=False):
         r = urllib.request.Request(url, body, {"Content-Type": "application/x-sentry-envelope", **({"Content-Encoding": "gzip"} if gz else {})})
@@ -122,18 +122,18 @@ def graceful_stop(b):
     b.reset()
     load = b.load({"mode": "closed", "count": 40000})
     queued = scrape()["depth"]
-    began = time.time(); sh("docker", "stop", "or-app"); took = time.time() - began
+    began = time.time(); sh("docker", "stop", APP); took = time.time() - began
     stored = int(b.sql.ask("SELECT count(*) FROM event")[0])
-    log = [l for l in subprocess.run(["docker", "logs", "or-app"], capture_output=True, text=True).stdout.splitlines() if "ingest" in l.lower()][-2:]
+    log = [l for l in subprocess.run(["docker", "logs", APP], capture_output=True, text=True).stdout.splitlines() if "ingest" in l.lower()][-2:]
     report(b.variant, "graceful stop with a backlog", acknowledged=load["statuses"], queued_at_stop=queued, stop_took_s=took, stored=stored, lost=load["statuses"].get("200", 0) - stored, spool_left=b.spool_files(), log=[l[:200] for l in log],
-           exit=sh("docker", "inspect", "-f", "{{.State.ExitCode}}", "or-app").strip())
+           exit=sh("docker", "inspect", "-f", "{{.State.ExitCode}}", APP).strip())
 
 
 def killed(variant):
     env = {"OUTPOST_INGEST_SPOOL_MAX_AGE": "30s", "OUTPOST_INGEST_SPOOL_SWEEP_INTERVAL": "5s"}
     b = Bench(variant, app_env=env).up(); b.warm(count=10000); b.reset()
     load = b.load({"mode": "closed", "count": 40000})
-    sh("docker", "kill", "or-app")
+    sh("docker", "kill", APP)
     files, stored = b.spool_files(), int(b.sql.ask("SELECT count(*) FROM event")[0])
     r = b.sql.ask("SELECT (SELECT count(*) FROM event)=coalesce(sum(event_count),0) FROM issue")[0]
     b.start_app(); after = b.load({"mode": "closed", "count": 2000}); time.sleep(50)

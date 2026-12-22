@@ -10,7 +10,7 @@ class Exhausted(Exception):
 
 
 def disk():
-    used, free = sh("docker", "exec", "or-probe", "df", "-k", "/spool").splitlines()[1].split()[2:4]
+    used, free = sh("docker", "exec", PROBE, "df", "-k", "/spool").splitlines()[1].split()[2:4]
     return int(used) / 1e6, int(free) / 1e6
 
 
@@ -39,10 +39,10 @@ if __name__ == "__main__":
               f" wait p99 {1000 * a['queue_wait_p0.99']:.0f} ms db {size:.1f} GB free {free:.0f} GB rejected {a['rejected']:.0f} dropped {a['dropped_store']:.0f} pending {a['hikari_pending']:.0f}", flush=True)
         if free < 9:
             print("STOPPING: disk nearly exhausted", flush=True)
-            sh("docker", "kill", "or-load", check=False)
+            sh("docker", "kill", LOAD, check=False)
 
     s = b.run("soak", {"mode": "open", "rate": rate, "seconds": seconds, **WORKLOAD}, projects=PROJECTS, sample_every=5, guard=guard, timeout=600)
     print(json.dumps({k: v for k, v in s.items() if k != "opts"}), flush=True)
-    open(os.path.join(EVIDENCE, "soak-app.log"), "w").write(subprocess.run(["docker", "logs", "or-app"], capture_output=True, text=True).stdout)
+    open(os.path.join(EVIDENCE, "soak-app.log"), "w").write(subprocess.run(["docker", "logs", APP], capture_output=True, text=True).stdout)
     __import__("shutil").copy(os.path.join(b.logs, "gc.log"), os.path.join(EVIDENCE, "soak-gc.log"))
     print("left running for inspection", flush=True)
