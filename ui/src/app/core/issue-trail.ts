@@ -69,8 +69,8 @@ export class IssueTrail {
     });
   }
 
-  async rebuildFor(issue: IssueDetail, stillShowing: () => boolean): Promise<Rebuilt | null> {
-    if (this.positionOf(issue.id)) return null;
+  async rebuildFor(issue: IssueDetail, stillShowing: () => boolean): Promise<boolean> {
+    if (this.positionOf(issue.id)) return false;
     const now = Date.now();
     const asked = this.view();
     let view = viewHolding(issue, asked, now);
@@ -84,7 +84,7 @@ export class IssueTrail {
       found: found !== null,
       issues_loaded: found?.ids.length ?? 0,
     });
-    if (!found || !stillShowing() || this.positionOf(issue.id)) return null;
+    if (!found || !stillShowing() || this.positionOf(issue.id)) return false;
     const params = viewParams(view);
     const widened = JSON.stringify(viewParams(asked)) !== JSON.stringify(params);
     if (widened) {
@@ -93,12 +93,10 @@ export class IssueTrail {
         queryParamsHandling: 'merge',
         replaceUrl: true,
       });
-      if (!stillShowing() || this.positionOf(issue.id)) return null;
+      if (!stillShowing() || this.positionOf(issue.id)) return false;
     }
     this.record(found.ids, found.nextPage, widened ? viewLabel(asked) : null);
-    return {
-      environmentsChanged: JSON.stringify(asked.environment) !== JSON.stringify(view.environment),
-    };
+    return true;
   }
 
   positionOf(id: number): IssuePosition | null {
@@ -200,10 +198,6 @@ export class IssueTrail {
     for (const name of DETAIL_ONLY_PARAMS) delete params[name];
     return JSON.stringify(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
   }
-}
-
-export interface Rebuilt {
-  readonly environmentsChanged: boolean;
 }
 
 function following(request: KeysetRequest, page: IssuePage): KeysetRequest | null {

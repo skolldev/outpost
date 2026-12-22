@@ -186,7 +186,7 @@
             }
           </p>
         }
-        @if (event(); as event) {
+        @if (viewing.event(); as event) {
           <nav
             aria-label="Related"
             class="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm [&_a]:rounded-sm [&_a]:text-primary [&_a]:underline-offset-4 [&_a]:outline-none [&_a]:hover:underline [&_a]:focus-visible:ring-3 [&_a]:focus-visible:ring-ring/50"
@@ -200,7 +200,7 @@
               <a [routerLink]="['/traces', event.trace_id]" [queryParams]="traceLink()">Trace →</a>
               <span aria-hidden="true" class="text-muted-foreground">·</span>
             }
-            @if (logScope(); as scope) {
+            @if (logs.scope(); as scope) {
               <a routerLink="/logs" [queryParams]="scope.link">{{ scope.linkLabel }} →</a>
             }
             @if (event.release) {
@@ -210,7 +210,7 @@
               >
             }
           </nav>
-        } @else if (eventProblem() === null) {
+        } @else if (viewing.problem() === null) {
           <ng-container [ngTemplateOutlet]="relatedSkeleton" />
         }
       </div>
@@ -300,15 +300,15 @@
     </div>
   </div>
 
-  @if (event(); as event) {
+  @if (viewing.event(); as event) {
     <div class="mb-4 flex flex-wrap items-center gap-2 border-t border-border pt-4 text-sm">
       <div hlmButtonGroup aria-label="Events">
         <button
           hlmBtn
           variant="outline"
           size="sm"
-          [disabled]="!event.next_event_id"
-          (click)="goToLatest()"
+          [disabled]="viewing.isLatest()"
+          (click)="viewing.goToLatest()"
         >
           « Latest
         </button>
@@ -319,7 +319,7 @@
           [disabled]="!event.next_event_id"
           [attr.aria-keyshortcuts]="ariaKeys(keys.newerEvent)"
           [title]="hint(keys.newerEvent)"
-          (click)="goTo(event.next_event_id!)"
+          (click)="viewing.goTo(event.next_event_id!)"
         >
           ‹ Newer
         </button>
@@ -330,7 +330,7 @@
           [disabled]="!event.prev_event_id"
           [attr.aria-keyshortcuts]="ariaKeys(keys.olderEvent)"
           [title]="hint(keys.olderEvent)"
-          (click)="goTo(event.prev_event_id!)"
+          (click)="viewing.goTo(event.prev_event_id!)"
         >
           Older ›
         </button>
@@ -360,277 +360,30 @@
       </span>
     </div>
 
-    @if (symbolicationWarning(); as warning) {
-      <div
-        hlmAlert
-        variant="destructive"
-        class="mb-4"
-        [style.background-color]="'var(--level-warn-bg)'"
-        [style.border-color]="'color-mix(in oklch, var(--level-warn) 40%, transparent)'"
-        [style.color]="'var(--level-warn)'"
-      >
-        <p hlmAlertTitle>
-          {{
-            warning.status === 'partial'
-              ? 'Some frames could not be symbolicated — source maps are missing.'
-              : 'This stack trace is minified — no matching source maps were found.'
-          }}
-        </p>
-        <div hlmAlertDescription>
-          @if (warning.missing.length > 0) {
-            <p class="mt-1 text-xs">Missing debug IDs:</p>
-            <ul class="mt-1 space-y-0.5 font-mono text-xs">
-              @for (miss of warning.missing; track miss.debug_id) {
-                <li>
-                  {{ miss.debug_id }} <span class="opacity-70">({{ miss.abs_path }})</span>
-                </li>
-              }
-            </ul>
-          }
-          <p class="mt-2 text-xs">
-            Upload source maps with
-            <code class="rounded bg-muted px-1 text-foreground"
-              >sentry-cli sourcemaps inject && sentry-cli sourcemaps upload</code
-            >
-            — see uploaded bundles on the
-            <a routerLink="/releases" [queryParams]="filters.linkParams()" class="underline"
-              >Releases</a
-            >
-            page.
-          </p>
-        </div>
-      </div>
-    }
-
-    @if (exceptions().length > 0) {
-      <section class="overflow-hidden rounded-lg border border-border bg-card mb-6">
-        <h2 class="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
-          Stacktrace
-        </h2>
-        @for (stack of stacks(); track $index) {
-          <div class="px-4 py-3">
-            <p class="mb-2 font-mono text-sm break-words">
-              <span class="font-semibold text-foreground">{{ stack.exception.type }}</span><span
-                class="text-muted-foreground"
-                >: {{ stack.exception.value }}</span
-              >
-            </p>
-            <div
-              class="overflow-x-auto rounded-md border border-border/60 bg-muted/40 font-mono text-xs"
-            >
-              @for (row of stack.rows; track $index) {
-                @if (row.kind === 'frame') {
-                  <ng-container
-                    [ngTemplateOutlet]="frameRow"
-                    [ngTemplateOutletContext]="{
-                      $implicit: row.frame,
-                      vendor: row.frame.in_app === false,
-                    }"
-                  />
-                } @else {
-                  <div class="border-b border-border/60 last:border-0">
-                    <button
-                      type="button"
-                      class="flex w-full items-center px-3 py-1.5 text-left font-sans text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-                      [attr.aria-expanded]="isRunOpen(row)"
-                      (click)="toggleVendorRun(row)"
-                    >
-                      <ng-icon
-                        name="lucideChevronRight"
-                        size="12"
-                        class="mr-1.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none"
-                        [class.rotate-90]="isRunOpen(row)"
-                      />
-                      {{ vendorRunLabel(row) }}
-                    </button>
-                    @if (isRunOpen(row)) {
-                      <div
-                        role="group"
-                        [attr.aria-label]="vendorRunLabel(row)"
-                        class="border-t border-border/60 pl-5"
-                      >
-                        @for (frame of row.frames; track $index) {
-                          <ng-container
-                            [ngTemplateOutlet]="frameRow"
-                            [ngTemplateOutletContext]="{ $implicit: frame, vendor: true }"
-                          />
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-              }
-            </div>
-          </div>
-        }
-      </section>
-    }
-
-    <ng-template #crumbCells let-crumb let-open="open">
-      <span class="w-24 shrink-0 font-mono text-muted-foreground tabular-nums">{{
-        crumbTime(crumb) | date: 'HH:mm:ss.SSS'
-      }}</span>
-      <span
-        class="w-24 shrink-0 text-muted-foreground"
-        [class]="open ? 'break-all' : 'truncate'"
-        [title]="open ? '' : crumb.category || crumb.type || ''"
-        >{{ crumb.category || crumb.type || '—' }}</span
-      >
-      <span
-        class="min-w-0 flex-1 text-foreground"
-        [class]="open ? 'break-words whitespace-pre-wrap' : 'truncate'"
-        [title]="open ? '' : crumbText(crumb)"
-        >{{ crumbText(crumb) }}
-        @if (open && crumb.message && crumbData(crumb).length > 0) {
-          <span
-            class="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono whitespace-normal text-muted-foreground"
-          >
-            @for (entry of crumbData(crumb); track entry[0]) {
-              <span>{{ entry[0] }}</span>
-              <span class="break-all text-foreground">{{ entry[1] }}</span>
-            }
-          </span>
-        }
-      </span>
-    </ng-template>
-
-    <ng-template #frameRow let-frame let-vendor="vendor">
-      <div class="border-b border-border/60 last:border-0" [class.bg-card]="!vendor">
-        <button
-          type="button"
-          class="flex w-full items-center px-3 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset disabled:cursor-default"
-          [class.hover:bg-muted]="hasContext(frame)"
-          [disabled]="!hasContext(frame)"
-          [attr.aria-expanded]="hasContext(frame) ? expandedFrames().has(frame) : null"
-          (click)="toggleFrame(frame)"
-        >
-          <span class="mr-1.5 inline-flex w-3 shrink-0 text-muted-foreground">
-            @if (hasContext(frame)) {
-              <ng-icon
-                name="lucideChevronRight"
-                size="12"
-                class="transition-transform duration-150 motion-reduce:transition-none"
-                [class.rotate-90]="expandedFrames().has(frame)"
-              />
-            }
-          </span>
-          <span class="min-w-0" [class]="vendor ? 'text-muted-foreground' : 'text-foreground'">
-            <span>{{ frame.module || frame.filename }}</span>
-            <span class="text-muted-foreground"> in </span>
-            <span [class.font-semibold]="!vendor">{{ frame.function || '?' }}</span>
-            @if (frame.lineno !== undefined) {
-              <span class="text-muted-foreground"> at line </span>
-              <span
-                >{{ frame.lineno }}{{ frame.colno !== undefined ? ':' + frame.colno : '' }}</span
-              >
-            }
-          </span>
-        </button>
-        @if (hasContext(frame) && expandedFrames().has(frame)) {
-          <div class="border-t border-border/60 bg-background/60 py-1">
-            @for (line of contextLines(frame); track line.no) {
-              <div
-                class="flex gap-3 px-3 leading-5"
-                [style.background-color]="line.current ? currentLineTint() : null"
-              >
-                <span
-                  class="w-10 shrink-0 select-none text-right tabular-nums"
-                  [class]="line.current ? 'text-foreground' : 'text-muted-foreground'"
-                  >{{ line.no }}</span
-                >
-                <span
-                  class="whitespace-pre"
-                  [class]="line.current ? 'text-foreground' : 'text-muted-foreground'"
-                  >{{ line.text }}</span
-                >
-              </div>
-            }
-          </div>
-        }
-      </div>
-    </ng-template>
-
-    @if (exceptions().length === 0 && event.message) {
-      <section class="overflow-hidden rounded-lg border border-border bg-card mb-6 p-4">
-        <h2 class="mb-2 text-sm font-semibold text-foreground">Message</h2>
-        <p class="font-mono text-sm text-muted-foreground">{{ event.message }}</p>
-      </section>
-    }
-
-    <div class="grid gap-6 lg:grid-cols-2">
-      @if (breadcrumbs().length > 0) {
-        <section class="overflow-hidden rounded-lg border border-border bg-card">
-          <h2 class="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
-            Breadcrumbs
-          </h2>
-          <div
-            role="region"
-            aria-label="Breadcrumbs"
-            tabindex="0"
-            class="max-h-96 overflow-y-auto focus-visible:-outline-offset-2"
-          >
-            @for (crumb of breadcrumbs(); track $index) {
-              @let open = expandedCrumbs().has(crumb);
-              <div class="border-b border-border/60 text-xs last:border-0">
-                @if (crumbExpandable(crumb)) {
-                  <button
-                    type="button"
-                    class="flex w-full gap-3 px-4 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-                    [attr.aria-expanded]="open"
-                    (click)="toggleCrumb(crumb)"
-                  >
-                    <ng-container
-                      [ngTemplateOutlet]="crumbCells"
-                      [ngTemplateOutletContext]="{ $implicit: crumb, open }"
-                    />
-                    <ng-icon
-                      name="lucideChevronRight"
-                      size="12"
-                      aria-hidden="true"
-                      class="mt-0.5 ml-auto shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none"
-                      [class.rotate-90]="open"
-                    />
-                  </button>
-                } @else {
-                  <div class="flex gap-3 px-4 py-1.5">
-                    <ng-container
-                      [ngTemplateOutlet]="crumbCells"
-                      [ngTemplateOutletContext]="{ $implicit: crumb, open: false }"
-                    />
-                  </div>
-                }
-              </div>
-            }
-          </div>
-        </section>
-      }
-
-      <section
-        class="overflow-hidden rounded-lg border border-border bg-card"
-        [class.lg:col-span-2]="breadcrumbs().length === 0"
-      >
+    <app-event-contents [event]="event" [level]="issue.level">
+      <section class="overflow-hidden rounded-lg border border-border bg-card">
         <div class="flex items-center justify-between border-b border-border px-4 py-2">
           <button
             type="button"
             class="flex items-center gap-1.5 rounded-sm text-sm font-semibold text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            [attr.aria-expanded]="logsOpen()"
-            (click)="toggleLogs()"
+            [attr.aria-expanded]="logs.open()"
+            (click)="logs.toggle()"
           >
             <ng-icon
               name="lucideChevronRight"
               size="12"
               class="text-muted-foreground transition-transform duration-150 motion-reduce:transition-none"
-              [class.rotate-90]="logsOpen()"
+              [class.rotate-90]="logs.open()"
             />
             Logs around this event
-            <span class="font-normal text-muted-foreground">({{ logScope()?.panelNote }})</span>
+            <span class="font-normal text-muted-foreground">({{ logs.scope()?.panelNote }})</span>
           </button>
         </div>
-        @if (logsOpen()) {
-          @if (eventLogs(); as records) {
+        @if (logs.open()) {
+          @if (logs.records(); as records) {
             @if (records.length === 0) {
               <p class="px-4 py-6 text-center text-sm text-muted-foreground">
-                No log records found {{ logScope()?.noneFound }}.
+                No log records found {{ logs.scope()?.noneFound }}.
               </p>
             } @else {
               <div
@@ -662,12 +415,12 @@
                 }
               </div>
             }
-          } @else if (logsFailed()) {
+          } @else if (logs.failed()) {
             <div
               class="flex items-center justify-center gap-3 px-4 py-6 text-sm text-muted-foreground"
             >
               <p>Couldn’t load the logs around this event.</p>
-              <button hlmBtn size="sm" variant="outline" (click)="retryLogs()">Try again</button>
+              <button hlmBtn size="sm" variant="outline" (click)="logs.retry()">Try again</button>
             </div>
           } @else {
             <div class="space-y-2 px-4 py-3">
@@ -683,73 +436,22 @@
           }
         }
       </section>
-    </div>
-
-    <section class="mt-6 overflow-hidden rounded-lg border border-border bg-card">
-      <h2 class="border-b border-border px-4 py-2 text-sm font-semibold text-foreground">
-        Tags & context
-      </h2>
-      <div class="px-4 py-3 text-xs">
-        @if (tags().length > 0) {
-          <div class="mb-3 flex flex-wrap gap-1.5">
-            @for (tag of tags(); track tag[0]) {
-              @if (tagLink(tag[0], tag[1]); as link) {
-                <a
-                  hlmBadge
-                  variant="outline"
-                  class="font-mono font-normal outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-                  [routerLink]="link.path"
-                  [queryParams]="link.params"
-                >
-                  <span class="text-muted-foreground">{{ tag[0] }}:</span>
-                  <span class="text-primary">{{ tag[1] }}</span>
-                </a>
-              } @else {
-                <span hlmBadge variant="outline" class="font-mono font-normal">
-                  <span class="text-muted-foreground">{{ tag[0] }}:</span>
-                  <span class="text-foreground">{{ tag[1] }}</span>
-                </span>
-              }
-            }
-          </div>
-        }
-        @for (ctx of contexts(); track ctx.name) {
-          <div class="mb-2">
-            <h3 class="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">
-              {{ ctx.name }}
-            </h3>
-            <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-              @for (entry of ctx.entries; track entry[0]) {
-                <span class="text-muted-foreground">{{ entry[0] }}</span>
-                <span class="font-mono break-all text-foreground">{{ entry[1] }}</span>
-              }
-            </div>
-          </div>
-        }
-        @if (tags().length === 0 && contexts().length === 0) {
-          <p class="text-muted-foreground">No tags or contexts on this event.</p>
-        }
-      </div>
-    </section>
-  } @else if (eventProblem() === 'none') {
+    </app-event-contents>
+  } @else if (viewing.problem() === 'none') {
     <p class="py-8 text-center text-sm text-muted-foreground">
-      @if (filters.environments().length > 0) {
-        No events in {{ filters.environments().join(', ') }}.
-      } @else {
-        This issue has no stored events.
-      }
+      {{ viewing.noneFound() }}
     </p>
-  } @else if (eventProblem() === 'missing') {
+  } @else if (viewing.problem() === 'missing') {
     <div class="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
       <p>That event isn’t stored any more, or it belongs to another issue.</p>
-      <button hlmBtn size="sm" variant="outline" (click)="goToLatest()">
+      <button hlmBtn size="sm" variant="outline" (click)="viewing.goToLatest()">
         Show the latest event
       </button>
     </div>
-  } @else if (eventProblem() === 'failed') {
+  } @else if (viewing.problem() === 'failed') {
     <div class="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
       <p>Couldn’t load this issue’s events.</p>
-      <button hlmBtn size="sm" variant="outline" (click)="showEvent()">Try again</button>
+      <button hlmBtn size="sm" variant="outline" (click)="viewing.retry()">Try again</button>
     </div>
   } @else {
     <p class="sr-only">Loading event…</p>

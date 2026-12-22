@@ -685,33 +685,6 @@ describe('IssueDetailPage', () => {
       expect(screen.queryByRole('button', { name: /ok/ })).not.toBeInTheDocument();
     });
 
-    it('expands a breadcrumb whose message hides its data, however short', async () => {
-      seedCrumbs([{ category: 'http', message: 'ok', data: { url: '/a' } }]);
-      await renderDetail();
-
-      expect(await screen.findByRole('button', { name: /ok/ })).toBeInTheDocument();
-    });
-
-    it('expands a breadcrumb whose data alone runs long', async () => {
-      seedCrumbs([{ category: 'http', data: { url: '/a'.repeat(40) } }]);
-      await renderDetail();
-
-      expect(await screen.findByRole('button', { name: /url=/ })).toBeInTheDocument();
-    });
-
-    it('leaves a breadcrumb that fits as plain text', async () => {
-      seedCrumbs([
-        { category: 'ui.click', message: 'button#pay' },
-        { category: 'abcdefghijklmn', message: 'a'.repeat(40) },
-      ]);
-      await renderDetail();
-
-      await screen.findByText('button#pay');
-      expect(
-        screen.queryByRole('button', { name: /button#pay|abcdefghijklmn/ }),
-      ).not.toBeInTheDocument();
-    });
-
     it('collapses expanded breadcrumbs when another event is shown', async () => {
       const older: EventDetail = { ...EVENT, id: 'evt-0', next_event_id: 'evt-1' };
       const long = { category: 'navigation.history', message: 'x' };
@@ -992,25 +965,6 @@ describe('IssueDetailPage', () => {
     expect(screen.getByText('checkout()')).toBeInTheDocument();
   });
 
-  it('opens the in-app frame of a bare exception array over a newer vendor frame', async () => {
-    const frames = [
-      frame('checkout', true, { context_line: 'checkout()' }),
-      frame('invokeTask', false, { context_line: 'invoke()' }),
-    ];
-    seedHandlers(ISSUE, {
-      ...EVENT,
-      data: { exception: [{ type: 'TypeError', value: 'x', stacktrace: { frames } }] },
-    });
-    await renderDetail();
-
-    expect(await screen.findByText('checkout()')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '1 vendor frame' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
-    expect(screen.queryByText('invoke()')).not.toBeInTheDocument();
-  });
-
   it('shows an event whose exception lists no values', async () => {
     seedHandlers(ISSUE, { ...EVENT, data: { exception: {} } });
     await renderDetail();
@@ -1018,15 +972,6 @@ describe('IssueDetailPage', () => {
     expect(await screen.findByText('evt-1')).toBeInTheDocument();
     expect(screen.queryByText('Loading event…')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Stacktrace' })).not.toBeInTheDocument();
-  });
-
-  it('shows every frame when the SDK marked none as in-app', async () => {
-    seedFrames([frame('zoneRun', false), frame('invokeTask', false)]);
-    await renderDetail();
-
-    expect(await screen.findByText('invokeTask')).toBeInTheDocument();
-    expect(screen.getByText('zoneRun')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /vendor frame/ })).not.toBeInTheDocument();
   });
 
   it('marks frames the SDK called vendor even when none is in-app', async () => {
@@ -3162,7 +3107,7 @@ describe('IssueDetailPage opened without a list', () => {
     expect(url()).toBe('/issues/1?project=1');
   });
 
-  it('shows the latest event again once widening drops an environment the issue is not in', async () => {
+  it('shows the latest event once widening drops an environment the issue is not in', async () => {
     seedHandlers(RECENT);
     serveList({ '': page([1]) });
     const asked: (string | null)[] = [];
@@ -3178,8 +3123,7 @@ describe('IssueDetailPage opened without a list', () => {
     expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
     expect(url()).toBe('/issues/1');
     expect(await screen.findByText('checkout')).toBeInTheDocument();
-    expect(asked).toHaveLength(2);
-    expect(asked).toEqual(expect.arrayContaining(['staging', null]));
+    expect(asked.at(-1)).toBeNull();
   });
 
   it('keeps the shown event when widening leaves the environments alone', async () => {
