@@ -2136,6 +2136,20 @@ describe('IssueDetailPage', () => {
       await waitFor(() => expect(eventParam()).toBeNull());
     });
 
+    it('logs an event in the URL that belongs to another issue', async () => {
+      seedHandlers(ISSUE, { ...EVENT, id: 'evt-9', issue_id: 2 });
+      const rendering = renderDetail({ event: 'evt-9' });
+      const log = vi.spyOn(TestBed.inject(SelfMonitoring), 'log');
+      await rendering;
+
+      await waitFor(() =>
+        expect(log).toHaveBeenCalledWith('warn', 'Event belongs to another Issue', {
+          issue_id: 1,
+          event_issue_id: 2,
+        }),
+      );
+    });
+
     it('tries the event in the URL again after it failed to load', async () => {
       let calls = 0;
       seedHandlers();
@@ -2997,11 +3011,12 @@ describe('IssueDetailPage opened without a list', () => {
     await openDirectly();
     await list.requested;
 
-    TestBed.inject(IssueTrail).record([4, 1, 6], null);
+    TestBed.inject(IssueTrail).record([4, 1, 6], null, 'Resolved');
     list.release();
     await list.answered;
 
     expect(await screen.findByText('2 of 3 in Unresolved')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
   it('drops a rebuilt list that answers after the page moved to another issue', async () => {
@@ -3047,12 +3062,13 @@ describe('IssueDetailPage opened without a list', () => {
     await startOpening();
     await issue.requested;
 
-    TestBed.inject(IssueTrail).record([4, 1, 6], null);
+    TestBed.inject(IssueTrail).record([4, 1, 6], null, 'Resolved');
     issue.release();
 
     expect(await screen.findByText('2 of 3 in Unresolved')).toBeInTheDocument();
     await network.idle();
     expect(network.paths).not.toContain('/issues');
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
   it('widens the list in place, so Back does not return to the narrower link', async () => {
@@ -3099,6 +3115,32 @@ describe('IssueDetailPage opened without a list', () => {
 
     await waitFor(() => expect(url()).toBe('/issues/1?status=resolved'));
     expect(TestBed.inject(IssueTrail).positionOf(1)).toBeNull();
+  });
+
+  it('announces nothing when another list places the issue while the URL changes', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const list = held();
+    server.use(http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([1])))));
+    await openDirectly();
+    await list.requested;
+    const router = TestBed.inject(Router);
+    const realNavigate = router.navigate.bind(router);
+    const moved = deferred();
+    const settled = deferred();
+    vi.spyOn(router, 'navigate').mockImplementationOnce(async (...args) => {
+      const done = await realNavigate(...args);
+      moved.resolve();
+      await settled.promise;
+      return done;
+    });
+    list.release();
+    await moved.promise;
+
+    TestBed.inject(IssueTrail).record([4, 1, 6], null, 'Unresolved');
+    settled.resolve();
+
+    expect(await screen.findByText('2 of 3 in Resolved')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
   it('names the list it came from in the label’s tooltip, and announces nothing', async () => {

@@ -283,7 +283,6 @@ export class IssueDetailPage {
   private async loadIssue(issueId: number): Promise<void> {
     const request = ++this.issueRequests;
     this.announcement.set('');
-    this.issue.set(null);
     this.issueProblem.set(null);
     if (!Number.isSafeInteger(issueId) || issueId < 1) {
       this.issueProblem.set('not-found');

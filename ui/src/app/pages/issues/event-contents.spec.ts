@@ -239,7 +239,7 @@ describe('the tags and contexts of an Event', () => {
   });
 });
 
-it.each([[null], { values: {} }, { values: null }])(
+it.each([[null], ['oops'], { values: ['oops', 7] }, { values: {} }, { values: null }])(
   'skips malformed lists and keeps the rest of the Event: %o',
   (malformed) => {
     const contents = contentsOf({
@@ -257,7 +257,9 @@ it.each([[null], { values: {} }, { values: null }])(
 );
 
 it('skips a malformed frame', () => {
-  expect(framesOf([null as never, app('run')]).stacks[0].rows.map(named)).toEqual(['run']);
+  expect(framesOf([null as never, 'oops' as never, app('run')]).stacks[0].rows.map(named)).toEqual([
+    'run',
+  ]);
 });
 
 describe('the symbolication warning', () => {

@@ -45,7 +45,7 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
   const problem = signal<EventProblem | null>(null);
   let followed: Target | null = null;
   let pending: Target | null = null;
-  let requests = 0;
+  let current: object | null = null;
 
   const noneFound = computed(() => {
     const where = environmentPhrase(filters.environments());
@@ -66,8 +66,8 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
   });
 
   async function load(target: Target): Promise<Answer | null> {
-    const request = ++requests;
-    const isCurrent = () => request === requests && untracked(issueId) === target.issueId;
+    const request = (current = {});
+    const isCurrent = () => request === current && untracked(issueId) === target.issueId;
     if (!event()) problem.set(null);
     if (target.eventId !== LATEST) return fetchEvent(target.issueId, target.eventId, isCurrent);
     let page: EventPage;
@@ -153,7 +153,7 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
   }
 
   function clear(): void {
-    requests++;
+    current = null;
     followed = null;
     pending = null;
     event.set(null);
@@ -168,7 +168,7 @@ export function eventViewing(issueId: Signal<number | null>): EventViewing {
       if (target && !same(target, followed)) void follow(target);
     });
   });
-  inject(DestroyRef).onDestroy(() => requests++);
+  inject(DestroyRef).onDestroy(() => (current = null));
 
   return {
     event: event.asReadonly(),

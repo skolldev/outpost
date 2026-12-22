@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   Params,
@@ -19,6 +20,7 @@ import { server } from '../../../mocks/node';
 import { Feedback } from '../../core/feedback';
 import { EventDetail, IssueDetail } from '../../core/models';
 import { SelfMonitoring } from '../../core/self-monitoring';
+import { eventViewing } from './event-viewing';
 import { IssueDetailPage } from './issue-detail';
 
 const BASE = '*/api/internal';
@@ -274,6 +276,50 @@ describe('the Event an Issue page shows when the Environment filter changes', ()
   });
 });
 
+describe('an Event the URL moves to', () => {
+  it('that is gone leaves the shown one, and says so', async () => {
+    serve(latestStored);
+    await open({});
+    await screen.findByText('prod boom');
+
+    await TestBed.inject(Router).navigate([], { queryParams: { event: 'evt-gone' } });
+
+    await waitFor(() =>
+      expect(feedback.error).toHaveBeenCalledWith('That event isn’t stored any more.'),
+    );
+    expect(screen.getByText('prod boom')).toBeInTheDocument();
+  });
+
+  it('that is the latest leaves the shown one when the Environment holds none', async () => {
+    serve(() => list());
+    await open({ environment: 'prod', event: 'evt-staging' });
+    await screen.findByText('staging boom');
+
+    await TestBed.inject(Router).navigate([], { queryParams: { environment: 'prod' } });
+
+    await waitFor(() => expect(feedback.error).toHaveBeenCalledWith('No events in prod.'));
+    expect(screen.getByText('staging boom')).toBeInTheDocument();
+  });
+
+  it('is dropped when it answers just as the Issue changes', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    const requests = TestBed.inject(HttpTestingController);
+    const issueId = signal<number | null>(1);
+    const viewing = TestBed.runInInjectionContext(() => eventViewing(issueId));
+    TestBed.tick();
+    const paging = viewing.goTo('evt-staging');
+
+    issueId.set(2);
+    requests.expectOne(({ url }) => url.endsWith('/events/evt-staging')).flush(STAGING);
+    await paging;
+
+    expect(viewing.event()).toBeNull();
+    expect(url()).toBe('/');
+  });
+});
+
 describe('paging while the Environment filter’s latest Event loads', () => {
   it('lets Latest wait for the answer already on its way', async () => {
     const prod = held();
@@ -364,6 +410,7 @@ describe('the Event when the page moves to another Issue', () => {
 
 describe('the logs around an Event', () => {
   it('load again on reopening after they failed', async () => {
+    const network = watchNetwork();
     let attempts = 0;
     serve(latestStored);
     server.use(
@@ -376,9 +423,12 @@ describe('the logs around an Event', () => {
     const toggle = screen.getByRole('button', { name: /logs around this event/i });
 
     await userEvent.click(toggle);
+    await network.idle();
+    expect(attempts).toBe(1);
     await userEvent.click(toggle);
 
     expect(await screen.findByText(/No log records found/)).toBeInTheDocument();
+    expect(attempts).toBe(2);
   });
 });
 
@@ -447,6 +497,7 @@ describe('Latest', () => {
   });
 
   it('leaves the URL of the next page alone when it answers late', async () => {
+    const network = watchNetwork();
     const prod = held();
     serve(() => prod.answer(() => list(PROD)));
     await open({ environment: 'prod', event: 'evt-staging' });
@@ -455,9 +506,12 @@ describe('Latest', () => {
 
     await TestBed.inject(Router).navigateByUrl('/elsewhere?event=kept');
     expect(await screen.findByText('Another page')).toBeInTheDocument();
+    network.clear();
     prod.release();
     await prod.answered;
+    await network.idle();
 
+    expect(network.paths).toEqual([]);
     expect(url()).toBe('/elsewhere?event=kept');
   });
 });
