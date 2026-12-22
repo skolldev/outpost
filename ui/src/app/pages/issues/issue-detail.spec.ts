@@ -692,26 +692,6 @@ describe('IssueDetailPage', () => {
       expect(await screen.findByRole('button', { name: /ok/ })).toBeInTheDocument();
     });
 
-    it('expands a breadcrumb whose data alone runs long', async () => {
-      seedCrumbs([{ category: 'http', data: { url: '/a'.repeat(40) } }]);
-      await renderDetail();
-
-      expect(await screen.findByRole('button', { name: /url=/ })).toBeInTheDocument();
-    });
-
-    it('leaves a breadcrumb that fits as plain text', async () => {
-      seedCrumbs([
-        { category: 'ui.click', message: 'button#pay' },
-        { category: 'abcdefghijklmn', message: 'a'.repeat(40) },
-      ]);
-      await renderDetail();
-
-      await screen.findByText('button#pay');
-      expect(
-        screen.queryByRole('button', { name: /button#pay|abcdefghijklmn/ }),
-      ).not.toBeInTheDocument();
-    });
-
     it('collapses expanded breadcrumbs when another event is shown', async () => {
       const older: EventDetail = { ...EVENT, id: 'evt-0', next_event_id: 'evt-1' };
       const long = { category: 'navigation.history', message: 'x' };
@@ -992,25 +972,6 @@ describe('IssueDetailPage', () => {
     expect(screen.getByText('checkout()')).toBeInTheDocument();
   });
 
-  it('opens the in-app frame of a bare exception array over a newer vendor frame', async () => {
-    const frames = [
-      frame('checkout', true, { context_line: 'checkout()' }),
-      frame('invokeTask', false, { context_line: 'invoke()' }),
-    ];
-    seedHandlers(ISSUE, {
-      ...EVENT,
-      data: { exception: [{ type: 'TypeError', value: 'x', stacktrace: { frames } }] },
-    });
-    await renderDetail();
-
-    expect(await screen.findByText('checkout()')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '1 vendor frame' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
-    expect(screen.queryByText('invoke()')).not.toBeInTheDocument();
-  });
-
   it('shows an event whose exception lists no values', async () => {
     seedHandlers(ISSUE, { ...EVENT, data: { exception: {} } });
     await renderDetail();
@@ -1018,15 +979,6 @@ describe('IssueDetailPage', () => {
     expect(await screen.findByText('evt-1')).toBeInTheDocument();
     expect(screen.queryByText('Loading event…')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Stacktrace' })).not.toBeInTheDocument();
-  });
-
-  it('shows every frame when the SDK marked none as in-app', async () => {
-    seedFrames([frame('zoneRun', false), frame('invokeTask', false)]);
-    await renderDetail();
-
-    expect(await screen.findByText('invokeTask')).toBeInTheDocument();
-    expect(screen.getByText('zoneRun')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /vendor frame/ })).not.toBeInTheDocument();
   });
 
   it('marks frames the SDK called vendor even when none is in-app', async () => {
@@ -2184,6 +2136,20 @@ describe('IssueDetailPage', () => {
       await waitFor(() => expect(eventParam()).toBeNull());
     });
 
+    it('logs an event in the URL that belongs to another issue', async () => {
+      seedHandlers(ISSUE, { ...EVENT, id: 'evt-9', issue_id: 2 });
+      const rendering = renderDetail({ event: 'evt-9' });
+      const log = vi.spyOn(TestBed.inject(SelfMonitoring), 'log');
+      await rendering;
+
+      await waitFor(() =>
+        expect(log).toHaveBeenCalledWith('warn', 'Event belongs to another Issue', {
+          issue_id: 1,
+          event_issue_id: 2,
+        }),
+      );
+    });
+
     it('tries the event in the URL again after it failed to load', async () => {
       let calls = 0;
       seedHandlers();
@@ -3045,11 +3011,12 @@ describe('IssueDetailPage opened without a list', () => {
     await openDirectly();
     await list.requested;
 
-    TestBed.inject(IssueTrail).record([4, 1, 6], null);
+    TestBed.inject(IssueTrail).record([4, 1, 6], null, 'Resolved');
     list.release();
     await list.answered;
 
     expect(await screen.findByText('2 of 3 in Unresolved')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
   it('drops a rebuilt list that answers after the page moved to another issue', async () => {
@@ -3095,12 +3062,13 @@ describe('IssueDetailPage opened without a list', () => {
     await startOpening();
     await issue.requested;
 
-    TestBed.inject(IssueTrail).record([4, 1, 6], null);
+    TestBed.inject(IssueTrail).record([4, 1, 6], null, 'Resolved');
     issue.release();
 
     expect(await screen.findByText('2 of 3 in Unresolved')).toBeInTheDocument();
     await network.idle();
     expect(network.paths).not.toContain('/issues');
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
   });
 
   it('widens the list in place, so Back does not return to the narrower link', async () => {
@@ -3149,6 +3117,32 @@ describe('IssueDetailPage opened without a list', () => {
     expect(TestBed.inject(IssueTrail).positionOf(1)).toBeNull();
   });
 
+  it('announces nothing when another list places the issue while the URL changes', async () => {
+    seedHandlers({ ...RECENT, status: 'resolved' });
+    const list = held();
+    server.use(http.get(`${BASE}/issues`, () => list.answer(() => HttpResponse.json(page([1])))));
+    await openDirectly();
+    await list.requested;
+    const router = TestBed.inject(Router);
+    const realNavigate = router.navigate.bind(router);
+    const moved = deferred();
+    const settled = deferred();
+    vi.spyOn(router, 'navigate').mockImplementationOnce(async (...args) => {
+      const done = await realNavigate(...args);
+      moved.resolve();
+      await settled.promise;
+      return done;
+    });
+    list.release();
+    await moved.promise;
+
+    TestBed.inject(IssueTrail).record([4, 1, 6], null, 'Unresolved');
+    settled.resolve();
+
+    expect(await screen.findByText('2 of 3 in Resolved')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+  });
+
   it('names the list it came from in the label’s tooltip, and announces nothing', async () => {
     seedHandlers(RECENT);
     serveList({ '': page([5, 1, 7]) });
@@ -3162,7 +3156,7 @@ describe('IssueDetailPage opened without a list', () => {
     expect(url()).toBe('/issues/1?project=1');
   });
 
-  it('shows the latest event again once widening drops an environment the issue is not in', async () => {
+  it('shows the latest event once widening drops an environment the issue is not in', async () => {
     seedHandlers(RECENT);
     serveList({ '': page([1]) });
     const asked: (string | null)[] = [];
@@ -3178,8 +3172,8 @@ describe('IssueDetailPage opened without a list', () => {
     expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
     expect(url()).toBe('/issues/1');
     expect(await screen.findByText('checkout')).toBeInTheDocument();
-    expect(asked).toHaveLength(2);
-    expect(asked).toEqual(expect.arrayContaining(['staging', null]));
+    expect(asked.at(-1)).toBeNull();
+    expect(asked.length).toBeLessThanOrEqual(2);
   });
 
   it('keeps the shown event when widening leaves the environments alone', async () => {

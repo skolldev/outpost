@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -13,6 +13,7 @@ import {
 
 import { API_BASE } from '../../core/api-base';
 import { GLOBAL_FILTERS, GlobalFilters, environmentPhrase } from '../../core/filters';
+import { isNotFound } from '../../core/is-not-found';
 import { releaseIssuesLabel, releaseIssuesParams } from '../../core/issue-list';
 import { Release, ReleaseArtifact } from '../../core/models';
 import { ProjectsStore } from '../../core/projects';
@@ -81,10 +82,7 @@ export class ReleasePage {
   });
   readonly release = latestValue(this.releaseResource, () => `${this.project()} ${this.version()}`);
 
-  readonly notFound = computed(() => {
-    const error = this.releaseResource.error();
-    return error instanceof HttpErrorResponse && error.status === 404;
-  });
+  readonly notFound = computed(() => isNotFound(this.releaseResource.error()));
   readonly failed = computed(() => this.releaseResource.error() != null && !this.notFound());
   readonly loading = computed(() => this.releaseResource.isLoading() && this.release() == null);
 

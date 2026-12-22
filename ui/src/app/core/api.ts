@@ -14,7 +14,6 @@ import {
   IssueDetail,
   IssueState,
   LogFilters,
-  LogPage,
   NotificationChannel,
   NotificationChannelInput,
   NotificationHistoryEntry,
@@ -87,12 +86,6 @@ export class Api {
 
   event(id: string): Observable<EventDetail> {
     return this.http.get<EventDetail>(`${this.base}/events/${id}`);
-  }
-
-  logs(filters: LogFilters): Observable<LogPage> {
-    return this.http.get<LogPage>(`${this.base}/logs`, {
-      params: httpParams(toQueryParams<LogFilters>(filters)),
-    });
   }
 
   logTailUrl(filters: LogFilters): string {

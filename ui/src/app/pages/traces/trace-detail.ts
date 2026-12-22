@@ -15,7 +15,7 @@ import {
   untracked,
 } from '@angular/core';
 import { DatePipe, formatDate } from '@angular/common';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { NgIconComponent, provideIcons } from '@ng-icons/core';
 import { lucideCheck, lucideChevronRight, lucideCopy } from '@ng-icons/lucide';
@@ -36,6 +36,7 @@ import { LogRecord, TraceDetail } from '../../core/models';
 import { PageTitle } from '../../core/page-title';
 import { ProjectsStore } from '../../core/projects';
 import { param, urlState } from '../../core/url-state';
+import { isNotFound } from '../../core/is-not-found';
 import { valueOr } from '../../core/value-or';
 import {
   Shortcut,
@@ -532,8 +533,4 @@ function centredWithin(leftPct: number, width: string): string {
 
 function isInMenu(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[role="menu"]') !== null;
-}
-
-function isNotFound(error: unknown): boolean {
-  return error instanceof HttpErrorResponse && error.status === 404;
 }

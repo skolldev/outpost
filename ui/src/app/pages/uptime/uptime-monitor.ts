@@ -8,7 +8,6 @@ import {
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Params, RouterLink } from '@angular/router';
 import { catchError, distinctUntilChanged, forkJoin, map, of, switchMap, tap } from 'rxjs';
@@ -26,6 +25,7 @@ import { HlmSpinner } from '@spartan-ng/helm/spinner';
 
 import { Api } from '../../core/api';
 import { GlobalFilters } from '../../core/filters';
+import { isNotFound } from '../../core/is-not-found';
 import { UptimeIncidentEntry, UptimeMonitorOverview } from '../../core/models';
 import { FailedChecks } from './failed-checks';
 import { firstFailure, incidentScope } from './incident-window';
@@ -150,11 +150,7 @@ export class UptimeMonitorPage {
               incidents: incidents.incidents,
             })),
             catchError((e: unknown) =>
-              of<Loaded>(
-                e instanceof HttpErrorResponse && e.status === 404
-                  ? { kind: 'not-found' }
-                  : { kind: 'error' },
-              ),
+              of<Loaded>(isNotFound(e) ? { kind: 'not-found' } : { kind: 'error' }),
             ),
           ),
         ),

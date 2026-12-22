@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { HttpErrorResponse, httpResource } from '@angular/common/http';
+import { httpResource } from '@angular/common/http';
 import { Params, RouterLink } from '@angular/router';
 import { HlmKbd } from '@spartan-ng/helm/kbd';
 
 import { RELEASE_PAGE } from '../../core/release-link';
 import { API_BASE } from '../../core/api-base';
 import { GlobalFilters } from '../../core/filters';
+import { isNotFound } from '../../core/is-not-found';
 import { CONTEXT_PADDINGS, logContextParams, traceLogsParams } from '../../core/log-context';
 import { LogRecord, TraceDetail } from '../../core/models';
 import { valueOr } from '../../core/value-or';
@@ -103,10 +104,7 @@ export class LogRelated {
 
   private readonly traceDetail = valueOr(this.trace, undefined);
 
-  readonly traceMissing = computed(() => {
-    const error = this.trace.error();
-    return error instanceof HttpErrorResponse && error.status === 404;
-  });
+  readonly traceMissing = computed(() => isNotFound(this.trace.error()));
 
   readonly traceLink = computed<Params>(() =>
     this.filters.linkParams({ span: this.record().span_id ?? undefined }),
