@@ -178,16 +178,13 @@ public class DataRetentionService {
 				    event_count = aggregate.event_count,
 				    first_seen = aggregate.first_seen,
 				    last_seen = aggregate.last_seen,
-				    level = COALESCE(aggregate.latest_level, i.level),
 				    users_affected = aggregate.users_affected
 				FROM (
 				    SELECT e.issue_id,
 				           count(*) AS event_count,
 				           count(DISTINCT md5(e.user_ident)::uuid) AS users_affected,
 				           min(e."timestamp") AS first_seen,
-				           max(e."timestamp") AS last_seen,
-				           (array_agg(e.level ORDER BY e."timestamp" DESC, e.id DESC)
-				               FILTER (WHERE e.level IS NOT NULL))[1] AS latest_level
+				           max(e."timestamp") AS last_seen
 				    FROM event e
 				    JOIN retention_affected_issue affected ON affected.issue_id = e.issue_id
 				    GROUP BY e.issue_id
@@ -233,7 +230,7 @@ public class DataRetentionService {
 				FROM event e
 				JOIN retention_affected_issue affected ON affected.issue_id = e.issue_id
 				JOIN issue i ON i.id = e.issue_id
-				WHERE e.release IS NOT NULL AND btrim(e.release) <> ''
+				WHERE e.release ~ '\\S'
 				GROUP BY e.issue_id, i.project_id, e.release, e.environment
 				""").update();
 

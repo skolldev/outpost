@@ -318,7 +318,7 @@ class DataRetentionIntegrationTest {
 			.containsEntry("title", "Preserved title")
 			.containsEntry("culprit", "preserved culprit")
 			.containsEntry("status", "resolved")
-			.containsEntry("level", "warning")
+			.containsEntry("level", "fatal")
 			.containsEntry("event_count", 2L)
 			.containsEntry("first_seen", at)
 			.containsEntry("last_seen", after);
@@ -415,6 +415,24 @@ class DataRetentionIntegrationTest {
 			jdbc.sql("DROP FUNCTION note_deleting_transaction() CASCADE").update();
 			jdbc.sql("DROP TABLE deleting_transaction").update();
 		}
+	}
+
+	@Test
+	void aRebuildGivesABlankReleaseNoEvidenceJustAsIngestDoes() {
+		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
+		long projectId = insertProject();
+		partitions.ensurePartition(PartitionManager.EVENT, cutoff);
+		long issueId = insertIssue(projectId, "blank", "Blank", null, "unresolved", cutoff);
+		insertEvent(projectId, issueId, cutoff.minusSeconds(1), "prod", "error");
+		insertEvent(projectId, issueId, cutoff.plusSeconds(1), "prod", "error");
+		insertEvent(projectId, issueId, cutoff.plusSeconds(2), "prod", "error");
+		jdbc.sql("UPDATE event SET release = ? WHERE \"timestamp\" = ?").param("\t")
+			.param(timestamp(cutoff.plusSeconds(2))).update();
+
+		cleanup.cleanup(cutoff);
+
+		assertThat(jdbc.sql("SELECT release FROM issue_release_env_stats WHERE issue_id = ?").param(issueId)
+			.query(String.class).list()).containsExactly("shop@1.0.0");
 	}
 
 	@Test
