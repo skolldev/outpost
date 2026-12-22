@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "cd \"$(git rev-parse --show-toplevel)/ui\" && { CI=true pnpm install --frozen-lockfile >/dev/null 2>&1 || echo 'pnpm install failed in ui/: run `pnpm install` there before any ng/tsc/eslint command.'; }",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/install-ui-deps.sh\"",
             "timeout": 300,
             "statusMessage": "Installing ui/ dependencies"
           },
@@ -14,6 +14,19 @@
             "command": "cd \"$(git rev-parse --show-toplevel)\" && { git fetch -q origin main 2>/dev/null || echo 'git fetch origin main failed: origin/main may be stale.'; }",
             "timeout": 60,
             "statusMessage": "Fetching origin/main"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "EnterWorktree",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/install-ui-deps.sh\"",
+            "timeout": 300,
+            "statusMessage": "Installing ui/ dependencies"
           }
         ]
       }
