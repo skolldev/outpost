@@ -549,6 +549,31 @@ describe('UptimeMonitorPage', () => {
       expect(screen.queryByRole('status', { name: 'Loading incidents' })).not.toBeInTheDocument();
     });
 
+    it('collapses an open Incident that the new day also has', async () => {
+      seed();
+      server.use(
+        http.get(`${BASE}/uptime/monitors/:id/incidents`, ({ request }) =>
+          HttpResponse.json({
+            incidents: [
+              new URL(request.url).searchParams.has('day')
+                ? INCIDENT
+                : { ...INCIDENT, last_error: 'HTTP 504' },
+            ],
+          }),
+        ),
+      );
+      const { rerender } = await renderPage({ id: '7', day: '2026-11-30' });
+      await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
+      const members = { name: 'Failed checks in this incident' };
+      expect(await screen.findByRole('list', members)).toBeInTheDocument();
+
+      await rerender({ inputs: { id: '7', day: undefined } });
+
+      expect(await screen.findByText('HTTP 504')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /show 12 failed checks/i })).toBeInTheDocument();
+      expect(screen.queryByRole('list', members)).not.toBeInTheDocument();
+    });
+
     it('keeps the previous day’s on screen until the new day has answered', async () => {
       const next = await changeDay([INCIDENT], [{ ...INCIDENT, id: 41, last_error: 'HTTP 504' }]);
       const list = screen.getByRole('list', { name: 'Incidents' });
