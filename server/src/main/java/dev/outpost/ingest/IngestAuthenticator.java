@@ -1,7 +1,6 @@
 package dev.outpost.ingest;
 
 import dev.outpost.logging.LogThrottle;
-import tools.jackson.databind.JsonNode;
 import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -38,7 +37,7 @@ public class IngestAuthenticator {
 		this.jdbc = jdbc;
 	}
 
-	public String extractKey(String sentryAuthHeader, String sentryKeyParam, JsonNode envelopeHeader) {
+	public String keyFromRequest(String sentryAuthHeader, String sentryKeyParam) {
 		if (sentryAuthHeader != null) {
 			Matcher m = SENTRY_KEY.matcher(sentryAuthHeader);
 			if (m.find()) {
@@ -48,18 +47,24 @@ public class IngestAuthenticator {
 		if (sentryKeyParam != null && !sentryKeyParam.isBlank()) {
 			return sentryKeyParam;
 		}
-		if (envelopeHeader != null && envelopeHeader.hasNonNull("dsn")) {
-			try {
-				String userInfo = URI.create(envelopeHeader.get("dsn").asString()).getUserInfo();
-				if (userInfo != null) {
-					int colon = userInfo.indexOf(':');
-					return colon < 0 ? userInfo : userInfo.substring(0, colon);
-				}
-			}
-			catch (IllegalArgumentException unparseableDsnMeansNoKey) {
-			}
-		}
 		return null;
+	}
+
+	public String keyFromDsn(String dsn) {
+		if (dsn == null) {
+			return null;
+		}
+		try {
+			String userInfo = URI.create(dsn).getUserInfo();
+			if (userInfo == null) {
+				return null;
+			}
+			int colon = userInfo.indexOf(':');
+			return colon < 0 ? userInfo : userInfo.substring(0, colon);
+		}
+		catch (IllegalArgumentException unparseableDsnMeansNoKey) {
+			return null;
+		}
 	}
 
 	public boolean isValidKey(long projectId, String publicKey) {

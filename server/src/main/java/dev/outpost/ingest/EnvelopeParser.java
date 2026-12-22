@@ -1,6 +1,9 @@
 package dev.outpost.ingest;
 
 import dev.outpost.logging.LogThrottle;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.io.BufferedInputStream;
@@ -10,6 +13,7 @@ import java.io.InputStream;
 import java.io.PushbackInputStream;
 import java.time.Duration;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -21,6 +25,8 @@ public class EnvelopeParser {
 
 	public static final int MAX_ITEM_BYTES = 1024 * 1024;
 
+	static final int MAX_HEADER_BYTES_BEFORE_THE_KEY_IS_KNOWN = 16 * 1024;
+
 	private final LogThrottle oversizedAttachments = new LogThrottle(Duration.ofMinutes(10));
 
 	private final ObjectMapper mapper;
@@ -29,16 +35,38 @@ public class EnvelopeParser {
 		this.mapper = mapper;
 	}
 
+	public @Nullable String dsn(InputStream input) throws IOException {
+		byte[] headerLine = readLine(new BufferedInputStream(input, 2048), "envelope header",
+				MAX_HEADER_BYTES_BEFORE_THE_KEY_IS_KNOWN);
+		String dsn = null;
+		try (JsonParser header = mapper.createParser(headerLine == null ? new byte[0] : headerLine)) {
+			if (header.nextToken() != JsonToken.START_OBJECT) {
+				throw new MalformedEnvelopeException("envelope header is not a JSON object");
+			}
+			while (header.nextToken() != JsonToken.END_OBJECT) {
+				boolean isDsn = "dsn".equals(header.currentName());
+				if (header.nextToken() == JsonToken.VALUE_STRING && isDsn) {
+					dsn = header.getString();
+				}
+				header.skipChildren();
+			}
+		}
+		catch (JacksonException e) {
+			throw new MalformedEnvelopeException("envelope header is not valid JSON");
+		}
+		return dsn;
+	}
+
 	public JsonNode parse(InputStream input, Consumer<Envelope.Item> items) throws IOException {
 		PushbackInputStream in = new PushbackInputStream(new BufferedInputStream(input, 2048), 1);
-		byte[] headerLine = readLine(in, "envelope header");
+		byte[] headerLine = readLine(in, "envelope header", MAX_ITEM_BYTES);
 		if (headerLine == null) {
 			headerLine = new byte[0];
 		}
 		JsonNode header = parseJson(headerLine, "envelope header");
 
 		byte[] itemHeaderLine;
-		while ((itemHeaderLine = readLine(in, "item header")) != null) {
+		while ((itemHeaderLine = readLine(in, "item header", MAX_ITEM_BYTES)) != null) {
 			if (itemHeaderLine.length == 0) {
 				continue;
 			}
@@ -71,7 +99,7 @@ public class EnvelopeParser {
 				items.accept(new Envelope.Item(itemHeader, payload));
 			}
 			else {
-				byte[] payload = readLine(in, "item");
+				byte[] payload = readLine(in, "item", MAX_ITEM_BYTES);
 				items.accept(new Envelope.Item(itemHeader, payload == null ? new byte[0] : payload));
 			}
 		}
@@ -95,29 +123,29 @@ public class EnvelopeParser {
 			JsonNode node = mapper.readTree(item.payload());
 			return node != null && node.isObject() ? node : null;
 		}
-		catch (tools.jackson.core.JacksonException e) {
+		catch (JacksonException e) {
 			return null;
 		}
 	}
 
-	private byte[] readLine(InputStream in, String what) throws IOException {
+	private byte[] readLine(InputStream in, String what, int maxBytes) throws IOException {
 		ByteArrayOutputStream line = new ByteArrayOutputStream();
 		boolean oversize = false;
 		while (true) {
 			int value = in.read();
 			if (value < 0) {
 				if (oversize) {
-					throw new OversizeException(what + " exceeds " + MAX_ITEM_BYTES + " bytes");
+					throw new OversizeException(what + " exceeds " + maxBytes + " bytes");
 				}
 				return line.size() == 0 ? null : line.toByteArray();
 			}
 			if (value == '\n') {
 				if (oversize) {
-					throw new OversizeException(what + " exceeds " + MAX_ITEM_BYTES + " bytes");
+					throw new OversizeException(what + " exceeds " + maxBytes + " bytes");
 				}
 				return line.toByteArray();
 			}
-			if (line.size() == MAX_ITEM_BYTES) {
+			if (line.size() == maxBytes) {
 				oversize = true;
 			}
 			if (!oversize) {
@@ -153,7 +181,7 @@ public class EnvelopeParser {
 			}
 			return node;
 		}
-		catch (tools.jackson.core.JacksonException e) {
+		catch (JacksonException e) {
 			throw new MalformedEnvelopeException(what + " is not valid JSON");
 		}
 	}

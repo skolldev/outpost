@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class EnvelopeParserTest {
@@ -43,6 +44,40 @@ class EnvelopeParserTest {
 		parser.parse(new ByteArrayInputStream(envelope.getBytes(StandardCharsets.UTF_8)),
 				item -> items.add(new String(item.payload(), StandardCharsets.UTF_8)));
 		assertThat(items).containsExactly(payload, payload, "last");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', nullValues = "none", value = { "{\"dsn\":\"http://k@h/1\"} | http://k@h/1",
+			"{\"trace\":{\"dsn\":\"nested\"},\"list\":[{\"dsn\":\"nested\"}],\"dsn\":\"own\"} | own",
+			"{\"trace\":{\"dsn\":\"nested\"}} | none", "{\"dsn\":7} | none", "{\"dsn\":null} | none", "{} | none" })
+	void findsTheDsnOfTheEnvelopeHeader(String header, String dsn) throws Exception {
+		assertThat(parser.dsn(stream(header + "\n{\"type\":\"event\"}\nnot read"))).isEqualTo(dsn);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "[]", "{\"dsn\":", "{\"dsn\":\"a\"", "not json" })
+	void aHeaderThatIsNoJsonObjectIsMalformedWhenLookingForTheDsn(String header) {
+		assertThatThrownBy(() -> parser.dsn(stream(header)))
+			.isInstanceOf(EnvelopeParser.MalformedEnvelopeException.class)
+			.hasMessageStartingWith("envelope header is not");
+	}
+
+	@Test
+	void aLongHeaderIsOnlyReadOnceTheKeyIsKnown() throws Exception {
+		int most = EnvelopeParser.MAX_HEADER_BYTES_BEFORE_THE_KEY_IS_KNOWN;
+		String longest = "{\"dsn\":\"" + "d".repeat(most - 10) + "\"}";
+		assertThat(longest).hasSize(most);
+
+		assertThat(parser.dsn(stream(longest + "\n"))).hasSize(most - 10);
+		assertThatThrownBy(() -> parser.dsn(stream(longest + " \n")))
+			.isInstanceOf(EnvelopeParser.OversizeException.class)
+			.hasMessage("envelope header exceeds 16384 bytes");
+		assertThat(parser.parse(stream(longest + " \n"), item -> {
+		}).path("dsn").asString()).hasSize(most - 10);
+	}
+
+	private static ByteArrayInputStream stream(String envelope) {
+		return new ByteArrayInputStream(envelope.getBytes(StandardCharsets.UTF_8));
 	}
 
 	@Test

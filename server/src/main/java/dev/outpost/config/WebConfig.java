@@ -19,6 +19,8 @@ class WebConfig implements WebMvcConfigurer {
 
 	private static final String BUNDLE = "classpath:/static/";
 
+	private static final boolean CACHE_EVERY_PATH_EVER_ASKED_FOR = false;
+
 	private static final List<String> SERVER_OWNED = List.of("api/", "actuator/", "healthz", "readyz");
 
 	@Override
@@ -41,7 +43,7 @@ class WebConfig implements WebMvcConfigurer {
 		registry.addResourceHandler("/**")
 			.addResourceLocations(BUNDLE)
 			.setCacheControl(CacheControl.noCache())
-			.resourceChain(true)
+			.resourceChain(CACHE_EVERY_PATH_EVER_ASKED_FOR)
 			.addResolver(new SpaFallbackResolver());
 	}
 

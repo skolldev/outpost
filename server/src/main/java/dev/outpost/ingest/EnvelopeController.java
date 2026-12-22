@@ -76,15 +76,18 @@ public class EnvelopeController {
 
 		boolean queued = false;
 		try {
-			Inspection inspection = inspect(spoolFile);
-			String key = authenticator.extractKey(request.getHeader("X-Sentry-Auth"),
-					QueryParameter.first(request, "sentry_key"), inspection.header());
+			String key = authenticator.keyFromRequest(request.getHeader("X-Sentry-Auth"),
+					QueryParameter.first(request, "sentry_key"));
+			if (key == null) {
+				key = authenticator.keyFromDsn(dsn(spoolFile));
+			}
 			if (!authenticator.isValidKey(projectId, key)) {
 				metrics.envelope(IngestMetrics.Outcome.FORBIDDEN);
 				return ResponseEntity.status(HttpStatus.FORBIDDEN)
 					.body(Map.of("detail", "invalid or inactive DSN key", "dsn", properties.dsn(key, projectId)));
 			}
 
+			Inspection inspection = inspect(spoolFile);
 			reportUnreadableItems(projectId, inspection.unreadableItems());
 			if (inspection.itemCounts().isEmpty()) {
 				if (inspection.hasClientReport()) {
@@ -140,6 +143,12 @@ public class EnvelopeController {
 				.ifPresent(suppressed -> log.info(
 						"accepted an envelope for project {} but skipped {} unreadable items ({} similar lines suppressed)",
 						projectId, count, suppressed));
+		}
+	}
+
+	private String dsn(SpoolFile spoolFile) throws IOException {
+		try (InputStream in = spool.open(spoolFile)) {
+			return parser.dsn(in);
 		}
 	}
 

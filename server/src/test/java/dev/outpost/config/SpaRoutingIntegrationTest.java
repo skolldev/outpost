@@ -6,6 +6,8 @@ import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -15,6 +17,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
+import org.springframework.web.servlet.resource.CachingResourceResolver;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
 		properties = { "outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -23,6 +28,10 @@ class SpaRoutingIntegrationTest {
 
 	@LocalServerPort
 	int port;
+
+	@Autowired
+	@Qualifier("resourceHandlerMapping")
+	SimpleUrlHandlerMapping resources;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -48,6 +57,14 @@ class SpaRoutingIntegrationTest {
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).contains("<app-root>");
+	}
+
+	@Test
+	void pathsAreNotRemembered() {
+		assertThat(resources.getUrlMap().values()).isNotEmpty()
+			.allSatisfy(handler -> assertThat(((ResourceHttpRequestHandler) handler).getResourceResolvers())
+				.isNotEmpty()
+				.noneMatch(CachingResourceResolver.class::isInstance));
 	}
 
 	@Test
