@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Durable, CPU-pinned ingest benchmark. See README.md in this directory."""
-import gzip, http.client, json, os, re, socket, statistics, subprocess, sys, threading, time, urllib.request
+import gzip, hashlib, http.client, json, os, re, socket, statistics, subprocess, sys, threading, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.environ.get("WORK", "/private/tmp/outpost-readiness")
 EVIDENCE = os.environ.get("EVIDENCE", os.path.join(WORK, "evidence"))
 RUNTIME = os.environ.get("RUNTIME_IMAGE", "ghcr.io/skolldev/outpost:0.5.0")
 POSTGRES = "postgres:17-alpine"
-NET = "outpost-readiness"
+NAME = os.environ.get("BENCH_NAME") or "or-" + hashlib.sha1(HERE.encode()).hexdigest()[:8]
+NET, APP, PG, LOAD, PROBE, SPOOL = (f"{NAME}-{part}" for part in ("net", "app", "pg", "load", "probe", "spool"))
 APP_CPUS, PG_CPUS, LOAD_CPUS = "0-3", "4-6", "7-13"
 HEAP = os.environ.get("HEAP", "2g")
+HOST_PORTS = {}
 TABLES = ("event", "log_record", "txn", "span")
 
 
@@ -51,7 +53,7 @@ class Shell:
     """One long-lived process in the probe container that answers line by line."""
 
     def __init__(self, *cmd, end):
-        self.p = subprocess.Popen(["docker", "exec", "-i", "or-probe", *cmd], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.p = subprocess.Popen(["docker", "exec", "-i", "-e", "PGOPTIONS=-c pg_stat_statements.track=none", PROBE, *cmd], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True, bufsize=1)
         self.end, self.lock = end, threading.Lock()
 
@@ -74,11 +76,15 @@ class Shell:
 
 
 def psql():
-    return Shell("psql", "-qAtX", "-F", "\t", "postgresql://outpost:outpost@or-pg/outpost", end=";\n\\echo @@")
+    return Shell("psql", "-qAtX", "-F", "\t", f"postgresql://outpost:outpost@{PG}/outpost", end=";\n\\echo @@")
+
+
+def host_url(container_port, path):
+    return f"http://127.0.0.1:{HOST_PORTS[container_port]}{path}"
 
 
 def scrape():
-    text = urllib.request.urlopen("http://127.0.0.1:19090/actuator/prometheus", timeout=10).read().decode()
+    text = urllib.request.urlopen(host_url(9090, "/actuator/prometheus"), timeout=10).read().decode()
     out = {}
     for line in text.splitlines():
         if line[0] != "#":
@@ -113,21 +119,21 @@ WHERE backend_type='client backend' AND state<>'idle' AND pid<>pg_backend_pid() 
 
 
 class Bench:
-    def __init__(self, variant, jar=None, app_env=None):
-        self.variant, self.jar, self.app_env = variant, jar or f"{WORK}/jars/{variant}.jar", app_env or {}
+    def __init__(self, variant, jar=None, app_env=None, pg_args=()):
+        self.variant, self.jar, self.app_env, self.pg_args = variant, jar or f"{WORK}/jars/{variant}.jar", app_env or {}, pg_args
         os.makedirs(EVIDENCE, exist_ok=True)
 
     def up(self, fresh=True):
-        sh("docker", "network", "create", NET, check=False)
         if fresh:
             self.down()
-            sh("docker", "volume", "create", "or-pg"); sh("docker", "volume", "create", "or-spool")
-            sh("docker", "run", "--rm", "-v", "or-spool:/spool", POSTGRES, "chown", "65532:65532", "/spool")
-            sh("docker", "run", "-d", "--name", "or-pg", "--network", NET, "--cpuset-cpus", PG_CPUS, "-e", "POSTGRES_DB=outpost", "-e", "POSTGRES_USER=outpost",
-               "-e", "POSTGRES_PASSWORD=outpost", "-v", "or-pg:/var/lib/postgresql/data", POSTGRES, "postgres", "-c", "random_page_cost=1.1")
-            sh("docker", "run", "-d", "--name", "or-probe", "--network", NET, "--cpuset-cpus", LOAD_CPUS, "-v", "or-spool:/spool:ro", POSTGRES, "sleep", "infinity")
+            sh("docker", "network", "create", NET)
+            sh("docker", "volume", "create", PG); sh("docker", "volume", "create", SPOOL)
+            sh("docker", "run", "--rm", "-v", f"{SPOOL}:/spool", POSTGRES, "chown", "65532:65532", "/spool")
+            sh("docker", "run", "-d", "--name", PG, "--network", NET, "--cpuset-cpus", PG_CPUS, "-e", "POSTGRES_DB=outpost", "-e", "POSTGRES_USER=outpost",
+               "-e", "POSTGRES_PASSWORD=outpost", "-v", f"{PG}:/var/lib/postgresql/data", POSTGRES, "postgres", "-c", "random_page_cost=1.1", *self.pg_args)
+            sh("docker", "run", "-d", "--name", PROBE, "--network", NET, "--cpuset-cpus", LOAD_CPUS, "-v", f"{SPOOL}:/spool:ro", POSTGRES, "sleep", "infinity")
             for _ in range(60):
-                if subprocess.run(["docker", "exec", "or-probe", "pg_isready", "-h", "or-pg", "-U", "outpost"], capture_output=True).returncode == 0:
+                if subprocess.run(["docker", "exec", PROBE, "pg_isready", "-h", PG, "-U", "outpost"], capture_output=True).returncode == 0:
                     break
                 time.sleep(0.5)
             time.sleep(1)
@@ -145,34 +151,37 @@ class Bench:
         self.sql, self.waits, self.spool = psql(), psql(), Shell("sh", end="echo @@")
 
     def start_app(self):
-        sh("docker", "rm", "-f", "or-app", check=False)
+        sh("docker", "rm", "-f", "-v", APP, check=False)
         self.logs = os.path.join(WORK, "applogs", f"{self.variant}-{int(time.time())}")
         os.makedirs(self.logs, exist_ok=True)
         os.chmod(self.logs, 0o777)
-        env = {"OUTPOST_DB_URL": "jdbc:postgresql://or-pg:5432/outpost", "OUTPOST_ADMIN_EMAIL": "admin@local", "OUTPOST_ADMIN_PASSWORD": "change-me",
+        env = {"OUTPOST_DB_URL": f"jdbc:postgresql://{PG}:5432/outpost", "OUTPOST_ADMIN_EMAIL": "admin@local", "OUTPOST_ADMIN_PASSWORD": "change-me",
                "OUTPOST_INGEST_SPOOL_DIRECTORY": "/spool/ingest", "JAVA_TOOL_OPTIONS": f"-Xmx{HEAP} -Xlog:gc*:file=/logs/gc.log:utctime,uptime,tags:filecount=0", **self.app_env}
-        args = ["docker", "run", "-d", "--name", "or-app", "--network", NET, "--cpuset-cpus", APP_CPUS, "--memory", "3g", "--stop-timeout", "60",
-                "-p", "127.0.0.1:18080:8080", "-p", "127.0.0.1:19090:9090", "-v", f"{self.jar}:/app/app.jar:ro", "-v", "or-spool:/spool", "-v", f"{self.logs}:/logs"]
+        args = ["docker", "run", "-d", "--name", APP, "--network", NET, "--cpuset-cpus", APP_CPUS, "--memory", "3g", "--stop-timeout", "60",
+                "-p", "127.0.0.1::8080", "-p", "127.0.0.1::9090", "-v", f"{self.jar}:/app/app.jar:ro", "-v", f"{SPOOL}:/spool", "-v", f"{self.logs}:/logs"]
         for k, v in env.items():
             args += ["-e", f"{k}={v}"]
         sh(*args, RUNTIME)
+        for port in (8080, 9090):
+            HOST_PORTS[port] = int(sh("docker", "port", APP, f"{port}/tcp").split()[0].rsplit(":", 1)[1])
         self.ready()
 
     def ready(self, timeout=90):
         deadline = time.time() + timeout
         while time.time() < deadline:
             try:
-                if urllib.request.urlopen("http://127.0.0.1:18080/readyz", timeout=2).status == 200:
+                if urllib.request.urlopen(host_url(8080, "/readyz"), timeout=2).status == 200:
                     return
             except Exception:
                 time.sleep(0.25)
-        raise RuntimeError("app not ready: " + sh("docker", "logs", "--tail", "30", "or-app"))
+        raise RuntimeError("app not ready: " + sh("docker", "logs", "--tail", "30", APP))
 
     def down(self):
-        for c in ("or-load", "or-app", "or-probe", "or-pg"):
-            sh("docker", "rm", "-f", c, check=False)
-        for v in ("or-pg", "or-spool"):
+        for c in (LOAD, APP, PROBE, PG):
+            sh("docker", "rm", "-f", "-v", c, check=False)
+        for v in (PG, SPOOL):
             sh("docker", "volume", "rm", "-f", v, check=False)
+        sh("docker", "network", "rm", NET, check=False)
 
     def reset(self):
         """Event partitions are recreated, not truncated: a truncated one that autovacuum then analyzes is remembered as empty (see rollover.py)."""
@@ -187,7 +196,7 @@ class Bench:
     def snapshot(self):
         pg = self.sql.ask(PG_SQL)
         wal, db, io = (list(map(float, r.split("\t"))) for r in pg)
-        return {"t": time.time(), "app": scrape(), "app_c": container_stats("or-app"), "pg_c": container_stats("or-pg"),
+        return {"t": time.time(), "app": scrape(), "app_c": container_stats(APP), "pg_c": container_stats(PG),
                 "wal_bytes": wal[0], "wal_fpi": wal[1], "wal_sync": wal[2], "commits": db[0], "rollbacks": db[1], "deadlocks": db[2], "temp_bytes": db[3],
                 "fsyncs": io[0], "writes": io[1], "extends": io[2]}
 
@@ -200,8 +209,8 @@ class Bench:
         raise RuntimeError("did not drain")
 
     def load(self, opts, on_window=None):
-        opts = {"projects": ",".join(self.projects[:1]), **opts}
-        cmd = ["docker", "run", "--rm", "--name", "or-load", "--network", NET, "--cpuset-cpus", LOAD_CPUS, "-v", f"{WORK}/load:/load:ro", "--entrypoint", "java", RUNTIME,
+        opts = {"projects": ",".join(self.projects[:1]), "target": f"http://{APP}:8080", **opts}
+        cmd = ["docker", "run", "--rm", "--name", LOAD, "--network", NET, "--cpuset-cpus", LOAD_CPUS, "-v", f"{WORK}/load:/load:ro", "--entrypoint", "java", RUNTIME,
                "-Xmx3g", "-cp", "/load"] + [f"-D{k}={v}" for k, v in opts.items()] + ["LoadGenerator"]
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         result, windows = None, []
@@ -296,6 +305,10 @@ class Bench:
         if rows["event"] != issues[1] or issues[1] != issues[2]: bad.append(f"aggregate mismatch {rows['event']} {issues}")
         if stats["dropped_store"] + stats["dropped_pipeline"] and not expect_failures: bad.append("dropped rows")
         if not expect_failures and not opts.get("duplicates") and opts.get("mixed") != "true" and rows["event"] != ok * int(opts.get("events", 1)): bad.append(f"stored {rows['event']} of {ok}")
+        if opts.get("mixed") == "true" and not expect_failures and not opts.get("duplicates"):
+            sent = lambda kind: load["acknowledged"].get(kind, 0)
+            expected = {"event": sent("error"), "log_record": 20 * sent("log"), "txn": sent("transaction") + sent("span"), "span": 5 * sent("transaction") + 10 * sent("span")}
+            if rows != expected: bad.append(f"stored {rows}, expected {expected}")
         stats["invalid"] = bad
         stem = os.path.join(EVIDENCE, "runs", f"{time.strftime('%H%M%S')}-{name}-{self.variant}")
         os.makedirs(os.path.dirname(stem), exist_ok=True)

@@ -28,7 +28,7 @@ public final class LoadGenerator {
 	private static final int MAX_IN_FLIGHT = 8_000;
 	private static final HexFormat HEX = HexFormat.of();
 
-	private final String target = text("target", "http://or-app:8080");
+	private final String target = text("target", "http://localhost:8080");
 	private final String[] projects = text("projects", "").split(",");
 	private final int fingerprints = number("fingerprints", 50);
 	private final boolean length = text("framing", "length").equals("length");
@@ -41,6 +41,7 @@ public final class LoadGenerator {
 	private final double poison = Double.parseDouble(text("poison", "0"));
 	private final double malformed = Double.parseDouble(text("malformed", "0"));
 	private final boolean mixed = text("mixed", "false").equals("true");
+	private final double fixedDice = Double.parseDouble(text("dice", "-1"));
 	private final String run = Long.toString(System.nanoTime(), 36);
 	private final AtomicLong sequence = new AtomicLong();
 	private final EnvelopeFactory factory = new EnvelopeFactory(50);
@@ -248,7 +249,7 @@ public final class LoadGenerator {
 		}
 		String kind = "error";
 		String envelope;
-		double dice = mixed ? random.nextDouble() : 0;
+		double dice = fixedDice >= 0 ? fixedDice : mixed ? random.nextDouble() : 0;
 		if (dice < 0.4) {
 			boolean bad = poison > 0 && random.nextDouble() < poison;
 			kind = bad ? "poison" : "error";

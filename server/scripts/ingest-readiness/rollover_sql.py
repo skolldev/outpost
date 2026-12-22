@@ -1,7 +1,8 @@
 """The duplicate probe alone, in SQL: last week holds rows, this week was analyzed while empty, then fills up. Prints the scan chosen and its time."""
 import subprocess
+from harness import PG, PROBE
 def q(sql):
-    p=subprocess.run(["docker","exec","-i","or-probe","psql","-qAtX","postgresql://outpost:outpost@or-pg/outpost"],input=sql,capture_output=True,text=True); return p.stdout+p.stderr[-300:]
+    p=subprocess.run(["docker","exec","-i",PROBE,"psql","-qAtX",f"postgresql://outpost:outpost@{PG}/outpost"],input=sql,capture_output=True,text=True); return p.stdout+p.stderr[-300:]
 def fill(n,at): return f"INSERT INTO event(id,project_id,issue_id,environment,\"timestamp\",data) SELECT gen_random_uuid(),1,1,'e',timestamptz '{at}'+i*interval '1 ms',jsonb_build_object('p',repeat('x',600)) FROM generate_series(1,{n}) i;"
 recreate="""DO $$ DECLARE p text; BEGIN FOR p IN SELECT inhrelid::regclass::text FROM pg_inherits WHERE inhparent='event'::regclass LOOP EXECUTE 'DROP TABLE '||p; END LOOP; END $$;
 CREATE TABLE event_p20261214 PARTITION OF event FOR VALUES FROM ('2026-12-14') TO ('2026-12-21'); CREATE TABLE event_p20261221 PARTITION OF event FOR VALUES FROM ('2026-12-21') TO ('2026-12-28'); CREATE TABLE event_p20261228 PARTITION OF event FOR VALUES FROM ('2026-12-28') TO ('2027-01-04');"""
