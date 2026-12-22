@@ -37,7 +37,8 @@ public class ErrorPipeline {
 		UUID id = parseEventId(event.path("event_id").asString(null));
 		String environment = event.hasNonNull("environment") && !event.get("environment").asString().isBlank()
 				? event.get("environment").asString() : "production";
-		String release = event.hasNonNull("release") ? event.get("release").asString() : null;
+		String sentRelease = event.path("release").asString(null);
+		String release = Releases.isNamed(sentRelease) ? sentRelease : null;
 		Instant timestamp = Timestamps.clamp(Timestamps.parse(event.get("timestamp")), item.receivedAt());
 		String traceId = event.path("contexts").path("trace").path("trace_id").asString(null);
 		String level = event.path("level").asString("error");

@@ -4,17 +4,17 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
-public class EventIssueLock {
+class EventIssueLock {
 
 	private static final int LOCK_NAMESPACE = 727_572_058;
 
 	private final JdbcClient jdbc;
 
-	public EventIssueLock(JdbcClient jdbc) {
+	EventIssueLock(JdbcClient jdbc) {
 		this.jdbc = jdbc;
 	}
 
-	public void acquire(long projectId) {
+	void acquire(long projectId) {
 		jdbc.sql("SELECT pg_advisory_xact_lock(?, ?)")
 			.param(LOCK_NAMESPACE)
 			.param(Long.hashCode(projectId))
@@ -22,7 +22,7 @@ public class EventIssueLock {
 		});
 	}
 
-	public boolean tryAcquire(long projectId) {
+	boolean tryAcquire(long projectId) {
 		return jdbc.sql("SELECT pg_try_advisory_xact_lock(?, ?)")
 			.param(LOCK_NAMESPACE)
 			.param(Long.hashCode(projectId))

@@ -11,6 +11,8 @@ import dev.outpost.symbolication.Symbolicator;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -42,4 +44,19 @@ class ErrorPipelineTest {
 				{"filename":"log.txt","content_type":"text/plain","size":3,"data":"AQID"}]}"""));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "", " ", "\t" })
+	void aBlankReleaseIsNoRelease(String release) {
+		assertThat(process(release).release()).isNull();
+	}
+
+	@Test
+	void aNamedReleaseIsKeptAsSent() {
+		assertThat(process("shop@1.0.0").release()).isEqualTo("shop@1.0.0");
+	}
+
+	private ProcessedEvent process(String release) {
+		ObjectNode event = mapper.createObjectNode().put("message", "boom").put("release", release);
+		return pipeline.process(new IngestItem.ErrorEvent(1L, NOW, event, List.of()));
+	}
 }

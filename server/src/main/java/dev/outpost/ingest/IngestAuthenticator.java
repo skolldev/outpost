@@ -6,6 +6,9 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -22,6 +25,7 @@ public class IngestAuthenticator {
 
 	private final LogThrottle refusals = new LogThrottle(Duration.ofMinutes(10));
 	private final JdbcClient jdbc;
+	private final Set<Long> refusedProjects = ConcurrentHashMap.newKeySet();
 	private final Map<ProjectKey, Boolean> keyValidityCache = new LinkedHashMap<>(KEY_CACHE_SIZE, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<ProjectKey, Boolean> eldest) {
@@ -69,7 +73,7 @@ public class IngestAuthenticator {
 	}
 
 	private boolean isActiveKey(long projectId, String publicKey) {
-		if (publicKey == null) {
+		if (publicKey == null || refusedProjects.contains(projectId)) {
 			return false;
 		}
 		synchronized (keyValidityCache) {
@@ -79,6 +83,17 @@ public class IngestAuthenticator {
 						.param(key.publicKey())
 						.query(Long.class)
 						.single() > 0);
+		}
+	}
+
+	public <T> T whileRefusing(long projectId, Supplier<T> work) {
+		refusedProjects.add(projectId);
+		try {
+			return work.get();
+		}
+		finally {
+			invalidateProjectKeys(projectId);
+			refusedProjects.remove(projectId);
 		}
 	}
 
