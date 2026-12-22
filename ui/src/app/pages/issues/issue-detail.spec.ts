@@ -3196,7 +3196,10 @@ describe('IssueDetailPage opened without a list', () => {
     expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
     await network.idle();
     expect(url()).toBe('/issues/1?event=evt-1');
-    expect(network.paths.filter((path) => path.startsWith('/events/'))).toHaveLength(1);
+    expect(network.paths.filter((path) => path.startsWith('/events/'))).toEqual([
+      '/events/evt-1',
+      '/events/evt-1',
+    ]);
     expect(network.paths).not.toContain('/issues/1/events');
   });
 });

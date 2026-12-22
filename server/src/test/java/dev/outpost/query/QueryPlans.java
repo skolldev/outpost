@@ -457,6 +457,10 @@ public final class QueryPlans {
 				new Built(IssueController.OLDER_EVENT_IN_ISSUE, neighbour));
 	}
 
+	public static Built neighbour(long issueId, Instant timestamp, UUID id, boolean newer, List<String> environment) {
+		return Built.of(IssueController.buildNeighbourQuery(issueId, timestamp, id, newer, environment));
+	}
+
 	private static String walk(JdbcClient jdbc, KeysetPage page, Function<String, Built> build, int pages) {
 		String cursor = null;
 		for (int i = 1; i < pages; i++) {

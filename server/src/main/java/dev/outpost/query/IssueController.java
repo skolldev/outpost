@@ -312,18 +312,44 @@ public class IssueController {
 			FROM event WHERE id = ?
 			""";
 
-	static final String NEWER_EVENT_IN_ISSUE = """
+	private static final String EVENTS_NEWER = """
 			SELECT id FROM event WHERE issue_id = ? AND ("timestamp", id) > (?, ?)
+			""";
+
+	private static final String CLOSEST_NEWER = """
 			ORDER BY "timestamp" ASC, id ASC LIMIT 1
 			""";
 
-	static final String OLDER_EVENT_IN_ISSUE = """
+	private static final String EVENTS_OLDER = """
 			SELECT id FROM event WHERE issue_id = ? AND ("timestamp", id) < (?, ?)
+			""";
+
+	private static final String CLOSEST_OLDER = """
 			ORDER BY "timestamp" DESC, id DESC LIMIT 1
 			""";
 
+	static final String NEWER_EVENT_IN_ISSUE = EVENTS_NEWER + CLOSEST_NEWER;
+
+	static final String OLDER_EVENT_IN_ISSUE = EVENTS_OLDER + CLOSEST_OLDER;
+
+	static SearchQuery buildNeighbourQuery(long issueId, Instant ts, UUID id, boolean newer,
+			@Nullable List<String> environment) {
+		List<Object> params = new ArrayList<>(List.of(issueId, java.sql.Timestamp.from(ts), id));
+		StringBuilder sql = new StringBuilder(newer ? EVENTS_NEWER : EVENTS_OLDER);
+		if (environment != null && !environment.isEmpty()) {
+			QuerySupport.appendInClause(sql, "environment", environment, params);
+			sql.append(" AND \"timestamp\" <= (SELECT max(last_seen) FROM issue_env_stats WHERE issue_id = ?");
+			params.add(issueId);
+			QuerySupport.appendInClause(sql, "environment", environment, params);
+			sql.append(") ");
+		}
+		sql.append(newer ? CLOSEST_NEWER : CLOSEST_OLDER);
+		return new SearchQuery(sql.toString(), params);
+	}
+
 	@GetMapping("/events/{id}")
-	public ResponseEntity<Map<String, Object>> event(@PathVariable UUID id) {
+	public ResponseEntity<Map<String, Object>> event(@PathVariable UUID id,
+			@RequestParam(required = false) List<String> environment) {
 		List<Map<String, Object>> rows = jdbc.query(EVENT_BY_ID, (rs, i) -> {
 			Map<String, Object> row = new LinkedHashMap<>();
 			row.put("id", rs.getObject("id", UUID.class));
@@ -347,15 +373,15 @@ public class IssueController {
 		Map<String, Object> event = rows.get(0);
 		long issueId = (Long) event.get("issue_id");
 		Instant ts = (Instant) event.get("timestamp");
-		event.put("prev_event_id", neighbor(issueId, ts, (UUID) event.get("id"), false));
-		event.put("next_event_id", neighbor(issueId, ts, (UUID) event.get("id"), true));
+		event.put("prev_event_id", neighbor(issueId, ts, id, false, environment));
+		event.put("next_event_id", neighbor(issueId, ts, id, true, environment));
 		return ResponseEntity.ok(event);
 	}
 
-	private UUID neighbor(long issueId, Instant ts, UUID id, boolean newer) {
-		String sql = newer ? NEWER_EVENT_IN_ISSUE : OLDER_EVENT_IN_ISSUE;
-		List<UUID> found = jdbc.query(sql, (rs, i) -> rs.getObject("id", UUID.class), issueId,
-				java.sql.Timestamp.from(ts), id);
+	private UUID neighbor(long issueId, Instant ts, UUID id, boolean newer, List<String> environment) {
+		SearchQuery query = buildNeighbourQuery(issueId, ts, id, newer, environment);
+		List<UUID> found = jdbc.query(query.sql(), (rs, i) -> rs.getObject("id", UUID.class),
+				query.params().toArray());
 		return found.isEmpty() ? null : found.get(0);
 	}
 

@@ -84,8 +84,8 @@ export class Api {
     return this.http.get<EventPage>(`${this.base}/issues/${id}/events`, { params });
   }
 
-  event(id: string): Observable<EventDetail> {
-    return this.http.get<EventDetail>(`${this.base}/events/${id}`);
+  event(id: string, environment: readonly string[]): Observable<EventDetail> {
+    return this.http.get<EventDetail>(`${this.base}/events/${id}`, { params: { environment } });
   }
 
   logTailUrl(filters: LogFilters): string {
