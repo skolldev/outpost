@@ -220,7 +220,7 @@ export class IssueDetailPage {
   }
 
   private actionFor(command: DetailCommand): (() => void) | null {
-    const event = this.viewing.event();
+    const neighbours = this.viewing.neighbours();
     const position = this.position();
     switch (command) {
       case 'help':
@@ -241,10 +241,14 @@ export class IssueDetailPage {
       case 'undo':
         return this.triage.canUndo() ? () => void this.triage.undo() : null;
       case 'newerEvent':
-        return event?.next_event_id ? () => void this.viewing.goTo(event.next_event_id!) : null;
+        return this.steppingTo(neighbours?.newer);
       case 'olderEvent':
-        return event?.prev_event_id ? () => void this.viewing.goTo(event.prev_event_id!) : null;
+        return this.steppingTo(neighbours?.older);
     }
+  }
+
+  private steppingTo(eventId: string | null | undefined): (() => void) | null {
+    return eventId ? () => void this.viewing.goTo(eventId) : null;
   }
 
   async stepIssue(step: 1 | -1): Promise<void> {

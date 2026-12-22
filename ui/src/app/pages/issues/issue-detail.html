@@ -301,6 +301,7 @@
   </div>
 
   @if (viewing.event(); as event) {
+    @let neighbours = viewing.neighbours();
     <div class="mb-4 flex flex-wrap items-center gap-2 border-t border-border pt-4 text-sm">
       <div hlmButtonGroup aria-label="Events">
         <button
@@ -316,10 +317,10 @@
           hlmBtn
           variant="outline"
           size="sm"
-          [disabled]="!event.next_event_id"
+          [disabled]="!neighbours?.newer"
           [attr.aria-keyshortcuts]="ariaKeys(keys.newerEvent)"
           [title]="hint(keys.newerEvent)"
-          (click)="viewing.goTo(event.next_event_id!)"
+          (click)="viewing.goTo(neighbours!.newer!)"
         >
           ‹ Newer
         </button>
@@ -327,10 +328,10 @@
           hlmBtn
           variant="outline"
           size="sm"
-          [disabled]="!event.prev_event_id"
+          [disabled]="!neighbours?.older"
           [attr.aria-keyshortcuts]="ariaKeys(keys.olderEvent)"
           [title]="hint(keys.olderEvent)"
-          (click)="viewing.goTo(event.prev_event_id!)"
+          (click)="viewing.goTo(neighbours!.older!)"
         >
           Older ›
         </button>

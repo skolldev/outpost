@@ -451,10 +451,12 @@ public final class QueryPlans {
 	}
 
 	public static List<Built> eventDetail(UUID id, long issueId, Instant timestamp) {
-		List<Object> neighbour = List.of(issueId, Timestamp.from(timestamp), id);
 		return List.of(new Built(IssueController.EVENT_BY_ID, List.of(id)),
-				new Built(IssueController.NEWER_EVENT_IN_ISSUE, neighbour),
-				new Built(IssueController.OLDER_EVENT_IN_ISSUE, neighbour));
+				neighbour(issueId, timestamp, id, true, null), neighbour(issueId, timestamp, id, false, null));
+	}
+
+	public static Built neighbour(long issueId, Instant timestamp, UUID id, boolean newer, List<String> environment) {
+		return Built.of(IssueController.buildNeighbourQuery(issueId, timestamp, id, newer, environment));
 	}
 
 	private static String walk(JdbcClient jdbc, KeysetPage page, Function<String, Built> build, int pages) {
