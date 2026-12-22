@@ -19,8 +19,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -36,11 +39,27 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class ProjectRemovalIntegrationTest {
 
 	private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
 	private static final Instant LAST_WEEK = NOW.minus(7, ChronoUnit.DAYS);
+
+	private static final String LEFTOVER_LOG = """
+			INSERT INTO log_record (id, project_id, environment, "timestamp", level, body)
+			VALUES (gen_random_uuid(), OLD.id, 'prod', now(), 'info', 'late');
+			""";
+
+	private static final String LEFTOVER_TRANSACTION = """
+			INSERT INTO txn (id, project_id, environment, trace_id, span_id, name, start_ts, end_ts, duration_ms)
+			VALUES (gen_random_uuid(), OLD.id, 'prod', 't', 's', 'late', now(), now(), 0);
+			""";
+
+	private static final String LEFTOVER_SPAN = """
+			INSERT INTO span (id, txn_id, project_id, trace_id, span_id, start_ts, end_ts, duration_ms)
+			VALUES (gen_random_uuid(), gen_random_uuid(), OLD.id, 't', 's', now(), now(), 0);
+			""";
 
 	@LocalServerPort
 	int port;
@@ -86,7 +105,7 @@ class ProjectRemovalIntegrationTest {
 	}
 
 	@Test
-	void deletingAProjectDeletesAllItsTelemetryAndNobodyElses() {
+	void deletingAProjectDeletesAllItsTelemetryAndNobodyElses(CapturedOutput output) {
 		long removed = projectWithTelemetry();
 		long kept = projectWithTelemetry();
 
@@ -94,6 +113,8 @@ class ProjectRemovalIntegrationTest {
 
 		assertThat(projectExists(removed)).isFalse();
 		assertThat(telemetryRows(removed)).containsOnly(0L);
+		assertThat(output).contains("project " + removed
+				+ " deleted with 2 events, 2 log records, 2 transactions and 3 spans in ");
 		assertThat(projectExists(kept)).isTrue();
 		assertThat(telemetryRows(kept)).containsExactly(2L, 2L, 2L, 3L);
 	}
@@ -104,20 +125,15 @@ class ProjectRemovalIntegrationTest {
 	}
 
 	@Test
-	void telemetryStoredWhileTheProjectIsBeingDeletedIsDeletedToo() {
+	void telemetryStoredWhileTheProjectIsBeingDeletedIsDeletedToo(CapturedOutput output) {
 		long project = projectWithTelemetry();
-		beforeDeleting("project", "id", project, """
-				INSERT INTO log_record (id, project_id, environment, "timestamp", level, body)
-				VALUES (gen_random_uuid(), OLD.id, 'prod', now(), 'info', 'late');
-				INSERT INTO txn (id, project_id, environment, trace_id, span_id, name, start_ts, end_ts, duration_ms)
-				VALUES (gen_random_uuid(), OLD.id, 'prod', 't', 's', 'late', now(), now(), 0);
-				INSERT INTO span (id, txn_id, project_id, trace_id, span_id, start_ts, end_ts, duration_ms)
-				VALUES (gen_random_uuid(), gen_random_uuid(), OLD.id, 't', 's', now(), now(), 0);
-				""");
+		beforeDeleting("project", "id", project, LEFTOVER_LOG + LEFTOVER_TRANSACTION + LEFTOVER_SPAN);
 
 		assertThat(delete(project)).isEqualTo(HttpStatus.NO_CONTENT);
 
 		assertThat(telemetryRows(project)).containsOnly(0L);
+		assertThat(output).contains("project " + project
+				+ " deleted with 2 events, 3 log records, 3 transactions and 4 spans in ");
 	}
 
 	@Test
@@ -138,10 +154,7 @@ class ProjectRemovalIntegrationTest {
 	@Test
 	void aDeleteThatFailedAfterTheProjectWentCanStillBeFinished() {
 		long project = project();
-		beforeDeleting("project", "id", project, """
-				INSERT INTO log_record (id, project_id, environment, "timestamp", level, body)
-				VALUES (gen_random_uuid(), OLD.id, 'prod', now(), 'info', 'late');
-				""");
+		beforeDeleting("project", "id", project, LEFTOVER_LOG);
 		beforeDeleting("log_record", "project_id", project, "RAISE EXCEPTION 'interrupted';");
 
 		assertThat(delete(project)).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -152,6 +165,19 @@ class ProjectRemovalIntegrationTest {
 		assertThat(delete(project)).isEqualTo(HttpStatus.NO_CONTENT);
 		assertThat(telemetryRows(project)).containsOnly(0L);
 		assertThat(delete(project)).isEqualTo(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void leftoversOfSeveralKindsAreFoundWithoutTheirProject() {
+		long project = project();
+		assertThat(delete(project)).isEqualTo(HttpStatus.NO_CONTENT);
+
+		leaveBehind(project, LEFTOVER_LOG, LEFTOVER_TRANSACTION);
+		assertThat(delete(project)).isEqualTo(HttpStatus.NO_CONTENT);
+		leaveBehind(project, LEFTOVER_LOG, LEFTOVER_SPAN);
+		assertThat(delete(project)).isEqualTo(HttpStatus.NO_CONTENT);
+
+		assertThat(telemetryRows(project)).containsOnly(0L);
 	}
 
 	@Test
@@ -195,6 +221,7 @@ class ProjectRemovalIntegrationTest {
 			ingest.get(5, TimeUnit.SECONDS);
 			assertThat(deletion.get(10, TimeUnit.SECONDS)).isEqualTo(HttpStatus.NO_CONTENT);
 		}
+		assertThat(authenticator.isValidKey(project, keyOf(project))).as("telemetry is refused after a delete").isFalse();
 		assertThat(telemetryRows(project)).containsOnly(0L);
 	}
 
@@ -243,6 +270,12 @@ class ProjectRemovalIntegrationTest {
 				""".formatted(table, column, value, statements)).update();
 		jdbc.sql("CREATE TRIGGER removal_test BEFORE DELETE ON %1$s FOR EACH ROW EXECUTE FUNCTION before_deleting_%1$s()"
 			.formatted(table)).update();
+	}
+
+	private void leaveBehind(long project, String... inserts) {
+		for (String insert : inserts) {
+			jdbc.sql(insert.replace("OLD.id", Long.toString(project))).update();
+		}
 	}
 
 	private void allowDeleting(String table) {

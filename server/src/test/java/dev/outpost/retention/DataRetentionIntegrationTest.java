@@ -601,30 +601,36 @@ class DataRetentionIntegrationTest {
 		insertEvent(slowProject, slowIssue, expired, "prod", "error");
 		long availableIssue = insertIssue(availableProject, "available", "Available", null, "unresolved", expired);
 		insertEvent(availableProject, availableIssue, expired, "prod", "error");
-		jdbc.sql("""
-				CREATE FUNCTION retention_test_delay() RETURNS trigger LANGUAGE plpgsql AS $function$
-				BEGIN
-				    IF OLD.project_id = %d THEN
-				        PERFORM pg_sleep(2);
-				    END IF;
-				    RETURN OLD;
-				END
-				$function$
-				""".formatted(slowProject)).update();
-		jdbc.sql("""
-				CREATE TRIGGER retention_test_delay_before_delete BEFORE DELETE ON event
-				FOR EACH ROW EXECUTE FUNCTION retention_test_delay()
-				""").update();
+		deletingEventsTakesTooLongFor(slowProject);
 		try {
 			DataRetentionService.CleanupResult result = cleanup.cleanup(cutoff);
 			assertThat(result.events()).isEqualTo(1);
+			assertThat(result.issues()).isEqualTo(1);
 			assertThat(result.deferredProjects()).isEqualTo(1);
 			assertThat(eventCount(slowProject)).isEqualTo(1);
 			assertThat(eventCount(availableProject)).isZero();
 		}
 		finally {
-			jdbc.sql("DROP TRIGGER retention_test_delay_before_delete ON event").update();
-			jdbc.sql("DROP FUNCTION retention_test_delay()").update();
+			deletingEventsIsFastAgain();
+		}
+	}
+
+	@Test
+	void projectDeleteGivesUpOnAChunkThatTakesTooLong() {
+		Instant seen = Instant.parse("2026-07-19T01:00:00Z");
+		long projectId = insertProject();
+		partitions.ensurePartition(PartitionManager.EVENT, seen);
+		insertEvent(projectId, insertIssue(projectId, "slow", "Slow", null, "unresolved", seen), seen, "prod", "error");
+		deletingEventsTakesTooLongFor(projectId);
+		try {
+			assertThat(rest.exchange(url("/api/internal/projects/" + projectId), HttpMethod.DELETE,
+					new HttpEntity<>(headers(adminCookie)), String.class).getStatusCode())
+				.isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+			assertThat(eventCount(projectId)).isEqualTo(1);
+			assertThat(count("project")).isEqualTo(1);
+		}
+		finally {
+			deletingEventsIsFastAgain();
 		}
 	}
 
@@ -745,6 +751,27 @@ class DataRetentionIntegrationTest {
 			.param(slug)
 			.query(Long.class)
 			.single();
+	}
+
+	private void deletingEventsTakesTooLongFor(long projectId) {
+		jdbc.sql("""
+				CREATE FUNCTION retention_test_delay() RETURNS trigger LANGUAGE plpgsql AS $function$
+				BEGIN
+				    IF OLD.project_id = %d THEN
+				        PERFORM pg_sleep(2);
+				    END IF;
+				    RETURN OLD;
+				END
+				$function$
+				""".formatted(projectId)).update();
+		jdbc.sql("""
+				CREATE TRIGGER retention_test_delay_before_delete BEFORE DELETE ON event
+				FOR EACH ROW EXECUTE FUNCTION retention_test_delay()
+				""").update();
+	}
+
+	private void deletingEventsIsFastAgain() {
+		jdbc.sql("DROP FUNCTION retention_test_delay() CASCADE").update();
 	}
 
 	private void seedRetainedConfiguration(long projectId) {
