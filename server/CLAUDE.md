@@ -16,6 +16,7 @@ a ticket can predate them.
 - `query/` (controllers, MCP Tools, agent API): 0026, 0014, 0015, 0028, 0016,
   0027, 0039, 0048, 0049, 0053, 0054, 0056, 0058
 - `uptime/`: 0029
+- `config/`: 0063 (open connections)
 - `retention/`: 0030
 - `selfmonitoring/`: 0061 (an `ERROR` log line becomes an Issue; never log telemetry, emails or secrets)
 

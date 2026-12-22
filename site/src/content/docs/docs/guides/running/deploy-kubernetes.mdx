@@ -53,6 +53,8 @@ Keep the rest as it is:
   [shut down](/docs/reference/configuration/#outpost_shutdown_phase_timeout).
 - The volume at `/tmp`, because the root file system is read-only and the
   [spool directory](/docs/reference/configuration/#outpost_ingest_spool_directory) is there.
+- The liveness probe on port `9090`, so that heavy load on port `8080` does not make Kubernetes
+  [restart Outpost](/docs/reference/health-and-metrics/#health).
 
 ## Apply it
 
