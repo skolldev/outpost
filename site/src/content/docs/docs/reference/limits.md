@@ -121,6 +121,11 @@ A response has a [maximum size](/docs/reference/agent-tools/#response-size), and
 | project slug           | 64 characters: `a` to `z`, `0` to `9` and `-` |
 | project name           | 64 characters                                 |
 
+:::since{version="next"}
+A request without a session or an API token, such as a sign-in, may carry at most 16 KiB. A larger one gets a `413`.
+Telemetry has the [ingest limits](#ingest) instead.
+:::
+
 ## Next
 
 - [Estimate storage requirements](/docs/guides/running/estimate-storage/)

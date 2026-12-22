@@ -85,12 +85,12 @@ class EnvelopeRequestLimitsIntegrationTest {
 		if (!threads.isThreadAllocatedMemoryEnabled()) {
 			threads.setThreadAllocatedMemoryEnabled(true);
 		}
-		assertThatThrownBy(() -> controller.envelope(999999, null, chunkedGzipRequest(ZIP_BOMB)))
+		assertThatThrownBy(() -> controller.envelope(999999, chunkedGzipRequest(ZIP_BOMB)))
 			.isInstanceOf(EnvelopeParser.OversizeException.class);
 
 		long threadId = Thread.currentThread().threadId();
 		long before = threads.getThreadAllocatedBytes(threadId);
-		assertThatThrownBy(() -> controller.envelope(999999, null, chunkedGzipRequest(ZIP_BOMB)))
+		assertThatThrownBy(() -> controller.envelope(999999, chunkedGzipRequest(ZIP_BOMB)))
 			.isInstanceOf(EnvelopeParser.OversizeException.class);
 		long allocated = threads.getThreadAllocatedBytes(threadId) - before;
 

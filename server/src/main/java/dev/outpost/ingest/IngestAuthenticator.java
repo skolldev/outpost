@@ -22,6 +22,7 @@ public class IngestAuthenticator {
 	private static final Logger log = LoggerFactory.getLogger(IngestAuthenticator.class);
 	private static final Pattern SENTRY_KEY = Pattern.compile("sentry_key\\s*=\\s*([^,\\s]+)");
 	private static final int KEY_CACHE_SIZE = 1_024;
+	static final int LONGEST_KEY = 256;
 
 	private final LogThrottle refusals = new LogThrottle(Duration.ofMinutes(10));
 	private final JdbcClient jdbc;
@@ -73,7 +74,7 @@ public class IngestAuthenticator {
 	}
 
 	private boolean isActiveKey(long projectId, String publicKey) {
-		if (publicKey == null || refusedProjects.contains(projectId)) {
+		if (publicKey == null || publicKey.length() > LONGEST_KEY || refusedProjects.contains(projectId)) {
 			return false;
 		}
 		synchronized (keyValidityCache) {

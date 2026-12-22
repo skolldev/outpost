@@ -31,9 +31,21 @@ class RequestSamplerTest {
 	@Test
 	void liveTailIsNeverTraced() {
 		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/internal/logs");
-		request.setParameter("live", "true");
+		request.setQueryString("level=error&live=true");
 
 		assertThat(sample(request, null)).isZero();
+	}
+
+	@Test
+	void theBodyIsNeverReadForParameters() {
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/internal/auth/login") {
+			@Override
+			public String getParameter(String name) {
+				throw new AssertionError("parsing parameters reads the body before its size is limited");
+			}
+		};
+
+		assertThat(sample(request, null)).isEqualTo(0.25);
 	}
 
 	@Test

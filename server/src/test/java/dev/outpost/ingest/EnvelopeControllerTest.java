@@ -34,7 +34,7 @@ class EnvelopeControllerTest {
 		when(spool.write(request)).thenReturn(file);
 		when(spool.open(file)).thenThrow(new IOException("disk read failed"));
 
-		assertThatThrownBy(() -> controller.envelope(42, null, request))
+		assertThatThrownBy(() -> controller.envelope(42, request))
 			.isInstanceOf(EnvelopeSpool.SpoolReadException.class)
 			.hasCauseInstanceOf(IOException.class);
 		assertThat(controller.spoolReadFailure().getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -48,7 +48,7 @@ class EnvelopeControllerTest {
 		when(spool.write(request)).thenReturn(file);
 		when(spool.open(file)).thenThrow(new ZipException("invalid gzip"));
 
-		assertThatThrownBy(() -> controller.envelope(42, null, request))
+		assertThatThrownBy(() -> controller.envelope(42, request))
 			.isInstanceOf(EnvelopeParser.MalformedEnvelopeException.class)
 			.hasMessage("invalid gzip body");
 		verify(spool).delete(file);
@@ -61,7 +61,7 @@ class EnvelopeControllerTest {
 		when(spool.write(request)).thenReturn(file);
 		when(spool.open(file)).thenThrow(new EOFException("disk read failed"));
 
-		assertThatThrownBy(() -> controller.envelope(42, null, request))
+		assertThatThrownBy(() -> controller.envelope(42, request))
 			.isInstanceOf(EnvelopeSpool.SpoolReadException.class)
 			.hasCauseInstanceOf(EOFException.class);
 		verify(spool).delete(file);

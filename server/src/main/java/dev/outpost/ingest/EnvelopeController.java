@@ -1,6 +1,7 @@
 package dev.outpost.ingest;
 
 import dev.outpost.config.OutpostProperties;
+import dev.outpost.config.QueryParameter;
 import dev.outpost.logging.LogThrottle;
 import tools.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,7 +22,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -54,8 +54,7 @@ public class EnvelopeController {
 	}
 
 	@PostMapping(path = "/envelope/", consumes = { "application/x-sentry-envelope", "text/plain", "*/*" })
-	public ResponseEntity<Map<String, String>> envelope(@PathVariable long projectId,
-			@RequestParam(name = "sentry_key", required = false) String sentryKeyParam, HttpServletRequest request) {
+	public ResponseEntity<Map<String, String>> envelope(@PathVariable long projectId, HttpServletRequest request) {
 		Instant receivedAt = Instant.now();
 		SpoolFile spoolFile;
 		try {
@@ -78,8 +77,8 @@ public class EnvelopeController {
 		boolean queued = false;
 		try {
 			Inspection inspection = inspect(spoolFile);
-			String key = authenticator.extractKey(request.getHeader("X-Sentry-Auth"), sentryKeyParam,
-					inspection.header());
+			String key = authenticator.extractKey(request.getHeader("X-Sentry-Auth"),
+					QueryParameter.first(request, "sentry_key"), inspection.header());
 			if (!authenticator.isValidKey(projectId, key)) {
 				metrics.envelope(IngestMetrics.Outcome.FORBIDDEN);
 				return ResponseEntity.status(HttpStatus.FORBIDDEN)
