@@ -22,6 +22,7 @@ class StorableTextTest {
 	@CsvSource(delimiter = '|', quoteCharacter = '`', value = {
 			"\"a\\u0000b\" | \"a\\uFFFDb\"",
 			"{\"k\\u0000\":1,\"z\":null} | {\"k\\uFFFD\":1,\"z\":null}",
+			"{\"only\":\"x\\u0000\"} | {\"only\":\"x\\uFFFD\"}",
 			"[true,2.5,[\"\\u0000\"]] | [true,2.5,[\"\\uFFFD\"]]",
 			"{\"a\":\"kept\",\"b\":[{\"c\":\"x\\u0000\"}]} | {\"a\":\"kept\",\"b\":[{\"c\":\"x\\uFFFD\"}]}" })
 	void aNulAnywhereInATreeIsReplacedAndTheRestIsKept(String received, String storable) {
