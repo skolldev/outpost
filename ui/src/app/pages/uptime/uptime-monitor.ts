@@ -11,7 +11,7 @@ import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Params, RouterLink } from '@angular/router';
-import { catchError, distinctUntilChanged, forkJoin, map, of, switchMap } from 'rxjs';
+import { catchError, distinctUntilChanged, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { HlmAlert, HlmAlertDescription, HlmAlertTitle } from '@spartan-ng/helm/alert';
 import { HlmBadge } from '@spartan-ng/helm/badge';
 import { HlmButton } from '@spartan-ng/helm/button';
@@ -105,6 +105,7 @@ export class UptimeMonitorPage {
   readonly error = signal(false);
   readonly monitor = signal<UptimeMonitorOverview | null>(null);
   readonly incidents = signal<UptimeIncidentEntry[]>([]);
+  readonly loadingIncidents = signal(true);
   readonly expanded = signal<ReadonlySet<number>>(new Set());
 
   private readonly now = signal(Date.now());
@@ -137,6 +138,7 @@ export class UptimeMonitorPage {
     toObservable(computed(() => ({ id: this.monitorId(), day: this.selectedDay() })))
       .pipe(
         distinctUntilChanged((a, b) => a.id === b.id && a.day === b.day),
+        tap(() => this.loadingIncidents.set(true)),
         switchMap(({ id, day }) =>
           forkJoin({
             monitor: this.api.uptimeMonitorOverview(id),
@@ -177,6 +179,7 @@ export class UptimeMonitorPage {
   }
 
   private apply(result: Loaded): void {
+    this.loadingIncidents.set(false);
     this.notFound.set(result.kind === 'not-found');
     this.error.set(result.kind === 'error');
     this.expanded.set(new Set());

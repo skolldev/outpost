@@ -519,6 +519,49 @@ describe('UptimeMonitorPage', () => {
     expect(await screen.findByText('No failed checks in this incident.')).toBeInTheDocument();
   });
 
+  describe('the Incidents after the day changes', () => {
+    async function changeDay(before: UptimeIncidentEntry[], after: UptimeIncidentEntry[]) {
+      seed();
+      const next = held();
+      server.use(
+        http.get(`${BASE}/uptime/monitors/:id/incidents`, ({ request }) =>
+          new URL(request.url).searchParams.get('day') === '2026-11-27'
+            ? next.answer(() => HttpResponse.json({ incidents: after }))
+            : HttpResponse.json({ incidents: before }),
+        ),
+      );
+      const { rerender } = await renderPage({ id: '7', day: '2026-11-30' });
+      await screen.findByRole('heading', { name: 'Incidents' });
+      expect(screen.queryByRole('status', { name: 'Loading incidents' })).not.toBeInTheDocument();
+      await rerender({ inputs: { id: '7', day: '2026-11-27' } });
+      await next.requested;
+      expect(await screen.findByRole('status', { name: 'Loading incidents' })).toBeInTheDocument();
+      return next;
+    }
+
+    it('says there are none only once the new day has answered', async () => {
+      const next = await changeDay([], []);
+      expect(screen.queryByText('No incidents on this day.')).not.toBeInTheDocument();
+
+      next.release();
+
+      expect(await screen.findByText('No incidents on this day.')).toBeInTheDocument();
+      expect(screen.queryByRole('status', { name: 'Loading incidents' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the previous day’s on screen until the new day has answered', async () => {
+      const next = await changeDay([INCIDENT], [{ ...INCIDENT, id: 41, last_error: 'HTTP 504' }]);
+      const list = screen.getByRole('list', { name: 'Incidents' });
+      expect(within(list).getByText('HTTP 503')).toBeInTheDocument();
+
+      next.release();
+
+      expect(await within(list).findByText('HTTP 504')).toBeInTheDocument();
+      expect(within(list).queryByText('HTTP 503')).not.toBeInTheDocument();
+      expect(screen.queryByRole('status', { name: 'Loading incidents' })).not.toBeInTheDocument();
+    });
+  });
+
   it('leaves an Incident hidden when its Checks answer after it was hidden', async () => {
     seed();
     const late = held();

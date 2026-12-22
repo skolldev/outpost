@@ -60,11 +60,11 @@
 
     <section class="flex flex-col gap-2">
       <h2 class="text-sm font-semibold">Incidents</h2>
-      @if (incidents().length === 0) {
+      @if (incidents().length === 0 && !loadingIncidents()) {
         <p class="text-sm text-muted-foreground">
           No incidents {{ selectedDay() ? 'on this day' : 'in the last 90 days' }}.
         </p>
-      } @else {
+      } @else if (incidents().length > 0) {
         <ul class="flex flex-col gap-2" aria-label="Incidents">
           @for (incident of incidents(); track incident.id) {
             <li hlmCard class="gap-2 p-3 text-sm">
@@ -141,6 +141,12 @@
             </li>
           }
         </ul>
+      }
+      @if (loadingIncidents()) {
+        <hlm-spinner
+          class="size-4 self-start text-muted-foreground"
+          aria-label="Loading incidents"
+        />
       }
     </section>
 
