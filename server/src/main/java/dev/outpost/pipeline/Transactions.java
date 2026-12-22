@@ -25,19 +25,19 @@ public class Transactions {
 		this.metrics = metrics;
 	}
 
-	public Pending pending(RowBudget budget) {
+	public Pending pending(BatchBudget budget) {
 		return new Pending(budget);
 	}
 
 	public final class Pending {
 
-		private final RowBudget budget;
+		private final BatchBudget budget;
 
 		private List<ProcessedTransaction> transactions = new ArrayList<>();
 
 		private List<ProcessedSpan> spans = new ArrayList<>();
 
-		private Pending(RowBudget budget) {
+		private Pending(BatchBudget budget) {
 			this.budget = budget;
 		}
 
@@ -72,13 +72,14 @@ public class Transactions {
 			}
 			if (cost <= budget.maxRows()) {
 				transactions.add(transaction);
-				budget.take(cost);
+				budget.take(cost, transaction.heapBytes());
 				return;
 			}
 			List<ProcessedSpan> children = transaction.spans();
 			int headSpans = budget.maxRows() - 1;
-			transactions.add(transaction.withSpans(List.copyOf(children.subList(0, headSpans))));
-			budget.take(budget.maxRows());
+			ProcessedTransaction head = transaction.withSpans(List.copyOf(children.subList(0, headSpans)));
+			transactions.add(head);
+			budget.take(budget.maxRows(), head.heapBytes());
 			for (ProcessedSpan span : children.subList(headSpans, children.size())) {
 				holdSpan(span);
 			}
@@ -86,7 +87,7 @@ public class Transactions {
 
 		private void holdSpan(ProcessedSpan span) {
 			spans.add(span);
-			budget.take(1);
+			budget.take(1, span.heapBytes());
 		}
 
 	}

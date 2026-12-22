@@ -23,7 +23,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -43,9 +42,6 @@ class MutedIssueIntegrationTest {
 
 	@Autowired
 	UserService users;
-
-	@Autowired
-	ObjectMapper mapper;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -265,7 +261,7 @@ class MutedIssueIntegrationTest {
 
 	private ProcessedEvent event(String fingerprint, String userIdent, String release, Instant timestamp) {
 		return new ProcessedEvent(UUID.randomUUID(), projectId, "prod", release, timestamp, null, "error", "boom",
-				"RuntimeException", fingerprint, "app.main", fingerprint, userIdent, mapper.createObjectNode(), null,
+				"RuntimeException", fingerprint, "app.main", fingerprint, userIdent, "{}", null,
 				null);
 	}
 

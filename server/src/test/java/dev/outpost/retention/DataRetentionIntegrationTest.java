@@ -43,7 +43,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password",
@@ -78,9 +77,6 @@ class DataRetentionIntegrationTest {
 
 	@Autowired
 	EventStore eventStore;
-
-	@Autowired
-	ObjectMapper mapper;
 
 	@Autowired
 	PlatformTransactionManager transactionManager;
@@ -790,12 +786,12 @@ class DataRetentionIntegrationTest {
 
 	private ProcessedEvent processedEvent(long projectId, Instant timestamp, String fingerprint) {
 		return new ProcessedEvent(UUID.randomUUID(), projectId, "prod", null, timestamp, null, "error",
-				fingerprint, null, fingerprint, null, fingerprint, null, mapper.createObjectNode(), null, null);
+				fingerprint, null, fingerprint, null, fingerprint, null, "{}", null, null);
 	}
 
 	private ProcessedEvent userEvent(long projectId, String fingerprint, String userIdent, Instant timestamp) {
 		return new ProcessedEvent(UUID.randomUUID(), projectId, "prod", null, timestamp, null, "error",
-				fingerprint, null, fingerprint, null, fingerprint, userIdent, mapper.createObjectNode(), null, null);
+				fingerprint, null, fingerprint, null, fingerprint, userIdent, "{}", null, null);
 	}
 
 	private long issueId(long projectId, String fingerprint) {

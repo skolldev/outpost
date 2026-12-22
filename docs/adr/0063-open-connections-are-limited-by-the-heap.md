@@ -16,7 +16,7 @@ Tomcat allows 8,192 open connections and keeps two 8 KB buffers for each, 128 MB
 - **Once both are full, new connections fail** instead of getting a `429`. Refusing them politely would need the buffers the limit saves.
 - **Clients that connect and send nothing can still fill the limit** and lock others out. With 700 such connections at 512 MB, a new client got its first answer after 23 seconds. With Tomcat's 60 seconds it took 63.
 - **Above half the limit, a response of unknown length is not chunked**, because Tomcat leaves chunking out once a response says `Connection: close`. The end of the connection marks its end, so a client cannot tell from HTTP alone that such a response was cut off.
-- **512 MB can still run out of memory** while a full queue of 50,000 envelopes is stored: it did in one of six runs with this limit and accept queue. The queue takes about 16 MB of the heap, the 200 request threads about 25 MB, and each ingest worker holds up to 500 parsed events, whose size is not bounded (ADR-0021).
+- **The limit alone does not make 512 MB safe.** While a full queue of 50,000 envelopes was stored, one of six runs with this limit and accept queue still ran out of memory. The queue takes about 16 MB of the heap, the 200 request threads about 25 MB, and the rest was parsed telemetry in the ingest workers. That now has its own share of the heap (ADR-0021).
 
 ## Considered options
 
