@@ -17,6 +17,9 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -73,7 +76,7 @@ class AnonymousBodyLimitIntegrationTest {
 
 	@Test
 	void ingestReadsABodySentAsAFormAsAnEnvelope(CapturedOutput output) throws Exception {
-		String envelope = "{\"padding\":\"" + "x".repeat(AnonymousBodyLimit.MAX_BODY_BYTES) + "\"}\n";
+		String envelope = "{}\n{\"type\":\"event\"}\n" + "x".repeat(AnonymousBodyLimit.MAX_BODY_BYTES);
 
 		HttpResponse<String> response = send("POST", "/api/999999/envelope/", FORM,
 				chunked(envelope.getBytes(StandardCharsets.UTF_8)));
@@ -97,6 +100,29 @@ class AnonymousBodyLimitIntegrationTest {
 		assertThat(send("POST", "/api/internal/auth/login", JSON, BodyPublishers.ofByteArray(largest)).statusCode())
 			.isEqualTo(401);
 		assertThat(send("POST", "/api/internal/auth/login", JSON, chunked(largest)).statusCode()).isEqualTo(401);
+	}
+
+	@Test
+	void aBodyOnAGetIsNotEvenParsed() throws Exception {
+		assertThat(send("GET", "/healthz", JSON, BodyPublishers.ofString("not json")).statusCode()).isEqualTo(200);
+		assertThat(send("POST", "/api/internal/auth/login", JSON, BodyPublishers.ofString("not json")).statusCode())
+			.isEqualTo(400);
+	}
+
+	@Test
+	void signInsForTheSameAccountTakeTurnsAndTheRestAreToldToRetry() {
+		List<Integer> statuses = new ArrayList<>();
+		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/internal/auth/login"))
+			.header("Content-Type", JSON)
+			.POST(BodyPublishers.ofString("{\"email\":\"admin@test.local\",\"password\":\"wrong-password\"}"))
+			.build();
+
+		Stream.generate(() -> http.sendAsync(request, BodyHandlers.ofString()))
+			.limit(150)
+			.toList()
+			.forEach(response -> statuses.add(response.join().statusCode()));
+
+		assertThat(statuses).containsOnly(401, 429).contains(401, 429);
 	}
 
 	@Test
@@ -138,7 +164,7 @@ class AnonymousBodyLimitIntegrationTest {
 
 	@Test
 	void aLargerBodyStillReachesIngest() throws Exception {
-		String body = "{\"padding\":\"" + "x".repeat(AnonymousBodyLimit.MAX_BODY_BYTES) + "\"}\n";
+		String body = "{}\n{\"type\":\"event\"}\n" + "x".repeat(AnonymousBodyLimit.MAX_BODY_BYTES);
 
 		HttpResponse<String> response = send("POST", "/api/999999/envelope/", "application/x-sentry-envelope",
 				BodyPublishers.ofString(body));

@@ -1,9 +1,11 @@
 package dev.outpost.ingest;
 
+import dev.outpost.config.RequestBodyJson;
 import dev.outpost.logging.LogThrottle;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
+import tools.jackson.core.ObjectReadContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.io.BufferedInputStream;
@@ -39,7 +41,8 @@ public class EnvelopeParser {
 		byte[] headerLine = readLine(new BufferedInputStream(input, 2048), "envelope header",
 				MAX_HEADER_BYTES_BEFORE_THE_KEY_IS_KNOWN);
 		String dsn = null;
-		try (JsonParser header = mapper.createParser(headerLine == null ? new byte[0] : headerLine)) {
+		try (JsonParser header = RequestBodyJson.REMEMBERS_NO_PROPERTY_NAMES
+			.createParser(ObjectReadContext.empty(), headerLine == null ? new byte[0] : headerLine)) {
 			if (header.nextToken() != JsonToken.START_OBJECT) {
 				throw new MalformedEnvelopeException("envelope header is not a JSON object");
 			}
@@ -130,27 +133,18 @@ public class EnvelopeParser {
 
 	private byte[] readLine(InputStream in, String what, int maxBytes) throws IOException {
 		ByteArrayOutputStream line = new ByteArrayOutputStream();
-		boolean oversize = false;
 		while (true) {
 			int value = in.read();
 			if (value < 0) {
-				if (oversize) {
-					throw new OversizeException(what + " exceeds " + maxBytes + " bytes");
-				}
 				return line.size() == 0 ? null : line.toByteArray();
 			}
 			if (value == '\n') {
-				if (oversize) {
-					throw new OversizeException(what + " exceeds " + maxBytes + " bytes");
-				}
 				return line.toByteArray();
 			}
 			if (line.size() == maxBytes) {
-				oversize = true;
+				throw new OversizeException(what + " exceeds " + maxBytes + " bytes");
 			}
-			if (!oversize) {
-				line.write(value);
-			}
+			line.write(value);
 		}
 	}
 

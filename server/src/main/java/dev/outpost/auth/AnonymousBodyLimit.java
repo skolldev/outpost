@@ -12,6 +12,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -24,6 +25,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 final class AnonymousBodyLimit extends OncePerRequestFilter {
 
 	static final int MAX_BODY_BYTES = 16 * 1024;
+
+	private static final Set<String> NO_BODY_EXPECTED = Set.of("GET", "HEAD");
 
 	private static final RequestMatcher INGEST_WITH_ITS_OWN_LIMITS = PathPatternRequestMatcher.withDefaults()
 		.matcher("/api/{projectId:\\d+}/**");
@@ -47,7 +50,8 @@ final class AnonymousBodyLimit extends OncePerRequestFilter {
 			refuse(response, HttpStatus.CONTENT_TOO_LARGE, "request body exceeds " + MAX_BODY_BYTES + " bytes");
 			return;
 		}
-		chain.doFilter(new ReadRequest(request, body), response);
+		chain.doFilter(new ReadRequest(request, NO_BODY_EXPECTED.contains(request.getMethod()) ? new byte[0] : body),
+				response);
 	}
 
 	@Override
