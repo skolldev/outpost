@@ -59,6 +59,7 @@ class AnonymousBodyLimitIntegrationTest {
 
 		assertThat(declared.statusCode()).isEqualTo(413);
 		assertThat(chunked.statusCode()).isEqualTo(413);
+		assertThat(chunked.headers().firstValue("Content-Type")).hasValue("application/json");
 		assertThat(chunked.body()).isEqualTo("{\"detail\":\"request body exceeds 16384 bytes\"}");
 	}
 
