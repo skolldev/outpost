@@ -24,7 +24,6 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -41,9 +40,6 @@ class IssueFrequencyIntegrationTest {
 
 	@Autowired
 	EventStore store;
-
-	@Autowired
-	ObjectMapper mapper;
 
 	final HttpTestClient rest = new HttpTestClient();
 
@@ -164,7 +160,7 @@ class IssueFrequencyIntegrationTest {
 
 	private ProcessedEvent event(String environment, String release, Instant timestamp) {
 		return new ProcessedEvent(UUID.randomUUID(), projectId, environment, release, timestamp, null, "error", "boom",
-				"RuntimeException", "checkout", "app.main", "checkout", null, mapper.createObjectNode(), null, null);
+				"RuntimeException", "checkout", "app.main", "checkout", null, "{}", null, null);
 	}
 
 	private Map<String, Object> getJson(String path) {

@@ -51,7 +51,8 @@ public class ErrorPipeline {
 		String userIdent = userIdent(event.path("user"));
 
 		return new ProcessedEvent(id, item.projectId(), environment, release, timestamp, traceId, level, message,
-				exceptionType, title, culprit, fingerprint, userIdent, data, rawGzip, symbolicationStatus);
+				exceptionType, title, culprit, fingerprint, userIdent, mapper.writeValueAsString(data), rawGzip,
+				symbolicationStatus);
 	}
 
 	private String title(JsonNode primary, String message, String level) {

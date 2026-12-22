@@ -34,7 +34,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
 		"outpost.admin.email=admin@test.local", "outpost.admin.password=test-password" })
@@ -45,9 +44,6 @@ class EventStoreBatchIntegrationTest {
 
 	@Autowired
 	JdbcClient jdbc;
-
-	@Autowired
-	ObjectMapper mapper;
 
 	private final List<NotificationOccurrence> published = Collections.synchronizedList(new ArrayList<>());
 
@@ -65,8 +61,7 @@ class EventStoreBatchIntegrationTest {
 
 	private EventStore storeOn(DataSource dataSource) {
 		JdbcTemplate template = new JdbcTemplate(dataSource);
-		return new EventStore(template, new DataSourceTransactionManager(dataSource), partitions, mapper,
-				new EventIssueLock(JdbcClient.create(template)), published::add, new IngestMetrics(meters),
+		return new EventStore(template, new DataSourceTransactionManager(dataSource), partitions, new EventIssueLock(JdbcClient.create(template)), published::add, new IngestMetrics(meters),
 				new TelemetryOrigins(template));
 	}
 
@@ -275,7 +270,7 @@ class EventStoreBatchIntegrationTest {
 			batch.add(new ProcessedEvent(UUID.randomUUID(), project, random.nextBoolean() ? "prod" : "test",
 					releases.get(random.nextInt(4)), SEEN.plusSeconds(random.nextInt(3600)), null,
 					random.nextBoolean() ? "error" : "warning", "boom", null, "title " + texts.get(random.nextInt(5)), culprit,
-					"fp-" + random.nextInt(4), texts.get(random.nextInt(5)), mapper.createObjectNode(), new byte[0], "none"));
+					"fp-" + random.nextInt(4), texts.get(random.nextInt(5)), "{}", new byte[0], "none"));
 		}
 		return batch;
 	}
@@ -289,6 +284,6 @@ class EventStoreBatchIntegrationTest {
 
 	private ProcessedEvent event(long project, String fingerprint, String environment, String title, Instant timestamp) {
 		return new ProcessedEvent(UUID.randomUUID(), project, environment, "shop@1", timestamp, null, "error", "boom",
-				"RuntimeException", title, null, fingerprint, null, mapper.createObjectNode(), new byte[0], "none");
+				"RuntimeException", title, null, fingerprint, null, "{}", new byte[0], "none");
 	}
 }

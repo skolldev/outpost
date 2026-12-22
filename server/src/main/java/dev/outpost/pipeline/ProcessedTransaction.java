@@ -14,6 +14,11 @@ public record ProcessedTransaction(UUID id, long projectId, String environment, 
 		return startTs;
 	}
 
+	long heapBytes() {
+		return HeapSize.ROW + HeapSize.of(name) + HeapSize.of(data)
+				+ spans.stream().mapToLong(ProcessedSpan::heapBytes).sum();
+	}
+
 	public ProcessedTransaction withSpans(List<ProcessedSpan> spans) {
 		return new ProcessedTransaction(id, projectId, environment, release, traceId, spanId, parentSpanId, name, op,
 				startTs, endTs, durationMs, status, data, spans);

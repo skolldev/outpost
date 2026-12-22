@@ -19,8 +19,9 @@ POST /api/{project}/envelope/
   → nextBatch(max-batch 500 envelopes, linger 1 s)
   → stream-parse each spool
   → Events / Logs / Transactions process each item
-                                ← log/span items in slices of what the RowBudget can still take
-  → the shared RowBudget fills up to max-batch-rows (5 000) rows, then flushes:
+                                ← log/span items in slices of the rows the BatchBudget can still take
+  → the shared BatchBudget fills up to max-batch-rows (5 000) rows or the worker's share
+    of the heap (a sixteenth for all workers), then flushes:
       each component stores its rows ← events take a per-project lock, logs use binary COPY for batches
       remove the spools whose rows that flush covered
 

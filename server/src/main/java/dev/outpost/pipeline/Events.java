@@ -21,17 +21,17 @@ public class Events {
 		this.metrics = metrics;
 	}
 
-	public Pending pending(RowBudget budget) {
+	public Pending pending(BatchBudget budget) {
 		return new Pending(budget);
 	}
 
 	public final class Pending {
 
-		private final RowBudget budget;
+		private final BatchBudget budget;
 
 		private List<ProcessedEvent> events = new ArrayList<>();
 
-		private Pending(RowBudget budget) {
+		private Pending(BatchBudget budget) {
 			this.budget = budget;
 		}
 
@@ -49,7 +49,7 @@ public class Events {
 
 		private void hold(ProcessedEvent event) {
 			events.add(event);
-			budget.take(1);
+			budget.take(1, event.heapBytes());
 		}
 
 	}

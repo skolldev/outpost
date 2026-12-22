@@ -1,10 +1,11 @@
 package dev.outpost.ingest;
 
 import dev.outpost.logging.LogThrottle;
+import dev.outpost.pipeline.BatchBudget;
+import dev.outpost.pipeline.BatchLimits;
 import dev.outpost.pipeline.Events;
 import dev.outpost.pipeline.Logs;
 import dev.outpost.pipeline.PayloadSafeFailure;
-import dev.outpost.pipeline.RowBudget;
 import dev.outpost.pipeline.Transactions;
 import tools.jackson.databind.JsonNode;
 import java.io.IOException;
@@ -43,7 +44,7 @@ public class IngestWorkers implements SmartLifecycle {
 	private final IngestMetrics metrics;
 	private final int workerCount;
 	private final int maxBatch;
-	private final int maxBatchRows;
+	private final BatchLimits batchLimits;
 	private final long lingerMillis;
 	private final Duration shutdownTimeout;
 	private final List<Thread> workers = new ArrayList<>();
@@ -51,10 +52,9 @@ public class IngestWorkers implements SmartLifecycle {
 
 	public IngestWorkers(IngestQueue queue, EnvelopeSpool spool, EnvelopeParser parser,
 			ClientReportCounters clientReports, OtlpLogs otlpLogs, OtlpSpans otlpSpans, Events events, Logs logs,
-			Transactions transactions, IngestMetrics metrics,
+			Transactions transactions, IngestMetrics metrics, BatchLimits batchLimits,
 			@Value("${outpost.ingest.workers:2}") int workerCount,
 			@Value("${outpost.ingest.max-batch:500}") int maxBatch,
-			@Value("${outpost.ingest.max-batch-rows:5000}") int maxBatchRows,
 			@Value("${outpost.ingest.linger-millis:1000}") long lingerMillis,
 			@Value("${outpost.ingest.shutdown-timeout:" + DEFAULT_SHUTDOWN_TIMEOUT + "}") Duration shutdownTimeout) {
 		this.queue = queue;
@@ -69,7 +69,7 @@ public class IngestWorkers implements SmartLifecycle {
 		this.metrics = metrics;
 		this.workerCount = workerCount;
 		this.maxBatch = maxBatch;
-		this.maxBatchRows = RowBudget.requireValid(maxBatchRows);
+		this.batchLimits = batchLimits;
 		this.lingerMillis = lingerMillis;
 		if (shutdownTimeout.isNegative()) {
 			throw new IllegalArgumentException("outpost.ingest.shutdown-timeout must not be negative");
@@ -89,8 +89,8 @@ public class IngestWorkers implements SmartLifecycle {
 			worker.start();
 			workers.add(worker);
 		}
-		log.info("ingest started: {} workers, queue of {} envelopes, batches of up to {} envelopes or {} rows",
-				workerCount, queue.capacity(), maxBatch, maxBatchRows);
+		log.info("ingest started: {} workers, queue of {} envelopes, batches of up to {} envelopes, {} rows or {} KB of heap",
+				workerCount, queue.capacity(), maxBatch, batchLimits.maxRows(), batchLimits.maxHeldBytes() / 1024);
 	}
 
 	long progress() {
@@ -203,7 +203,7 @@ public class IngestWorkers implements SmartLifecycle {
 
 		private int flushes;
 
-		private final RowBudget budget = new RowBudget(maxBatchRows, this::store);
+		private final BatchBudget budget = new BatchBudget(batchLimits, this::store);
 
 		private final Events.Pending events = IngestWorkers.this.events.pending(budget);
 

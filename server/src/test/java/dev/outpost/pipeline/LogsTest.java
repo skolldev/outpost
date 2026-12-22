@@ -38,7 +38,7 @@ class LogsTest {
 
 	@Test
 	void aLogBatchLargerThanWhatIsLeftIsProcessedInSlicesAndStoredInOrder() {
-		RowBudget budget = budget(10);
+		BatchBudget budget = budget(10);
 
 		pending.add(logBatch(25));
 		budget.flush();
@@ -61,7 +61,7 @@ class LogsTest {
 
 	@Test
 	void aStoreFailureDropsTheBatchWithoutThrowing() {
-		RowBudget budget = budget(10);
+		BatchBudget budget = budget(10);
 		doThrow(new IllegalStateException("database unavailable")).when(store).store(any());
 
 		pending.add(logBatch(3));
@@ -70,8 +70,28 @@ class LogsTest {
 		assertThat(registry.get("outpost.ingest.dropped").tag("stage", "store").counter().count()).isEqualTo(3);
 	}
 
-	private RowBudget budget(int maxRows) {
-		RowBudget budget = new RowBudget(maxRows, rows -> pending.store());
+	@Test
+	void aBatchHoldingTooMuchHeapIsStoredInPartsAndEveryRecordOnce() {
+		BatchBudget budget = budget(new BatchLimits(100, 3 * logBatchRecordBytes()));
+
+		pending.add(logBatch(8));
+		budget.flush();
+
+		assertThat(stored).extracting(List::size).containsExactly(3, 3, 2);
+		assertThat(stored.stream().flatMap(List::stream).map(ProcessedLog::body))
+			.containsExactlyElementsOf(IntStream.range(0, 8).mapToObj(i -> "line " + i).toList());
+	}
+
+	private static long logBatchRecordBytes() {
+		return new LogPipeline().process(logBatch(1)).getFirst().heapBytes();
+	}
+
+	private BatchBudget budget(int maxRows) {
+		return budget(new BatchLimits(maxRows, Long.MAX_VALUE));
+	}
+
+	private BatchBudget budget(BatchLimits limits) {
+		BatchBudget budget = new BatchBudget(limits, rows -> pending.store());
 		pending = logs.pending(budget);
 		return budget;
 	}

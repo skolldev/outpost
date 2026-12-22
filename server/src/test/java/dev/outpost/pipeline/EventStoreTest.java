@@ -29,7 +29,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
-import tools.jackson.databind.ObjectMapper;
 
 class EventStoreTest {
 
@@ -39,12 +38,9 @@ class EventStoreTest {
 
 	private final PartitionManager partitions = mock(PartitionManager.class);
 
-	private final ObjectMapper mapper = new ObjectMapper();
-
 	private final NotificationPublisher notifications = mock(NotificationPublisher.class);
 
-	private final EventStore store = new EventStore(jdbc, transactionManager(), partitions, mapper,
-			mock(EventIssueLock.class), notifications, new IngestMetrics(new SimpleMeterRegistry()),
+	private final EventStore store = new EventStore(jdbc, transactionManager(), partitions, mock(EventIssueLock.class), notifications, new IngestMetrics(new SimpleMeterRegistry()),
 			new TelemetryOrigins(jdbc));
 
 	@BeforeEach
@@ -97,7 +93,7 @@ class EventStoreTest {
 		return IntStream.range(0, size)
 			.mapToObj(i -> new ProcessedEvent(UUID.randomUUID(), 1L, "prod", "shop@1.0.0", TIMESTAMP.plusSeconds(i),
 					null, "error", "boom", "RuntimeException", "boom", "app.main", "fingerprint", null,
-					mapper.createObjectNode(), new byte[0], "none"))
+					"{}", new byte[0], "none"))
 			.toList();
 	}
 

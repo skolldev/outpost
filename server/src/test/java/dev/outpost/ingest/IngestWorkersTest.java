@@ -15,6 +15,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import dev.outpost.pipeline.BatchLimits;
 import dev.outpost.pipeline.ErrorPipeline;
 import dev.outpost.pipeline.EventStore;
 import dev.outpost.pipeline.Events;
@@ -188,6 +189,24 @@ class IngestWorkersTest {
 		order.verify(spool).delete(large);
 	}
 
+	@Test
+	void eventsAreStoredAndTheirEnvelopesReleasedOnceTheyHoldTooMuchHeap() throws Exception {
+		recordStoreCalls();
+		when(pipeline.process(any(IngestItem.ErrorEvent.class))).thenAnswer(invocation -> event(42, "x".repeat(10_000)));
+		SpoolFile first = enqueue(42, "first.spool", envelopes.error("prod")).spoolFile();
+		enqueue(42, "second.spool", envelopes.error("prod"));
+		SpoolFile third = enqueue(42, "third.spool", envelopes.error("prod")).spoolFile();
+
+		budgeted(new BatchLimits(5000, 15_000)).digest(queue.nextBatch(10, 0));
+
+		assertThat(storeCalls).extracting(StoreCall::rows).containsExactly(2, 1);
+		InOrder order = inOrder(spool, store);
+		order.verify(store).store(any());
+		order.verify(spool).delete(first);
+		order.verify(store).store(any());
+		order.verify(spool).delete(third);
+	}
+
 	private void recordStoreCalls() {
 		doAnswer(invocation -> record("error", invocation.<List<ProcessedEvent>>getArgument(0),
 				events -> events.stream().map(ProcessedEvent::projectId).toList(), List::size))
@@ -218,8 +237,12 @@ class IngestWorkersTest {
 	}
 
 	private static ProcessedEvent event(long projectId) {
+		return event(projectId, "{}");
+	}
+
+	private static ProcessedEvent event(long projectId, String data) {
 		return new ProcessedEvent(UUID.randomUUID(), projectId, "production", null, Instant.now(), null,
-				"error", "m", null, "t", null, "fp", null, null, null, null);
+				"error", "m", null, "t", null, "fp", null, data, null, null);
 	}
 
 	private QueuedEnvelope enqueue() {
@@ -242,14 +265,18 @@ class IngestWorkersTest {
 				new Events(pipeline, store, metrics), new Logs(mock(LogPipeline.class), mock(LogStore.class), metrics),
 				new Transactions(mock(TransactionPipeline.class), mock(StreamedSpanPipeline.class),
 						mock(TransactionStore.class), metrics),
-				metrics, 0, 10, 5000, 0, Duration.ZERO);
+				metrics, new BatchLimits(5000, Long.MAX_VALUE), 0, 10, 0, Duration.ZERO);
 	}
 
 	private IngestWorkers budgeted(int maxBatchRows) {
+		return budgeted(new BatchLimits(maxBatchRows, Long.MAX_VALUE));
+	}
+
+	private IngestWorkers budgeted(BatchLimits limits) {
 		return new IngestWorkers(queue, spool, new EnvelopeParser(new ObjectMapper()), mock(ClientReportCounters.class),
 				new OtlpLogs(), new OtlpSpans(),
 				new Events(pipeline, store, metrics), new Logs(logPipeline, logStore, metrics),
 				new Transactions(new TransactionPipeline(), new StreamedSpanPipeline(), transactionStore, metrics),
-				metrics, 0, 10, maxBatchRows, 0, Duration.ZERO);
+				metrics, limits, 0, 10, 0, Duration.ZERO);
 	}
 }
