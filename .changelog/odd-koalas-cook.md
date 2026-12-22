@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-Failed checks you hide in an uptime incident before they finish loading now stay hidden.
+An uptime incident's failed checks no longer reappear after you hide them while they load.

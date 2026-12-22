@@ -71,6 +71,21 @@ function seed({ incidents = [INCIDENT], pages = {} }: Seed = {}): string[] {
   return requests;
 }
 
+function serveChecks(answer: (query: string) => Response | Promise<Response>): void {
+  server.use(
+    http.get(`${BASE}/uptime/monitors/:id/failed-checks`, ({ request }) =>
+      answer(new URL(request.url).search),
+    ),
+  );
+}
+
+function checksPage(status: number, nextCursor: string | null = null) {
+  return HttpResponse.json({
+    failed_checks: [failedCheck({ id: status, status_code: status, error: `HTTP ${status}` })],
+    next_cursor: nextCursor,
+  });
+}
+
 async function renderPage(inputs: { id: string; day?: string } = { id: '7' }) {
   return render(UptimeMonitorPage, {
     providers: [provideHttpClient(), provideRouter([])],
@@ -370,28 +385,12 @@ describe('UptimeMonitorPage', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
 
-  function serveChecks(answer: (query: string) => Response | Promise<Response>): void {
-    server.use(
-      http.get(`${BASE}/uptime/monitors/:id/failed-checks`, ({ request }) =>
-        answer(new URL(request.url).search),
-      ),
-    );
-  }
-
-  function checksPage(error: string, nextCursor: string | null = null) {
-    const status = Number(error.replace(/\D/g, ''));
-    return HttpResponse.json({
-      failed_checks: [failedCheck({ id: status, status_code: status, error })],
-      next_cursor: nextCursor,
-    });
-  }
-
   it('offers to try a failed Load more again and keeps what is shown', async () => {
     seed({ incidents: [] });
     let attempts = 0;
     serveChecks((query) => {
-      if (query !== '?cursor=abc') return checksPage('HTTP 503', 'abc');
-      return ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage('HTTP 502');
+      if (query !== '?cursor=abc') return checksPage(503, 'abc');
+      return ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage(502);
     });
     await renderPage();
     await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
@@ -410,8 +409,8 @@ describe('UptimeMonitorPage', () => {
     seed({ incidents: [] });
     const late = held();
     serveChecks((query) => {
-      if (query.includes('cursor=abc')) return late.answer(() => checksPage('HTTP 502'));
-      return query === '?day=2026-11-30' ? checksPage('HTTP 503', 'abc') : checksPage('HTTP 500');
+      if (query.includes('cursor=abc')) return late.answer(() => checksPage(502));
+      return query === '?day=2026-11-30' ? checksPage(503, 'abc') : checksPage(500);
     });
     const { rerender } = await renderPage({ id: '7', day: '2026-11-30' });
     await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
@@ -431,9 +430,7 @@ describe('UptimeMonitorPage', () => {
     seed({ incidents: [] });
     const next = held();
     serveChecks((query) =>
-      query === '?day=2026-11-27'
-        ? next.answer(() => checksPage('HTTP 500'))
-        : checksPage('HTTP 503'),
+      query === '?day=2026-11-27' ? next.answer(() => checksPage(500)) : checksPage(503),
     );
     const { rerender } = await renderPage({ id: '7', day: '2026-11-30' });
     expect(await screen.findByText('HTTP 503')).toBeInTheDocument();
@@ -455,14 +452,14 @@ describe('UptimeMonitorPage', () => {
     seed();
     let attempts = 0;
     serveChecks(() =>
-      ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage('HTTP 503'),
+      ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage(503),
     );
     await renderPage();
 
     expect(await screen.findByText('Couldn’t load failed checks.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: MONITOR.url })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Incidents' })).toBeInTheDocument();
-    expect(screen.queryByText(/^No failed checks/)).not.toBeInTheDocument();
+    expect(screen.queryByText('No failed checks in the last 90 days.')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
@@ -495,9 +492,9 @@ describe('UptimeMonitorPage', () => {
   it('pages an Incident’s Checks apart from the Monitor’s', async () => {
     seed();
     serveChecks((query) => {
-      if (query === '?incident_id=40') return checksPage('HTTP 502', 'abc');
-      if (query === '?incident_id=40&cursor=abc') return checksPage('HTTP 504');
-      return checksPage('HTTP 503');
+      if (query === '?incident_id=40') return checksPage(502, 'abc');
+      if (query === '?incident_id=40&cursor=abc') return checksPage(504);
+      return checksPage(503);
     });
     await renderPage();
     await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
@@ -526,9 +523,7 @@ describe('UptimeMonitorPage', () => {
     seed();
     const late = held();
     serveChecks((query) =>
-      query === '?incident_id=40'
-        ? late.answer(() => checksPage('HTTP 502'))
-        : checksPage('HTTP 503'),
+      query === '?incident_id=40' ? late.answer(() => checksPage(502)) : checksPage(503),
     );
     await renderPage();
     await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
@@ -546,8 +541,8 @@ describe('UptimeMonitorPage', () => {
     seed();
     let attempts = 0;
     serveChecks((query) => {
-      if (query !== '?incident_id=40') return checksPage('HTTP 503');
-      return ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage('HTTP 502');
+      if (query !== '?incident_id=40') return checksPage(503);
+      return ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage(502);
     });
     await renderPage();
     await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
