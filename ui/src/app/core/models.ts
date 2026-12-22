@@ -520,6 +520,11 @@ export interface UptimeFailedCheck extends UptimeFailureDetails {
   incident_id: number | null;
 }
 
+export interface UptimeFailedCheckFilters {
+  day?: string | null;
+  incident_id?: number | null;
+}
+
 export interface UptimeFailedCheckPage {
   failed_checks: UptimeFailedCheck[];
   next_cursor: string | null;

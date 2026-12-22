@@ -4,9 +4,9 @@ import { render, screen, waitFor, within } from '@testing-library/angular';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw/http';
 
+import { held } from '../../../mocks/deferred';
 import { fakeGlobalFilters, provideGlobalFilters } from '../../../mocks/global-filters';
 import { server } from '../../../mocks/node';
-import { Feedback } from '../../core/feedback';
 import { UptimeFailedCheck, UptimeIncidentEntry, UptimeMonitorOverview } from '../../core/models';
 import { UptimeMonitorPage } from './uptime-monitor';
 
@@ -71,12 +71,24 @@ function seed({ incidents = [INCIDENT], pages = {} }: Seed = {}): string[] {
   return requests;
 }
 
-let feedback: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+function serveChecks(answer: (query: string) => Response | Promise<Response>): void {
+  server.use(
+    http.get(`${BASE}/uptime/monitors/:id/failed-checks`, ({ request }) =>
+      answer(new URL(request.url).search),
+    ),
+  );
+}
+
+function checksPage(status: number, nextCursor: string | null = null) {
+  return HttpResponse.json({
+    failed_checks: [failedCheck({ id: status, status_code: status, error: `HTTP ${status}` })],
+    next_cursor: nextCursor,
+  });
+}
 
 async function renderPage(inputs: { id: string; day?: string } = { id: '7' }) {
-  feedback = { success: vi.fn(), error: vi.fn() };
   return render(UptimeMonitorPage, {
-    providers: [provideHttpClient(), provideRouter([]), { provide: Feedback, useValue: feedback }],
+    providers: [provideHttpClient(), provideRouter([])],
     inputs,
   });
 }
@@ -373,27 +385,272 @@ describe('UptimeMonitorPage', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
 
-  it('reports a failed Load more and keeps what is shown', async () => {
+  it('offers to try a failed Load more again and keeps what is shown', async () => {
+    seed({ incidents: [] });
+    let attempts = 0;
+    serveChecks((query) => {
+      if (query !== '?cursor=abc') return checksPage(503, 'abc');
+      return ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage(502);
+    });
+    await renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('Couldn’t load more failed checks.')).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Failed checks' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await within(list).findByText('HTTP 502')).toBeInTheDocument();
+    expect(within(list).getByText('HTTP 503')).toBeInTheDocument();
+  });
+
+  it('keeps the new day’s Checks when the previous day’s next page answers late', async () => {
+    seed({ incidents: [] });
+    const late = held();
+    serveChecks((query) => {
+      if (query.includes('cursor=abc')) return late.answer(() => checksPage(502));
+      return query === '?day=2026-11-30' ? checksPage(503, 'abc') : checksPage(500);
+    });
+    const { rerender } = await renderPage({ id: '7', day: '2026-11-30' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await late.requested;
+
+    await rerender({ inputs: { id: '7', day: '2026-11-27' } });
+    expect(await screen.findByText('HTTP 500')).toBeInTheDocument();
+    late.release();
+    await late.answered;
+
+    const list = screen.getByRole('list', { name: 'Failed checks' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(list).getByText('HTTP 500')).toBeInTheDocument();
+  });
+
+  it('keeps the previous day’s Checks on screen until the new day’s answer', async () => {
+    seed({ incidents: [] });
+    const next = held();
+    serveChecks((query) =>
+      query === '?day=2026-11-27' ? next.answer(() => checksPage(500)) : checksPage(503),
+    );
+    const { rerender } = await renderPage({ id: '7', day: '2026-11-30' });
+    expect(await screen.findByText('HTTP 503')).toBeInTheDocument();
+
+    await rerender({ inputs: { id: '7', day: '2026-11-27' } });
+    await next.requested;
+
+    expect(
+      await screen.findByRole('status', { name: 'Loading failed checks' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('HTTP 503')).toBeInTheDocument();
+
+    next.release();
+    expect(await screen.findByText('HTTP 500')).toBeInTheDocument();
+    expect(screen.queryByText('HTTP 503')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Monitor and its Incidents when the failed Checks fail to load', async () => {
+    seed();
+    let attempts = 0;
+    serveChecks(() =>
+      ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage(503),
+    );
+    await renderPage();
+
+    expect(await screen.findByText('Couldn’t load failed checks.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: MONITOR.url })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Incidents' })).toBeInTheDocument();
+    expect(screen.queryByText('No failed checks in the last 90 days.')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    const list = await screen.findByRole('list', { name: 'Failed checks' });
+    expect(within(list).getByText('HTTP 503')).toBeInTheDocument();
+  });
+
+  it.each([
+    [undefined, 'No failed checks in the last 90 days.'],
+    ['2026-11-30', 'No failed checks on this day.'],
+  ])('says there are no failed Checks only once that is known (day %s)', async (day, message) => {
+    seed({ incidents: [] });
+    const checks = held();
+    serveChecks(() =>
+      checks.answer(() => HttpResponse.json({ failed_checks: [], next_cursor: null })),
+    );
+    await renderPage({ id: '7', day });
+    await checks.requested;
+
+    expect(
+      await screen.findByRole('status', { name: 'Loading failed checks' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+
+    checks.release();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading failed checks' })).not.toBeInTheDocument();
+  });
+
+  it('pages an Incident’s Checks apart from the Monitor’s', async () => {
+    seed();
+    serveChecks((query) => {
+      if (query === '?incident_id=40') return checksPage(502, 'abc');
+      if (query === '?incident_id=40&cursor=abc') return checksPage(504);
+      return checksPage(503);
+    });
+    await renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+
+    const members = screen.getByRole('list', { name: 'Failed checks in this incident' });
+    expect(await within(members).findByText('HTTP 504')).toBeInTheDocument();
+    expect(within(members).getByText('HTTP 502')).toBeInTheDocument();
+    expect(within(members).queryByText('Part of an incident')).not.toBeInTheDocument();
+    const all = screen.getByRole('list', { name: 'Failed checks' });
+    expect(within(all).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(all).getByText('Part of an incident')).toBeInTheDocument();
+  });
+
+  it('says so when an Incident’s Checks are no longer stored', async () => {
+    seed({ pages: { '?incident_id=40': { failed_checks: [], next_cursor: null } } });
+    await renderPage();
+
+    await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
+
+    expect(await screen.findByText('No failed checks in this incident.')).toBeInTheDocument();
+  });
+
+  describe('the Incidents after the day changes', () => {
+    async function changeDay(before: UptimeIncidentEntry[], after: UptimeIncidentEntry[]) {
+      seed();
+      const next = held();
+      server.use(
+        http.get(`${BASE}/uptime/monitors/:id/incidents`, ({ request }) =>
+          new URL(request.url).searchParams.get('day') === '2026-11-27'
+            ? next.answer(() => HttpResponse.json({ incidents: after }))
+            : HttpResponse.json({ incidents: before }),
+        ),
+      );
+      const { rerender } = await renderPage({ id: '7', day: '2026-11-30' });
+      await screen.findByRole('heading', { name: 'Incidents' });
+      expect(screen.queryByRole('status', { name: 'Loading incidents' })).not.toBeInTheDocument();
+      await rerender({ inputs: { id: '7', day: '2026-11-27' } });
+      await next.requested;
+      expect(await screen.findByRole('status', { name: 'Loading incidents' })).toBeInTheDocument();
+      return next;
+    }
+
+    it('says there are none only once the new day has answered', async () => {
+      const next = await changeDay([], []);
+      expect(screen.queryByText('No incidents on this day.')).not.toBeInTheDocument();
+
+      next.release();
+
+      expect(await screen.findByText('No incidents on this day.')).toBeInTheDocument();
+      expect(screen.queryByRole('status', { name: 'Loading incidents' })).not.toBeInTheDocument();
+    });
+
+    it('collapses an open Incident that the new day also has', async () => {
+      seed();
+      server.use(
+        http.get(`${BASE}/uptime/monitors/:id/incidents`, ({ request }) =>
+          HttpResponse.json({
+            incidents: [
+              new URL(request.url).searchParams.has('day')
+                ? INCIDENT
+                : { ...INCIDENT, last_error: 'HTTP 504' },
+            ],
+          }),
+        ),
+      );
+      const { rerender } = await renderPage({ id: '7', day: '2026-11-30' });
+      await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
+      const members = { name: 'Failed checks in this incident' };
+      expect(await screen.findByRole('list', members)).toBeInTheDocument();
+
+      await rerender({ inputs: { id: '7', day: undefined } });
+
+      expect(await screen.findByText('HTTP 504')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /show 12 failed checks/i })).toBeInTheDocument();
+      expect(screen.queryByRole('list', members)).not.toBeInTheDocument();
+    });
+
+    it('keeps the previous day’s on screen until the new day has answered', async () => {
+      const next = await changeDay([INCIDENT], [{ ...INCIDENT, id: 41, last_error: 'HTTP 504' }]);
+      const list = screen.getByRole('list', { name: 'Incidents' });
+      expect(within(list).getByText('HTTP 503')).toBeInTheDocument();
+
+      next.release();
+
+      expect(await within(list).findByText('HTTP 504')).toBeInTheDocument();
+      expect(within(list).queryByText('HTTP 503')).not.toBeInTheDocument();
+      expect(screen.queryByRole('status', { name: 'Loading incidents' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('leaves an Incident hidden when its Checks answer after it was hidden', async () => {
+    seed();
+    const late = held();
+    serveChecks((query) =>
+      query === '?incident_id=40' ? late.answer(() => checksPage(502)) : checksPage(503),
+    );
+    await renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
+    await late.requested;
+
+    await userEvent.click(screen.getByRole('button', { name: /hide failed checks/i }));
+    late.release();
+    await late.answered;
+
+    expect(screen.getByRole('button', { name: /show 12 failed checks/i })).toBeInTheDocument();
+    expect(screen.queryByText('HTTP 502')).not.toBeInTheDocument();
+  });
+
+  it('offers to try again when an Incident’s Checks fail to load', async () => {
+    seed();
+    let attempts = 0;
+    serveChecks((query) => {
+      if (query !== '?incident_id=40') return checksPage(503);
+      return ++attempts === 1 ? new HttpResponse(null, { status: 500 }) : checksPage(502);
+    });
+    await renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /show 12 failed checks/i }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    const members = await screen.findByRole('list', { name: 'Failed checks in this incident' });
+    expect(within(members).getByText('HTTP 502')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('shows that the Monitor is loading until it answers', async () => {
+    seed();
+    const monitor = held();
     server.use(
-      http.get(`${BASE}/uptime/monitors/:id/overview`, () => HttpResponse.json(MONITOR)),
-      http.get(`${BASE}/uptime/monitors/:id/incidents`, () => HttpResponse.json({ incidents: [] })),
-      http.get(`${BASE}/uptime/monitors/:id/failed-checks`, ({ request }) =>
-        new URL(request.url).searchParams.has('cursor')
-          ? new HttpResponse(null, { status: 500 })
-          : HttpResponse.json({ failed_checks: [failedCheck({ id: 1 })], next_cursor: 'abc' }),
+      http.get(`${BASE}/uptime/monitors/:id/overview`, () =>
+        monitor.answer(() => HttpResponse.json(MONITOR)),
       ),
     );
     await renderPage();
-    const user = userEvent.setup();
+    await monitor.requested;
 
-    await user.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByRole('status', { name: 'Loading monitor' })).toBeInTheDocument();
+    monitor.release();
 
-    await waitFor(() =>
-      expect(feedback.error).toHaveBeenCalledWith('Could not load more failed checks. Try again.'),
+    expect(await screen.findByRole('heading', { name: MONITOR.url })).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Loading monitor' })).not.toBeInTheDocument();
+  });
+
+  it('says the Monitor is unavailable when it fails to load', async () => {
+    seed();
+    server.use(
+      http.get(
+        `${BASE}/uptime/monitors/:id/overview`,
+        () => new HttpResponse(null, { status: 500 }),
+      ),
     );
-    const list = screen.getByRole('list', { name: 'Failed checks' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Load more' })).toBeInTheDocument();
+    await renderPage();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Uptime Monitor unavailable');
   });
 
   it('says so when the Monitor does not exist', async () => {
