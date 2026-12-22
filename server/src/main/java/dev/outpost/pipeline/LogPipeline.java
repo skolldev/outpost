@@ -2,6 +2,7 @@ package dev.outpost.pipeline;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
+import dev.outpost.db.StorableText;
 import dev.outpost.ingest.IngestItem;
 import dev.outpost.ingest.IngestMetrics;
 import java.time.Instant;
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Component;
 public class LogPipeline {
 
 	public List<ProcessedLog> process(IngestItem.LogBatch batch) {
-		JsonNode items = batch.payload().path("items");
+		JsonNode items = StorableText.withoutNul(batch.payload().path("items"));
 		List<ProcessedLog> records = new ArrayList<>();
 		if (!items.isArray()) {
 			return records;

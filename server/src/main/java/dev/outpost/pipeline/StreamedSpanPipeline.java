@@ -2,6 +2,7 @@ package dev.outpost.pipeline;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
+import dev.outpost.db.StorableText;
 import dev.outpost.ingest.IngestItem;
 import dev.outpost.ingest.IngestMetrics;
 import java.nio.charset.StandardCharsets;
@@ -25,7 +26,7 @@ public class StreamedSpanPipeline {
 		List<ProcessedTransaction> segments = new ArrayList<>();
 		List<ProcessedSpan> spans = new ArrayList<>();
 		SkippedRows skipped = new SkippedRows(batch.projectId(), IngestMetrics.Signal.SPAN);
-		for (JsonNode item : batch.payload().path("items")) {
+		for (JsonNode item : StorableText.withoutNul(batch.payload().path("items"))) {
 			if (!item.isObject()) {
 				skipped.notAnObject();
 				continue;

@@ -2,6 +2,7 @@ package dev.outpost.pipeline;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
+import dev.outpost.db.StorableText;
 import dev.outpost.ingest.IngestItem;
 import dev.outpost.ingest.IngestMetrics;
 import java.time.Instant;
@@ -15,7 +16,7 @@ import org.springframework.stereotype.Component;
 public class TransactionPipeline {
 
 	public ProcessedTransaction process(IngestItem.TransactionEvent event) {
-		JsonNode payload = event.payload();
+		JsonNode payload = StorableText.withoutNul(event.payload());
 		JsonNode trace = payload.path("contexts").path("trace");
 		String traceId = text(trace, "trace_id");
 		String spanId = text(trace, "span_id");

@@ -95,6 +95,7 @@ server:
   shutdown: graceful
   tomcat:
     accept-count: 1000
+    max-part-count: 64
     connection-timeout: 20s
     keep-alive-timeout: 60s
   compression:

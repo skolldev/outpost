@@ -23,6 +23,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -54,6 +55,7 @@ class SourceMapUploadIntegrationTest {
 
 	static final String DEBUG_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 	static final String RELEASE = "demo-frontend@1.0.0";
+	static final String CHUNK_UPLOAD = "/api/0/organizations/outpost/chunk-upload/";
 	static final String MINIFIED_URL = "http://localhost:4200/chunk-X.js";
 
 	@LocalServerPort
@@ -204,6 +206,58 @@ class SourceMapUploadIntegrationTest {
 	}
 
 	@Test
+	void anEventWithANulIsResymbolicatedAfterALateUpload() {
+		String debugId = "33333333-4444-5555-6666-777777777777";
+		JsonNode probe = namedProbe();
+		postEnvelope(jsEventEnvelope(debugId, probe.get("generatedLine").asInt() + 1,
+				probe.get("generatedColumn").asInt() + 1, "bo\\u0000om"));
+		awaitEvent("missing_sourcemap");
+
+		byte[] bundle = buildBundle(debugId, "chunk-X.js");
+		uploadChunk(bundle);
+		assertThat(assemble(sha1(bundle), RELEASE).get("state")).isEqualTo("ok");
+
+		assertThat(primaryException(awaitEvent("symbolicated"))).containsEntry("value", "bo\uFFFDom");
+	}
+
+	@Test
+	void aRequestMayCarryAsManyChunksAsAdvertised() {
+		int advertised = ((Number) getWithBearer(CHUNK_UPLOAD).get("chunksPerRequest")).intValue();
+		List<byte[]> chunks = IntStream.range(0, advertised)
+			.mapToObj(i -> ("chunk " + i).getBytes(StandardCharsets.UTF_8))
+			.toList();
+
+		assertThat(upload(chunks).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+		assertThat(jdbc.sql("SELECT count(*) FROM upload_chunk").query(Integer.class).single()).isEqualTo(advertised);
+	}
+
+	@Test
+	void aRequestWithMoreChunksThanAdvertisedIsRefused() {
+		int advertised = ((Number) getWithBearer(CHUNK_UPLOAD).get("chunksPerRequest")).intValue();
+		List<byte[]> chunks = IntStream.rangeClosed(0, advertised)
+			.mapToObj(i -> ("chunk " + i).getBytes(StandardCharsets.UTF_8))
+			.toList();
+
+		ResponseEntity<Map> response = upload(chunks);
+
+		assertThat(response.getStatusCode().is4xxClientError()).as("%s", response).isTrue();
+	}
+
+	@Test
+	void aChunkUploadThatIsNotMultipartIsRefused() {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setBearerAuth(apiToken);
+		headers.setContentType(MediaType.APPLICATION_JSON);
+
+		ResponseEntity<Map> response = rest.postForEntity(url(CHUNK_UPLOAD), new HttpEntity<>(Map.of(), headers),
+				Map.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+		assertThat(response.getBody()).isEqualTo(Map.of("detail", "chunks must be sent as multipart/form-data"));
+	}
+
+	@Test
 	void uploadSurfaceRequiresToken() {
 		ResponseEntity<String> anonymous = rest
 			.getForEntity(url("/api/0/organizations/outpost/chunk-upload/"), String.class);
@@ -274,19 +328,23 @@ class SourceMapUploadIntegrationTest {
 	}
 
 	private void uploadChunk(byte[] chunk) {
+		assertThat(upload(List.of(chunk)).getStatusCode()).isEqualTo(HttpStatus.OK);
+	}
+
+	private ResponseEntity<Map> upload(List<byte[]> chunks) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setBearerAuth(apiToken);
 		headers.setContentType(MediaType.MULTIPART_FORM_DATA);
 		MultiValueMap<String, Object> form = new LinkedMultiValueMap<>();
-		form.add("file_gzip", new ByteArrayResource(gzip(chunk)) {
-			@Override
-			public String getFilename() {
-				return sha1(chunk);
-			}
-		});
-		ResponseEntity<String> response = rest.postForEntity(url("/api/0/organizations/outpost/chunk-upload/"),
-				new HttpEntity<>(form, headers), String.class);
-		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		for (byte[] chunk : chunks) {
+			form.add("file_gzip", new ByteArrayResource(gzip(chunk)) {
+				@Override
+				public String getFilename() {
+					return sha1(chunk);
+				}
+			});
+		}
+		return rest.postForEntity(url(CHUNK_UPLOAD), new HttpEntity<>(form, headers), Map.class);
 	}
 
 	private Map<String, Object> assemble(String checksum, String release) {
@@ -295,16 +353,21 @@ class SourceMapUploadIntegrationTest {
 	}
 
 	private String jsEventEnvelope(String debugId, int lineno, int colno) {
+		return jsEventEnvelope(debugId, lineno, colno, "boom");
+	}
+
+	private String jsEventEnvelope(String debugId, int lineno, int colno, String exceptionValue) {
 		String debugMeta = debugId.isEmpty() ? ""
 				: "\"debug_meta\":{\"images\":[{\"type\":\"sourcemap\",\"code_file\":\"%s\",\"debug_id\":\"%s\"}]},"
 					.formatted(MINIFIED_URL, debugId.toUpperCase());
 		String event = """
 				{"event_id":"%s","timestamp":"%s","platform":"javascript","level":"error","environment":"prod",\
 				"release":"%s",%s\
-				"exception":{"values":[{"type":"TypeError","value":"boom",\
+				"exception":{"values":[{"type":"TypeError","value":"%s",\
 				"stacktrace":{"frames":[\
 				{"abs_path":"%s","filename":"/chunk-X.js","function":"Ct","lineno":%d,"colno":%d,"in_app":true}\
-				]}}]}}""".formatted(hexId(), Instant.now(), RELEASE, debugMeta, MINIFIED_URL, lineno, colno);
+				]}}]}}""".formatted(hexId(), Instant.now(), RELEASE, debugMeta, exceptionValue,
+				MINIFIED_URL, lineno, colno);
 		return "{\"event_id\":\"" + hexId() + "\",\"sent_at\":\"" + Instant.now() + "\"}\n"
 				+ "{\"type\":\"event\",\"length\":" + event.getBytes(StandardCharsets.UTF_8).length + "}\n" + event
 				+ "\n";

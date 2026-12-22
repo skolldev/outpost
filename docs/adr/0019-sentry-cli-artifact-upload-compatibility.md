@@ -11,7 +11,7 @@ Source maps reach Outpost through an unmodified `sentry-cli`, so the `artifacts`
 - **Bundles are deduped by checksum.** An already-known bundle returns early, because staged chunks are gone after assembly and the CLI probes to skip re-uploads.
 - **Tolerate CLI version drift.** Manifest headers are looked up case-insensitively, because CLI versions differ in casing. A source bundle may be prefixed with an 8-byte `SYSB` header, which is skipped before unzipping.
 - **Only `source_map` / `minified_source` entries that carry a debug ID are stored.** Other types are skipped. Debug IDs are normalized to lowercase dashed UUIDs by both upload and symbolication.
-- **One file entry may be up to 256 MiB.** A file can be a whole app's vendored bundle map, so the limit is generous but bounded. Multipart limits allow 8 MiB chunks, 64 per request, and a 32 MiB request cap (`max-file-size: 9MB`, `max-request-size: 34MB`).
+- **One file entry may be up to 256 MiB.** A file can be a whole app's vendored bundle map, so the limit is generous but bounded. Multipart limits allow 8 MiB chunks, 64 per request, and a 32 MiB request cap (`max-file-size: 9MB`, `max-request-size: 34MB`). The number of chunks the CLI is told is read from `server.tomcat.max-part-count`, because Tomcat enforces that setting and its own default is 50.
 - **`releases new/finalize` are create-if-absent upserts.** Outpost tracks no release lifecycle; the endpoints exist so existing CI recipes keep working. Legacy release-file and dif uploads are intentionally absent (404).
 - **Re-symbolication runs after commit.** `BundleAssembledEvent` is published inside the assemble transaction, and listeners run after commit so they see the new bundle.
 

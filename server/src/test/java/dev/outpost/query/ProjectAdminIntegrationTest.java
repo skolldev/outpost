@@ -169,6 +169,29 @@ class ProjectAdminIntegrationTest {
 				.doesNotContainKey("otlp_logs_endpoint"));
 	}
 
+	@Test
+	void addsASecondKeyToAProject() {
+		long id = idOf(create("second-key-" + suffix, "Second key " + suffix));
+
+		ResponseEntity<Map> response = addKey(id);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		assertThat(((Number) response.getBody().get("project_id")).longValue()).isEqualTo(id);
+	}
+
+	@Test
+	void addingAKeyToAProjectThatDoesNotExistIsNotFound() {
+		ResponseEntity<Map> response = addKey(Long.MAX_VALUE);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+		assertThat(response.getBody()).isEqualTo(Map.of("detail", "This project no longer exists."));
+	}
+
+	private ResponseEntity<Map> addKey(long id) {
+		return rest.exchange(url(PROJECTS + "/" + id + "/keys"), HttpMethod.POST, new HttpEntity<>(authHeaders()),
+				Map.class);
+	}
+
 	private ResponseEntity<Map> rename(long id, String name) {
 		return patch(id, Map.of("name", name));
 	}
