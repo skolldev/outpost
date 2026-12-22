@@ -381,6 +381,43 @@ class DataRetentionIntegrationTest {
 	}
 
 	@Test
+	void projectDeleteReleasesTheEventIssueLockBetweenChunks() {
+		Instant seen = Instant.parse("2026-07-19T01:00:00Z");
+		long projectId = insertProject();
+		Instant nextWeek = seen.plus(Duration.ofDays(7));
+		partitions.ensurePartition(PartitionManager.EVENT, seen);
+		partitions.ensurePartition(PartitionManager.EVENT, nextWeek);
+		long issueId = insertIssue(projectId, "large", "Large", null, "unresolved", seen);
+		for (Instant timestamp : List.of(seen, seen.plusSeconds(1), seen.plusSeconds(2), nextWeek, nextWeek.plusSeconds(1))) {
+			insertEvent(projectId, issueId, timestamp, "prod", "error");
+		}
+		jdbc.sql("CREATE TABLE deleting_transaction (id xid8)").update();
+		jdbc.sql("""
+				CREATE FUNCTION note_deleting_transaction() RETURNS trigger LANGUAGE plpgsql AS $function$
+				BEGIN
+				    INSERT INTO deleting_transaction VALUES (pg_current_xact_id());
+				    RETURN OLD;
+				END
+				$function$
+				""").update();
+		jdbc.sql("""
+				CREATE TRIGGER note_deleting_transaction BEFORE DELETE ON event
+				FOR EACH ROW EXECUTE FUNCTION note_deleting_transaction()
+				""").update();
+		try {
+			assertThat(rest.exchange(url("/api/internal/projects/" + projectId), HttpMethod.DELETE,
+					new HttpEntity<>(headers(adminCookie)), Void.class).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+			assertThat(jdbc.sql("SELECT count(*) FROM deleting_transaction GROUP BY id ORDER BY 1 DESC")
+				.query(Long.class).list()).containsExactly(2L, 2L, 1L);
+		}
+		finally {
+			jdbc.sql("DROP FUNCTION note_deleting_transaction() CASCADE").update();
+			jdbc.sql("DROP TABLE deleting_transaction").update();
+		}
+	}
+
+	@Test
 	void mixedIngestBatchCommitsUnlockedProjectBeforeBusyProject() throws Exception {
 		Instant seen = Instant.parse("2026-07-19T01:00:00Z");
 		long availableProject = insertProject("available");

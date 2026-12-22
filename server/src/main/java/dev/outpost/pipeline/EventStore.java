@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -110,6 +111,12 @@ public class EventStore {
 			  ON e.id = probe.id AND e."timestamp" = probe.ts
 			""";
 
+	private static final String REMOVE_EVENTS_FROM_PARTITION = """
+			DELETE FROM %1$s WHERE ctid = ANY (ARRAY(
+			    SELECT ctid FROM %1$s WHERE project_id = ? ORDER BY "timestamp" LIMIT ?
+			))
+			""";
+
 	private static final int PROBES_WORTH_REPLANNING = 50;
 
 	private static final String DROPPING_FINGERPRINTS = """
@@ -159,6 +166,20 @@ public class EventStore {
 		Map<Long, List<ProcessedEvent>> byProject = batch.stream()
 			.collect(Collectors.groupingBy(ProcessedEvent::projectId, LinkedHashMap::new, Collectors.toList()));
 		byProject.values().forEach(this::storeProject);
+	}
+
+	int removeEvents(long projectId, int atMost) {
+		return Objects.requireNonNull(transaction.execute(status -> {
+			eventIssueLock.acquire(projectId);
+			int removed = 0;
+			for (String partition : partitions.partitionsOf(PartitionManager.EVENT)) {
+				if (removed == atMost) {
+					break;
+				}
+				removed += jdbc.update(REMOVE_EVENTS_FROM_PARTITION.formatted(partition), projectId, atMost - removed);
+			}
+			return removed;
+		}));
 	}
 
 	private void storeProject(List<ProcessedEvent> batch) {

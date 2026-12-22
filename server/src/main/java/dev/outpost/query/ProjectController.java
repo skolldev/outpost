@@ -3,7 +3,8 @@ package dev.outpost.query;
 import dev.outpost.auth.UserActions;
 import dev.outpost.config.OutpostProperties;
 import dev.outpost.ingest.IngestAuthenticator;
-import dev.outpost.pipeline.EventIssueLock;
+import dev.outpost.pipeline.ProjectRemoval;
+import dev.outpost.pipeline.ProjectRemoval.RemovedTelemetry;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -11,7 +12,6 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -19,8 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -55,18 +53,15 @@ public class ProjectController {
 
 	private final JdbcClient jdbc;
 	private final OutpostProperties properties;
-	private final TransactionTemplate transaction;
-	private final EventIssueLock eventIssueLock;
+	private final ProjectRemoval removal;
 	private final IngestAuthenticator ingestAuthenticator;
 	private final UserActions actions;
 
-	public ProjectController(JdbcClient jdbc, OutpostProperties properties,
-			PlatformTransactionManager transactionManager, EventIssueLock eventIssueLock,
+	public ProjectController(JdbcClient jdbc, OutpostProperties properties, ProjectRemoval removal,
 			IngestAuthenticator ingestAuthenticator, UserActions actions) {
 		this.jdbc = jdbc;
 		this.properties = properties;
-		this.transaction = new TransactionTemplate(transactionManager);
-		this.eventIssueLock = eventIssueLock;
+		this.removal = removal;
 		this.ingestAuthenticator = ingestAuthenticator;
 		this.actions = actions;
 	}
@@ -173,22 +168,16 @@ public class ProjectController {
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<Void> delete(@PathVariable long id, Authentication authentication) {
 		long started = System.nanoTime();
-		DeletedRows deleted = Objects.requireNonNull(transaction.execute(status -> deleteProject(id)));
-		if (deleted.projects() > 0) {
-			ingestAuthenticator.invalidateProjectKeys(id);
-			actions.completed(authentication, "project {} deleted with {} events in {} ms", id, deleted.events(),
-					Duration.ofNanos(System.nanoTime() - started).toMillis());
+		Optional<RemovedTelemetry> removed = removal.remove(id);
+		if (removed.isEmpty()) {
+			return ResponseEntity.notFound().build();
 		}
-		return deleted.projects() > 0 ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
-	}
-
-	private record DeletedRows(int events, int projects) {
-	}
-
-	private DeletedRows deleteProject(long id) {
-		eventIssueLock.acquire(id);
-		int events = jdbc.sql("DELETE FROM event WHERE project_id = ?").param(id).update();
-		return new DeletedRows(events, jdbc.sql("DELETE FROM project WHERE id = ?").param(id).update());
+		RemovedTelemetry rows = removed.get();
+		actions.completed(authentication,
+				"project {} deleted with {} events, {} log records, {} transactions and {} spans in {} ms", id,
+				rows.events(), rows.logs(), rows.transactions(), rows.spans(),
+				Duration.ofNanos(System.nanoTime() - started).toMillis());
+		return ResponseEntity.noContent().build();
 	}
 
 	@GetMapping("/{id}/environments")

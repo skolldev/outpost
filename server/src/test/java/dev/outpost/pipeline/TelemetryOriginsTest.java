@@ -17,6 +17,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCreator;
+import org.springframework.jdbc.core.RowMapper;
 
 class TelemetryOriginsTest {
 
@@ -43,6 +45,7 @@ class TelemetryOriginsTest {
 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
 		verifyFirstSeen(1L, "shop@1.0.0", "prod", AT);
+		verifyProjectsHeldInOneQuery();
 		verifyNoMoreInteractions(jdbc);
 	}
 
@@ -85,6 +88,7 @@ class TelemetryOriginsTest {
 		verifyFirstSeen(1L, "shop@1.0.1", "prod", AT);
 		verifyFirstSeen(1L, "shop@1.0.0", "staging", AT);
 		verifyFirstSeen(2L, "shop@1.0.0", "prod", AT);
+		verifyProjectsHeldInOneQuery();
 		verifyNoMoreInteractions(jdbc);
 	}
 
@@ -95,6 +99,7 @@ class TelemetryOriginsTest {
 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
 		verifyFirstSeen(1L, "shop@1.0.0", "prod", AT);
+		verifyProjectsHeldInOneQuery();
 		verifyNoMoreInteractions(jdbc);
 	}
 
@@ -106,6 +111,7 @@ class TelemetryOriginsTest {
 		verify(jdbc, times(1)).update(contains("INTO environment"), eq(1L), eq("prod"));
 		verify(jdbc, times(1)).update(contains("INTO release"), eq(1L), eq("shop@1.0.0"));
 		verifyFirstSeen(1L, "shop@1.0.0", "prod", AT);
+		verifyProjectsHeldInOneQuery();
 		verifyNoMoreInteractions(jdbc);
 	}
 
@@ -125,6 +131,7 @@ class TelemetryOriginsTest {
 		origins.ensure(List.of());
 
 		verify(jdbc, times(0)).update(anyString(), eq(1L), eq("prod"));
+		verifyProjectsHeldInOneQuery();
 		verifyNoMoreInteractions(jdbc);
 	}
 
@@ -136,5 +143,9 @@ class TelemetryOriginsTest {
 	private void verifyFirstSeen(InOrder order, long project, String release, String environment, Instant at) {
 		order.verify(jdbc).update(contains("INTO release_first_seen"), eq(project), eq(release), eq(environment),
 				eq(Timestamp.from(at)));
+	}
+
+	private void verifyProjectsHeldInOneQuery() {
+		verify(jdbc, times(1)).query(any(PreparedStatementCreator.class), any(RowMapper.class));
 	}
 }

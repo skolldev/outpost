@@ -67,7 +67,10 @@ public class TransactionStore {
 		}
 		partitions.ensurePartitions(PartitionManager.SPAN, batch.stream().map(ProcessedSpan::startTs).toList());
 		PoisonIsolation.run(IngestMetrics.Signal.SPAN, batch, ProcessedSpan::projectId,
-				spans -> transaction.executeWithoutResult(status -> jdbc.batchUpdate(SPAN_INSERT, spanRows(spans))),
+				spans -> transaction.executeWithoutResult(status -> {
+					origins.holdProjects(spans.stream().map(ProcessedSpan::projectId));
+					jdbc.batchUpdate(SPAN_INSERT, spanRows(spans));
+				}),
 				(span, failure) -> metrics.dropped(IngestMetrics.DropStage.STORE));
 	}
 

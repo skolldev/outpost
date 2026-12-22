@@ -40,7 +40,7 @@ a ticket can predate them.
   weekly range-partitioned; partitions are created at runtime by
   `db/PartitionManager` — a new partitioned table must be added to
   `PartitionManager.TABLES`. Partitioned tables are **not** FK-cascaded from
-  `project` (see `ProjectController.delete`). Low-volume tables stay plain.
+  `project` (see `pipeline/ProjectRemoval`). Low-volume tables stay plain.
 
 ## Controllers / API
 
