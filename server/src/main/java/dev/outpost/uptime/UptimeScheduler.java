@@ -9,6 +9,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +27,7 @@ public class UptimeScheduler implements SmartLifecycle {
 	private static final Logger log = LoggerFactory.getLogger(UptimeScheduler.class);
 	private static final String FOREIGN_KEY_VIOLATION = "23503";
 	private static final long BEHIND_SECONDS = 30;
+	private static final Duration RECORDING_GRACE = Duration.ofSeconds(2);
 
 	private final JdbcClient jdbc;
 	private final UptimeProber prober;
@@ -36,6 +38,7 @@ public class UptimeScheduler implements SmartLifecycle {
 
 	private ScheduledExecutorService coordinator;
 	private ExecutorService probes;
+	private final ReentrantReadWriteLock recording = new ReentrantReadWriteLock();
 	private final InFlightChecks inFlight = new InFlightChecks(System::nanoTime);
 	private final LogThrottle behindLines = new LogThrottle(Duration.ofMinutes(1));
 	private long startedAt;
@@ -81,7 +84,23 @@ public class UptimeScheduler implements SmartLifecycle {
 			coordinator.shutdownNow();
 		}
 		if (probes != null) {
+			awaitRecordingChecks();
 			probes.shutdownNow();
+		}
+	}
+
+	private void awaitRecordingChecks() {
+		try {
+			if (recording.writeLock().tryLock(RECORDING_GRACE.toNanos(), TimeUnit.NANOSECONDS)) {
+				recording.writeLock().unlock();
+			}
+			else {
+				log.warn("uptime checks still being recorded after {} s are cut off by the stop",
+						RECORDING_GRACE.toSeconds());
+			}
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
 		}
 	}
 
@@ -191,13 +210,25 @@ public class UptimeScheduler implements SmartLifecycle {
 	private void check(DueMonitor monitor) {
 		try {
 			var result = probeWithRetry(monitor);
-			checkService.recordResult(monitor.id(), monitor.intervalSeconds(), result);
+			recordUnlessStopping(monitor, result);
 		}
 		catch (RuntimeException e) {
 			logLostCheck(monitor.id(), NestedExceptionUtils.getMostSpecificCause(e));
 		}
 		finally {
 			inFlight.remove(monitor.id());
+		}
+	}
+
+	private void recordUnlessStopping(DueMonitor monitor, UptimeProber.ProbeResult result) {
+		recording.readLock().lock();
+		try {
+			if (running) {
+				checkService.recordResult(monitor.id(), monitor.intervalSeconds(), result);
+			}
+		}
+		finally {
+			recording.readLock().unlock();
 		}
 	}
 

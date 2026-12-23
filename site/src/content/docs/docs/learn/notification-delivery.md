@@ -40,6 +40,11 @@ so a successful test confirms that the destination answered but cannot confirm w
 | Failed | Outpost exhausted its attempts without a successful response. |
 | Suppressed | The channel reached its rate limit. Outpost skipped the notification. |
 
+:::since{version="next"}
+A notification that Outpost could not finish [before it stopped](/docs/reference/webhook-payloads/#delivery)
+also counts as failed.
+:::
+
 Outpost retries unsuccessful requests. If a receiver processes a message but its response times
 out, it may receive the message again. Suppressed notifications are never queued for later.
 [Webhook delivery rules](/docs/reference/webhook-payloads/#delivery) give the timeouts and limits.
