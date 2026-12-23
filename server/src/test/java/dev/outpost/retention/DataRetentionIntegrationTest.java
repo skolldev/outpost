@@ -29,6 +29,8 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -762,6 +764,55 @@ class DataRetentionIntegrationTest {
 		jdbc.sql("DELETE FROM event").update();
 		assertThat(partitions.dropExpiredPartitions(PartitionManager.EVENT, cutoff, 5, true)).isEqualTo(1);
 		assertThat(partitionExists("event_p20260504")).isFalse();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "event, true", "log_record, false", "txn, false", "span, false" })
+	void droppingAnExpiredWeekWaitsForAReaderOfTheTableWithoutADeadlock(String table, boolean onlyIfEmpty)
+			throws Exception {
+		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
+		partitions.ensurePartition(table, Instant.parse("2026-05-06T12:00:00Z"));
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			CompletableFuture<Integer> drop = new TransactionTemplate(transactionManager).execute(status -> {
+				jdbc.sql("LOCK TABLE ONLY " + table + " IN ACCESS SHARE MODE").update();
+				CompletableFuture<Integer> waiting = CompletableFuture
+					.supplyAsync(() -> partitions.dropExpiredPartitions(table, cutoff, 20, onlyIfEmpty), executor);
+				await(() -> isWaitedFor(table));
+				assertThat(count(table)).isZero();
+				return waiting;
+			});
+
+			assertThat(drop.get(20, TimeUnit.SECONDS)).isPositive();
+		}
+		assertThat(partitionExists(table + "_p20260504")).isFalse();
+	}
+
+	@Test
+	void aReaderThatOutlastsTheTimeLimitDefersOnlyTheEventWeeks() throws Exception {
+		Instant cutoff = Instant.parse("2026-05-20T02:00:00Z");
+		Instant old = Instant.parse("2026-05-06T12:00:00Z");
+		partitions.ensurePartition(PartitionManager.EVENT, old);
+		partitions.ensurePartition(PartitionManager.LOG_RECORD, old);
+		int timedOutBefore = cleanup.timedOutStepsSinceStart();
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				jdbc.sql("LOCK TABLE ONLY event IN ACCESS SHARE MODE").update();
+				CompletableFuture.supplyAsync(() -> cleanup.cleanup(cutoff), executor).orTimeout(20, TimeUnit.SECONDS).join();
+			});
+		}
+
+		assertThat(cleanup.timedOutStepsSinceStart() - timedOutBefore).isEqualTo(1);
+		assertThat(partitionExists("event_p20260504")).isTrue();
+		assertThat(partitionExists("log_record_p20260504")).isFalse();
+	}
+
+	private boolean isWaitedFor(String table) {
+		return jdbc.sql("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = ?::regclass AND NOT granted)")
+			.param(table)
+			.query(Boolean.class)
+			.single();
 	}
 
 	private long insertProject() {

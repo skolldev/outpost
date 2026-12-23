@@ -1,5 +1,6 @@
 package dev.outpost.retention;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +22,8 @@ public class DataRetentionScheduler implements SmartLifecycle {
 	private static final Logger log = LoggerFactory.getLogger(DataRetentionScheduler.class);
 	private static final LocalTime RUN_TIME = LocalTime.of(2, 0);
 
+	private static final Duration CLOCK_CHECK_INTERVAL = Duration.ofSeconds(10);
+
 	private static final Duration NOTIFICATION_HISTORY_RETENTION = Duration.ofDays(30);
 
 	private static final Duration UPLOAD_STAGING = Duration.ofHours(24);
@@ -27,13 +31,25 @@ public class DataRetentionScheduler implements SmartLifecycle {
 	private final DataRetentionSettings settings;
 	private final DataRetentionService cleanup;
 	private final RetentionRuns runs;
+	private final Clock clock;
+	private final Duration clockCheckInterval;
 	private ScheduledExecutorService executor;
+	private Instant nextRun;
+	private Instant latestCovered;
 	private volatile boolean running;
 
+	@Autowired
 	public DataRetentionScheduler(DataRetentionSettings settings, DataRetentionService cleanup, RetentionRuns runs) {
+		this(settings, cleanup, runs, Clock.systemUTC(), CLOCK_CHECK_INTERVAL);
+	}
+
+	DataRetentionScheduler(DataRetentionSettings settings, DataRetentionService cleanup, RetentionRuns runs, Clock clock,
+			Duration clockCheckInterval) {
 		this.settings = settings;
 		this.cleanup = cleanup;
 		this.runs = runs;
+		this.clock = clock;
+		this.clockCheckInterval = clockCheckInterval;
 	}
 
 	@Override
@@ -47,11 +63,23 @@ public class DataRetentionScheduler implements SmartLifecycle {
 			thread.setDaemon(true);
 			return thread;
 		});
-		Instant now = Instant.now();
-		long initialDelay = Math.max(0, Duration.between(now, nextRunAfter(now)).toMillis());
-		executor.scheduleAtFixedRate(() -> runSafely(Instant.now()), initialDelay, Duration.ofDays(1).toMillis(),
+		nextRun = nextRunAfter(clock.instant());
+		executor.scheduleWithFixedDelay(this::runIfDue, clockCheckInterval.toMillis(), clockCheckInterval.toMillis(),
 				TimeUnit.MILLISECONDS);
-		log.info("data retention scheduler started: runs daily at {} UTC, next at {}", RUN_TIME, nextRunAfter(now));
+		log.info("data retention scheduler started: runs daily at {} UTC, next at {}", RUN_TIME, nextRun);
+	}
+
+	private void runIfDue() {
+		Instant now = clock.instant();
+		Instant upcoming = nextRunAfter(now);
+		if (!now.isBefore(nextRun)) {
+			latestCovered = upcoming.minus(Duration.ofDays(1));
+			nextRun = upcoming;
+			runSafely(now);
+		}
+		else if (!upcoming.equals(latestCovered)) {
+			nextRun = upcoming;
+		}
 	}
 
 	@Override
