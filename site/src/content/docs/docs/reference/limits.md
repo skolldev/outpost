@@ -32,12 +32,7 @@ An item over 1 MiB fails the whole envelope with a `413`. An attachment over 1 M
 
 Telemetry with a timestamp outside these limits is stored with the time it arrived.
 
-:::until{version="next"}
-Outpost cannot store the NUL character (`U+0000`). An event, transaction, span or log record with one in its
-text is lost, although the sender gets a `200`.
-:::
-
-:::since{version="next"}
+:::since{version="0.6.1"}
 When the project key is only in the envelope itself, the first line of the envelope may have at most 16 KiB. A longer
 one gets a `413`.
 
@@ -45,7 +40,7 @@ Outpost cannot store the NUL character (`U+0000`), so it replaces each one in th
 span or log record with the replacement character `�` (`U+FFFD`).
 :::
 
-:::since{version="next"}
+:::since{version="0.6.1"}
 ## Open connections
 
 Every open connection uses memory, so the limit follows the maximum heap of Java. By default that is a quarter of the
@@ -124,7 +119,7 @@ A response has a [maximum size](/docs/reference/agent-tools/#response-size), and
 | project slug           | 64 characters: `a` to `z`, `0` to `9` and `-` |
 | project name           | 64 characters                                 |
 
-:::since{version="next"}
+:::since{version="0.6.1"}
 A request without a session or an API token, such as a sign-in, may carry at most 16 KiB. A larger one gets a `413`.
 Telemetry has the [ingest limits](#ingest) instead.
 

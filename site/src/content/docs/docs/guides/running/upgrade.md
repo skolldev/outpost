@@ -77,7 +77,7 @@ menu under your email address, lists what changed for Outpost users.
 A version is listed here when an upgrade to it needs steps of your own, newest first. Versions that
 are not listed need none.
 
-:::since{version="next"}
+:::since{version="0.6.1"}
 ### Restart policy
 
 Outpost now exits when Java runs out of memory, instead of staying up without working. A container without a
