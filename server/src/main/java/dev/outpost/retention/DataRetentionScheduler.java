@@ -35,7 +35,7 @@ public class DataRetentionScheduler implements SmartLifecycle {
 	private final Duration clockCheckInterval;
 	private ScheduledExecutorService executor;
 	private volatile Instant nextRun;
-	private volatile Instant latestCovered;
+	private volatile Instant lastRunScheduledFor;
 	private volatile boolean running;
 
 	@Autowired
@@ -75,11 +75,11 @@ public class DataRetentionScheduler implements SmartLifecycle {
 		Instant now = clock.instant();
 		Instant upcoming = nextRunAfter(now);
 		if (!now.isBefore(nextRun)) {
-			latestCovered = upcoming.minus(Duration.ofDays(1));
+			lastRunScheduledFor = upcoming.minus(Duration.ofDays(1));
 			nextRun = upcoming;
 			runSafely(now);
 		}
-		else if (!upcoming.equals(latestCovered)) {
+		else if (!upcoming.equals(lastRunScheduledFor)) {
 			nextRun = upcoming;
 		}
 	}

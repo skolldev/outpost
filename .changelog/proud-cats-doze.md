@@ -2,4 +2,4 @@
 type: fixed
 ---
 
-The daily cleanup of old data now stays at 02:00 UTC after the machine sleeps or its clock is corrected.
+The daily cleanup of old data no longer drifts away from 02:00 UTC when the machine sleeps or its clock is corrected.
