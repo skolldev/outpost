@@ -77,6 +77,10 @@ idle. A connection that never sends a request closes after 20 seconds.
 
 Expired data is deleted once a day, at 02:00 UTC. [Set data retention](/docs/guides/running/set-data-retention/) to change the cleanup period.
 
+:::since{version="next"}
+If the machine sleeps through 02:00 UTC, the cleanup runs when it wakes.
+:::
+
 ## Performance
 
 | Limit                                           | Value   |
