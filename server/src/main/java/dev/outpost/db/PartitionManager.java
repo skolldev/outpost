@@ -98,6 +98,7 @@ public class PartitionManager {
 			boolean droppedPartition = Boolean.TRUE.equals(dropTransaction.execute(status -> {
 				jdbc.sql("SELECT pg_advisory_xact_lock(" + ADVISORY_LOCK_KEY + ")").query(rs -> {});
 				if (onlyIfEmpty) {
+					jdbc.sql("LOCK TABLE ONLY " + table + " IN ACCESS EXCLUSIVE MODE").update();
 					jdbc.sql("LOCK TABLE " + partition + " IN ACCESS EXCLUSIVE MODE").update();
 					if (jdbc.sql("SELECT EXISTS (SELECT 1 FROM " + partition + ")").query(Boolean.class).single()) {
 						return false;
