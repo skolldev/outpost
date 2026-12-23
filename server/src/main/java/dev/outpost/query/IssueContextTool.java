@@ -66,7 +66,7 @@ class IssueContextTool implements Tool {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record FramePayload(@Nullable String function, @Nullable String module, @Nullable String filename,
-			@Nullable String abs_path, @Nullable Integer lineno, @Nullable Integer colno,
+			@Nullable String abs_path, @Nullable Long lineno, @Nullable Long colno,
 			@Nullable Boolean in_app, @Nullable List<String> pre_context,
 			@Nullable String context_line, @Nullable List<String> post_context) {
 	}
@@ -186,15 +186,16 @@ class IssueContextTool implements Tool {
 		Instant logsFrom = context.eventTimestamp().minus(Duration.ofMinutes(minutes));
 		LogWindowPayload logWindow = new LogWindowPayload(logsFrom.toString(), context.eventTimestamp().toString(),
 				minutes);
-		Evidence evidence = new Evidence(framesNearestTheThrowSite(context), newestBreadcrumbs(context),
+		EventFieldReader reader = new EventFieldReader();
+		Evidence evidence = new Evidence(framesNearestTheThrowSite(context, reader), newestBreadcrumbs(context, reader),
 				newestLogRecords(context, logsFrom));
 		TracePayload trace = trace(context.traceId());
 
 		IntFunction<IssueContextResult> holding = percent -> {
 			Evidence kept = evidence.share(percent);
-			return new IssueContextResult(issue, context.event(), exception(context.data(), kept.frames().rows()),
+			return new IssueContextResult(issue, context.event(), exception(context.data(), kept.frames()),
 					kept.breadcrumbs().rows().reversed(), logWindow, kept.logRecords().rows().reversed(), trace, frequency,
-					caveats(context, environment, kept, trace));
+					caveats(context, environment, kept, trace, reader.unreadable()));
 		};
 		ResponseBudget budget = support.budget();
 		return holding.apply(budget.most(1, 100, percent -> budget.withReadableText(holding.apply(percent))));
@@ -235,7 +236,7 @@ class IssueContextTool implements Tool {
 	}
 
 	private static List<String> caveats(Context context, @Nullable String environment, Evidence kept,
-			@Nullable TracePayload trace) {
+			@Nullable TracePayload trace, Set<String> unreadable) {
 		List<String> caveats = new ArrayList<>();
 		if (environment != null) {
 			caveats.add("latest_event is the latest Event received in Environment '" + environment
@@ -243,6 +244,10 @@ class IssueContextTool implements Tool {
 					+ "environment for both.");
 		}
 		caveats.addAll(unsymbolicated(context));
+		if (!unreadable.isEmpty()) {
+			caveats.add("The Event carries these fields in a form that cannot be read, so they are left out: "
+					+ String.join(", ", unreadable) + ". get_event_payload returns them as they were sent.");
+		}
 		if (kept.frames().incomplete()) {
 			caveats.add("Only the " + kept.frames().rows().size() + " frames nearest the throw site are returned, of "
 					+ kept.frames().available() + " in the stack.");
@@ -337,41 +342,43 @@ class IssueContextTool implements Tool {
 	}
 
 	@Nullable
-	private static ExceptionPayload exception(JsonNode data, List<FramePayload> frames) {
+	private static ExceptionPayload exception(JsonNode data, Nearest<FramePayload> frames) {
 		JsonNode exceptions = ExceptionChain.of(data);
 		if (exceptions.isEmpty()) {
 			return null;
 		}
 		JsonNode primary = exceptions.get(exceptions.size() - 1);
 		return new ExceptionPayload(text(primary, "type"), text(primary, "value"), text(primary, "module"),
-				exceptions.size() - 1, primary.path("stacktrace").path("frames").size(), frames);
+				exceptions.size() - 1, frames.available(), frames.rows());
 	}
 
-	private static Nearest<FramePayload> framesNearestTheThrowSite(Context context) {
-		JsonNode exceptions = ExceptionChain.of(context.data());
-		JsonNode frames = exceptions.path(exceptions.size() - 1).path("stacktrace").path("frames");
+	private static Nearest<FramePayload> framesNearestTheThrowSite(Context context, EventFieldReader reader) {
+		JsonNode exceptions = reader.values(context.data(), "exception");
+		JsonNode frames = reader.list(exceptions.path(exceptions.size() - 1).path("stacktrace"), "frames");
 		List<FramePayload> nearest = new ArrayList<>();
 		int withSourceLines = 0;
 		for (int i = frames.size() - 1; i >= 0 && nearest.size() < MAX_STACK_FRAMES; i--) {
 			JsonNode frame = frames.get(i);
-			Boolean inApp = frame.hasNonNull("in_app") ? frame.get("in_app").asBoolean() : null;
+			Boolean inApp = reader.flag(frame, "in_app");
 			boolean sourceLines = Boolean.TRUE.equals(inApp) && withSourceLines < APP_FRAMES_WITH_SOURCE_LINES;
 			withSourceLines += sourceLines ? 1 : 0;
 			nearest.add(new FramePayload(text(frame, "function"), text(frame, "module"), text(frame, "filename"),
-					text(frame, "abs_path"), number(frame, "lineno"), number(frame, "colno"),
-					inApp, sourceLines ? linesBefore(frame) : null, text(frame, "context_line"),
-					sourceLines ? linesAfter(frame) : null));
+					text(frame, "abs_path"), reader.number(frame, "lineno"), reader.number(frame, "colno"),
+					inApp, sourceLines ? linesBefore(frame, reader) : null, text(frame, "context_line"),
+					sourceLines ? linesAfter(frame, reader) : null));
 		}
 		return new Nearest<>(nearest, frames.size());
 	}
 
 	private static boolean sourceLinesWereCut(Context context) {
 		JsonNode exceptions = ExceptionChain.of(context.data());
-		JsonNode frames = exceptions.path(exceptions.size() - 1).path("stacktrace").path("frames");
+		JsonNode frames = EventFieldReader
+			.listOrEmpty(exceptions.path(exceptions.size() - 1).path("stacktrace").path("frames"));
 		int withSourceLines = 0;
 		for (int i = frames.size() - 1; i >= Math.max(0, frames.size() - MAX_STACK_FRAMES); i--) {
 			JsonNode frame = frames.get(i);
-			int longestSide = Math.max(frame.path("pre_context").size(), frame.path("post_context").size());
+			int longestSide = Math.max(EventFieldReader.listOrEmpty(frame.path("pre_context")).size(),
+					EventFieldReader.listOrEmpty(frame.path("post_context")).size());
 			boolean returned = frame.path("in_app").asBoolean(false) && withSourceLines++ < APP_FRAMES_WITH_SOURCE_LINES;
 			if (longestSide > (returned ? SOURCE_LINES_EACH_SIDE : 0)) {
 				return true;
@@ -381,24 +388,23 @@ class IssueContextTool implements Tool {
 	}
 
 	@Nullable
-	private static List<String> linesBefore(JsonNode frame) {
-		List<String> lines = lines(frame, "pre_context");
+	private static List<String> linesBefore(JsonNode frame, EventFieldReader reader) {
+		List<String> lines = lines(reader.list(frame, "pre_context"));
 		return lines.isEmpty() ? null : lines.subList(Math.max(0, lines.size() - SOURCE_LINES_EACH_SIDE), lines.size());
 	}
 
 	@Nullable
-	private static List<String> linesAfter(JsonNode frame) {
-		List<String> lines = lines(frame, "post_context");
+	private static List<String> linesAfter(JsonNode frame, EventFieldReader reader) {
+		List<String> lines = lines(reader.list(frame, "post_context"));
 		return lines.isEmpty() ? null : lines.subList(0, Math.min(SOURCE_LINES_EACH_SIDE, lines.size()));
 	}
 
-	private static List<String> lines(JsonNode frame, String field) {
-		return frame.path(field).valueStream().map(line -> line.asString("")).toList();
+	private static List<String> lines(JsonNode sourceLines) {
+		return sourceLines.valueStream().map(line -> line.asString("")).toList();
 	}
 
-	private static Nearest<BreadcrumbPayload> newestBreadcrumbs(Context context) {
-		JsonNode raw = context.data().path("breadcrumbs");
-		JsonNode values = raw.isArray() ? raw : raw.path("values");
+	private static Nearest<BreadcrumbPayload> newestBreadcrumbs(Context context, EventFieldReader reader) {
+		JsonNode values = reader.values(context.data(), "breadcrumbs");
 		List<BreadcrumbPayload> newest = new ArrayList<>();
 		for (int i = values.size() - 1; i >= 0 && newest.size() < MAX_BREADCRUMBS; i--) {
 			JsonNode crumb = values.get(i);
@@ -490,15 +496,15 @@ class IssueContextTool implements Tool {
 	}
 
 	private static String text(JsonNode node, String field) {
-		return node.hasNonNull(field) ? node.get(field).asString() : null;
+		JsonNode value = node.path(field);
+		if (!node.hasNonNull(field)) {
+			return null;
+		}
+		return value.isValueNode() ? value.asString() : value.toString();
 	}
 
 	private static String time(JsonNode node, String field) {
 		JsonNode value = node.path(field);
 		return value.isNumber() ? ToolSupport.epochSeconds(value.decimalValue()) : text(node, field);
-	}
-
-	private static Integer number(JsonNode node, String field) {
-		return node.hasNonNull(field) && node.get(field).isNumber() ? node.get(field).asInt() : null;
 	}
 }
