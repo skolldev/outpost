@@ -18,7 +18,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
-import org.springframework.web.servlet.resource.CachingResourceResolver;
 import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -60,11 +59,12 @@ class SpaRoutingIntegrationTest {
 	}
 
 	@Test
-	void pathsAreNotRemembered() {
-		assertThat(resources.getUrlMap().values()).isNotEmpty()
+	void onlyTheResolverThatRemembersNoPathsLooksUpFiles() {
+		assertThat(resources.getUrlMap()).containsOnlyKeys("/*.js", "/*.css", "/media/**", "/**");
+		assertThat(resources.getUrlMap().values())
 			.allSatisfy(handler -> assertThat(((ResourceHttpRequestHandler) handler).getResourceResolvers())
-				.isNotEmpty()
-				.noneMatch(CachingResourceResolver.class::isInstance));
+				.singleElement()
+				.isInstanceOf(BundledFileResolver.class));
 	}
 
 	@Test
