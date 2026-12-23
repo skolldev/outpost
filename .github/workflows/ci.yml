@@ -160,13 +160,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     defaults:
       run:
         working-directory: tui
-    steps:
+    steps: &tui-package-steps
       - uses: actions/checkout@v7
 
       - uses: pnpm/action-setup@v6
@@ -188,13 +188,13 @@ jobs:
 
       - run: node scripts/check-packed-install.ts outpost.tgz
 
-      - if: matrix.os == 'ubuntu-latest'
+      - if: runner.os == 'Linux'
         uses: actions/setup-node@v7
         with:
           node-version: 18
 
       - name: Check that an older Node is told which version it needs
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: |
           npm install --global ./outpost.tgz
           if outpost 2> problem.txt; then
@@ -204,7 +204,19 @@ jobs:
           cat problem.txt
           grep -q '^The Outpost TUI needs Node 22.19 or newer' problem.txt
 
-  # The required check for the TUI. The matrix above cannot be one: its three names
+  # macOS runner shortages must not delay the required TUI check or publication.
+  # Exercise the same tarball on main, outside the release dependency chain.
+  tui-macos:
+    needs: tui-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tui
+    steps: *tui-package-steps
+
+  # The required check for the TUI. The matrix above cannot be one: its two names
   # never report when it is skipped.
   tui:
     needs: [changes, tui-build, tui-package]
