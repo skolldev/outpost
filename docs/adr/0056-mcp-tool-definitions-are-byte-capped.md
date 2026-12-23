@@ -72,6 +72,7 @@ Every byte of `tools/list` is loaded into every agent session that connects to t
   - Unknown inputs name the inputs the Tool takes. Unknown slugs and Environment Names list the known ones when there are few. An unknown Release lists versions that start the same way.
   - A missing Issue, Event, Monitor or Incident names the Tool that returns its id. No Tool lists Traces, so a missing Trace says why it may be absent.
   - No library, JDBC or SQL text reaches an agent. Every unexpected failure gets one fixed sentence with a log reference.
+  - A `tools/call` whose `params` cannot be read, such as `arguments` sent as a list, is a JSON-RPC error `-32602` that names the shape to send. The MCP SDK (2.2.1 at the time of writing) converts the params after it has begun an event stream and ends that stream without an answer, so a client waits for its own time limit. `MalformedToolCallFilter` therefore stands in front of the transport and replaces only that answer. It asks the SDK's own `CallToolRequest` whether the params can be read rather than repeating the rule, and the transport's checks of the headers, the message and the session still come first. It can go once the SDK answers such a call itself, which `McpMalformedCallIntegrationTest` shows.
   - Error kinds are types, not text matches. On the Agent API they map to statuses: refused input 400, unknown Tool 404 (listing the Tools), statement timeout 503, any other failure 500.
 
 ## Considered options

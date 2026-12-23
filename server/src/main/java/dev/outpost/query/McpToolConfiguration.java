@@ -6,8 +6,11 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;
 import org.springframework.ai.mcp.customizer.McpServerCustomizer;
+import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.function.ServerResponse;
 
 @Configuration(proxyBeanMethods = false)
 class McpToolConfiguration {
@@ -20,6 +23,11 @@ class McpToolConfiguration {
 	@Bean
 	McpServerCustomizer<McpServer.SyncSpecification<?>> toolInputsAreReadByTheirDeclaration() {
 		return server -> server.validateToolInputs(false);
+	}
+
+	@Bean
+	RouterFunction<ServerResponse> webMvcStreamableServerRouterFunction(WebMvcStreamableServerTransportProvider server) {
+		return server.getRouterFunction().filter(new MalformedToolCallFilter());
 	}
 
 	private static McpServerFeatures.SyncToolSpecification specification(ToolDeclaration declaration, Tools tools) {
