@@ -85,8 +85,8 @@ class ApplicationStopIntegrationTest {
 
 			CompletableFuture<Void> stopping = CompletableFuture.runAsync(context::stop);
 
+			awaitSchedulerStopping();
 			assertThatThrownBy(() -> stopping.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-			assertThat(scheduler.isRunning()).isFalse();
 			gate.rollback();
 			stopping.get(30, TimeUnit.SECONDS);
 		}
@@ -124,6 +124,14 @@ class ApplicationStopIntegrationTest {
 			.build();
 		try (HttpClient http = HttpClient.newHttpClient()) {
 			assertThat(http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+		}
+	}
+
+	private void awaitSchedulerStopping() throws InterruptedException {
+		Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
+		while (scheduler.isRunning()) {
+			assertThat(Instant.now()).as("the stop never reached the uptime scheduler").isBefore(deadline);
+			Thread.sleep(5);
 		}
 	}
 

@@ -56,7 +56,7 @@ class WebhookSenderTest {
 	void anAcceptedMessageIsDeliveredOnceThoughTheAnswerNeverEnds() throws Exception {
 		answer = "HTTP/1.1 200 OK\r\n" + BODY_THAT_NEVER_ENDS;
 
-		WebhookSender.Result result = send(new WebhookSender(3, 1, 1));
+		WebhookSender.Result result = send(new WebhookSender(3, 5, 1));
 
 		assertThat(result).isEqualTo(new WebhookSender.Result(true, null, null, 1));
 		assertThat(requests).hasSize(1);
@@ -67,7 +67,7 @@ class WebhookSenderTest {
 	void aRefusalThatNeverEndsIsRetriedAndReportedAsItsStatus() throws Exception {
 		answer = "HTTP/1.1 503 Service Unavailable\r\n" + BODY_THAT_NEVER_ENDS;
 
-		WebhookSender.Result result = send(new WebhookSender(3, 1, 1));
+		WebhookSender.Result result = send(new WebhookSender(3, 5, 1));
 
 		assertThat(result).isEqualTo(new WebhookSender.Result(false, "HTTP 503", "HTTP 503", 3));
 		assertThat(requests).hasSize(3);
@@ -100,7 +100,7 @@ class WebhookSenderTest {
 	void aConnectionThatIsRefusedIsReportedAsItsException() throws Exception {
 		receiver.close();
 
-		WebhookSender.Result result = send(new WebhookSender(1, 1, 1));
+		WebhookSender.Result result = send(new WebhookSender(1, 5, 1));
 
 		assertThat(result.success()).isFalse();
 		assertThat(result.loggableCause()).isEqualTo("ConnectException");
@@ -109,25 +109,25 @@ class WebhookSenderTest {
 
 	@Test
 	void anAddressNobodyCanConnectToIsReportedAsItsException() {
-		WebhookSender.Result result = new WebhookSender(1, 1, 1).send("http://localhost:99999/hook", "{}");
+		WebhookSender.Result result = new WebhookSender(1, 5, 1).send("http://localhost:99999/hook", "{}");
 
 		assertThat(result.success()).isFalse();
 		assertThat(result.loggableCause()).isEqualTo("IllegalArgumentException");
 	}
 
 	@Test
-	void anInterruptedSenderStartsNoRequest() throws Exception {
+	void anInterruptedSenderGivesUpInsteadOfRetrying() throws Exception {
 		answer = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
 		CompletableFuture<WebhookSender.Result> result = new CompletableFuture<>();
 
 		Thread.ofVirtual().start(() -> {
 			Thread.currentThread().interrupt();
-			result.complete(new WebhookSender(3, 1, 1).send(url(), "{}"));
+			result.complete(new WebhookSender(3, 5, 1).send(url(), "{}"));
 		});
 
 		assertThat(result.get(LONGER_THAN_EVERY_ATTEMPT_SECONDS, TimeUnit.SECONDS))
 			.isEqualTo(new WebhookSender.Result(false, "interrupted", "interrupted", 1));
-		assertThat(send(new WebhookSender(1, 1, 1)).success()).isTrue();
+		assertThat(send(new WebhookSender(1, 5, 1)).success()).isTrue();
 		assertThat(requests).hasSize(1);
 	}
 

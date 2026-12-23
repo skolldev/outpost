@@ -28,6 +28,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -61,6 +63,8 @@ class NotificationStopIntegrationTest {
 
 	final CountDownLatch silentRequest = new CountDownLatch(1);
 
+	final AtomicInteger silentRequests = new AtomicInteger();
+
 	final AtomicInteger requests = new AtomicInteger();
 
 	final CountDownLatch firstRequest = new CountDownLatch(1);
@@ -92,6 +96,7 @@ class NotificationStopIntegrationTest {
 			exchange.close();
 		});
 		receiver.createContext("/silent", exchange -> {
+			silentRequests.incrementAndGet();
 			silentRequest.countDown();
 			awaitUninterruptibly(answerFirstRequest);
 			exchange.close();
@@ -123,8 +128,8 @@ class NotificationStopIntegrationTest {
 
 	@Test
 	void aStopCutsOffWhatOutlastsItsTimeAndLogsEveryUndeliveredNotification(CapturedOutput output) throws Exception {
-		long silent = createChannel("/silent?token=s3cr3t");
-		long next = createChannel("/refuses-the-first-request?token=s3cr3t");
+		long oneChannel = createChannel("/silent?token=s3cr3t");
+		long otherChannel = createChannel("/silent?token=s3cr3t");
 		NotificationService impatient = service(Duration.ofMillis(100));
 		impatient.start();
 		impatient.publish(newIssue());
@@ -134,9 +139,12 @@ class NotificationStopIntegrationTest {
 
 		String undelivered = "stopped before notification new_issue for issue 77 of project " + projectId
 				+ " was delivered to channel ";
-		assertThat(output).contains(undelivered + silent).contains(undelivered + next).doesNotContain("s3cr3t");
-		assertThat(requests).hasValue(0);
-		assertThat(status(silent)).isEqualTo("failed");
+		assertThat(output).contains(undelivered + oneChannel)
+			.contains(undelivered + otherChannel)
+			.doesNotContain("s3cr3t");
+		assertThat(silentRequests).hasValue(1);
+		assertThat(jdbc.sql("SELECT status FROM notification_history").query(String.class).list())
+			.containsExactly("failed");
 	}
 
 	@Test
@@ -180,16 +188,59 @@ class NotificationStopIntegrationTest {
 	}
 
 	@Test
-	void aTestSendDoesNotHoldUpTheStopOfTheApplication() throws Exception {
+	void testSendsDoNotHoldUpTheStopOfTheApplication() throws Exception {
 		long channelId = createChannel("/silent");
-		CompletableFuture<NotificationService.TestSendResult> test = CompletableFuture
-			.supplyAsync(() -> notifications.testSend(channelId));
+		AnnotationConfigApplicationContext application = new AnnotationConfigApplicationContext();
+		application.registerBean(NotificationService.class, () -> service(Duration.ofSeconds(5)));
+		application.registerBean(TestSendDuringTheStop.class,
+				() -> new TestSendDuringTheStop(application.getBean(NotificationService.class), channelId));
+		application.refresh();
+		CompletableFuture<NotificationService.TestSendResult> running = CompletableFuture
+			.supplyAsync(() -> application.getBean(NotificationService.class).testSend(channelId));
 		assertThat(silentRequest.await(30, TimeUnit.SECONDS)).isTrue();
+		TestSendDuringTheStop late = application.getBean(TestSendDuringTheStop.class);
 
-		notifications.cutOffTestSends();
+		CompletableFuture.runAsync(application::close).get(5, TimeUnit.SECONDS);
 
-		assertThat(test.get(5, TimeUnit.SECONDS).status())
+		assertThat(running.get(5, TimeUnit.SECONDS).status())
 			.isEqualTo(NotificationService.TestSendResult.Status.UNAVAILABLE);
+		assertThat(late.result.status()).isEqualTo(NotificationService.TestSendResult.Status.UNAVAILABLE);
+		assertThat(jdbc.sql("SELECT status FROM notification_history WHERE channel_id = ? ORDER BY id LIMIT 1")
+			.param(channelId)
+			.query(String.class)
+			.single()).isEqualTo("failed");
+	}
+
+	private static final class TestSendDuringTheStop implements SmartLifecycle {
+
+		private final NotificationService notifications;
+
+		private final long channelId;
+
+		private volatile boolean running;
+
+		private volatile NotificationService.TestSendResult result;
+
+		private TestSendDuringTheStop(NotificationService notifications, long channelId) {
+			this.notifications = notifications;
+			this.channelId = channelId;
+		}
+
+		@Override
+		public void start() {
+			running = true;
+		}
+
+		@Override
+		public void stop() {
+			running = false;
+			result = notifications.testSend(channelId);
+		}
+
+		@Override
+		public boolean isRunning() {
+			return running;
+		}
 	}
 
 	private NotificationService service(Duration shutdownTimeout) {

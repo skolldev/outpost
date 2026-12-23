@@ -71,6 +71,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 	private ExecutorService deliveries;
 	private volatile boolean running;
 	private volatile boolean cutOff;
+	private volatile boolean closing;
 
 	public NotificationService(JdbcClient jdbc, NotificationFormatters formatters, WebhookSender sender,
 			OutpostProperties properties, PlatformTransactionManager transactionManager,
@@ -90,6 +91,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		}
 		running = true;
 		cutOff = false;
+		closing = false;
 		deliveries = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("notify-", 0).factory());
 	}
 
@@ -119,6 +121,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 
 	@EventListener(ContextClosedEvent.class)
 	void cutOffTestSends() {
+		closing = true;
 		testSends.forEach(testSend -> testSend.cancel(true));
 	}
 
@@ -323,6 +326,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		String summary = "test: " + channel.name();
 		long historyId = insertPending(channel.id(), occurrence.triggerType(), summary);
 		WebhookSender.Result result = sender.send(channel.url(), payload);
+		Thread.interrupted();
 		log.debug("test notification: channel {}, history {}, success {}, {} attempts, cause {}", channel.id(), historyId,
 				result.success(), result.attempts(), result.loggableCause());
 		recordOutcome(historyId, result);
@@ -347,6 +351,9 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		try {
 			Future<TestSendResult> future = executor.submit(() -> deliverTest(occurrence));
 			testSends.add(future);
+			if (closing) {
+				future.cancel(true);
+			}
 			try {
 				return future.get();
 			}
