@@ -1,7 +1,6 @@
 package dev.outpost.config;
 
 import java.io.IOException;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.List;
@@ -10,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.web.servlet.resource.PathResourceResolver;
+import org.springframework.web.util.UriUtils;
 
 final class BundledFileResolver extends PathResourceResolver {
 
@@ -30,7 +30,7 @@ final class BundledFileResolver extends PathResourceResolver {
 		Set<String> files = new HashSet<>();
 		for (Resource file : new PathMatchingResourcePatternResolver().getResources("classpath*:" + ROOT + "**")) {
 			if (file.isReadable()) {
-				String url = URLDecoder.decode(file.getURL().toString(), StandardCharsets.UTF_8);
+				String url = UriUtils.decode(file.getURL().toString(), StandardCharsets.UTF_8);
 				files.add(url.substring(url.lastIndexOf(ROOT) + ROOT.length()));
 			}
 		}

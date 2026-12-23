@@ -11,6 +11,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 
 @Configuration
 class WebConfig implements WebMvcConfigurer {
@@ -29,11 +30,26 @@ class WebConfig implements WebMvcConfigurer {
 	public void addInterceptors(InterceptorRegistry registry) {
 		registry.addInterceptor(new HandlerInterceptor() {
 			@Override
+			public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
+					throws IOException {
+				if (handler instanceof ResourceHttpRequestHandler && couldNameAUrlProtocol(request.getServletPath())) {
+					response.sendError(HttpServletResponse.SC_NOT_FOUND);
+					return false;
+				}
+				return true;
+			}
+		});
+		registry.addInterceptor(new HandlerInterceptor() {
+			@Override
 			public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
 				response.setHeader("Referrer-Policy", "no-referrer");
 				return true;
 			}
 		}).addPathPatterns("/invite/**", "/reset/**");
+	}
+
+	private static boolean couldNameAUrlProtocol(String path) {
+		return path.contains(":");
 	}
 
 	@Override

@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.outpost.TestcontainersConfiguration;
 import dev.outpost.support.HttpTestClient;
+import java.net.URI;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,7 +42,8 @@ class SpaRoutingIntegrationTest {
 	}
 
 	private ResponseEntity<String> get(String path) {
-		return rest.getForEntity("http://localhost:" + port + path, String.class);
+		return rest.exchange(URI.create("http://localhost:" + port + path), HttpMethod.GET, HttpEntity.EMPTY,
+				String.class);
 	}
 
 	@Test
@@ -56,6 +60,23 @@ class SpaRoutingIntegrationTest {
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 		assertThat(response.getBody()).contains("<app-root>");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "/page:/x", "/page%3A/x", "/page%3a%2Fx", "/page:x", "/media/page:/x.js", "/api/page:/x" })
+	void anAddressWithAColonIsNotAPageBecauseItWouldBeLookedUpAsAUrlProtocol(String path) {
+		assertThat(get(path).getStatusCode().value()).isIn(400, 404);
+		assertThat(rest.exchange(URI.create("http://localhost:" + port + path), HttpMethod.POST, HttpEntity.EMPTY, String.class)
+			.getStatusCode()
+			.value()).isIn(400, 404);
+	}
+
+	@Test
+	void aBundledFileWithSpecialCharactersIsServed() {
+		ResponseEntity<String> response = rest.exchange(URI.create("http://localhost:" + port + "/a+b%20c.svg"),
+				HttpMethod.GET, HttpEntity.EMPTY, String.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
 	}
 
 	@Test

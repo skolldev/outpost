@@ -14,7 +14,8 @@ import org.springframework.core.io.Resource;
 
 class BundledFileResolverTest {
 
-	private static final Set<String> BUNDLED = Set.of("index.html", "favicon.ico", "main-TESTHASH.js");
+	private static final Set<String> BUNDLED = Set.of("index.html", "favicon.ico", "main-TESTHASH.js",
+			"a+b c.svg");
 
 	private final Resource bundle = new ClassPathResource("static/");
 
