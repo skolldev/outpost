@@ -38,11 +38,18 @@ public class EnvelopeParser {
 	}
 
 	public @Nullable String dsn(InputStream input) throws IOException {
-		byte[] headerLine = readLine(new BufferedInputStream(input, 2048), "envelope header",
-				MAX_HEADER_BYTES_BEFORE_THE_KEY_IS_KNOWN);
+		byte[] start = input.readNBytes(MAX_HEADER_BYTES_BEFORE_THE_KEY_IS_KNOWN + 1);
+		int lineLength = 0;
+		while (lineLength < start.length && start[lineLength] != '\n') {
+			lineLength++;
+		}
+		if (lineLength > MAX_HEADER_BYTES_BEFORE_THE_KEY_IS_KNOWN) {
+			throw new OversizeException(
+					"envelope header exceeds " + MAX_HEADER_BYTES_BEFORE_THE_KEY_IS_KNOWN + " bytes");
+		}
 		String dsn = null;
 		try (JsonParser header = RequestBodyJson.REMEMBERS_NO_PROPERTY_NAMES
-			.createParser(ObjectReadContext.empty(), headerLine == null ? new byte[0] : headerLine)) {
+			.createParser(ObjectReadContext.empty(), start, 0, lineLength)) {
 			if (header.nextToken() != JsonToken.START_OBJECT) {
 				throw new MalformedEnvelopeException("envelope header is not a JSON object");
 			}
@@ -62,14 +69,14 @@ public class EnvelopeParser {
 
 	public JsonNode parse(InputStream input, Consumer<Envelope.Item> items) throws IOException {
 		PushbackInputStream in = new PushbackInputStream(new BufferedInputStream(input, 2048), 1);
-		byte[] headerLine = readLine(in, "envelope header", MAX_ITEM_BYTES);
+		byte[] headerLine = readLine(in, "envelope header");
 		if (headerLine == null) {
 			headerLine = new byte[0];
 		}
 		JsonNode header = parseJson(headerLine, "envelope header");
 
 		byte[] itemHeaderLine;
-		while ((itemHeaderLine = readLine(in, "item header", MAX_ITEM_BYTES)) != null) {
+		while ((itemHeaderLine = readLine(in, "item header")) != null) {
 			if (itemHeaderLine.length == 0) {
 				continue;
 			}
@@ -102,7 +109,7 @@ public class EnvelopeParser {
 				items.accept(new Envelope.Item(itemHeader, payload));
 			}
 			else {
-				byte[] payload = readLine(in, "item", MAX_ITEM_BYTES);
+				byte[] payload = readLine(in, "item");
 				items.accept(new Envelope.Item(itemHeader, payload == null ? new byte[0] : payload));
 			}
 		}
@@ -131,20 +138,29 @@ public class EnvelopeParser {
 		}
 	}
 
-	private byte[] readLine(InputStream in, String what, int maxBytes) throws IOException {
+	private byte[] readLine(InputStream in, String what) throws IOException {
 		ByteArrayOutputStream line = new ByteArrayOutputStream();
+		boolean oversize = false;
 		while (true) {
 			int value = in.read();
 			if (value < 0) {
+				if (oversize) {
+					throw new OversizeException(what + " exceeds " + MAX_ITEM_BYTES + " bytes");
+				}
 				return line.size() == 0 ? null : line.toByteArray();
 			}
 			if (value == '\n') {
+				if (oversize) {
+					throw new OversizeException(what + " exceeds " + MAX_ITEM_BYTES + " bytes");
+				}
 				return line.toByteArray();
 			}
-			if (line.size() == maxBytes) {
-				throw new OversizeException(what + " exceeds " + maxBytes + " bytes");
+			if (line.size() == MAX_ITEM_BYTES) {
+				oversize = true;
 			}
-			line.write(value);
+			if (!oversize) {
+				line.write(value);
+			}
 		}
 	}
 
