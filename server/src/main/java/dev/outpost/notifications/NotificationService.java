@@ -8,6 +8,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -16,7 +19,10 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -48,24 +54,34 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 
 	private static final int RATE_LOCK_NAMESPACE = 0x4E4F5449;
 
+	private static final int STOPS_AFTER_INGEST = 2_147_481_597;
+
+	private static final Duration TIME_TO_REPORT_WHAT_WAS_CUT_OFF = Duration.ofSeconds(1);
+
 	private final JdbcClient jdbc;
 	private final NotificationFormatters formatters;
 	private final WebhookSender sender;
 	private final NotificationLinks links;
 	private final TransactionTemplate rateLimitTransaction;
+	private final Duration shutdownTimeout;
+	private final Set<Future<?>> testSends = ConcurrentHashMap.newKeySet();
 	private final LogThrottle suppressionLines = new LogThrottle(Duration.ofMinutes(1));
 	private final LogThrottle failureLines = new LogThrottle(Duration.ofMinutes(1));
 
 	private ExecutorService deliveries;
 	private volatile boolean running;
+	private volatile boolean cutOff;
+	private volatile boolean closing;
 
 	public NotificationService(JdbcClient jdbc, NotificationFormatters formatters, WebhookSender sender,
-			OutpostProperties properties, PlatformTransactionManager transactionManager) {
+			OutpostProperties properties, PlatformTransactionManager transactionManager,
+			@Value("${outpost.notifications.shutdown-timeout:5s}") Duration shutdownTimeout) {
 		this.jdbc = jdbc;
 		this.formatters = formatters;
 		this.sender = sender;
 		this.links = new NotificationLinks(properties.baseUrl());
 		this.rateLimitTransaction = new TransactionTemplate(transactionManager);
+		this.shutdownTimeout = shutdownTimeout;
 	}
 
 	@Override
@@ -74,15 +90,39 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 			return;
 		}
 		running = true;
+		cutOff = false;
+		closing = false;
 		deliveries = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("notify-", 0).factory());
 	}
 
 	@Override
 	public synchronized void stop() {
 		running = false;
-		if (deliveries != null) {
-			deliveries.shutdownNow();
+		if (deliveries == null) {
+			return;
 		}
+		deliveries.shutdown();
+		if (!deliveriesEndWithin(shutdownTimeout)) {
+			cutOff = true;
+			deliveries.shutdownNow();
+			deliveriesEndWithin(TIME_TO_REPORT_WHAT_WAS_CUT_OFF);
+		}
+	}
+
+	private boolean deliveriesEndWithin(Duration limit) {
+		try {
+			return deliveries.awaitTermination(limit.toNanos(), TimeUnit.NANOSECONDS);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
+	}
+
+	@EventListener(ContextClosedEvent.class)
+	void cutOffTestSends() {
+		closing = true;
+		testSends.forEach(testSend -> testSend.cancel(true));
 	}
 
 	@Override
@@ -91,16 +131,22 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 	}
 
 	@Override
+	public int getPhase() {
+		return STOPS_AFTER_INGEST;
+	}
+
+	@Override
 	public void publish(NotificationOccurrence occurrence) {
 		ExecutorService executor = this.deliveries;
 		if (!running || executor == null) {
+			logNotSent(occurrence);
 			return;
 		}
 		try {
 			executor.submit(() -> deliverSafely(occurrence));
 		}
 		catch (RejectedExecutionException e) {
-			log.debug("dropping notification for {}: executor unavailable", occurrence.triggerType());
+			logNotSent(occurrence);
 		}
 	}
 
@@ -110,7 +156,8 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		}
 		catch (RuntimeException e) {
 			if (!running) {
-				log.debug("notification {} cut short by shutdown", occurrence.triggerType());
+				log.warn("stopped before notification {} for {} reached all its channels: {}",
+						occurrence.triggerType(), subject(occurrence), e.getClass().getSimpleName());
 				return;
 			}
 			failureLines.suppressedSinceLastLine(occurrence.triggerType())
@@ -118,6 +165,26 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 						"notification {} for project {} failed; its remaining channels were skipped ({} more suppressed)",
 						occurrence.triggerType(), projectId(occurrence), suppressed, e));
 		}
+	}
+
+	private static void logNotSent(NotificationOccurrence occurrence) {
+		log.warn("stopped before notification {} for {} was sent", occurrence.triggerType(), subject(occurrence));
+	}
+
+	private static void logCutOff(NotificationOccurrence occurrence, long channelId) {
+		log.warn("stopped before notification {} for {} was delivered to channel {}", occurrence.triggerType(),
+				subject(occurrence), channelId);
+	}
+
+	private static String subject(NotificationOccurrence occurrence) {
+		return switch (occurrence) {
+			case NotificationOccurrence.NewIssue issue -> "issue " + issue.issueId() + " of project " + issue.projectId();
+			case NotificationOccurrence.IncidentStarted incident ->
+				"monitor " + incident.monitorId() + " of project " + incident.projectId();
+			case NotificationOccurrence.IncidentResolved incident ->
+				"monitor " + incident.monitorId() + " of project " + incident.projectId();
+			case NotificationOccurrence.Test test -> "channel " + test.channelId();
+		};
 	}
 
 	private static Long projectId(NotificationOccurrence occurrence) {
@@ -169,6 +236,10 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		}
 		Map<String, String> payloadByType = new HashMap<>();
 		for (MatchedChannel channel : matches) {
+			if (cutOff) {
+				logCutOff(occurrence, channel.id());
+				continue;
+			}
 			String payload = payloadByType.computeIfAbsent(channel.type(),
 					type -> formatters.format(type, occurrence, context));
 			OptionalLong reserved = reserveSlot(channel.id(), occurrence.triggerType(), summary);
@@ -178,7 +249,13 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 			}
 			long sendingSince = System.nanoTime();
 			WebhookSender.Result result = sender.send(channel.url(), payload);
-			logDelivery(channel.id(), reserved.getAsLong(), occurrence.triggerType(), result, sendingSince);
+			boolean interrupted = Thread.interrupted();
+			if (interrupted && !result.success()) {
+				logCutOff(occurrence, channel.id());
+			}
+			else {
+				logDelivery(channel.id(), reserved.getAsLong(), occurrence.triggerType(), result, sendingSince);
+			}
 			recordOutcome(reserved.getAsLong(), result);
 		}
 	}
@@ -249,6 +326,7 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 		String summary = "test: " + channel.name();
 		long historyId = insertPending(channel.id(), occurrence.triggerType(), summary);
 		WebhookSender.Result result = sender.send(channel.url(), payload);
+		Thread.interrupted();
 		log.debug("test notification: channel {}, history {}, success {}, {} attempts, cause {}", channel.id(), historyId,
 				result.success(), result.attempts(), result.loggableCause());
 		recordOutcome(historyId, result);
@@ -272,9 +350,18 @@ public class NotificationService implements NotificationPublisher, SmartLifecycl
 				Instant.now());
 		try {
 			Future<TestSendResult> future = executor.submit(() -> deliverTest(occurrence));
-			return future.get();
+			testSends.add(future);
+			if (closing) {
+				future.cancel(true);
+			}
+			try {
+				return future.get();
+			}
+			finally {
+				testSends.remove(future);
+			}
 		}
-		catch (RejectedExecutionException e) {
+		catch (RejectedExecutionException | CancellationException e) {
 			return TestSendResult.of(TestSendResult.Status.UNAVAILABLE);
 		}
 		catch (ExecutionException e) {
