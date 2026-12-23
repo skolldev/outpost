@@ -133,6 +133,31 @@ class DataRetentionSchedulerTest {
 		}
 	}
 
+	@Test
+	void aRestartOverTwoAmDoesNotLeaveTheDayOut() {
+		try (RunningScheduler scheduler = new RunningScheduler("2026-12-21T01:59:00Z")) {
+			scheduler.stop();
+			scheduler.setClock("2026-12-21T02:05:00Z");
+			scheduler.start();
+			scheduler.expectRunAt("2026-12-21T02:05:00Z");
+		}
+	}
+
+	@Test
+	void aRestartAfterTheClockWasSetBackDoesNotRepeatTheDay() {
+		try (RunningScheduler scheduler = new RunningScheduler("2026-12-21T01:59:00Z")) {
+			scheduler.setClock("2026-12-21T02:00:00Z");
+			scheduler.expectRunAt("2026-12-21T02:00:00Z");
+			scheduler.stop();
+			scheduler.setClock("2026-12-21T01:55:00Z");
+			scheduler.start();
+			scheduler.setClock("2026-12-21T02:00:00Z");
+			scheduler.expectNoRun();
+			scheduler.setClock("2026-12-22T02:00:00Z");
+			scheduler.expectRunAt("2026-12-22T02:00:00Z");
+		}
+	}
+
 	private static final class RunningScheduler implements AutoCloseable {
 
 		private static final Duration NOTIFICATION_HISTORY = Duration.ofDays(30);
@@ -164,7 +189,15 @@ class DataRetentionSchedulerTest {
 			};
 			scheduler = new DataRetentionScheduler(settings, cleanup, mock(RetentionRuns.class),
 					source.withZone(ZoneOffset.UTC), Duration.ofMillis(1));
+			start();
+		}
+
+		void start() {
 			scheduler.start();
+		}
+
+		void stop() {
+			scheduler.stop();
 		}
 
 		void setClock(String instant) {
@@ -193,7 +226,7 @@ class DataRetentionSchedulerTest {
 
 		@Override
 		public void close() {
-			scheduler.stop();
+			stop();
 		}
 	}
 

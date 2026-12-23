@@ -34,8 +34,8 @@ public class DataRetentionScheduler implements SmartLifecycle {
 	private final Clock clock;
 	private final Duration clockCheckInterval;
 	private ScheduledExecutorService executor;
-	private Instant nextRun;
-	private Instant latestCovered;
+	private volatile Instant nextRun;
+	private volatile Instant latestCovered;
 	private volatile boolean running;
 
 	@Autowired
@@ -63,7 +63,9 @@ public class DataRetentionScheduler implements SmartLifecycle {
 			thread.setDaemon(true);
 			return thread;
 		});
-		nextRun = nextRunAfter(clock.instant());
+		if (nextRun == null) {
+			nextRun = nextRunAfter(clock.instant());
+		}
 		executor.scheduleWithFixedDelay(this::runIfDue, clockCheckInterval.toMillis(), clockCheckInterval.toMillis(),
 				TimeUnit.MILLISECONDS);
 		log.info("data retention scheduler started: runs daily at {} UTC, next at {}", RUN_TIME, nextRun);
