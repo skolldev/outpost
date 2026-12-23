@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.1 — 2026-12-23
+
+### Changed
+
+- Screen readers now announce status changes on the Issues list and Undo on both the list and the Issue page.
+
+### Fixed
+
+- Outpost now exits when it runs out of memory. **Make sure its container has a restart policy** so it starts again automatically.
+- Deleting a project now removes its logs, transactions and spans. Upgrading also removes logs, transactions and spans left behind by previously deleted projects.
+- Outpost no longer drops events, logs, transactions or spans containing a NUL character. It stores the character as `�`.
+- Outpost limits open connections based on available memory, so bursts of telemetry are less likely to crash a small server. It also handles large backlogs and simultaneous large errors more reliably.
+- Data retention no longer changes an Issue's level when older events are deleted.
+- Changing environments on an Issue opens the latest matching event. Newer, Older and Latest now respect the selected environments.
+- Issue status changes and Undo now stay in sync when you switch between an Issue and the list. You can retry a failed Undo.
+- Uptime monitors now show when data is loading and no longer report an incident-free day before its data arrives.
+- Failed uptime checks stay hidden when dismissed and no longer carry over when you switch days. If checks fail to load, the monitor stays visible and offers Try again.
+
+### Security
+
+- Outpost checks the project key before processing an envelope and no longer retains excessively long invalid keys. Both changes prevent memory exhaustion.
+- Outpost rejects large unauthenticated requests and no longer retains unknown request field names on public pages, preventing memory exhaustion.
+- Concurrent sign-ins and requests for many different page addresses can no longer exhaust Outpost's memory.
+
 ## 0.6.0 — 2026-12-21
 
 ### Added
