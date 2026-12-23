@@ -299,10 +299,17 @@ class EnvelopeIngestIntegrationTest {
 
 	private void awaitStoredEvents(long expected) {
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(10));
-		while (Instant.now().isBefore(deadline)
-				&& jdbc.sql("SELECT count(*) FROM event").query(Long.class).single() < expected) {
+		while (storedEventsOfThisProject() < expected) {
+			assertThat(Instant.now()).as("deadline for storing %d Events", expected).isBefore(deadline);
 			sleep();
 		}
+	}
+
+	private long storedEventsOfThisProject() {
+		return jdbc.sql("SELECT count(*) FROM event WHERE project_id = ?")
+			.param(projectId)
+			.query(Long.class)
+			.single();
 	}
 
 	private String javaEventEnvelope(String environment) {
