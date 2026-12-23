@@ -1,5 +1,6 @@
 package dev.outpost.selfmonitoring;
 
+import dev.outpost.config.QueryParameter;
 import io.sentry.SamplingContext;
 import io.sentry.SentryOptions.TracesSamplerCallback;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,7 +31,7 @@ class RequestSampler implements TracesSamplerCallback {
 
 	private static boolean traced(HttpServletRequest request) {
 		String uri = request.getRequestURI();
-		boolean liveTail = "true".equals(request.getParameter("live"));
+		boolean liveTail = "true".equals(QueryParameter.first(request, "live"));
 		return !liveTail && TRACED.stream().anyMatch(uri::startsWith);
 	}
 }

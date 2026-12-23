@@ -85,12 +85,12 @@ class EnvelopeRequestLimitsIntegrationTest {
 		if (!threads.isThreadAllocatedMemoryEnabled()) {
 			threads.setThreadAllocatedMemoryEnabled(true);
 		}
-		assertThatThrownBy(() -> controller.envelope(999999, null, chunkedGzipRequest(ZIP_BOMB)))
+		assertThatThrownBy(() -> controller.envelope(999999, chunkedGzipRequest(ZIP_BOMB)))
 			.isInstanceOf(EnvelopeParser.OversizeException.class);
 
 		long threadId = Thread.currentThread().threadId();
 		long before = threads.getThreadAllocatedBytes(threadId);
-		assertThatThrownBy(() -> controller.envelope(999999, null, chunkedGzipRequest(ZIP_BOMB)))
+		assertThatThrownBy(() -> controller.envelope(999999, chunkedGzipRequest(ZIP_BOMB)))
 			.isInstanceOf(EnvelopeParser.OversizeException.class);
 		long allocated = threads.getThreadAllocatedBytes(threadId) - before;
 
@@ -109,13 +109,23 @@ class EnvelopeRequestLimitsIntegrationTest {
 
 	@Test
 	void compressedBodyUnderWireLimitUsesConfiguredDecompressedLimit() {
-		byte[] body = gzipZeros(DECOMPRESSED_LIMIT + 1);
+		ProjectKey key = projectKey();
+		byte[] body = gzip(("{\"dsn\":\"http://" + key.publicKey() + "@localhost/" + key.projectId() + "\"}"
+				+ "\n".repeat(DECOMPRESSED_LIMIT)).getBytes(StandardCharsets.UTF_8));
 		assertThat(body.length).isLessThanOrEqualTo(WIRE_LIMIT);
 
-		ResponseEntity<String> response = post(body, true);
+		ResponseEntity<String> response = post(key.projectId(), body, true);
 
 		assertThat(response.getStatusCode().value()).isEqualTo(413);
 		assertThat(response.getBody()).contains("decompressed size limit");
+	}
+
+	@Test
+	void aFirstLineOverItsLimitIsNotReadToItsEnd() {
+		ResponseEntity<String> response = post(999999, gzipZeros(DECOMPRESSED_LIMIT + 1), true);
+
+		assertThat(response.getStatusCode().value()).isEqualTo(413);
+		assertThat(response.getBody()).contains("envelope header exceeds 16384 bytes");
 	}
 
 	@Test
@@ -255,12 +265,16 @@ class EnvelopeRequestLimitsIntegrationTest {
 	}
 
 	private ResponseEntity<String> post(byte[] body, boolean gzip) {
+		return post(999999, body, gzip);
+	}
+
+	private ResponseEntity<String> post(long projectId, byte[] body, boolean gzip) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.set("Content-Type", "application/x-sentry-envelope");
 		if (gzip) {
 			headers.set("Content-Encoding", "gzip");
 		}
-		return rest.exchange("http://localhost:" + port + "/api/999999/envelope/", HttpMethod.POST,
+		return rest.exchange("http://localhost:" + port + "/api/" + projectId + "/envelope/", HttpMethod.POST,
 				new HttpEntity<>(body, headers), String.class);
 	}
 
@@ -284,6 +298,17 @@ class EnvelopeRequestLimitsIntegrationTest {
 		request.addHeader("Content-Encoding", "gzip");
 		request.setContent(body);
 		return request;
+	}
+
+	private static byte[] gzip(byte[] body) {
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		try (GZIPOutputStream gzip = new GZIPOutputStream(out)) {
+			gzip.write(body);
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		return out.toByteArray();
 	}
 
 	private static byte[] gzipZeros(int uncompressedSize) {

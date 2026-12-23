@@ -115,6 +115,23 @@ class EnvelopeIngestIntegrationTest {
 		assertThat(regressed.get("status")).isEqualTo("unresolved");
 	}
 
+	@Test
+	void anEnvelopeLabelledAsAFormIsAcceptedWithItsEventId() {
+		String eventId = UUID.randomUUID().toString().replace("-", "");
+		String event = "{\"event_id\":\"" + eventId + "\",\"message\":\"sent as a form\"}";
+		HttpHeaders headers = new HttpHeaders();
+		headers.set("Content-Type", "application/x-www-form-urlencoded");
+		String envelope = "{\"event_id\":\"" + eventId + "\"}\n{\"type\":\"event\",\"length\":" + event.length() + "}\n"
+				+ event + "\n";
+
+		ResponseEntity<Map> response = rest.exchange(
+				"http://localhost:" + port + "/api/" + projectId + "/envelope/?sentry_key=" + publicKey, HttpMethod.POST,
+				new HttpEntity<>(envelope.getBytes(StandardCharsets.UTF_8), headers), Map.class);
+
+		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(response.getBody()).isEqualTo(Map.of("id", eventId));
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "%s", "{\"values\":%s}" })
 	void goExceptionsAreTitledAndGroupedInEitherPayloadShape(String shape) {

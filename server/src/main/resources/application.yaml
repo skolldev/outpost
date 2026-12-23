@@ -29,6 +29,13 @@ spring:
           resource: false
           prompt: false
           completion: false
+  web:
+    resources:
+      add-mappings: false
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   servlet:
     multipart:
       max-file-size: 9MB
@@ -96,6 +103,7 @@ server:
   tomcat:
     accept-count: 1000
     max-part-count: 64
+    max-http-form-post-size: 16KB
     connection-timeout: 20s
     keep-alive-timeout: 60s
   compression:

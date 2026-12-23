@@ -38,7 +38,9 @@ public class UserService {
 
 	private final LogThrottle refusedSignIns = new LogThrottle(Duration.ofMinutes(5));
 	private final JdbcClient jdbc;
-	private final PasswordEncoder passwordEncoder = Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8();
+	private final PasswordEncoder passwordEncoder = new PasswordHashing(
+			Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8(),
+			PasswordHashing.atOnce(Runtime.getRuntime().maxMemory(), Runtime.getRuntime().availableProcessors()));
 
 	public UserService(JdbcClient jdbc) {
 		this.jdbc = jdbc;

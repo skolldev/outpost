@@ -38,6 +38,9 @@ text is lost, although the sender gets a `200`.
 :::
 
 :::since{version="next"}
+When the project key is only in the envelope itself, the first line of the envelope may have at most 16 KiB. A longer
+one gets a `413`.
+
 Outpost cannot store the NUL character (`U+0000`), so it replaces each one in the text of an event, transaction,
 span or log record with the replacement character `�` (`U+FFFD`).
 :::
@@ -120,6 +123,14 @@ A response has a [maximum size](/docs/reference/agent-tools/#response-size), and
 | Expiry of an API token | 7, 30, 90 or 365 days, or never               |
 | project slug           | 64 characters: `a` to `z`, `0` to `9` and `-` |
 | project name           | 64 characters                                 |
+
+:::since{version="next"}
+A request without a session or an API token, such as a sign-in, may carry at most 16 KiB. A larger one gets a `413`.
+Telemetry has the [ingest limits](#ingest) instead.
+
+When many people sign in at the same moment, Outpost checks their passwords in turn. If too many are waiting, it answers
+`429`, and trying again a moment later works.
+:::
 
 ## Next
 
