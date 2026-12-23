@@ -188,6 +188,13 @@ class NotificationStopIntegrationTest {
 	}
 
 	@Test
+	void aStopWithNothingToDeliverWaitsForNothing() throws Exception {
+		CompletableFuture.runAsync(notifications::stop).get(2, TimeUnit.SECONDS);
+
+		assertThat(notifications.isRunning()).isFalse();
+	}
+
+	@Test
 	void testSendsDoNotHoldUpTheStopOfTheApplication() throws Exception {
 		long channelId = createChannel("/silent");
 		AnnotationConfigApplicationContext application = new AnnotationConfigApplicationContext();

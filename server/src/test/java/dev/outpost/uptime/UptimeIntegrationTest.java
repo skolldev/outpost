@@ -147,6 +147,28 @@ class UptimeIntegrationTest {
 	}
 
 	@Test
+	void aStopWaitsForNoRecordedCheckAndTheNextStartRecordsAgain() throws InterruptedException {
+		long monitorId = insertMonitor(stubUrl("/health"), 3600);
+		checkNowAndAwait(monitorId, 1);
+
+		scheduler.stop();
+		scheduler.start();
+
+		assertThat(schedulerLog.list).extracting(ILoggingEvent::getFormattedMessage)
+			.noneMatch(line -> line.contains("cut off by the stop"));
+		checkNowAndAwait(monitorId, 2);
+	}
+
+	private void checkNowAndAwait(long monitorId, int checks) throws InterruptedException {
+		jdbc.sql("UPDATE uptime_monitor SET next_check_at = now() WHERE id = ?").param(monitorId).update();
+		Instant deadline = Instant.now().plusSeconds(30);
+		while (checkCount(monitorId) < checks) {
+			assertThat(Instant.now()).as("check " + checks + " was never recorded").isBefore(deadline);
+			Thread.sleep(20);
+		}
+	}
+
+	@Test
 	void createValidatesInput() {
 		ResponseEntity<Map> notAUrl = post("/api/internal/uptime/monitors", monitorBody("not-a-url", 60, 10),
 				adminCookie);
