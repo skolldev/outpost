@@ -3190,16 +3190,27 @@ describe('IssueDetailPage opened without a list', () => {
   it('keeps the event the URL names when widening drops an environment', async () => {
     seedHandlers(RECENT);
     serveList({ '': page([1]) });
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/events/evt-1`, ({ request }) => {
+        const environment = new URL(request.url).searchParams.get('environment');
+        asked.push(environment);
+        return HttpResponse.json(
+          environment ? EVENT : { ...EVENT, prev_event_id: 'evt-0', next_event_id: 'evt-2' },
+        );
+      }),
+    );
     const network = watchNetwork();
     await openDirectly({ environment: 'staging', event: 'evt-1' }, GlobalFilters);
 
     expect(await screen.findByText('1 of 1 in Unresolved')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Older/ })).toBeEnabled());
+    expect(screen.getByRole('button', { name: /Newer/ })).toBeEnabled();
+    expect(screen.getByText('evt-1')).toBeInTheDocument();
     await network.idle();
     expect(url()).toBe('/issues/1?event=evt-1');
-    expect(network.paths.filter((path) => path.startsWith('/events/'))).toEqual([
-      '/events/evt-1',
-      '/events/evt-1',
-    ]);
+    expect(asked.at(-1)).toBeNull();
+    expect(asked.length).toBeLessThanOrEqual(2);
     expect(network.paths).not.toContain('/issues/1/events');
   });
 });
