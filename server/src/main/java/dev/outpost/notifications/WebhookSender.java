@@ -1,11 +1,17 @@
 package dev.outpost.notifications;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -24,7 +30,7 @@ public class WebhookSender {
 		.build();
 
 	private final int maxAttempts;
-	private final Duration requestTimeout;
+	private final Duration attemptTimeout;
 	private final long backoffMillis;
 
 	public WebhookSender(@Value("${outpost.notifications.max-attempts:3}") int maxAttempts,
@@ -34,13 +40,12 @@ public class WebhookSender {
 			throw new IllegalArgumentException("outpost.notifications.max-attempts must be positive");
 		}
 		this.maxAttempts = maxAttempts;
-		this.requestTimeout = Duration.ofSeconds(requestTimeoutSeconds);
+		this.attemptTimeout = Duration.ofSeconds(requestTimeoutSeconds);
 		this.backoffMillis = backoffMillis;
 	}
 
 	public Result send(String url, String jsonBody) {
 		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-			.timeout(requestTimeout)
 			.header("Content-Type", "application/json")
 			.POST(HttpRequest.BodyPublishers.ofString(jsonBody))
 			.build();
@@ -51,8 +56,7 @@ public class WebhookSender {
 		for (int attempt = 1; attempt <= maxAttempts; attempt++) {
 			attempts = attempt;
 			try {
-				HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
-				int status = response.statusCode();
+				int status = attempt(request);
 				if (status >= 200 && status < 300) {
 					return new Result(true, null, null, attempt);
 				}
@@ -63,15 +67,45 @@ public class WebhookSender {
 				Thread.currentThread().interrupt();
 				return new Result(false, "interrupted", "interrupted", attempt);
 			}
+			catch (TimeoutException e) {
+				lastError = "timed out after " + attemptTimeout.toSeconds() + " s";
+				loggableCause = lastError;
+			}
 			catch (Exception e) {
-				lastError = truncate(e.toString());
-				loggableCause = e.getClass().getSimpleName();
+				Throwable failure = e instanceof ExecutionException ? e.getCause() : e;
+				lastError = truncate(failure.toString());
+				loggableCause = failure.getClass().getSimpleName();
 			}
 			if (attempt < maxAttempts && !backoff(attempt)) {
 				break;
 			}
 		}
 		return new Result(false, lastError, loggableCause, attempts);
+	}
+
+	private int attempt(HttpRequest request) throws InterruptedException, TimeoutException, ExecutionException {
+		if (Thread.interrupted()) {
+			throw new InterruptedException();
+		}
+		CompletableFuture<HttpResponse<InputStream>> exchange = client.sendAsync(request,
+				HttpResponse.BodyHandlers.ofInputStream());
+		try {
+			return exchange.thenApply(WebhookSender::statusWithoutReadingTheBody)
+				.get(attemptTimeout.toNanos(), TimeUnit.NANOSECONDS);
+		}
+		finally {
+			exchange.cancel(true);
+		}
+	}
+
+	private static int statusWithoutReadingTheBody(HttpResponse<InputStream> response) {
+		try {
+			response.body().close();
+		}
+		catch (IOException theStatusIsKnownAnyway) {
+			return response.statusCode();
+		}
+		return response.statusCode();
 	}
 
 	private boolean backoff(int attempt) {

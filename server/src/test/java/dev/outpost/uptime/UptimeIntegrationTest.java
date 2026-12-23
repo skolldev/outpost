@@ -25,7 +25,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,6 +124,26 @@ class UptimeIntegrationTest {
 		stub.stop(0);
 		schedulerLogger.detachAppender(schedulerLog);
 		schedulerLogger.setLevel(null);
+	}
+
+	@Test
+	void aProbeCutOffByAStopIsNotRecordedAsAFailedCheck() throws InterruptedException {
+		CountDownLatch probing = new CountDownLatch(1);
+		stub.createContext("/hanging", exchange -> probing.countDown());
+		long monitorId = insertMonitor(stubUrl("/hanging"), 3600);
+		jdbc.sql("UPDATE uptime_monitor SET next_check_at = now() WHERE id = ?").param(monitorId).update();
+		assertThat(probing.await(30, TimeUnit.SECONDS)).isTrue();
+
+		scheduler.stop();
+		try {
+			Thread.sleep(300);
+			assertThat(checkCount(monitorId)).isZero();
+			assertThat(schedulerLog.list).extracting(ILoggingEvent::getFormattedMessage)
+				.noneMatch(line -> line.contains("was not recorded"));
+		}
+		finally {
+			scheduler.start();
+		}
 	}
 
 	@Test
