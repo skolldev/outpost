@@ -77,7 +77,7 @@ The port that serves [metrics](/docs/reference/health-and-metrics/#metrics). It 
 not publish it to the internet. Do not set it to `8080` either, because the metrics would then be
 public.
 
-:::since{version="next"}
+:::since{version="0.6.1"}
 ### `OUTPOST_MAX_CONNECTIONS`
 
 Default: follows the maximum heap of Java, up to `8192`
@@ -142,7 +142,7 @@ Default: `5000`
 How many rows one database transaction writes at most. Each event, log record, transaction and span is
 one row.
 
-:::since{version="next"}
+:::since{version="0.6.1"}
 A worker also writes earlier when the telemetry it holds takes too much memory. All workers together hold
 at most a sixteenth of the Java heap.
 :::

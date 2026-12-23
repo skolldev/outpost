@@ -80,7 +80,9 @@
 /docs/guides/running/upgrade/#05
 /docs/guides/running/upgrade/#after-the-upgrade
 /docs/guides/running/upgrade/#before-you-upgrade
+/docs/guides/running/upgrade/#liveness-probe-on-kubernetes
 /docs/guides/running/upgrade/#next
+/docs/guides/running/upgrade/#restart-policy
 /docs/guides/running/upgrade/#roll-back-an-upgrade
 /docs/guides/running/upgrade/#upgrade-on-kubernetes
 /docs/guides/running/upgrade/#upgrade-with-docker-compose
@@ -387,6 +389,7 @@
 /docs/reference/configuration/#outpost_ingest_spool_sweep_interval
 /docs/reference/configuration/#outpost_ingest_workers
 /docs/reference/configuration/#outpost_management_port
+/docs/reference/configuration/#outpost_max_connections
 /docs/reference/configuration/#outpost_mcp_query_timeout_seconds
 /docs/reference/configuration/#outpost_public_url
 /docs/reference/configuration/#outpost_retention_chunk_timeout_seconds
@@ -406,6 +409,7 @@
 /docs/reference/limits/#installation
 /docs/reference/limits/#next
 /docs/reference/limits/#notifications
+/docs/reference/limits/#open-connections
 /docs/reference/limits/#performance
 /docs/reference/limits/#source-maps
 /docs/reference/limits/#uptime
