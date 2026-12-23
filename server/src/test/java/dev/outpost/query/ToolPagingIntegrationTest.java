@@ -9,6 +9,9 @@ import dev.outpost.ingest.IngestQueue;
 import dev.outpost.support.ApiTokenRows;
 import dev.outpost.support.IngestDrain;
 import dev.outpost.support.McpTestClient;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -17,12 +20,14 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.zip.InflaterInputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -456,6 +461,68 @@ class ToolPagingIntegrationTest {
 		assertThat(error("performance_overview", Map.of("sort", "p95_ms", "cursor",
 				cursor(call("performance_overview", Map.of("limit", 1))))))
 			.isEqualTo(ANOTHER_QUERY);
+	}
+
+	@Test
+	void transactionGroupsPageWithoutGapsOrRepeatsInWhateverOrderTheirDurationsAreRead() {
+		List<String> expected = IntStream.range(0, 40).mapToObj("route %02d"::formatted).toList();
+		for (String name : expected) {
+			for (double durationMillis : new double[] { 0.1, 0.2, 0.3, 0.7, 1234.567, 86_400_000.001 }) {
+				group(shop, name, "http.server", 1, durationMillis);
+			}
+		}
+
+		List<JsonNode> groups = new ArrayList<>();
+		Map<String, Object> next = new HashMap<>(Map.of("limit", 3));
+		do {
+			storeTransactionsInAnotherOrder();
+			JsonNode page = call("performance_overview", next);
+			page.path("transaction_groups").forEach(groups::add);
+			next.put("cursor", page.path("next_cursor").asString(""));
+			assertThat(groups).as("groups listed so far").hasSizeLessThanOrEqualTo(expected.size());
+		}
+		while (!next.get("cursor").equals(""));
+
+		assertThat(groups).extracting(group -> group.path("name").asString()).containsExactlyElementsOf(expected);
+		assertThat(groups).allSatisfy(group -> {
+			assertThat(group.path("total_ms").asDouble()).isEqualTo(86_401_235.868);
+			assertThat(group.path("avg_ms").asDouble()).isEqualTo(86_401_235.868 / 6);
+		});
+	}
+
+	private void storeTransactionsInAnotherOrder() {
+		jdbc.sql("WITH stored AS (DELETE FROM txn RETURNING *) INSERT INTO txn SELECT * FROM stored ORDER BY random()")
+			.update();
+	}
+
+	@Test
+	void aCursorWhoseTotalEndsInOtherDigitsStillLeadsToTheNextGroup() {
+		for (int i = 0; i < 3; i++) {
+			group(shop, "route " + i, "http.server", 5, 300 - i);
+		}
+		String cursor = cursor(call("performance_overview", Map.of("limit", 1)));
+
+		for (double total : new double[] { Math.nextUp(1500.0), Math.nextDown(1500.0) }) {
+			JsonNode next = call("performance_overview", Map.of("cursor", withTotal(cursor, total)));
+
+			assertThat(next.path("transaction_groups")).extracting(group -> group.path("name").asString())
+				.as("%s", total)
+				.containsExactly("route 1", "route 2");
+		}
+	}
+
+	private String withTotal(String cursor, double total) {
+		try (InflaterInputStream inflated = new InflaterInputStream(
+				new ByteArrayInputStream(Base64.getUrlDecoder().decode(cursor)))) {
+			String[] parts = new String(inflated.readAllBytes(), StandardCharsets.UTF_8).split("\\|", 4);
+			ObjectNode position = (ObjectNode) mapper.readTree(parts[3]);
+			assertThat(position.path("sort_value").asDouble()).isEqualTo(1500);
+			return new PageCursor(parts[0], parts[1], Instant.parse(parts[2]), null)
+				.after(position.put("sort_value", total).toString());
+		}
+		catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
 	}
 
 	@Test

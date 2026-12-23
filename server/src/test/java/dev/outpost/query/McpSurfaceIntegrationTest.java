@@ -281,6 +281,127 @@ class McpSurfaceIntegrationTest {
 	}
 
 	@Test
+	void anEventWhoseFramesAndBreadcrumbsAreNoListsStillShowsTheRestOfItsIssue() {
+		postEnvelope(envelope("event", """
+				{"event_id":"%s","timestamp":"%s","platform":"other","level":"error","environment":"prod",\
+				"breadcrumbs":{"values":{"0":{"message":"POST /api/checkout"}}},\
+				"exception":{"values":[{"type":"IllegalStateException","value":"no customer",\
+				"stacktrace":{"frames":{"0":{"function":"checkout","in_app":true}}}}]}}""".formatted(hexId(), base)));
+		seedLog(base.minusSeconds(1), "handling checkout");
+		long issueId = awaitIssue();
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(context.path("issue").path("title").asString()).isEqualTo("IllegalStateException: no customer");
+		assertThat(context.path("exception").path("value").asString()).isEqualTo("no customer");
+		assertThat(context.path("exception").path("frames_total").asInt(-1)).isZero();
+		assertThat(context.path("exception").path("frames")).isEqualTo(mapper.readTree("[]"));
+		assertThat(context.path("breadcrumbs")).isEqualTo(mapper.readTree("[]"));
+		assertThat(logBodies(context)).containsExactly("handling checkout");
+		assertThat(caveats(context)).contains(leftOut("breadcrumbs, frames"));
+	}
+
+	@Test
+	void whatAFrameCannotBeReadAsIsLeftOutAndNamedAndTheRestIsShown() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+
+		JsonNode odd = withFrames(issueId, """
+				{"function": ["load", "Customer"], "module": {"name": "orders"}, "filename": 7, "in_app": "yes",
+				 "lineno": 1e30, "colno": "4", "context_line": "failing"},
+				{"function": "half", "in_app": 0.5},
+				{"function": "main", "in_app": true, "lineno": 3000000000, "colno": 12.5,
+				 "pre_context": {"0": "before"}, "post_context": "after", "context_line": "failing"}""");
+
+		assertThat(odd.path("exception").path("frames")).isEqualTo(mapper.readTree("""
+				[{"function": "main", "in_app": true, "lineno": 3000000000, "colno": 12, "context_line": "failing"},
+				 {"function": "half"},
+				 {"function": "[\\"load\\",\\"Customer\\"]", "module": "{\\"name\\":\\"orders\\"}", "filename": "7",
+				  "context_line": "failing"}]"""));
+		assertThat(caveats(odd)).contains(leftOut("colno, in_app, lineno, post_context, pre_context"))
+			.noneSatisfy(caveat -> assertThat(caveat).startsWith("Source lines"));
+
+		JsonNode ordinary = withFrames(issueId, """
+				{"function": "main", "in_app": "true", "lineno": 2147483647, "colno": null, "pre_context": []},
+				{"function": "lib", "in_app": 0}, {"function": "unknown", "in_app": null}""");
+
+		assertThat(ordinary.path("exception").path("frames")).isEqualTo(mapper.readTree("""
+				[{"function": "unknown"}, {"function": "lib", "in_app": false},
+				 {"function": "main", "in_app": true, "lineno": 2147483647}]"""));
+		assertThat(caveats(ordinary)).noneSatisfy(caveat -> assertThat(caveat).contains("cannot be read"));
+	}
+
+	@Test
+	void anExceptionOrBreadcrumbTextSentAsAListIsShownAsItsJson() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		data(issueId, """
+				{"exception": {"values": [{"type": ["Outer"], "value": {"code": 7}, "module": []}]},
+				 "breadcrumbs": [{"timestamp": ["noon"], "type": {}, "category": ["a"], "level": 3, "message": ["b", 1]}]}""");
+		connect();
+
+		JsonNode context = callTool(Map.of("issue_id", issueId));
+
+		assertThat(context.path("exception").path("type").asString()).isEqualTo("[\"Outer\"]");
+		assertThat(context.path("exception").path("value").asString()).isEqualTo("{\"code\":7}");
+		assertThat(context.path("exception").path("module").asString()).isEqualTo("[]");
+		assertThat(context.path("breadcrumbs")).isEqualTo(mapper.readTree("""
+				[{"timestamp": "[\\"noon\\"]", "type": "{}", "category": "[\\"a\\"]", "level": "3",
+				  "message": "[\\"b\\",1]"}]"""));
+	}
+
+	@Test
+	void breadcrumbsThatAreNoListAreNamedOnlyWhenTheyHeldSomething() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+
+		for (String unreadable : List.of("{\"0\": {\"message\": \"a\"}}", "\"clicked\"", "7",
+				"{\"values\": \"clicked\"}", "{\"values\": {\"0\": {}}}")) {
+			data(issueId, "{\"breadcrumbs\": " + unreadable + "}");
+			JsonNode context = callTool(Map.of("issue_id", issueId));
+			assertThat(context.path("breadcrumbs")).as(unreadable).isEmpty();
+			assertThat(caveats(context)).as(unreadable).contains(leftOut("breadcrumbs"));
+		}
+		for (String nothing : List.of("null", "[]", "{}", "{\"values\": null}", "{\"values\": []}", "{\"values\": {}}")) {
+			data(issueId, "{\"breadcrumbs\": " + nothing + "}");
+			assertThat(caveats(callTool(Map.of("issue_id", issueId)))).as(nothing)
+				.noneSatisfy(caveat -> assertThat(caveat).contains("cannot be read"));
+		}
+	}
+
+	@Test
+	void anExceptionThatIsNoListIsNamedAndTheRestIsShown() {
+		postEnvelope(errorEnvelope());
+		long issueId = awaitIssue();
+		connect();
+
+		for (String unreadable : List.of("{\"values\": {\"0\": {\"type\": \"E\"}}}", "{\"type\": \"E\"}", "\"E\"")) {
+			data(issueId, "{\"breadcrumbs\": [{\"message\": \"a\"}], \"exception\": " + unreadable + "}");
+			JsonNode context = callTool(Map.of("issue_id", issueId));
+			assertThat(context.has("exception")).as(unreadable).isFalse();
+			assertThat(context.path("breadcrumbs")).as(unreadable).hasSize(1);
+			assertThat(caveats(context)).as(unreadable).contains(leftOut("exception"));
+		}
+	}
+
+	private static String leftOut(String fields) {
+		return "The Event carries these fields in a form that cannot be read, so they are left out: " + fields
+				+ ". get_event_payload returns them as they were sent.";
+	}
+
+	private JsonNode withFrames(long issueId, String frames) {
+		data(issueId, "{\"exception\": {\"values\": [{\"type\": \"E\", \"stacktrace\": {\"frames\": [" + frames + "]}}]}}");
+		return callTool(Map.of("issue_id", issueId));
+	}
+
+	private void data(long issueId, String json) {
+		jdbc.sql("UPDATE event SET data = ?::jsonb WHERE issue_id = ?").param(json).param(issueId).update();
+	}
+
+	@Test
 	void logRecordsComeFromTheEventsEnvironmentOnly() {
 		postEnvelope(errorEnvelope());
 		long issueId = awaitIssue();

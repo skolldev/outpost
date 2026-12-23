@@ -43,14 +43,16 @@ public class TransactionGroupController {
 		return Collections.unmodifiableMap(sorts);
 	}
 
+	private static final String TOTAL_MS_IN_ANY_READ_ORDER = "sum((duration_ms * 1000)::bigint) / 1000.0";
+
 	private static final String STATISTICS = """
 			count(*) AS txn_count,
-			       sum(duration_ms) AS total_ms,
-			       avg(duration_ms) AS avg_ms,
+			       (%1$s)::double precision AS total_ms,
+			       (%1$s / count(*))::double precision AS avg_ms,
 			       max(duration_ms) AS max_ms,
 			       max(start_ts) AS last_seen,
 			       percentile_cont(ARRAY[0.5, 0.95, 0.99]::double precision[])
-			           WITHIN GROUP (ORDER BY duration_ms) AS percentiles""";
+			           WITHIN GROUP (ORDER BY duration_ms) AS percentiles""".formatted(TOTAL_MS_IN_ANY_READ_ORDER);
 
 	public record TransactionGroup(long projectId, String name, String op, long count, Instant lastSeen,
 			double totalMs, double avgMs, double maxMs, double p50Ms, double p95Ms, double p99Ms) {
@@ -174,7 +176,7 @@ public class TransactionGroupController {
 
 		private static final String GROUP = "(project_id, name, op IS NULL, coalesce(op, ''))";
 
-		private static final String NOT_THIS_GROUP_AGAIN_IF_ITS_SUM_ROUNDS_DIFFERENTLY = GROUP + " <> (?, ?, ?, ?)";
+		private static final String NOT_THIS_GROUP_AGAIN_IF_ITS_STATISTICS_CHANGED = GROUP + " <> (?, ?, ?, ?)";
 
 		private void appendAfter(StringBuilder sql, String order, List<Object> params) {
 			List<Object> group = List.of(projectId, name, op == null, op == null ? "" : op);
@@ -182,7 +184,7 @@ public class TransactionGroupController {
 			params.add(sortValue);
 			params.add(sortValue);
 			params.addAll(group);
-			sql.append("\n  AND ").append(NOT_THIS_GROUP_AGAIN_IF_ITS_SUM_ROUNDS_DIFFERENTLY);
+			sql.append("\n  AND ").append(NOT_THIS_GROUP_AGAIN_IF_ITS_STATISTICS_CHANGED);
 			params.addAll(group);
 		}
 	}

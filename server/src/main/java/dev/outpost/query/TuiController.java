@@ -54,7 +54,7 @@ public class TuiController {
 	public record TuiStatusChange(String status, String previousStatus) {
 	}
 
-	public record TuiFrame(@Nullable String file, @Nullable Integer line) {
+	public record TuiFrame(@Nullable String file, @Nullable Long line) {
 	}
 
 	public record TuiIssuePeek(long id, String message, @Nullable String culprit, long eventCount, long usersAffected,
@@ -221,11 +221,12 @@ public class TuiController {
 	}
 
 	private static List<TuiFrame> inAppFrames(JsonNode exceptions) {
+		EventFieldReader reader = new EventFieldReader();
 		return lastFirst(exceptions).stream()
-			.map(exception -> lastFirst(exception.path("stacktrace").path("frames")).stream()
+			.map(exception -> lastFirst(reader.list(exception.path("stacktrace"), "frames")).stream()
 				.filter(frame -> frame.path("in_app").asBoolean(false))
 				.limit(PEEK_FRAMES)
-				.map(TuiController::frame)
+				.map(frame -> frame(frame, reader))
 				.toList())
 			.filter(frames -> !frames.isEmpty())
 			.findFirst()
@@ -236,15 +237,14 @@ public class TuiController {
 		return IntStream.range(0, array.size()).mapToObj(array::get).toList().reversed();
 	}
 
-	private static TuiFrame frame(JsonNode frame) {
+	private static TuiFrame frame(JsonNode frame, EventFieldReader reader) {
 		String file = List.of("filename", "abs_path", "module")
 			.stream()
 			.map(field -> frame.path(field).asString(""))
 			.filter(name -> !name.isBlank())
 			.findFirst()
 			.orElse(null);
-		JsonNode line = frame.path("lineno");
-		return new TuiFrame(file, line.isNumber() ? line.asInt() : null);
+		return new TuiFrame(file, reader.number(frame, "lineno"));
 	}
 
 	private static @Nullable String presentOrNull(@Nullable String text) {
