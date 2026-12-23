@@ -22,6 +22,13 @@ Its type decides the format:
 - Payloads are not signed. Anyone who knows the URL can post to it, so treat the URL as a secret.
 - The URL may point to a private address or `localhost`.
 
+:::since{version="next"}
+The status of the answer decides. Outpost does not read the body.
+
+When Outpost stops, it finishes the notifications it is sending, for up to 5 seconds. Whatever is left
+after that is not sent again: the log names each one.
+:::
+
 An issue or incident stays visible in Outpost when its notification was not delivered.
 
 ## Generic JSON

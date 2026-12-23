@@ -269,6 +269,26 @@ class TuiApiIntegrationTest {
 	}
 
 	@Test
+	void peeksAtAnEventWithoutTheFramesAndFieldsItCannotRead() {
+		long id = issue("wrapped", "unresolved", NOON);
+		event(id, NOON, null, null, """
+				{"exception": {"values": [
+				  {"type": "Cause", "stacktrace": {"frames": [
+				    {"filename": "a.ts", "lineno": 1e30, "in_app": true},
+				    {"filename": ["b.ts"], "module": "b", "lineno": 3000000000, "in_app": true},
+				    {"filename": "c.ts", "lineno": 3, "in_app": "yes"},
+				    {"filename": "d.ts", "lineno": 4, "in_app": 0.5}]}},
+				  {"type": ["Wrapper"], "value": "failed", "stacktrace": {"frames": {"0": {"filename": "lib.js", "in_app": true}}}}]}}
+				""");
+
+		JsonNode peek = json("/api/tui/issues/" + id);
+
+		assertThat(peek.path("message").asString()).isEqualTo("failed");
+		assertThat(peek.path("in_app_frames")).isEqualTo(mapper.readTree(
+				"[{\"file\": \"b\", \"line\": 3000000000}, {\"file\": \"a.ts\", \"line\": null}]"));
+	}
+
+	@Test
 	void peeksAtAnIssueWithoutAnException() {
 		long id = issue("Payment prov…", "unresolved", NOON);
 		event(id, NOON, " ", " ", "{}");
