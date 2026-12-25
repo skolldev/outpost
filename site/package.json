@@ -24,7 +24,7 @@
     "@xterm/headless": "^6.0.0",
     "hast-util-select": "^7.0.0",
     "node-html-parser": "^9.0.22",
-    "playwright": "^1.66.0",
+    "playwright": "^1.66.1",
     "rehype-parse": "^9.0.1",
     "rehype-remark": "^10.0.1",
     "remark-gfm": "^4.0.1",
