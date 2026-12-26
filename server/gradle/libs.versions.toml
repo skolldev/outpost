@@ -1,5 +1,5 @@
 [versions]
-pitest = "1.30.2"
+pitest = "1.31.0"
 
 [libraries]
 pitest-entry = { module = "org.pitest:pitest-entry", version.ref = "pitest" }
