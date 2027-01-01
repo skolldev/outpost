@@ -13,9 +13,9 @@
     "capture:tui": "node scripts/capture-tui.mjs"
   },
   "dependencies": {
-    "@astrojs/markdown-satteri": "^0.5.0",
-    "@astrojs/starlight": "^0.43.3",
-    "astro": "^7.5.2",
+    "@astrojs/markdown-satteri": "^0.5.1",
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.3",
     "sharp": "^0.35.6"
   },
   "devDependencies": {
@@ -23,13 +23,13 @@
     "@tailwindcss/vite": "^4.3.5",
     "@xterm/headless": "^6.0.0",
     "hast-util-select": "^7.0.0",
-    "node-html-parser": "^9.0.22",
+    "node-html-parser": "^9.0.23",
     "playwright": "^1.66.1",
     "rehype-parse": "^9.0.1",
     "rehype-remark": "^10.0.1",
     "remark-gfm": "^4.0.1",
     "remark-stringify": "^11.0.0",
-    "satteri": "^0.11.7",
+    "satteri": "^0.12.0",
     "tailwindcss": "^4.3.5",
     "unified": "^11.0.5",
     "yaml": "2.9.1"
